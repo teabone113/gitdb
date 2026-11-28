@@ -942,6 +942,7 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       const status = await target.readSyncStatus()
       expect(status).toMatchObject({
         inFlight: null,
+        lastError: null,
         local,
         pendingCommits: 1,
         upstream: clean.upstream,
