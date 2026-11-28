@@ -187,6 +187,7 @@ describe("NativeGitPlaintextStore local-first reconciliation", { timeout: 120_00
   async function gitControl(faults: Readonly<Record<string, Fault>> = {}): Promise<{
     readonly binary: string
     arm(fault: string): Promise<void>
+    disarm(fault: string): Promise<void>
     networkCalls(): Promise<readonly string[]>
     pushes(): Promise<readonly string[]>
     fetches(): Promise<readonly string[]>
@@ -226,6 +227,7 @@ describe("NativeGitPlaintextStore local-first reconciliation", { timeout: 120_00
     return {
       arm: async (fault) => await writeFile(join(root, fault), ""),
       binary,
+      disarm: async (fault) => await rm(join(root, fault), { force: true }),
       fetches: async () => await matching(["fetch"]),
       networkCalls: async () => await matching(NETWORK_COMMANDS),
       pushes: async () => await matching(["push"]),
@@ -665,6 +667,252 @@ describe("NativeGitPlaintextStore local-first reconciliation", { timeout: 120_00
       await expect(remoteRef(remote, "fresh")).resolves.toBe(winnerTip)
       expect(await publishedTeamIds(remote, "fresh")).toEqual([winner === 0 ? "a1" : "b1"])
       expect(await teamIds(dbs[loser] ?? fail())).toEqual([loser === 0 ? "a1" : "b1"])
+    })
+  })
+
+  describe("incomplete evidence and durable conflict status", () => {
+    /** A fetch that fails before it reaches the remote, while armed; pushes are unaffected. */
+    const FETCH_UNAVAILABLE: Fault = {
+      pattern: "*' fetch '*",
+      script:
+        "echo 'fatal: unable to access https://user:secret@example.invalid/repo.git' >&2; exit 128",
+    }
+
+    it("keeps a stale-lease rejection indeterminate until the remote can be verified", async () => {
+      // Given: automatic publication of pending local commits, and a remote advanced
+      // independently by another writer.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      await published(remote, cache)
+      const git = await gitControl({ fetchDown: FETCH_UNAVAILABLE })
+      const events: NativeGitSyncCycleEvent[] = []
+      const target = store(remote, cache, {
+        gitBinary: git.binary,
+        synchronization: {
+          delayMs: 0,
+          mode: "automatic",
+          onCycle: (event) => events.push(event),
+          retry: { initialDelayMs: 600_000 },
+        },
+      })
+      const db = await GitDb.open({ store: target })
+      const upstream = (await target.readRevisions()).upstream ?? fail()
+      const advanced = await advanceRemote(remote, "r1")
+      await git.arm("fetchDown")
+
+      // When: a local commit is published; the real leased push is rejected as stale,
+      // and only the verification fetch after the rejection fails.
+      await insertTeams(db, "t1")
+      const local = (await target.readRevisions()).local ?? fail()
+      const cycles = () => events.filter((event) => event.publication.status !== "nothingToPublish")
+      await waitUntil(async () => cycles().length > 0)
+      await target.stopSynchronization()
+
+      // Then: the outcome is indeterminate (backoff, not paused), the attempt is kept,
+      // and the error says why, without credentials; no conflict is claimed.
+      expect(await git.pushes()).toHaveLength(1)
+      expect(await git.fetches()).toHaveLength(1)
+      const [event, ...later] = cycles()
+      expect(later).toEqual([])
+      expect(event).toMatchObject({
+        blocked: false,
+        consecutiveFailures: 1,
+        nextDelayMs: 600_000,
+        publication: {
+          attempt: { candidate: local, expectedUpstream: upstream },
+          status: "indeterminate",
+        },
+      })
+      if (event?.publication.status !== "indeterminate") fail()
+      const { error } = event.publication
+      expect(error.message).toMatch(/rejected because the remote ref is no longer at/)
+      expect(error.message).toMatch(/could not be read to verify/)
+      expect(error.message).not.toContain("secret")
+      expect(error.cause).toBeInstanceOf(Error)
+      const status = await store(remote, cache).readSyncStatus()
+      expect(status).toMatchObject({
+        inFlight: { candidate: local, expectedUpstream: upstream },
+        local,
+        upstream,
+      })
+      expect(status.lastError).toMatchObject({ conflict: null, conflictObservedAt: null })
+      expect(status.lastError?.message).not.toContain("secret")
+      await expect(remote.head()).resolves.toBe(advanced)
+
+      // When: the remote can be read again and the application flushes.
+      await git.disarm("fetchDown")
+      const flushed = await target.flush()
+
+      // Then: the divergence is classified from verified evidence, with no new push.
+      expect(flushed).toMatchObject({
+        publication: {
+          attempt: { candidate: local },
+          divergence: { local, reason: "remoteAdvanced", remote: advanced, upstream },
+          reason: "remoteMoved",
+          status: "rejected",
+        },
+        status: "rejected",
+      })
+      expect(await git.pushes()).toHaveLength(1)
+      await expect(remote.head()).resolves.toBe(advanced)
+      expect(await teamIds(db)).toEqual(["t1"])
+    })
+
+    it("keeps the last verified conflict across unverifiable retries and clears it on verified resolution", async () => {
+      // Given: pending local commits and an observed, recorded remote advance.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      await published(remote, cache)
+      const git = await gitControl({ fetchDown: FETCH_UNAVAILABLE })
+      const target = store(remote, cache, { gitBinary: git.binary })
+      const db = await GitDb.open({ store: target })
+      const upstream = (await target.readRevisions()).upstream ?? fail()
+      await insertTeams(db, "t1")
+      const local = (await target.readRevisions()).local ?? fail()
+      const advanced = await advanceRemote(remote, "r1")
+      await expect(target.sync()).resolves.toMatchObject({
+        reason: "remoteAdvanced",
+        status: "conflict",
+      })
+      const observed = (await target.readSyncStatus()).lastError ?? fail()
+      const divergence = { local, reason: "remoteAdvanced", remote: advanced, upstream }
+      expect(observed.conflict).toEqual(divergence)
+      const pushes = (await git.pushes()).length
+
+      // When: only the next verification fetch fails.
+      await git.arm("fetchDown")
+      await delay(5)
+      const retried = await target.flush()
+
+      // Then: the cycle is indeterminate, and a restarted store still reports the last
+      // verified conflict, with the latest transport error kept beside it.
+      expect(retried).toMatchObject({ status: "indeterminate" })
+      const restarted = await store(remote, cache).readSyncStatus()
+      expect(restarted.lastError?.conflict).toEqual(divergence)
+      expect(restarted.lastError?.conflictObservedAt).toBe(observed.conflictObservedAt)
+      expect(restarted.lastError?.message).toMatch(/fetch of main failed/)
+      expect(restarted.lastError?.message).not.toContain("secret")
+      expect(restarted.lastError?.recordedAt).not.toBe(observed.recordedAt)
+      expect(restarted.inFlight).toMatchObject({ candidate: local, expectedUpstream: upstream })
+      expect(await git.pushes()).toHaveLength(pushes)
+
+      // When: the remote is readable again: the conflict is re-verified, nothing pushed.
+      await git.disarm("fetchDown")
+      await expect(target.flush()).resolves.toMatchObject({
+        publication: { divergence },
+        status: "rejected",
+      })
+      expect(await git.pushes()).toHaveLength(pushes)
+
+      // When: the remote ref is restored to exactly the expected revision.
+      await remoteGit(remote, ["update-ref", "refs/heads/main", upstream])
+      const resolved = await target.flush()
+
+      // Then: verified resolution publishes the candidate once and clears the conflict.
+      expect(resolved).toEqual({ status: "confirmed", target: local, upstream: local })
+      expect(await git.pushes()).toHaveLength(pushes + 1)
+      expect((await store(remote, cache).readSyncStatus()).lastError).toBeNull()
+    })
+
+    it("persists a verified remote deletion on a clean cache and clears it when the ref is restored", async () => {
+      // Given: a clean, bootstrapped and published cache whose remote branch is deleted.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const upstream = await published(remote, cache)
+      const refs = await cacheGit(cache, ["for-each-ref", "refs/gitdb/local/"])
+      await remoteGit(remote, ["update-ref", "-d", "refs/heads/main"])
+      const conflict = { local: upstream, reason: "remoteBranchMissing", remote: null, upstream }
+
+      // When: the application syncs.
+      await expect(store(remote, cache).sync()).resolves.toEqual({
+        ...conflict,
+        status: "conflict",
+      })
+
+      // Then: after an offline restart the verified conflict is still reported, without
+      // an attempt or any change to the local or upstream refs.
+      const reconnect = await disconnect(remote)
+      const git = await gitControl()
+      const offline = store(remote, cache, {
+        gitBinary: git.binary,
+        synchronization: { delayMs: 0, mode: "automatic" },
+      })
+      const status = await offline.readSyncStatus()
+      expect(status).toMatchObject({
+        inFlight: null,
+        local: upstream,
+        pending: false,
+        upstream,
+      })
+      expect(status.lastError).toMatchObject({ attempt: null, conflict })
+      expect(status.lastError?.conflictObservedAt).toEqual(expect.any(String))
+      const withoutError = (listing: string) =>
+        listing
+          .split("\n")
+          .filter((line) => !line.includes("/error/"))
+          .join("\n")
+      expect(withoutError(await cacheGit(cache, ["for-each-ref", "refs/gitdb/local/"]))).toBe(
+        withoutError(refs),
+      )
+
+      // Then: the database still opens and answers offline, the historically confirmed
+      // tip still flushes as confirmed, and the clean cache is never polled.
+      const db = await GitDb.open({ store: offline })
+      expect(await teamIds(db)).toEqual([])
+      await expect(offline.flush()).resolves.toEqual({
+        status: "confirmed",
+        target: upstream,
+        upstream,
+      })
+      await delay(200)
+      expect(await git.networkCalls()).toEqual([])
+      await offline.stopSynchronization()
+
+      // When: the remote ref is restored to exactly the confirmed revision.
+      await reconnect()
+      await remoteGit(remote, ["update-ref", "refs/heads/main", upstream])
+      const restored = store(remote, cache)
+
+      // Then: sync verifies it and clears the stale conflict.
+      await expect(restored.sync()).resolves.toEqual({
+        local: upstream,
+        status: "upToDate",
+        upstream,
+      })
+      expect((await store(remote, cache).readSyncStatus()).lastError).toBeNull()
+    })
+
+    it("persists a verified history rewrite on a clean cache and clears it by a later adoption", async () => {
+      // Given: a clean, published cache whose remote branch is rewritten.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const upstream = await published(remote, cache)
+      const tree = await remoteGit(remote, ["mktree"])
+      const rewritten = await remoteGit(remote, ["commit-tree", tree, "-m", "rewritten"])
+      await remoteGit(remote, ["update-ref", "refs/heads/main", rewritten])
+      const conflict = { local: upstream, reason: "remoteRewritten", remote: rewritten, upstream }
+
+      // When: the application syncs.
+      await expect(store(remote, cache).sync()).resolves.toEqual({
+        ...conflict,
+        status: "conflict",
+      })
+
+      // Then: a restart reports it without an attempt; nothing was reset or adopted.
+      const status = await store(remote, cache).readSyncStatus()
+      expect(status).toMatchObject({ inFlight: null, local: upstream, pending: false, upstream })
+      expect(status.lastError?.conflict).toEqual(conflict)
+
+      // When: the remote is put back on the confirmed history and advanced append-only.
+      await remoteGit(remote, ["update-ref", "refs/heads/main", upstream])
+      const advanced = await advanceRemote(remote, "r1")
+      const synced = await store(remote, cache).sync()
+
+      // Then: the validated advance is adopted and the stale conflict is cleared.
+      expect(synced).toMatchObject({ status: "adopted", to: advanced })
+      const after = await store(remote, cache).readSyncStatus()
+      expect(after).toMatchObject({ lastError: null, local: advanced, upstream: advanced })
+      expect(await teamIds(await GitDb.open({ store: store(remote, cache) }))).toEqual(["r1"])
     })
   })
 

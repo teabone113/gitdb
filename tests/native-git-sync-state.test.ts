@@ -811,6 +811,22 @@ describe("NativeGitPlaintextStore durable synchronization state", { timeout: 120
 
       const { lastError } = await store(remote, cache).readSyncStatus()
       expect(lastError).toMatchObject({ attempt: null, conflict, message: "diverged" })
+      expect(lastError?.conflictObservedAt).toBe(lastError?.recordedAt)
+
+      // A later unverified error keeps the observed conflict; any other error drops it.
+      await store(remote, cache).syncState.recordError({ keepConflict: true, message: "offline" })
+      const kept = (await store(remote, cache).readSyncStatus()).lastError
+      expect(kept).toMatchObject({
+        conflict,
+        conflictObservedAt: lastError?.conflictObservedAt,
+        message: "offline",
+      })
+      await store(remote, cache).syncState.recordError({ message: "refused" })
+      expect((await store(remote, cache).readSyncStatus()).lastError).toMatchObject({
+        conflict: null,
+        conflictObservedAt: null,
+        message: "refused",
+      })
     })
 
     it("refuses sync publication while an attempt is unresolved, even when its candidate landed", async () => {

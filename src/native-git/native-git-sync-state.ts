@@ -108,14 +108,30 @@ export type NativeGitSyncConflict = {
   readonly remote: string | null
 }
 
+/**
+ * The last synchronization error. `attempt`, `message` and `recordedAt`
+ * describe the latest failed cycle; `conflict` is the last divergence that was
+ * verified on a fetched remote revision and has not been resolved since.
+ *
+ * A conflict is kept across later cycles that could not verify the remote
+ * (the remote was unreachable, a local error occurred): their error replaces
+ * `message`, while `conflict` and `conflictObservedAt` still describe the
+ * last observation, with the local, confirmed upstream and remote tips as
+ * they were then. It is replaced only by newly verified evidence (another
+ * observed divergence) and cleared by a verified resolution: the remote is
+ * back at the expected revision, the candidate is confirmed, or a remote
+ * revision is adopted.
+ */
 export type NativeGitSyncError = {
   /** The attempt that failed, if the error belongs to one. */
   readonly attempt: string | null
   /** Error text with URL credentials removed. */
   readonly message: string
   readonly recordedAt: string
-  /** The divergence that needs explicit resolution, when the error is one. */
+  /** The last verified divergence that needs explicit resolution, if any. */
   readonly conflict: NativeGitSyncConflict | null
+  /** When `conflict` was observed on the remote; `null` without one. */
+  readonly conflictObservedAt: string | null
 }
 
 export type NativeGitSyncStatus = {
@@ -169,6 +185,7 @@ const ErrorRecord = z.object({
   attempt: OID.nullable(),
   // Optional, so records written before conflicts were recorded stay readable.
   conflict: ConflictRecord.optional(),
+  conflictObservedAt: z.string().optional(),
   branch: z.string(),
   kind: z.literal("gitdb.syncError"),
   message: z.string(),
@@ -276,9 +293,12 @@ export class NativeGitSyncState {
     }
     const record = this.#parse(ErrorRecord, await this.#blob(id, ERROR_FILE), id)
     this.#assertTarget(record, id)
+    const conflict = record.conflict ?? null
     return {
       attempt: record.attempt,
-      conflict: record.conflict ?? null,
+      conflict,
+      conflictObservedAt:
+        conflict === null ? null : (record.conflictObservedAt ?? record.recordedAt),
       message: record.message,
       recordedAt: record.recordedAt,
     }
@@ -424,25 +444,45 @@ export class NativeGitSyncState {
     throw this.#settleFailure("abandon", attempt, result.stderr, inFlight)
   }
 
-  /** Durably records the last synchronization error, replacing the previous one. */
+  /**
+   * Durably records the last synchronization error, replacing the previous
+   * one. A new `conflict` is recorded as observed now. Without one, the
+   * previously recorded conflict is carried over unchanged when
+   * `keepConflict` is set (the cycle could not verify the remote, so the last
+   * observation still stands) and dropped otherwise.
+   */
   async recordError(input: {
     readonly attempt?: NativeGitPublicationAttempt | null
     readonly conflict?: NativeGitSyncConflict | null
+    readonly keepConflict?: boolean
     readonly message: string
   }): Promise<NativeGitSyncError> {
     await this.#ready()
+    const recordedAt = new Date().toISOString()
+    let conflict = input.conflict ?? null
+    let conflictObservedAt = conflict === null ? null : recordedAt
+    if (conflict === null && input.keepConflict === true) {
+      // An unreadable previous record has nothing to carry over.
+      const previous = await this.readLastError().catch(() => null)
+      conflict = previous?.conflict ?? null
+      conflictObservedAt = previous?.conflictObservedAt ?? null
+    }
     const error: NativeGitSyncError = {
       attempt: input.attempt?.id ?? null,
-      conflict: input.conflict ?? null,
+      conflict,
+      conflictObservedAt,
       message: redactCredentials(input.message),
-      recordedAt: new Date().toISOString(),
+      recordedAt,
     }
-    const { conflict, ...rest } = error
     const id = await this.#writeRecord(
       ERROR_FILE,
       {
-        ...rest,
-        ...(conflict === null ? {} : { conflict }),
+        attempt: error.attempt,
+        message: error.message,
+        recordedAt,
+        ...(conflict === null
+          ? {}
+          : { conflict, conflictObservedAt: conflictObservedAt ?? recordedAt }),
         branch: this.target.branch,
         kind: "gitdb.syncError",
         remoteKey: this.target.remoteKey,

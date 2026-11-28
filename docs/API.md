@@ -350,7 +350,7 @@ const status = await store.readSyncStatus()
 //   pending: true, pendingCommits: 3,
 //   inFlight: { id, candidate, expectedUpstream, recordedAt, target } | null,
 //   inFlightCommits: 2, queuedCommits: 1,
-//   lastError: { message, recordedAt, attempt, conflict } | null,
+//   lastError: { message, recordedAt, attempt, conflict, conflictObservedAt } | null,
 // }
 ```
 
@@ -473,7 +473,9 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
     attempt and all local commits are kept for explicit resolution; GitDB
     never forces, rebases, merges, replays SQL or discards. `divergence`
     classifies a moved remote (see below), `null` when the remote refused the
-    update or could not be read afterwards.
+    update or was back at the expected state when read afterwards. A stale
+    lease whose remote cannot be read afterwards is `indeterminate` instead:
+    without that evidence the candidate may have landed earlier.
   - `diverged`: reconciliation found the unresolved attempt's candidate in
     the remote history and settled just that candidate, but the remote has
     advanced past it while newer local commits are pending. The newer
@@ -484,10 +486,18 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
     verifies the candidate on the remote and confirms it without pushing.
   - `failed`: a local error, such as unreadable local state.
 
-  Each failure is also recorded as the durable `lastError`; a divergence is
-  recorded with it as `lastError.conflict` (`reason`, `local`, `upstream`,
-  `remote`), so `readSyncStatus()` reports it after a restart. A
-  confirmation clears it.
+  Each failure is also recorded as the durable `lastError` (`message`,
+  `recordedAt` and `attempt` of the latest failed cycle). A divergence
+  verified on a fetched remote revision is recorded with it as
+  `lastError.conflict` (`reason`, and the `local`, `upstream` and `remote`
+  tips as last observed, at `conflictObservedAt`), so `readSyncStatus()`
+  reports it after a restart and offline. A later cycle that cannot verify
+  the remote (unreachable, a local error) replaces `message` but keeps the
+  last verified `conflict` unchanged; only new verified evidence replaces it
+  (another observed divergence), and a verified resolution clears it: the
+  remote is found back at the expected revision, the candidate is
+  confirmed, `sync()` finds a clean cache's remote at its confirmed
+  upstream, or a remote revision is adopted.
 - **Reconciliation of uncertain publication.** Before an attempt whose push
   may already have landed is pushed again (it was resumed, for example after
   a restart or an `indeterminate` or `unrecorded` cycle, or a conflict is
@@ -564,7 +574,14 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
   - `conflict` (`remoteRewritten`, `remoteBranchMissing`, or
     `remoteAdvanced` when a local commit landed after the clean state was
     inspected): nothing is adopted, overwritten or discarded; the new local
-    commit stays pending.
+    commit stays pending. A verified `remoteRewritten` or
+    `remoteBranchMissing` is recorded as `lastError.conflict` without an
+    attempt and without moving the local or confirmed upstream ref, so it is
+    reported after a restart and the database keeps opening offline; the
+    confirmed tip still flushes as `confirmed`. The `remoteAdvanced` race only
+    shows local contention and is not recorded. Restoring the remote ref to
+    exactly the confirmed upstream (`upToDate`) or adopting a later
+    append-only advance clears the recorded conflict.
 
   When pending work could not be published because the remote moved,
   `sync()` reports the same `conflict` with `reason` (`remoteAdvanced`,
