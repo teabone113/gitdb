@@ -212,10 +212,26 @@ export async function pushWithLease(
  */
 export async function advanceLocalRef(
   git: NativeGitRunner,
-  input: { readonly commit: string; readonly expected: string | null; readonly ref: string },
+  input: {
+    readonly commit: string
+    readonly expected: string | null
+    readonly ref: string
+    /**
+     * A ref that must still be absent when `ref` is created (`expected` is
+     * `null`), verified under the same ref transaction. Its value is never changed.
+     */
+    readonly absent?: string
+  },
 ): Promise<void> {
-  const expected = input.expected ?? "0".repeat(input.commit.length)
-  const result = await git(["update-ref", input.ref, input.commit, expected])
+  const zero = "0".repeat(input.commit.length)
+  const expected = input.expected ?? zero
+  const result =
+    input.absent === undefined || input.expected !== null
+      ? await git(["update-ref", input.ref, input.commit, expected])
+      : await updateRefsAtomically(git, [
+          `update ${input.ref} ${input.commit} ${zero}`,
+          `verify ${input.absent} ${zero}`,
+        ])
   if (result.exitCode === 0) {
     return
   }
@@ -234,9 +250,33 @@ export async function advanceLocalRef(
       `native Git local commit was rejected because another writer on this cache holds the lock on ${input.ref} (for example a synchronous publication in progress); nothing was committed`,
     )
   }
+  if (input.absent !== undefined && REF_VALUE_MISMATCH.test(result.stderr)) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because ${input.absent} was recorded while ${input.ref} was being created (for example by a remote bootstrap on this cache); nothing was committed, reopen the database`,
+    )
+  }
   throw new GitDbStorageError(
     `native Git could not advance ${input.ref}: ${result.stderr.trim() || `exit ${result.exitCode}`}`,
   )
+}
+
+/**
+ * Applies `git update-ref --stdin` commands as one ref transaction: every
+ * verified ref is locked and checked before any ref is written, and nothing is
+ * written if any check fails. Callers keep each transaction to a single ref
+ * write, because the files backend installs several writes one after another
+ * once they are prepared, so an interrupted multi-write commit is not atomic.
+ */
+export async function updateRefsAtomically(
+  git: NativeGitRunner,
+  commands: readonly string[],
+): Promise<{ readonly exitCode: number; readonly stderr: string }> {
+  return await git(["update-ref", "--stdin"], { input: `${commands.join("\n")}\n` })
+}
+
+/** Git refused a ref transaction because a ref does not hold the verified value. */
+export function isRefValueMismatch(stderr: string): boolean {
+  return REF_VALUE_MISMATCH.test(stderr)
 }
 
 /**

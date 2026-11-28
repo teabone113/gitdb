@@ -252,7 +252,15 @@ Opening and bootstrapping:
     confirmed upstream revision, keeping every unrelated file of the branch.
     Fails with `NativeGitLocalStateMissingError` when the remote cannot be
     fetched (`"remoteUnavailable"`, for example offline) or has no such branch
-    (`"remoteBranchAbsent"`); nothing is written.
+    (`"remoteBranchAbsent"`); nothing is written. The fetch lands in a
+    private staging ref (`refs/gitdb/local/<remote key>/bootstrap/...`,
+    deleted afterwards; leftovers older than a day are removed). The upstream
+    revision and then the local ref are installed by two compare-and-swap ref
+    updates that each require the local ref to be absent, so a bootstrap that
+    loses to another bootstrap or to a local initialization on the same cache
+    opens the winner's state and never changes its recorded upstream. If a
+    bootstrap is interrupted between the two, the cache records an upstream
+    revision without local state: reopen with `bootstrap: "remote"` to finish.
   - `"initialize"`: start a new, empty local database with no network
     operation, for example offline or for a branch that does not exist yet.
     No upstream revision is recorded, so the database's upstream expectation
@@ -260,10 +268,14 @@ Opening and bootstrapping:
     remote branch, and is rejected rather than replace a branch that exists.
     Refused (`"upstreamRecorded"`) when the cache already records an upstream
     revision for this remote and branch; bootstrap from the remote instead.
+    Its first commit creates the local ref only while no upstream revision is
+    recorded; if a concurrent remote bootstrap recorded one first, the commit
+    is rejected with `NativeGitLocalRefConflictError` and nothing is created.
 - `NativeGitLocalStateCorruptError` means local state exists but cannot be
   read: the local ref is unparsable, points at a missing or non-commit object,
-  or its committed manifest or journal is missing or malformed (including
-  database files without a manifest). It is never treated as missing: no
+  its committed manifest or journal is missing or malformed (including
+  database files without a manifest), or an object of a committed visible
+  snapshot file is missing from the cache. It is never treated as missing: no
   bootstrap policy fetches, initializes or moves the ref, and a `sync` open of
   the same cache is refused as well. The ref is left as found for inspection.
 - `bootstrap` applies only to `publication: "localFirst"`; `"remote"` or

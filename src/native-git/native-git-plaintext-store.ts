@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -43,6 +44,7 @@ import {
 import {
   advanceLocalRef,
   isRefLockContention,
+  isRefValueMismatch,
   lockRefAt,
   NativeGitLocalRefConflictError,
   NativeGitLocalStateCorruptError,
@@ -53,6 +55,7 @@ import {
   pushWithLease,
   type RefLock,
   readCommitRef,
+  updateRefsAtomically,
   writeCandidateCommit,
 } from "./native-git-publication.js"
 
@@ -72,6 +75,8 @@ const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
 const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
+/** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
+const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
 /**
  * Git configuration for every command that writes local-first objects or the
  * local committed ref: loose objects and the ref are fsynced before Git reports
@@ -490,7 +495,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // update can advance in-memory state without any further fallible step.
       const next = await this.#listTree(commit)
       if (this.#mode === "localFirst") {
+        // A new local database (initialized, never bootstrapped) is created only
+        // while no upstream revision is recorded, so it can never pair with a
+        // revision another handle fetched from the remote meanwhile.
         await advanceLocalRef(git, {
+          absent: this.#upstreamRef(),
           commit,
           expected: base?.commit ?? null,
           ref: this.#localRef(),
@@ -689,50 +698,108 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
   }
 
+  /**
+   * Fetches the remote branch into a staging ref private to this attempt, then
+   * installs it in two compare-and-swap ref transactions that each write one
+   * ref, so no interruption or race leaves an inconsistent authority:
+   *
+   * 1. Record the upstream revision, only while the local committed ref is
+   *    still absent and the upstream ref still holds the value read before.
+   * 2. Create the local committed ref at the same revision, only while it is
+   *    still absent and the upstream ref still holds that revision.
+   *
+   * Between the two, the cache records an upstream revision without local
+   * state: reopening with `bootstrap: "remote"` completes the bootstrap, and
+   * local initialization is refused. A handle that loses either step (another
+   * bootstrap or a local initialization on this cache won) writes nothing more
+   * and opens the winner's local state; neither the fetch nor an absent remote
+   * branch ever changes the confirmed upstream revision of a winning handle.
+   */
   async #bootstrapFromRemote(): Promise<string> {
-    let upstream: string | null
+    const staging = await this.#stagingRef()
     try {
-      upstream = await this.#fetch()
-    } catch (error: unknown) {
-      throw this.#missing(
-        "remoteUnavailable",
-        `bootstrapping from the remote failed: ${error instanceof Error ? error.message : String(error)}`,
-        error,
-      )
+      let fetched: string | null
+      try {
+        fetched = await this.#fetch(staging)
+      } catch (error: unknown) {
+        throw this.#missing(
+          "remoteUnavailable",
+          `bootstrapping from the remote failed: ${error instanceof Error ? error.message : String(error)}`,
+          error,
+        )
+      }
+      if (fetched === null) {
+        const winner = await this.#readLocalStateRef(this.#localRef())
+        if (winner !== null) {
+          return winner
+        }
+        throw this.#missing(
+          "remoteBranchAbsent",
+          `the remote has no branch ${this.#branch} to bootstrap from; open it with bootstrap: "initialize" to start a new local database`,
+        )
+      }
+      return await this.#installBootstrap(fetched)
+    } finally {
+      await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", staging], {
+        gitBinary: this.#gitBinary,
+      }).catch(() => undefined)
     }
-    if (upstream === null) {
-      throw this.#missing(
-        "remoteBranchAbsent",
-        `the remote has no branch ${this.#branch} to bootstrap from; open it with bootstrap: "initialize" to start a new local database`,
-      )
-    }
-    const seeded = await runGitAllowFailure(
-      [
-        ...LOCAL_WRITE_CONFIG,
-        "--git-dir",
-        this.#cacheDir,
-        "update-ref",
-        this.#localRef(),
-        upstream,
-        "0".repeat(upstream.length),
-      ],
-      { gitBinary: this.#gitBinary },
-    )
-    if (seeded.exitCode === 0) {
-      return upstream
-    }
-    const winner = await this.#readLocalStateRef(this.#localRef())
-    if (winner === null) {
-      if (isRefLockContention(seeded.stderr)) {
+  }
+
+  async #installBootstrap(commit: string): Promise<string> {
+    const local = this.#localRef()
+    const upstreamRef = this.#upstreamRef()
+    const zero = "0".repeat(commit.length)
+    const git = this.#gitRunner(LOCAL_WRITE_CONFIG)
+    const recorded = await this.#readLocalStateRef(upstreamRef)
+    const steps = [
+      [`update ${upstreamRef} ${commit} ${recorded ?? zero}`, `verify ${local} ${zero}`],
+      [`update ${local} ${commit} ${zero}`, `verify ${upstreamRef} ${commit}`],
+    ]
+    for (const step of steps) {
+      const result = await updateRefsAtomically(git, step)
+      if (result.exitCode === 0) {
+        continue
+      }
+      const winner = await this.#readLocalStateRef(local)
+      if (winner !== null) {
+        return winner
+      }
+      if (isRefLockContention(result.stderr) || isRefValueMismatch(result.stderr)) {
         throw new NativeGitLocalRefConflictError(
-          `native Git could not create ${this.#localRef()} because another writer on this cache holds its lock (for example a synchronous publication in progress); reopen the database`,
+          `native Git could not create ${local} because another writer on this cache is updating it or its upstream revision (for example a concurrent bootstrap or a synchronous publication in progress); reopen the database: ${result.stderr.trim()}`,
         )
       }
       throw new GitDbStorageError(
-        `native Git could not create the local committed ref for ${this.#branch}: ${seeded.stderr.trim()}`,
+        `native Git could not create the local committed ref for ${this.#branch}: ${result.stderr.trim()}`,
       )
     }
-    return winner
+    return commit
+  }
+
+  /**
+   * A new staging ref for one bootstrap fetch, beside the local committed ref:
+   * `refs/gitdb/local/<remote key>/bootstrap/<time>-<nonce>/<branch>`. Each
+   * attempt deletes its own; staging refs older than a day, left by an
+   * interrupted process, are removed first (compare-and-swap, best effort).
+   */
+  async #stagingRef(): Promise<string> {
+    const namespace = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/bootstrap/`
+    const listed = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "for-each-ref", "--format=%(objectname) %(refname)", namespace],
+      { gitBinary: this.#gitBinary },
+    )
+    const now = Date.now()
+    for (const line of listed.exitCode === 0 ? listed.stdout.toString("utf8").split("\n") : []) {
+      const [oid, ref] = line.split(" ")
+      const created = Number.parseInt(ref?.slice(namespace.length) ?? "", 10)
+      if (oid !== undefined && ref !== undefined && now - created > STAGING_REF_STALE_MS) {
+        await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", ref, oid], {
+          gitBinary: this.#gitBinary,
+        }).catch(() => undefined)
+      }
+    }
+    return `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#branch}`
   }
 
   #missing(
@@ -788,24 +855,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
   }
 
-  async #fetch(): Promise<string | null> {
+  /**
+   * Fetches the remote branch into `destination` (by default the upstream ref,
+   * as in Phase 1 sync reads) and returns the fetched commit, or `null` when
+   * the remote has no such branch.
+   */
+  async #fetch(destination: string = this.#upstreamRef()): Promise<string | null> {
     if (this.#fetches === null) {
-      await this.#fetchRef()
-      return await this.#resolveRef(this.#upstreamRef())
+      await this.#fetchRef(destination)
+      return await this.#resolveRef(destination)
     }
-    return await this.#fetchWithDiagnostics(this.#fetches)
+    return await this.#fetchWithDiagnostics(this.#fetches, destination)
   }
 
-  async #fetchWithDiagnostics(fetches: NativeGitFetchEvidence[]): Promise<string | null> {
+  async #fetchWithDiagnostics(
+    fetches: NativeGitFetchEvidence[],
+    destination: string,
+  ): Promise<string | null> {
     const previousCommit = await this.#resolveRef(this.#upstreamRef())
     const cachedObjectsBefore = await this.#countCachedObjects()
     const traceDir = await mkdtemp(join(tmpdir(), "gitdb-native-fetch-"))
     const packTrace = join(traceDir, "received.pack")
     try {
       // Git copies the pack exactly as received from the transport into this file.
-      await this.#fetchRef({ GIT_TRACE_PACKFILE: packTrace })
+      await this.#fetchRef(destination, { GIT_TRACE_PACKFILE: packTrace })
       const received = await receivedPackStats(packTrace)
-      const commit = await this.#resolveRef(this.#upstreamRef())
+      const commit = await this.#resolveRef(destination)
       fetches.push({
         cachedObjectsAfter: await this.#countCachedObjects(),
         cachedObjectsBefore,
@@ -820,7 +895,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
   }
 
-  async #fetchRef(env: NodeJS.ProcessEnv = {}): Promise<void> {
+  async #fetchRef(destination: string, env: NodeJS.ProcessEnv = {}): Promise<void> {
     const result = await runGitAllowFailure(
       [
         "--git-dir",
@@ -831,7 +906,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         "--quiet",
         "--",
         this.#remote,
-        `+refs/heads/${this.#branch}:${this.#upstreamRef()}`,
+        `+refs/heads/${this.#branch}:${destination}`,
       ],
       { env, gitBinary: this.#gitBinary },
     )
@@ -841,7 +916,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
         )
       }
-      await this.#git(["update-ref", "-d", this.#upstreamRef()])
+      await this.#git(["update-ref", "-d", destination])
     }
   }
 
@@ -865,12 +940,33 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return { blobs, commit }
   }
 
+  /**
+   * Reads a file of the pinned tree. In `localFirst` mode a file the tree lists
+   * whose object cannot be read from the cache (missing, or not a blob) is
+   * reported as corrupt local committed state; sync reads are unchanged.
+   */
   async #readNullable(tree: PinnedTree | null, path: string): Promise<string | null> {
     const blob = tree?.blobs.get(path)
     if (blob === undefined) {
       return null
     }
-    return (await this.#git(["cat-file", "blob", blob])).stdout.toString("utf8")
+    if (this.#mode !== "localFirst") {
+      return (await this.#git(["cat-file", "blob", blob])).stdout.toString("utf8")
+    }
+    const result = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "cat-file", "blob", blob],
+      { gitBinary: this.#gitBinary },
+    )
+    if (result.exitCode !== 0) {
+      throw this.#corrupt(
+        tree,
+        `its ${path} object ${blob} cannot be read from the cache`,
+        new GitDbStorageError(
+          `git cat-file failed with exit code ${result.exitCode}: ${result.stderr.trim()}`,
+        ),
+      )
+    }
+    return result.stdout.toString("utf8")
   }
 
   async #resolveRef(ref: string): Promise<string | null> {

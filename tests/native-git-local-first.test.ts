@@ -1195,6 +1195,242 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       expect(error).toBeInstanceOf(NativeGitLocalStateMissingError)
       expect(error).toMatchObject({ reason: "upstreamRecorded" })
       await expect(store(remote, cache).readRevisions()).resolves.toEqual({ local: null, upstream })
+
+      // Then: remote bootstrap completes on the recorded upstream revision.
+      await GitDb.open({ store: store(remote, cache, { bootstrap: "remote" }) })
+      const recovered = await store(remote, cache).readRevisions()
+      expect(recovered.upstream).toBe(upstream)
+      await expect(
+        cacheGit(cache, [
+          "merge-base",
+          "--is-ancestor",
+          upstream ?? fail(),
+          recovered.local ?? fail(),
+        ]),
+      ).resolves.toBe("")
+    })
+
+    /** Holds every `git fetch` of a wrapper until released, so a bootstrap can be raced deterministically. */
+    async function heldFetch() {
+      const git = await gitWrapper({
+        hold: {
+          pattern: "*' fetch '*",
+          script: 'touch "$0.entered"; while [ -e "$0.hold" ]; do sleep 0.05; done',
+        },
+      })
+      await git.arm("hold")
+      await writeFile(`${git.binary}.hold`, "")
+      return {
+        binary: git.binary,
+        entered: async () => await waitForFile(`${git.binary}.entered`),
+        release: async () => {
+          await git.disarm("hold")
+          await rm(`${git.binary}.hold`)
+        },
+      }
+    }
+
+    async function stagingRefs(cache: string): Promise<string> {
+      return await cacheGit(cache, ["for-each-ref", "--format=%(refname)", LOCAL_NAMESPACE])
+    }
+
+    it("keeps an initialized local database and its absent upstream when a held remote bootstrap finishes later", async () => {
+      // Given: an existing remote database, and a remote bootstrap held after it found no local state.
+      const remote = await bareRemote(UNRELATED_FILES)
+      await seedSchema(
+        await GitDb.open({
+          store: store(remote, await cacheDir(), { publication: "sync" }),
+          syncSchema: true,
+          tables: TABLES,
+        }),
+      )
+      const remoteHead = await remote.head()
+      const cache = await cacheDir()
+      const fetch = await heldFetch()
+      const bootstrapping = GitDb.open({
+        store: store(remote, cache, { bootstrap: "remote", gitBinary: fetch.binary }),
+        tables: TABLES,
+      })
+      await fetch.entered()
+
+      // When: another store on the same cache initializes offline and acknowledges an insert.
+      const initialized = await GitDb.open({
+        store: store(remote, cache, { bootstrap: "initialize" }),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await initialized.table(TeamTable).insert({ id: "n1", name: "New local" })
+      const revisions = await store(remote, cache).readRevisions()
+      expect(revisions).toEqual({
+        local: expect.stringMatching(/^[0-9a-f]{40,64}$/),
+        upstream: null,
+      })
+      const acknowledged = await committedState(initialized)
+
+      // When: the held fetch is released and the bootstrap finishes.
+      await fetch.release()
+      const late = await bootstrapping
+
+      // Then: the late bootstrap opens the initialized database with the acknowledged row,
+      // and the cache still records no upstream revision for it.
+      expect(await committedState(late)).toEqual(acknowledged)
+      expect(acknowledged.teams).toEqual([{ id: "n1", name: "New local" }])
+      await expect(store(remote, cache).readRevisions()).resolves.toEqual(revisions)
+      await expect(stagingRefs(cache)).resolves.toBe(store(remote, cache).localCommittedRef)
+
+      // Then: the absent, create-only upstream expectation still cannot replace the remote branch.
+      const push = pushWithLease(
+        async (args, options = {}) =>
+          await runGitAllowFailure(["--git-dir", cache, ...args], options),
+        {
+          branch: "main",
+          commit: revisions.local ?? fail(),
+          expected: revisions.upstream,
+          remote: remote.url,
+        },
+      )
+      await expect(push).rejects.toBeInstanceOf(NativeGitRefConflictError)
+      await expect(remote.head()).resolves.toBe(remoteHead)
+    })
+
+    it.each([
+      {
+        change: async (remote: BareGitHubRemote) => {
+          await remote.commitFiles({ "docs/later.md": "later\n" }, "remote moved")
+        },
+        name: "moved",
+      },
+      {
+        change: async (remote: BareGitHubRemote) => {
+          await runGit(["--git-dir", remote.gitDir, "update-ref", "-d", "refs/heads/main"])
+        },
+        name: "deleted",
+      },
+    ])("keeps the winning bootstrap's upstream when a late competing fetch sees the branch $name", async ({
+      change,
+    }) => {
+      // Given: a remote bootstrap held in its fetch while another bootstrap on the cache wins.
+      const remote = await bareRemote()
+      await seedSchema(
+        await GitDb.open({
+          store: store(remote, await cacheDir(), { publication: "sync" }),
+          syncSchema: true,
+          tables: TABLES,
+        }),
+      )
+      const cache = await cacheDir()
+      const fetch = await heldFetch()
+      const late = GitDb.open({
+        store: store(remote, cache, { bootstrap: "remote", gitBinary: fetch.binary }),
+        tables: TABLES,
+      })
+      await fetch.entered()
+      const winner = await GitDb.open({
+        store: store(remote, cache, { bootstrap: "remote" }),
+        tables: TABLES,
+      })
+      const won = await store(remote, cache).readRevisions()
+      expect(won).toEqual({ local: await remote.head(), upstream: await remote.head() })
+
+      // When: the remote branch changes and the held fetch completes.
+      await change(remote)
+      await fetch.release()
+      const opened = await late
+
+      // Then: the late handle opens the winner's state and the upstream revision is unchanged.
+      expect(await committedState(opened)).toEqual(await committedState(winner))
+      await expect(store(remote, cache).readRevisions()).resolves.toEqual(won)
+      await expect(stagingRefs(cache)).resolves.toBe(
+        [store(remote, cache).localCommittedRef, upstreamRefOf(store(remote, cache))]
+          .sort()
+          .join("\n"),
+      )
+    })
+
+    it("refuses to create an initialized database once a bootstrap recorded an upstream revision", async () => {
+      // Given: a local initialization that passed its open check, held before its first commit.
+      const remote = await bareRemote()
+      await seedSchema(
+        await GitDb.open({
+          store: store(remote, await cacheDir(), { publication: "sync" }),
+          syncSchema: true,
+          tables: TABLES,
+        }),
+      )
+      const head = await remote.head()
+      const cache = await cacheDir()
+      const git = await gitWrapper({
+        hold: {
+          pattern: "*' hash-object '*",
+          script: 'touch "$0.entered"; while [ -e "$0.hold" ]; do sleep 0.05; done',
+        },
+      })
+      await git.arm("hold")
+      await writeFile(`${git.binary}.hold`, "")
+      const initializing = GitDb.open({
+        store: store(remote, cache, { bootstrap: "initialize", gitBinary: git.binary }),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await waitForFile(`${git.binary}.entered`)
+
+      // When: a remote bootstrap records its upstream revision (its first install step) meanwhile.
+      await cacheGit(cache, [
+        "fetch",
+        "--quiet",
+        remote.url,
+        `+refs/heads/main:${upstreamRefOf(store(remote, cache))}`,
+      ])
+      await git.disarm("hold")
+      await rm(`${git.binary}.hold`)
+
+      // Then: the initialization is rejected without creating an unrelated local database.
+      await expect(initializing).rejects.toBeInstanceOf(NativeGitLocalRefConflictError)
+      await expect(store(remote, cache).readRevisions()).resolves.toEqual({
+        local: null,
+        upstream: head,
+      })
+
+      // Then: reopening with remote bootstrap completes the interrupted bootstrap consistently.
+      await GitDb.open({ store: store(remote, cache, { bootstrap: "remote" }) })
+      await expect(store(remote, cache).readRevisions()).resolves.toEqual({
+        local: head,
+        upstream: head,
+      })
+    })
+
+    it.each([
+      { name: "manifest", path: "gitdb/v1/manifest.json" },
+      { name: "visible snapshot", path: "gitdb/v1/teams/schema.json" },
+    ])("reports an unreadable local $name object as corrupt local state", async ({ path }) => {
+      // Given: a locally initialized database whose committed $name blob is removed from the cache.
+      const remote = await emptyRemote()
+      const cache = await cacheDir()
+      const target = store(remote, cache, { bootstrap: "initialize" })
+      const db = await GitDb.open({
+        snapshotPolicy: EVERY_MUTATION,
+        store: target,
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await seedSchema(db)
+      const blob = await cacheGit(cache, ["rev-parse", `${target.localCommittedRef}:${path}`])
+      await rm(join(cache, "objects", blob.slice(0, 2), blob.slice(2)))
+      const revisions = await store(remote, cache).readRevisions()
+      const git = await gitWrapper()
+
+      // When: the database is reopened.
+      const error = await GitDb.open({
+        store: store(remote, cache, { bootstrap: "none", gitBinary: git.binary }),
+        tables: TABLES,
+      }).catch((caught: unknown) => caught)
+
+      // Then: it is reported as corrupt, with the Git failure as cause, offline and unchanged.
+      expect(error).toBeInstanceOf(NativeGitLocalStateCorruptError)
+      expect(String(error)).toContain(blob)
+      expect((error as Error).cause).toBeInstanceOf(GitDbStorageError)
+      expect(await git.networkCalls()).toEqual([])
+      await expect(store(remote, cache).readRevisions()).resolves.toEqual(revisions)
     })
 
     it("keeps an absent upstream expectation so a new local database cannot overwrite an existing remote", async () => {
@@ -1472,6 +1708,11 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
     }
   }
 })
+
+/** The local-first upstream ref of a store, beside its local committed ref. */
+function upstreamRefOf(target: NativeGitPlaintextStore): string {
+  return target.localCommittedRef.replace(/\/heads\/main$/, "/upstream/main")
+}
 
 async function waitForFile(path: string, timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
