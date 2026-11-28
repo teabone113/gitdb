@@ -16,6 +16,9 @@ network round trip and Git commit time because the repository is the database.
   (#20, local and live): [local-first/README.md](local-first/README.md), with
   the backend and publication-mode test matrix in
   [local-first/TEST_MATRIX.md](local-first/TEST_MATRIX.md)
+- Phase 3 revision-aware release gates, the Phase 1 profiles rerun against
+  Phase 1 sync and Phase 2 local-first, and the 1/4/16-writer coordination
+  workload (#13, local and live): [revision-aware/README.md](revision-aware/README.md)
 
 ## Commands
 
