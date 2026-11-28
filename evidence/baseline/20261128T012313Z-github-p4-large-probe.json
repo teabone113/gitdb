@@ -1,0 +1,139 @@
+{
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpuCount": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitHead": "4a6effde81780d1a5a0afd5aa0c9614593fbc3ca",
+    "node": "v22.12.0",
+    "octokitRest": "22.0.1",
+    "platform": "darwin",
+    "productionCodeMatchesBaseline": true,
+    "release": "27.2.0",
+    "totalMemoryGiB": 16
+  },
+  "fixture": {
+    "commitCount": 10,
+    "commitSha": "9f283846955267b3801301eeaf87908f141a84c7",
+    "manifestSequence": 10,
+    "seedMs": 1725784.367208,
+    "statements": 10,
+    "id": "p4-large-probe",
+    "commits": 10,
+    "description": "100,000 rows, 10 commits: probes the REST store's large-snapshot limit (pages exceed 1 MB).",
+    "probe": true,
+    "rows": 100000
+  },
+  "run": {
+    "baselineSha": "d5f4ca27702904539a7c1f1a3b70d2fac5cf5063",
+    "credentialSource": "gh auth token (in-process)",
+    "prefix": "gitdb/v1",
+    "runId": "20261128T012313Z",
+    "samplePlan": {
+      "cold": 1,
+      "hot": 200,
+      "hotWarmup": 20,
+      "paceMs": 5000,
+      "replay": 3,
+      "replayLongHistory": 1,
+      "warm": 10,
+      "writes": {
+        "1": 7,
+        "10": 5,
+        "100": 3
+      }
+    },
+    "snapshotPolicy": {
+      "mode": "everyMutation"
+    },
+    "startedAt": "2026-11-28T01:51:59.378Z",
+    "target": "github",
+    "finishedAt": "2026-11-28T01:52:10.398Z"
+  },
+  "workloads": {
+    "coldOpen": {
+      "samples": [
+        {
+          "error": "SyntaxError: Unexpected end of JSON input",
+          "ok": false,
+          "requests": [
+            {
+              "ms": 383.33387500000003,
+              "operation": "contents.read",
+              "requestBytes": 0,
+              "responseBytes": 1813,
+              "status": 200,
+              "storeMethod": "readManifest",
+              "wireContentLength": 1813,
+              "contentsKind": "manifest"
+            },
+            {
+              "ms": 472.683042,
+              "operation": "contents.read",
+              "requestBytes": 0,
+              "responseBytes": 1154,
+              "status": 200,
+              "storeMethod": "readVisibleSnapshot",
+              "wireContentLength": 1154,
+              "contentsKind": "snapshot-checkpoint"
+            },
+            {
+              "ms": 319.74304200000006,
+              "operation": "contents.read",
+              "requestBytes": 0,
+              "responseBytes": 3934,
+              "status": 200,
+              "storeMethod": "readVisibleSnapshot",
+              "wireContentLength": 3934,
+              "contentsKind": "prefix-listing"
+            },
+            {
+              "ms": 311.13029200000005,
+              "operation": "contents.read",
+              "requestBytes": 0,
+              "responseBytes": 1276,
+              "status": 200,
+              "storeMethod": "readVisibleSnapshot",
+              "wireContentLength": 1276,
+              "contentsKind": "table-schema"
+            },
+            {
+              "ms": 297.234375,
+              "operation": "contents.read",
+              "requestBytes": 0,
+              "responseBytes": 1298,
+              "status": 200,
+              "storeMethod": "readVisibleSnapshot",
+              "wireContentLength": 1298,
+              "contentsKind": "table-page-index"
+            },
+            {
+              "ms": 356.183667,
+              "operation": "contents.read",
+              "requestBytes": 0,
+              "responseBytes": 1185,
+              "status": 200,
+              "storeMethod": "readVisibleSnapshot",
+              "wireContentLength": 1185,
+              "contentsKind": "table-page"
+            }
+          ],
+          "processMs": 2354.4060830001254
+        }
+      ]
+    }
+  },
+  "remote": {
+    "branch": "gitdb-baseline/20261128T012313Z/p4-large-probe",
+    "fullName": "teabone113/gitdb_store",
+    "private": true,
+    "refSha": "9f283846955267b3801301eeaf87908f141a84c7",
+    "refStatus": 200,
+    "owner": "teabone113",
+    "push": {
+      "lsRemote": "9f283846955267b3801301eeaf87908f141a84c7",
+      "pushMs": 7730.768875000067
+    },
+    "repo": "gitdb_store"
+  }
+}

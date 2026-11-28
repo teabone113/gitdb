@@ -44,6 +44,7 @@
       "!dist",
       "!coverage",
       "!evidence",
+      "!.gitdb",
       "!.gitdb-example-public",
       "!.claude",
       "!.omc",
