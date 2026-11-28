@@ -190,6 +190,8 @@ export async function pushWithLease(
     readonly commit: string
     readonly expected: string | null
     readonly remote: string
+    /** Exact-base transactions require a ref update, even when the remote already has the candidate. */
+    readonly requireUpdate?: boolean
   },
 ): Promise<void> {
   const ref = `refs/heads/${input.branch}`
@@ -204,6 +206,11 @@ export async function pushWithLease(
   ])
   const status = refStatus(result.stdout.toString("utf8"), ref)
   const detail = redactCredentials((status?.summary ?? result.stderr).trim())
+  if (input.requireUpdate === true && status?.flag === "=" && result.exitCode === 0) {
+    throw new NativeGitRefConflictError(
+      `native Git publication to ${input.branch} did not update the ref: the remote already holds the candidate`,
+    )
+  }
   if (status?.flag === "!") {
     if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
       throw new NativeGitRefConflictError(

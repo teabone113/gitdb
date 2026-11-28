@@ -779,9 +779,11 @@ result.revision // the revision actually installed
     tree entry byte-identical. It is materialized as a cold open would before
     it is offered, then published with one leased push conditioned on that
     tip (`--force-with-lease=<ref>:<tip>`, create-if-absent for an absent
-    branch). The handle serves it, and the cache confirms it, only after the
-    remote acknowledged it (`getRevision().initialization.base` is the tip it
-    was built on).
+    branch). Each attempt has its own candidate commit identity, even when
+    the database files and base match another attempt. A successful
+    initialization requires acknowledgement of an actual ref update. The
+    handle then serves the acknowledged candidate
+    (`getRevision().initialization.base` is the tip it was built on).
   - A moved ref fails with `GitDbRevisionConflictError` (`ref`,
     `expectedRevision`, and `observed`: what a fetch after the rejection saw,
     or `status: "unknown"`; it does not attest to the revision at the instant

@@ -586,14 +586,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     const segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
     const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
+    // Recovery must distinguish independent attempts even when their base, files,
+    // author and commit timestamp are identical.
+    const summary =
+      candidate.mutations.length === 0
+        ? "gitdb remote plaintext initialize"
+        : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
     const commit = await writeCandidateCommit(git, {
       base: base.revision,
       entries: this.#batchEntries({ ...candidate }, segments),
       env: this.#commitEnv,
-      message:
-        candidate.mutations.length === 0
-          ? "gitdb remote plaintext initialize"
-          : `gitdb remote plaintext batch ${candidate.manifest.sequence}`,
+      message: `${summary}\n\nGitDB-Attempt: ${randomBytes(16).toString("hex")}`,
     })
     let staging: string | null = await this.#stagingRef("candidate", this.#revisionRefs.root)
     const held = await updateRefsAtomically(git, [`create ${staging} ${commit}`])
@@ -677,6 +680,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           commit,
           expected,
           remote: this.#remote,
+          requireUpdate: true,
         })
       })
     } catch (error: unknown) {

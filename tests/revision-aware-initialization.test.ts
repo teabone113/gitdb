@@ -19,6 +19,10 @@ import {
   type NativeGitPlaintextStore,
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
+import {
+  NativeGitRefConflictError,
+  pushWithLease,
+} from "../src/native-git/native-git-publication.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { gitControl } from "./support/git-control.js"
 import {
@@ -326,6 +330,48 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     const reopened = await GitDb.open({ initialize: "ifMissing", store: store() })
     expect(reopened.getRevision()?.revision).toBe(head)
     expect(await control.pushes()).toHaveLength(1)
+  })
+
+  it("distinguishes identical initialization attempts and requires an actual leased update", async () => {
+    const remote = await lab.remote()
+    await deleteBranch(remote)
+    const cache = await lab.cacheDir()
+    const first = await authoritative(remote, cache).pinRevision({ freshness: "validate" })
+    const second = await authoritative(remote, await lab.cacheDir()).pinRevision({
+      freshness: "validate",
+    })
+    const now = "2026-01-01T00:00:00.000Z"
+    vi.stubEnv("GIT_AUTHOR_DATE", now)
+    vi.stubEnv("GIT_COMMITTER_DATE", now)
+    try {
+      const candidate = {
+        manifest: { createdAt: now, logSegments: [], sequence: 0, updatedAt: now, version: 1 },
+        mutations: [],
+      } as const
+      const winner = await first.stage?.(candidate)
+      const loser = await second.stage?.(candidate)
+      if (winner === undefined || loser === undefined) throw new Error("missing stage capability")
+
+      expect(winner.revision).not.toBe(loser.revision)
+      const confirmed = await winner.publish()
+      await confirmed.confirm()
+      await expect(loser.publish()).rejects.toBeInstanceOf(GitDbRevisionConflictError)
+      await loser.discard()
+      await expect(
+        pushWithLease(async (args) => await runGitAllowFailure(["--git-dir", cache, ...args]), {
+          branch: remote.branch,
+          commit: winner.revision,
+          expected: null,
+          remote: remote.url,
+          requireUpdate: true,
+        }),
+      ).rejects.toBeInstanceOf(NativeGitRefConflictError)
+      expect(await remote.head()).toBe(winner.revision)
+    } finally {
+      vi.unstubAllEnvs()
+      await first.release()
+      await second.release()
+    }
   })
 
   describe("initialized databases interchange with every existing writer", () => {
