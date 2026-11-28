@@ -9,7 +9,7 @@ lists and frames each response by its declared size.
 ## Setup
 
 - **Before:** `d955a8fcabaf54d51585edbe32201a20bfda8146` (Phase 1 merge), built from a clean export.
-- **After:** `754491c`.
+- **After:** `754491c` in the recorded evidence. The integrated `5197248` has the same Git tree. A follow-up smoke run at 10 and 100 segments confirmed the same process counts after the error-handling fixes.
 - **Environment:** Apple M1 Pro (8 cores), 16 GiB, macOS (Darwin 27.2.0), Node v22.12.0, git 2.54.0 (Apple Git-157).
 - **Fixtures:** 100 rows written as 10, 100 and 1,000 journal segments using the #3 commit plan (`commitPlan({ rows: 100, commits: N })`). There is no visible snapshot, so every open replays the whole journal. Each fixture is one commit in a temporary bare remote reached over `file://`. No network remote, credentials or user Git configuration were used.
 - **Cache and policy:** both implementations open the same remote through the same bare cache. One fetch primed the cache before any sample, so every sample fetch is a no-op against an unchanged ref. The snapshot policy (`interval`, 10⁹ mutations) was the same for both.
@@ -23,7 +23,7 @@ lists and frames each response by its declared size.
 COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm build
 node scripts/compare/run-replay-local.mjs \
   --before <base-checkout>/dist --before-rev d955a8fcabaf54d51585edbe32201a20bfda8146 \
-  --after dist --after-rev 754491c \
+  --after dist --after-rev 5197248 \
   --sizes 10,100,1000 --samples 15,11,7 --out evidence/replay/20261128-local.json
 ```
 
