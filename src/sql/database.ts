@@ -29,6 +29,45 @@ export function databaseFromSnapshot(snapshot: VisibleDatabaseSnapshot): AlaSqlD
   return db
 }
 
+const AlaSqlColumnDefinitionSchema = z.object({
+  columnid: z.string().min(1),
+  dbtypeid: z.string().optional(),
+})
+
+const AlaSqlTableDefinitionsSchema = z.record(
+  z.string(),
+  z.object({ columns: z.array(AlaSqlColumnDefinitionSchema), data: z.array(z.unknown()) }),
+)
+
+/**
+ * Copies every table's columns (with their declared types) and rows into a new
+ * database. Rows are copied one level deep, so mutations staged on the clone
+ * never touch the source rows that concurrent readers query. Table-level
+ * constraints are not carried over, matching visible snapshot restore.
+ */
+export function cloneDatabase(source: AlaSqlDatabase): AlaSqlDatabase {
+  const clone = createDatabase()
+  const tables = AlaSqlTableDefinitionsSchema.parse(source.tables)
+  for (const [name, table] of Object.entries(tables)) {
+    const columns = table.columns
+      .map((column) =>
+        column.dbtypeid === undefined || column.dbtypeid === ""
+          ? column.columnid
+          : `${column.columnid} ${column.dbtypeid}`,
+      )
+      .join(", ")
+    execOn(clone, `CREATE TABLE ${name} (${columns})`, `stage ${name}`)
+    const target = (clone.tables as Record<string, { data: unknown[] }>)[name]
+    if (target === undefined) {
+      throw new SqlExecutionError(`stage ${name}`, "staged table was not created")
+    }
+    target.data = table.data.map((row) =>
+      typeof row === "object" && row !== null ? { ...row } : row,
+    )
+  }
+  return clone
+}
+
 export function snapshotFromDatabase(
   db: AlaSqlDatabase,
   sequence: number,

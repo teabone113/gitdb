@@ -128,8 +128,9 @@ await db.transaction(async (tx) => {
 })
 ```
 
-Transactions run on an isolated database copy and persist only after the
-callback succeeds. Persisted transactions advance the manifest boundary and
+Transactions, and standalone mutations, run on an isolated database copy and
+persist only after the callback succeeds. Queries keep seeing the previous
+committed state until the store acknowledges the commit. Persisted transactions advance the manifest boundary and
 write GitHub commits when a GitHub store is configured.
 
 ## Node Stores
@@ -218,6 +219,54 @@ remote updates the ref only if it has not moved:
 Phase 1 supports **one active writer per database ref**. Conflicting writers are
 detected at publication and rejected, but there is no transaction-start
 revision check or automatic outcome reconciliation yet.
+
+#### Local-first transactions (opt-in)
+
+`publication: "localFirst"` commits to the persistent cache instead of the
+remote. The default, `publication: "sync"`, is the Phase 1 behavior above.
+
+```ts
+const store = new NativeGitPlaintextStore({
+  cacheDir: ".gitdb/native-cache.git",
+  publication: "localFirst",
+  remote: "https://github.com/3x-haust/my-project-db.git",
+})
+const db = await GitDb.open({ store })
+await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed upstream>" }
+```
+
+- Every standalone mutation and transaction is staged on an isolated copy of
+  the committed state. Its journal segments, manifest and, when the snapshot
+  policy makes one due, the visible snapshot are written as **one** commit on
+  the local committed tip `refs/gitdb/local/<branch>`, preserving every other
+  file in the tree and the existing storage layout. The commit is acknowledged
+  (and becomes visible to queries) only after that ref advances with a
+  compare-and-swap on the tip it was built on. Aborted or failed transactions,
+  failed statements, object-write failures and ref-update failures leave
+  readers, the ref and later reopens on the previous committed state.
+- Committing, querying and reopening a cache that already has a local tip run
+  no network operation. Only the first open of a cache without a local tip
+  fetches once to start from the confirmed upstream revision (or starts empty
+  when the remote has no such branch).
+- Local commits are **not published** yet. `refs/gitdb/remotes/<branch>` keeps
+  recording only the last confirmed upstream revision, separately from the
+  local tip. Upstream synchronization, bootstrap options and pending-work
+  status are later Phase 2 additions.
+- Durability boundary: once a write resolves, its commit objects and ref
+  update have been written with `core.fsync=committed` and survive process
+  termination, including `SIGKILL`. A process that dies before the ref update
+  leaves the previous tip. Power-loss durability relies on Git 2.36 or later
+  honoring that setting and on the file system and device honoring `fsync`.
+  GitDB does not additionally fsync directories, so on some file systems a
+  power loss right after an acknowledgement can roll back to the previous tip.
+  Losing the cache directory loses unpublished commits.
+- Writers: one open database serializes its own writes. Several handles on the
+  same cache are not coordinated: a handle whose tip is stale because another
+  handle committed first is rejected with `NativeGitLocalRefConflictError`
+  without overwriting anything; reopen it to continue.
+- A cache with unpublished local commits is refused by `publication: "sync"`.
+  A cache whose local tip is already in the upstream history returns to sync
+  publication and its local tip is retired.
 
 The REST and native stores can take turns on the same database ref. Finish
 writing with one store, then open the next one. See

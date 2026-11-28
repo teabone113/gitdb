@@ -9,12 +9,13 @@ import {
   type PersistedMutation,
   type SqlResult,
   segmentId,
+  type VisibleDatabaseSnapshot,
 } from "../types.js"
 import { compactEngineState } from "./compaction.js"
 import {
   type AlaSqlDatabase,
+  cloneDatabase,
   createDatabase,
-  databaseFromSnapshot,
   execOn,
   restoreSnapshot,
   snapshotFromDatabase,
@@ -105,44 +106,55 @@ export class GitDbEngine {
     return { command: commandTag(sql, rowCount), rowCount, rows }
   }
 
+  /**
+   * Runs `work` against an isolated copy of the committed state. Readers keep
+   * seeing the committed state until the store acknowledges the batch; an
+   * aborted or failed transaction leaves it untouched.
+   */
   async transaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     return await this.#enqueueMutation(async () => {
-      const baseSnapshot = snapshotFromDatabase(this.#db, this.#manifest.sequence)
-      const transactionDb = databaseFromSnapshot(baseSnapshot)
-      const transaction = new EngineTransaction(transactionDb)
+      const staged = cloneDatabase(this.#db)
+      const transaction = new EngineTransaction(staged)
       const value = await work(transaction)
       const mutations = transaction.mutations()
       if (mutations.length === 0) {
         return value
       }
-      await this.#persistMany(mutations)
-      this.#db = transactionDb
-      this.#rebuildIndexes()
-      if (shouldPersistVisibleSnapshot(this.#snapshotPolicy, this.#manifest.sequence)) {
-        await this.#persistVisibleSnapshotBestEffort()
-      }
+      await this.#commitStaged(staged, mutations)
       return value
     })
   }
 
+  /** Stages a standalone mutation in isolation, exactly like a one-statement transaction. */
   async #executeSingleMutation(normalizedSql: string, originalSql: string): Promise<SqlResult> {
     return await this.#enqueueMutation(async () => {
-      const committedManifest = this.#manifest
-      try {
-        const result = execOn(this.#db, normalizedSql, originalSql)
-        const rows = toRows(result)
-        const rowCount = rows.length > 0 ? rows.length : typeof result === "number" ? result : 0
-        await this.#persistMany([originalSql])
-        this.#rebuildIndexes()
-        if (shouldPersistVisibleSnapshot(this.#snapshotPolicy, this.#manifest.sequence)) {
-          await this.#persistVisibleSnapshotBestEffort()
-        }
-        return { command: commandTag(originalSql, rowCount), rowCount, rows }
-      } catch (error: unknown) {
-        await this.#restoreCommittedState(committedManifest)
-        throw error
-      }
+      const staged = cloneDatabase(this.#db)
+      const result = execOn(staged, normalizedSql, originalSql)
+      const rows = toRows(result)
+      const rowCount = rows.length > 0 ? rows.length : typeof result === "number" ? result : 0
+      await this.#commitStaged(staged, [originalSql])
+      return { command: commandTag(originalSql, rowCount), rowCount, rows }
     })
+  }
+
+  /**
+   * Commits staged statements, then exposes the staged state. When the store
+   * commits visible snapshots atomically, a due snapshot of the staged state is
+   * part of the same batch; otherwise it is written best-effort afterwards.
+   */
+  async #commitStaged(staged: AlaSqlDatabase, sqlStatements: readonly string[]): Promise<void> {
+    const nextSequence = this.#manifest.sequence + sqlStatements.length
+    const snapshotDue = shouldPersistVisibleSnapshot(this.#snapshotPolicy, nextSequence)
+    const atomicSnapshot =
+      snapshotDue && this.#store.capabilities?.atomicVisibleSnapshots === true
+        ? snapshotFromDatabase(staged, nextSequence)
+        : undefined
+    await this.#persistMany(sqlStatements, atomicSnapshot)
+    this.#db = staged
+    this.#rebuildIndexes(atomicSnapshot)
+    if (snapshotDue && atomicSnapshot === undefined) {
+      await this.#persistVisibleSnapshotBestEffort()
+    }
   }
 
   getLastVisibleSnapshotError(): unknown | undefined {
@@ -211,7 +223,10 @@ export class GitDbEngine {
     }
   }
 
-  async #persistMany(sqlStatements: readonly string[]): Promise<void> {
+  async #persistMany(
+    sqlStatements: readonly string[],
+    visibleSnapshot: VisibleDatabaseSnapshot | undefined,
+  ): Promise<void> {
     let sequence = this.#manifest.sequence
     const logSegments = [...this.#manifest.logSegments]
     let updatedAt = this.#manifest.updatedAt
@@ -235,18 +250,9 @@ export class GitDbEngine {
       compareAndSwap: { expectedSequence: this.#manifest.sequence },
       manifest: nextManifest,
       mutations,
+      ...(visibleSnapshot === undefined ? {} : { visibleSnapshot }),
     })
     this.#manifest = result.manifest
-  }
-
-  async #restoreCommittedState(manifest: GitDbManifest): Promise<void> {
-    this.#manifest = manifest
-    this.#db = createDatabase()
-    const restoredSnapshot = await this.#restoreVisibleSnapshot()
-    if (!restoredSnapshot) {
-      await this.#replay()
-    }
-    this.#rebuildIndexes()
   }
 
   async #enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
@@ -258,7 +264,7 @@ export class GitDbEngine {
     return await queued
   }
 
-  #rebuildIndexes(): void {
-    this.#indexes.rebuild(snapshotFromDatabase(this.#db, this.#manifest.sequence))
+  #rebuildIndexes(snapshot?: VisibleDatabaseSnapshot): void {
+    this.#indexes.rebuild(snapshot ?? snapshotFromDatabase(this.#db, this.#manifest.sequence))
   }
 }

@@ -26,6 +26,15 @@ export class NativeGitPublicationUncertainError extends GitDbStorageError {
   readonly name: string = "NativeGitPublicationUncertainError"
 }
 
+/**
+ * The local committed ref no longer points at the commit this handle built on:
+ * another handle on the same cache committed first. Nothing was overwritten and
+ * the candidate was not acknowledged; reopen the database to continue.
+ */
+export class NativeGitLocalRefConflictError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalRefConflictError"
+}
+
 export type NativeGitTreeEntry = {
   readonly content: string
   readonly path: string
@@ -136,6 +145,38 @@ export async function pushWithLease(
   }
   throw new NativeGitPublicationUncertainError(
     `native Git publication to ${input.branch} has an unknown outcome (exit ${result.exitCode}): ${detail}`,
+  )
+}
+
+/**
+ * Advances a local ref to `commit` only if it still equals `expected` (`null` =
+ * the ref must not exist), using Git's locked compare-and-swap ref update.
+ * Success means the ref file was replaced atomically. When the update reports
+ * failure, the ref is re-read: if it already holds `commit` the update landed;
+ * if it moved elsewhere the caller lost a race; otherwise the failure is a
+ * local storage error and the ref still equals `expected`.
+ */
+export async function advanceLocalRef(
+  git: NativeGitRunner,
+  input: { readonly commit: string; readonly expected: string | null; readonly ref: string },
+): Promise<void> {
+  const expected = input.expected ?? "0".repeat(input.commit.length)
+  const result = await git(["update-ref", input.ref, input.commit, expected])
+  if (result.exitCode === 0) {
+    return
+  }
+  const current = await git(["rev-parse", "--verify", "--quiet", `${input.ref}^{commit}`])
+  const tip = current.exitCode === 0 ? current.stdout.toString("utf8").trim() : null
+  if (tip === input.commit) {
+    return
+  }
+  if (tip !== input.expected) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because ${input.ref} moved from ${input.expected ?? "(absent)"} to ${tip ?? "(absent)"}; reopen the database`,
+    )
+  }
+  throw new GitDbStorageError(
+    `native Git could not advance ${input.ref}: ${result.stderr.trim() || `exit ${result.exitCode}`}`,
   )
 }
 

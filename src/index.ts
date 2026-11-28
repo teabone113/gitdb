@@ -18,11 +18,14 @@ export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
   type NativeGitFetchEvidence,
   type NativeGitIdentity,
+  NativeGitLocalRefConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
+  type NativeGitPublicationMode,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
+  type NativeGitRevisions,
 } from "./native-git/native-git-plaintext-store.js"
 export {
   GitDbEngine,
