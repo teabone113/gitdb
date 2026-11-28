@@ -58,6 +58,67 @@ export class BareGitHubRemote {
     return remote
   }
 
+  /** A bare remote whose database branch does not exist yet (no commits at all). */
+  static async createEmpty(branch = "main"): Promise<BareGitHubRemote> {
+    const root = await mkdtemp(join(tmpdir(), "gitdb-native-remote-"))
+    const gitDir = join(root, "remote.git")
+    await runGit(["init", "--bare", "--quiet", `--initial-branch=${branch}`, gitDir])
+    return new BareGitHubRemote(root, gitDir, branch)
+  }
+
+  /** Commits unrelated files on top of the branch, as another tool sharing the ref would. */
+  async commitFiles(files: Readonly<Record<string, string>>, message: string): Promise<string> {
+    const base = await this.head()
+    const tree = await this.#createTree(
+      `${base}^{tree}`,
+      Object.entries(files).map(([path, content]) => ({
+        content,
+        mode: "100644",
+        path,
+        type: "blob",
+      })),
+    )
+    const commit = await this.#commitTree(tree, [base], message)
+    await this.#fastForward(`refs/heads/${this.branch}`, commit)
+    return commit
+  }
+
+  /** File content at the branch head, or null when the path is absent. */
+  async fileAt(path: string): Promise<string | null> {
+    const result = await runGitAllowFailure([
+      "--git-dir",
+      this.gitDir,
+      "cat-file",
+      "blob",
+      `refs/heads/${this.branch}:${path}`,
+    ])
+    return result.exitCode === 0 ? result.stdout.toString("utf8") : null
+  }
+
+  /** Every file path in the branch head tree. */
+  async paths(): Promise<readonly string[]> {
+    const listed = await this.#git(["ls-tree", "-r", "--name-only", `refs/heads/${this.branch}`])
+    return listed === "" ? [] : listed.split("\n")
+  }
+
+  /** Commits reachable from the branch head, newest first, with the paths each changed. */
+  async history(): Promise<readonly { readonly paths: readonly string[]; readonly sha: string }[]> {
+    const shas = (await this.#git(["rev-list", `refs/heads/${this.branch}`])).split("\n")
+    return await Promise.all(
+      shas.map(async (sha) => {
+        const changed = await this.#git([
+          "diff-tree",
+          "--root",
+          "--no-commit-id",
+          "--name-only",
+          "-r",
+          sha,
+        ])
+        return { paths: changed === "" ? [] : changed.split("\n"), sha }
+      }),
+    )
+  }
+
   get url(): string {
     return `file://${this.gitDir}`
   }

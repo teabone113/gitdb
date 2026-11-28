@@ -324,31 +324,6 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     await expect(readFile(join(work, "notes.txt"), "utf8")).resolves.toBe("keep me\n")
     await expect(readdir(plain)).resolves.toEqual(["data.txt"])
   })
-
-  it("rejects writes while native publication is unsupported", async () => {
-    // Given: a native store opened on a REST-written database.
-    const remote = await bareRemote()
-    await seedDatabase(restStore(remote), EVERY_MUTATION)
-    const head = await remote.head()
-    const db = await GitDb.open({ store: nativeStore(remote, await cacheDir()) })
-
-    // When/Then: a mutation is rejected and the remote ref does not move.
-    await expect(
-      db.table(PersonTable).insert({ id: "p9", name: "Nope", team_id: "t1" }),
-    ).rejects.toThrow("NativeGitPlaintextStore is read-only")
-    await expect(remote.head()).resolves.toBe(head)
-    await expect(db.query("SELECT id FROM people WHERE id = 'p9'")).resolves.toEqual([])
-  })
-
-  it("rejects opening a remote without a database instead of initializing it", async () => {
-    // Given: a bare remote with no GitDB manifest.
-    const remote = await bareRemote()
-
-    // When/Then: GitDb.open needs to write an initial manifest, which is unsupported.
-    await expect(GitDb.open({ store: nativeStore(remote, await cacheDir()) })).rejects.toThrow(
-      "writeManifest is not supported",
-    )
-  })
 })
 
 async function seedDatabase(store: GitDbStore, snapshotPolicy: SnapshotPolicy): Promise<void> {

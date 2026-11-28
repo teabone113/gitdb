@@ -47,6 +47,17 @@ If the branch moved, GitDB retries from the latest ref.
 read ref -> read base commit -> create tree -> create commit -> update ref
 ```
 
+The Node-only native Git store publishes the same files with local Git
+plumbing. It builds the candidate tree from the ref commit it last read or
+published (unrelated paths are preserved), checks any expected manifest
+sequence at that commit, and pushes with a lease on it. The remote applies the
+ref update only if the ref still equals that commit. Rejected or uncertain
+pushes are surfaced to the caller and never retried or forced.
+
+```text
+fetch ref -> base commit -> temp index + blobs -> commit-tree -> push --force-with-lease=<base>
+```
+
 ## Browser Store
 
 The browser entrypoint avoids Node-only imports. It uses:
@@ -80,7 +91,7 @@ not corrupt query results.
 | --- | --- | --- |
 | GitHub storage | Manifest and log files are committed into a repository through Git history. | Low-latency server database behavior |
 | Transactions | Successful mutations advance one manifest sequence boundary. Failed mutations restore previous committed state. | Cross-device distributed transactions |
-| Concurrency | One opened runtime serializes its own writes; GitHub ref conflicts trigger retry. | Mature multi-writer OLTP coordination |
+| Concurrency | One opened runtime serializes its own writes; GitHub ref conflicts trigger retry. Native Git publication is conditioned on the exact base ref and rejects on conflict. | Mature multi-writer OLTP coordination; native Git supports one active writer per database ref |
 | Durability | Manifest-listed mutation logs replay on open. Matching snapshots can replace replay. | Trusting uncheckpointed snapshot files |
 | Indexes | Equality indexes rebuild from committed rows and accelerate safe equality lookups. | Full SQL optimizer or range indexes |
 | Compaction | Local plaintext compaction writes checkpoint first, manifest second, deletes old logs last. | Browser or encrypted compaction |

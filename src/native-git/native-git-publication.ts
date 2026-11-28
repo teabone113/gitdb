@@ -1,0 +1,174 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { GitDbStorageError } from "../errors.js"
+import { redactCredentials } from "./native-git-config.js"
+
+/** The remote refused the ref update; the remote ref was not changed by this publication. */
+export class NativeGitPublicationRejectedError extends GitDbStorageError {
+  readonly name: string = "NativeGitPublicationRejectedError"
+}
+
+/**
+ * The remote ref no longer points at the commit the candidate was built on, so
+ * another publication landed first. Nothing was overwritten; reopen to continue.
+ */
+export class NativeGitRefConflictError extends NativeGitPublicationRejectedError {
+  readonly name: string = "NativeGitRefConflictError"
+}
+
+/**
+ * The push did not report a definite outcome (for example, the transport failed
+ * after sending). The candidate commit may or may not be on the remote ref.
+ * GitDB does not retry it; reopen to observe the published state.
+ */
+export class NativeGitPublicationUncertainError extends GitDbStorageError {
+  readonly name: string = "NativeGitPublicationUncertainError"
+}
+
+export type NativeGitTreeEntry = {
+  readonly content: string
+  readonly path: string
+}
+
+export type NativeGitRunner = (
+  args: readonly string[],
+  options?: { readonly env?: NodeJS.ProcessEnv; readonly input?: string },
+) => Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer }>
+
+/**
+ * Writes a commit whose tree is `base`'s tree with `entries` added or replaced.
+ * Every other path in the base tree is preserved. Uses a temporary index file,
+ * so the bare cache never gets a working tree or a persistent index.
+ */
+export async function writeCandidateCommit(
+  git: NativeGitRunner,
+  input: {
+    readonly base: string | null
+    readonly entries: readonly NativeGitTreeEntry[]
+    readonly env: NodeJS.ProcessEnv
+    readonly message: string
+  },
+): Promise<string> {
+  const scratch = await mkdtemp(join(tmpdir(), "gitdb-native-publish-"))
+  try {
+    const env = { GIT_INDEX_FILE: join(scratch, "index") }
+    const files = await Promise.all(
+      input.entries.map(async (entry, index) => {
+        assertTreePath(entry.path)
+        const file = join(scratch, `blob-${index}`)
+        await writeFile(file, entry.content, "utf8")
+        return file
+      }),
+    )
+    const blobs = lines(
+      await checked(git, ["hash-object", "-w", "--stdin-paths"], { input: files.join("\n") }),
+    )
+    if (blobs.length !== input.entries.length) {
+      throw new GitDbStorageError("native Git hash-object returned an unexpected blob count")
+    }
+    await checked(git, input.base === null ? ["read-tree", "--empty"] : ["read-tree", input.base], {
+      env,
+    })
+    const indexInfo = input.entries
+      .map((entry, index) => `100644 ${blobs[index]}\t${entry.path}\0`)
+      .join("")
+    await checked(git, ["update-index", "-z", "--index-info"], { env, input: indexInfo })
+    const tree = (await checked(git, ["write-tree"], { env })).trim()
+    const parents = input.base === null ? [] : ["-p", input.base]
+    return (
+      await checked(git, ["commit-tree", tree, ...parents, "-F", "-"], {
+        env: input.env,
+        input: input.message,
+      })
+    ).trim()
+  } finally {
+    await rm(scratch, { force: true, recursive: true })
+  }
+}
+
+/**
+ * Pushes `commit` to `refs/heads/<branch>` only if the remote ref still equals
+ * `expected` (`null` = the ref must not exist). The remote applies the update
+ * as a compare-and-swap against that old value. Never forces and never retries.
+ */
+export async function pushWithLease(
+  git: NativeGitRunner,
+  input: {
+    readonly branch: string
+    readonly commit: string
+    readonly expected: string | null
+    readonly remote: string
+  },
+): Promise<void> {
+  const ref = `refs/heads/${input.branch}`
+  const result = await git([
+    "push",
+    "--porcelain",
+    "--no-follow-tags",
+    `--force-with-lease=${ref}:${input.expected ?? ""}`,
+    "--",
+    input.remote,
+    `${input.commit}:${ref}`,
+  ])
+  const status = refStatus(result.stdout.toString("utf8"), ref)
+  const detail = redactCredentials((status?.summary ?? result.stderr).trim())
+  if (status?.flag === "!") {
+    if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
+      throw new NativeGitRefConflictError(
+        `native Git publication to ${input.branch} was rejected because the ref moved: ${detail}`,
+      )
+    }
+    throw new NativeGitPublicationRejectedError(
+      `native Git publication to ${input.branch} was rejected: ${detail}`,
+    )
+  }
+  if (status !== null && result.exitCode === 0) {
+    return
+  }
+  throw new NativeGitPublicationUncertainError(
+    `native Git publication to ${input.branch} has an unknown outcome (exit ${result.exitCode}): ${detail}`,
+  )
+}
+
+type RefStatus = { readonly flag: string; readonly summary: string }
+
+function refStatus(porcelain: string, ref: string): RefStatus | null {
+  for (const line of porcelain.split("\n")) {
+    const [flag, refs, summary] = line.split("\t")
+    if (flag?.length === 1 && refs?.endsWith(`:${ref}`) === true) {
+      return { flag, summary: summary ?? "" }
+    }
+  }
+  return null
+}
+
+function assertTreePath(path: string): void {
+  const components = path.split("/")
+  if (
+    path.includes("\0") ||
+    components.some((part) => part === "" || part === "." || part === "..")
+  ) {
+    throw new GitDbStorageError(
+      `native Git cannot publish invalid tree path ${JSON.stringify(path)}`,
+    )
+  }
+}
+
+async function checked(
+  git: NativeGitRunner,
+  args: readonly string[],
+  options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+): Promise<string> {
+  const result = await git(args, options)
+  if (result.exitCode !== 0) {
+    throw new GitDbStorageError(
+      `git ${args[0] ?? ""} failed with exit code ${result.exitCode}: ${result.stderr.trim()}`,
+    )
+  }
+  return result.stdout.toString("utf8")
+}
+
+function lines(text: string): string[] {
+  return text.split("\n").filter((line) => line !== "")
+}

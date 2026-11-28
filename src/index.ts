@@ -16,6 +16,15 @@ export {
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
+  type NativeGitFetchEvidence,
+  type NativeGitIdentity,
+  NativeGitPlaintextStore,
+  type NativeGitPlaintextStoreConfig,
+  NativeGitPublicationRejectedError,
+  NativeGitPublicationUncertainError,
+  NativeGitRefConflictError,
+} from "./native-git/native-git-plaintext-store.js"
+export {
   GitDbEngine,
   type GitDbEngineOptions,
   type GitDbTransaction,

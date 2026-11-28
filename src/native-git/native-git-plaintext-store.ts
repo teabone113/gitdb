@@ -2,9 +2,23 @@ import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { GitDbStorageError } from "../errors.js"
-import { readGitHubVisibleSnapshot } from "../github/github-visible-snapshot.js"
-import { parsePlaintextManifest, parsePlaintextMutation } from "../storage/plaintext-codec.js"
-import { type GitDbStore, storeCapabilities } from "../storage/store.js"
+import {
+  githubVisibleSnapshotEntries,
+  readGitHubVisibleSnapshot,
+} from "../github/github-visible-snapshot.js"
+import {
+  parsePlaintextManifest,
+  parsePlaintextMutation,
+  segmentIdForSequence,
+  stringifyPlaintext,
+} from "../storage/plaintext-codec.js"
+import {
+  type GitDbCommitBatch,
+  type GitDbCommitResult,
+  type GitDbStoreV2,
+  storeCapabilities,
+} from "../storage/store.js"
+import { DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES } from "../storage/visible-pages.js"
 import type {
   GitDbManifest,
   PersistedMutation,
@@ -12,6 +26,29 @@ import type {
   VisibleDatabaseSnapshot,
 } from "../types.js"
 import { runGit, runGitAllowFailure } from "./git-cli.js"
+import {
+  type NativeGitIdentity,
+  redactCredentials,
+  resolveCacheDir,
+  validateBranch,
+  validateGitBinary,
+  validateIdentity,
+  validatePageSize,
+  validatePrefix,
+  validateRemote,
+} from "./native-git-config.js"
+import {
+  type NativeGitTreeEntry,
+  pushWithLease,
+  writeCandidateCommit,
+} from "./native-git-publication.js"
+
+export type { NativeGitIdentity } from "./native-git-config.js"
+export {
+  NativeGitPublicationRejectedError,
+  NativeGitPublicationUncertainError,
+  NativeGitRefConflictError,
+} from "./native-git-publication.js"
 
 const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
@@ -20,11 +57,20 @@ const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
 export type NativeGitPlaintextStoreConfig = {
   /** Persistent bare Git cache for this database ref. No working tree is created. */
   readonly cacheDir: string
-  /** Any URL `git fetch` accepts, such as `https://…`, `ssh://…` or `file://…`. */
+  /**
+   * Any URL `git fetch`/`git push` accept, such as `https://…`, `ssh://…`,
+   * `file://…` or an scp-like address. Remote-helper `<transport>::<address>`
+   * syntax and option-like values are rejected. Supply credentials through Git
+   * credential helpers or SSH configuration rather than embedding them here.
+   */
   readonly remote: string
+  /** Database branch, published as `refs/heads/<branch>`. Defaults to `main`. */
   readonly branch?: string
   readonly gitBinary?: string
+  /** Author and committer for published commits. Defaults to Git's own configuration. */
+  readonly identity?: NativeGitIdentity
   readonly prefix?: string
+  readonly visibleSnapshotPageSizeBytes?: number
   /**
    * Records per-fetch transfer diagnostics, retrieved with `fetchEvidence()`.
    * Off by default: ordinary reads run a single `git fetch` without pack tracing
@@ -52,30 +98,45 @@ type PinnedTree = {
 }
 
 /**
- * Node-only read adapter for a plaintext GitDB database stored on a Git ref.
+ * Node-only plaintext GitDB store on a single Git ref, using native Git.
  *
- * It fetches the database ref into a persistent bare cache with native Git and
- * reads the same manifest, journal and visible snapshot layout that
- * `GitHubPlaintextStore` writes. Publication is not implemented yet, so every
- * write operation rejects and visible snapshots are restored but never written.
+ * It fetches the database ref into a persistent bare cache and reads and writes
+ * the same manifest, journal and visible snapshot layout as
+ * `GitHubPlaintextStore`. Each publication builds one commit on the exact ref
+ * commit this store last read or published, preserves every unrelated tree
+ * entry, and pushes it only if the remote ref still points at that commit.
+ * Rejected or uncertain pushes are surfaced, never retried or forced.
+ *
+ * Phase 1 supports one active writer per database ref.
  */
-export class NativeGitPlaintextStore implements GitDbStore {
-  readonly capabilities = storeCapabilities({ remote: true })
+export class NativeGitPlaintextStore implements GitDbStoreV2 {
+  readonly capabilities = storeCapabilities({
+    remote: true,
+    treeCommits: true,
+    visibleSnapshots: true,
+  })
   readonly #branch: string
   readonly #cacheDir: string
+  readonly #commitEnv: NodeJS.ProcessEnv
   readonly #gitBinary: string
+  readonly #pageSizeBytes: number
   readonly #prefix: string
   readonly #remote: string
   readonly #fetches: NativeGitFetchEvidence[] | null
   #cacheReady: Promise<void> | undefined
   #pinned: PinnedTree | null | undefined
+  #publications: Promise<unknown> = Promise.resolve()
 
   constructor(config: NativeGitPlaintextStoreConfig) {
-    this.#branch = config.branch ?? DEFAULT_BRANCH
-    this.#cacheDir = config.cacheDir
-    this.#gitBinary = config.gitBinary ?? "git"
-    this.#prefix = config.prefix ?? DEFAULT_PREFIX
-    this.#remote = config.remote
+    this.#branch = validateBranch(config.branch ?? DEFAULT_BRANCH)
+    this.#cacheDir = resolveCacheDir(config.cacheDir)
+    this.#gitBinary = validateGitBinary(config.gitBinary ?? "git")
+    this.#prefix = validatePrefix(config.prefix ?? DEFAULT_PREFIX)
+    this.#remote = validateRemote(config.remote)
+    this.#pageSizeBytes = validatePageSize(
+      config.visibleSnapshotPageSizeBytes ?? DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES,
+    )
+    this.#commitEnv = identityEnv(config.identity)
     this.#fetches = config.transferDiagnostics === true ? [] : null
   }
 
@@ -116,12 +177,109 @@ export class NativeGitPlaintextStore implements GitDbStore {
     })
   }
 
-  async writeManifest(): Promise<void> {
-    throw unsupportedWrite("writeManifest")
+  async writeManifest(manifest: GitDbManifest): Promise<void> {
+    await this.#publish(async () => ({
+      entries: [this.#entry("manifest.json", manifest)],
+      message: "gitdb sync plaintext manifest",
+    }))
   }
 
-  async appendMutation(): Promise<SegmentId> {
-    throw unsupportedWrite("appendMutation")
+  async appendMutation(mutation: PersistedMutation): Promise<SegmentId> {
+    const id = segmentIdForSequence(mutation.sequence)
+    await this.#publish(async () => ({
+      entries: [this.#entry(`log/${id}.json`, mutation)],
+      message: "gitdb sync plaintext segment",
+    }))
+    return id
+  }
+
+  /**
+   * Publishes the batch's journal segments and manifest in one commit. With
+   * `compareAndSwap`, the manifest sequence is compared at the same ref commit
+   * the candidate is built on, and the push is conditioned on that commit.
+   */
+  async commitBatch(batch: GitDbCommitBatch): Promise<GitDbCommitResult> {
+    const segments = batch.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
+    await this.#publish(async (base) => {
+      if (batch.compareAndSwap !== undefined) {
+        await this.#assertManifestSequence(base, batch.compareAndSwap.expectedSequence)
+      }
+      return {
+        entries: [
+          ...batch.mutations.map((mutation, index) =>
+            this.#entry(`log/${segments[index]}.json`, mutation),
+          ),
+          this.#entry("manifest.json", batch.manifest),
+        ],
+        message: `gitdb sync plaintext batch ${batch.manifest.sequence}`,
+      }
+    })
+    return { manifest: batch.manifest, segments }
+  }
+
+  async writeVisibleSnapshot(snapshot: VisibleDatabaseSnapshot): Promise<void> {
+    await this.#publish(async () => ({
+      entries: githubVisibleSnapshotEntries(this.#prefix, snapshot, this.#pageSizeBytes),
+      message: `gitdb sync plaintext snapshot ${snapshot.sequence ?? "latest"}`,
+    }))
+  }
+
+  #entry(path: string, value: unknown): NativeGitTreeEntry {
+    return { content: stringifyPlaintext(value), path: `${this.#prefix}/${path}` }
+  }
+
+  /**
+   * Serializes publications from this store instance. The base is the pinned
+   * commit (fetched only if this store has not read the ref yet). On success
+   * the pinned tree advances to the published commit; on any failure it stays
+   * on the base, so later publications remain conditioned on that ref state.
+   */
+  async #publish(
+    prepare: (base: PinnedTree | null) => Promise<{
+      readonly entries: readonly NativeGitTreeEntry[]
+      readonly message: string
+    }>,
+  ): Promise<void> {
+    const run = async () => {
+      const base = await this.#pinnedTree()
+      const { entries, message } = await prepare(base)
+      if (entries.length === 0) {
+        return
+      }
+      const commit = await writeCandidateCommit(this.#gitRunner(), {
+        base: base?.commit ?? null,
+        entries,
+        env: this.#commitEnv,
+        message,
+      })
+      await pushWithLease(this.#gitRunner(), {
+        branch: this.#branch,
+        commit,
+        expected: base?.commit ?? null,
+        remote: this.#remote,
+      })
+      await this.#git(["update-ref", this.#trackingRef(), commit])
+      this.#pinned = await this.#listTree(commit)
+    }
+    const queued = this.#publications.then(run, run)
+    this.#publications = queued.catch(() => undefined)
+    await queued
+  }
+
+  async #assertManifestSequence(
+    base: PinnedTree | null,
+    expectedSequence: number | null,
+  ): Promise<void> {
+    const payload = await this.#readNullable(base, `${this.#prefix}/manifest.json`)
+    const currentSequence = payload === null ? null : parsePlaintextManifest(payload).sequence
+    if (currentSequence === null && expectedSequence === 0) {
+      return
+    }
+    if (currentSequence !== expectedSequence) {
+      throw new GitDbStorageError(
+        `manifest compare-and-swap failed: expected sequence ${expectedSequence}, got ${currentSequence}`,
+      )
+    }
   }
 
   async #pinnedTree(): Promise<PinnedTree | null> {
@@ -142,7 +300,7 @@ export class NativeGitPlaintextStore implements GitDbStore {
 
   async #initCache(): Promise<void> {
     if (await isMissingOrEmptyDirectory(this.#cacheDir)) {
-      await this.#git(["init", "--bare", "--quiet", this.#cacheDir], false)
+      await this.#git(["init", "--bare", "--quiet", "--", this.#cacheDir], false)
       return
     }
     // An existing path is only reused when it is itself a bare repository, so a
@@ -199,6 +357,7 @@ export class NativeGitPlaintextStore implements GitDbStore {
         "--no-tags",
         "--no-write-fetch-head",
         "--quiet",
+        "--",
         this.#remote,
         `+refs/heads/${this.#branch}:${this.#trackingRef()}`,
       ],
@@ -207,7 +366,7 @@ export class NativeGitPlaintextStore implements GitDbStore {
     if (result.exitCode !== 0) {
       if (!/couldn't find remote ref/i.test(result.stderr)) {
         throw new GitDbStorageError(
-          `native Git fetch of ${this.#branch} failed: ${result.stderr.trim()}`,
+          `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
         )
       }
       await this.#git(["update-ref", "-d", this.#trackingRef()])
@@ -264,6 +423,17 @@ export class NativeGitPlaintextStore implements GitDbStore {
 
   #trackingRef(): string {
     return `${TRACKING_REF_NAMESPACE}/${this.#branch}`
+  }
+
+  #gitRunner() {
+    return async (
+      args: readonly string[],
+      options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+    ) =>
+      await runGitAllowFailure(["--git-dir", this.#cacheDir, ...args], {
+        ...options,
+        gitBinary: this.#gitBinary,
+      })
   }
 
   async #git(args: readonly string[], inCache = true): Promise<{ readonly stdout: Buffer }> {
@@ -330,8 +500,15 @@ async function receivedPackStats(
   }
 }
 
-function unsupportedWrite(operation: string): GitDbStorageError {
-  return new GitDbStorageError(
-    `NativeGitPlaintextStore is read-only: ${operation} is not supported until native publication lands`,
-  )
+function identityEnv(identity: NativeGitIdentity | undefined): NodeJS.ProcessEnv {
+  if (identity === undefined) {
+    return {}
+  }
+  const { email, name } = validateIdentity(identity)
+  return {
+    GIT_AUTHOR_EMAIL: email,
+    GIT_AUTHOR_NAME: name,
+    GIT_COMMITTER_EMAIL: email,
+    GIT_COMMITTER_NAME: name,
+  }
 }
