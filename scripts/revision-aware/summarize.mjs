@@ -40,16 +40,19 @@ for (const [key, entries] of runs) {
   const first = entries[0]
   lines.push(`## Run ${first.run.runId}: ${first.run.target}, ${first.run.gitBinary}`, "")
   lines.push(
-    `Harness revision \`${first.environment.gitHead.slice(0, 12)}\`, production code matches \`${first.environment.productionBase.slice(0, 7)}\`: ${first.environment.productionCodeMatchesBase}. ${first.environment.cpu}, ${first.environment.cpuCount} cores, ${first.environment.platform} ${first.environment.release}, Node ${first.environment.node}, ${first.environment.git}. Transport: ${first.run.transport}. Files: ${entries.map((entry) => `\`${entry.name}\``).join(", ")}.`,
+    `Harness revision \`${first.environment.gitHead.slice(0, 12)}\`, ${first.environment.productionRevision === undefined ? "" : `production code \`${first.environment.productionRevision.slice(0, 12)}\`, `}production code matches the reviewed base \`${first.environment.productionBase.slice(0, 7)}\`: ${first.environment.productionCodeMatchesBase}. ${first.environment.cpu}, ${first.environment.cpuCount} cores, ${first.environment.platform} ${first.environment.release}, Node ${first.environment.node}, ${first.environment.git}. Transport: ${first.run.transport}. Files: ${entries.map((entry) => `\`${entry.name}\``).join(", ")}.`,
     "",
   )
   for (const entry of entries) {
     if (entry.gates !== undefined) gatesSection(entry)
     if (entry.tasks !== undefined) tasksSection(entry)
     if (entry.profile !== undefined) profileSection(entry)
+    if (entry.replay !== undefined) replaySection(entry)
   }
   void key
 }
+// Exactly one newline at the end of the file (`git diff --check`).
+while (lines.at(-1) === "") lines.pop()
 await writeFile(outFile, `${lines.join("\n")}\n`)
 process.stderr.write(`wrote ${outFile}\n`)
 
@@ -92,8 +95,8 @@ function tasksSection(entry) {
     "",
   )
   lines.push(
-    "| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s | Attempts | Conflict rate | Indeterminate | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |",
-    "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |",
+    "| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s (committed) | Tasks/s (confirmed) | Attempts | Conflict rate | Indeterminate (own; resolved committed / unresolved) | Refused while pending (nothing published) | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |",
+    "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |",
   )
   for (const result of results) {
     const s = summary(result)
@@ -104,7 +107,7 @@ function tasksSection(entry) {
       .map(([kind, count]) => `${count}× ${kind}`)
       .join("; ")
     lines.push(
-      `| ${scenario.layout} | ${scenario.writers} | ${scenario.refs} | ${scenario.cache} | ${inScope} | ${s.verifiedConfirmedWrites} | ${fmt(s.elapsedMs, 0)} | ${fmt(s.verifiedConfirmedWritesPerSecond, 2)} | ${fmt(s.tasksPerSecond, 2)} | ${s.attempts} | ${pct(s.conflictRate)} | ${s.indeterminate} | ${
+      `| ${scenario.layout} | ${scenario.writers} | ${scenario.refs} | ${scenario.cache} | ${inScope} | ${s.verifiedConfirmedWrites} | ${fmt(s.elapsedMs, 0)} | ${fmt(s.verifiedConfirmedWritesPerSecond, 2)} | ${fmt(s.tasksPerSecond, 2)} | ${fmt(s.confirmedTasksPerSecond, 2)} | ${s.attempts} | ${pct(s.conflictRate)} | ${s.indeterminate}${s.indeterminateResolvedCommitted === null ? "" : ` (${s.indeterminateResolvedCommitted} / ${s.indeterminateUnresolved})`} | ${s.refusedPending} | ${
         s.failed === 0
           ? "0"
           : `${s.failed} (${Object.entries(s.failedByError)
@@ -245,6 +248,36 @@ function profileSection(entry) {
     )
   }
   lines.push("")
+}
+
+function replaySection(entry) {
+  const { results } = entry.replay
+  lines.push("### Replay open on journal-only refs (#7 workload)", "")
+  lines.push(
+    "Every commit of each ref holds only the journal and manifest (#3 commit plan, never-snapshot seed policy), so both sides replay the whole journal through the ordinary open; no store method is intercepted. Warm reader cache primed once; a new store per sample; modes rotated.",
+    "",
+  )
+  lines.push(
+    "| Profile | Fixture | Segments | Mode | Open + COUNT(*) | Network ops | Network ms | Local Git | Audit |",
+    "| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |",
+  )
+  for (const result of results) {
+    const row = (label, summary) =>
+      `| ${result.profile.id} | \`${result.fixture.commitSha.slice(0, 12)}\` | ${result.fixture.journalSegments} | ${label} | ${fmt(summary.ms.median)} / ${fmt(summary.ms.p95)} (${summary.n}) | ${fmt(summary.network.median, 0)} / ${fmt(summary.network.p95, 0)} | ${summary.networkMs === undefined ? "—" : `${fmt(summary.networkMs.median)} / ${fmt(summary.networkMs.p95)}`} | ${fmt(summary.local.median, 0)} / ${fmt(summary.local.p95, 0)} | ${result.audit.passed ? `${result.audit.checks.length}/${result.audit.checks.length}` : "**FAIL**"} |`
+    lines.push(row("Phase 1 `sync`", result.modes.sync.summary))
+    lines.push(row("Phase 3 `remoteAuthoritative`", result.modes.remoteAuthoritative.summary))
+    lines.push(row("Phase 3 cache-only open", result.modes.remoteAuthoritative.cachedOpen.summary))
+  }
+  lines.push("")
+  for (const result of results) {
+    const failed = result.audit.checks.filter((check) => !check.ok)
+    if (failed.length > 0) {
+      lines.push(
+        `Failed audit checks for ${result.profile.id}: ${failed.map((c) => c.name).join("; ")}`,
+        "",
+      )
+    }
+  }
 }
 
 // Recomputed from the raw worker reports and audits, so the table never

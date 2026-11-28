@@ -268,7 +268,11 @@ export function summarizeScenario({ workers, elapsedMs, audits }) {
   const failed = attempts.filter(
     (attempt) => attempt.outcome === "failed" || attempt.outcome === "rejected",
   )
-  const total = (key) => audits.reduce((sum, audit) => sum + (audit[key] ?? 0), 0)
+  // `null` when no audit records `key` (evidence written before the field existed).
+  const total = (key) =>
+    audits.some((audit) => typeof audit[key] === "number")
+      ? audits.reduce((sum, audit) => sum + (audit[key] ?? 0), 0)
+      : null
   const verified = total("verifiedConfirmed")
   const extraNetworkOnSuccess = successes.filter(
     (attempt) => attempt.git.network !== 1 || attempt.git.pushes !== 1 || attempt.git.fetches !== 0,
@@ -331,7 +335,10 @@ export function summarizeScenario({ workers, elapsedMs, audits }) {
     ),
     // Completions the completing worker saw confirmed and the committed state holds.
     tasksCompletedConfirmed: total("verifiedConfirmedCompletions"),
-    confirmedTasksPerSecond: throughput(total("verifiedConfirmedCompletions"), elapsedMs),
+    confirmedTasksPerSecond:
+      total("verifiedConfirmedCompletions") === null
+        ? null
+        : throughput(total("verifiedConfirmedCompletions"), elapsedMs),
     verifiedConfirmedWrites: verified,
     verifiedConfirmedWritesPerSecond: throughput(verified, elapsedMs),
   }

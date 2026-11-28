@@ -17,6 +17,13 @@
 //   `remoteAuthoritative`, paired and interleaved.
 // - `tasks`: the synthetic coordination workload (`task-worker.mjs`) with
 //   1/4/16 writers on one ref (separate and shared caches) and on independent refs.
+//   `--scenarios <key,...>` runs only the named scenarios (for example
+//   `sameRef-shared-w4,sameRef-shared-w16`).
+// - `replay`: #7's replay open on matched journal-only inputs (#13 review):
+//   p1-p3 written with the #3 commit plan and a policy that never persists a
+//   visible snapshot (as #23), one commit per mutation, on fresh refs per
+//   mode, so Phase 1 `sync` and Phase 3 `remoteAuthoritative` both replay the
+//   whole journal through the ordinary open, with no store interception.
 //
 // `local` uses a temporary bare remote over file://, seeded with the #3 commit
 // plan. `github` reuses the #3 fixture commit in the private repository and
@@ -25,6 +32,7 @@
 // Git transport, create-only lease, read-back of the exact SHA). Nothing is
 // ever deleted or force-pushed by the harness.
 import { execFile, spawn } from "node:child_process"
+import { createHash } from "node:crypto"
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { arch, cpus, platform, release, totalmem } from "node:os"
 import { join, resolve } from "node:path"
@@ -77,13 +85,20 @@ const repoRoot = resolve(here, "..", "..")
 const IDENTITY = { email: "gitdb-revision-aware@example.invalid", name: "gitdb-revision-aware" }
 // Module state used by the sections below (declared before the top-level run).
 let taskSeed = null
+// As #23: a policy that never persists a visible snapshot while seeding.
+const REPLAY_SEED_POLICY = { mode: "interval", mutations: 1_000_000_000 }
+const REPLAY_MODES = ["sync", "remoteAuthoritative"]
 let nextCommandId = 0
 
 const args = parseArgs(process.argv.slice(2))
 const target = args.target ?? "local"
 if (target !== "local" && target !== "github") throw new Error("--target must be local or github")
 const live = target === "github"
-const sections = new Set((args.sections ?? "gates,profiles,tasks").split(",").filter(Boolean))
+const sections = new Set(
+  (args.sections ?? "gates,profiles,tasks,replay").split(",").filter(Boolean),
+)
+const scenarioFilter =
+  args.scenarios === undefined ? null : new Set(args.scenarios.split(",").filter(Boolean))
 const profileIds = (args.profiles ?? "p1-small,p2-rows,p3-history,p4-large-probe")
   .split(",")
   .filter(Boolean)
@@ -118,6 +133,8 @@ const samplePlan = {
   probeWarm: numberEnv("GITDB_RA_PROBE_WARM", 3),
   advance: numberEnv("GITDB_RA_ADVANCE", 5),
   refresh: numberEnv("GITDB_RA_REFRESH", live ? 10 : 20),
+  replay: numberEnv("GITDB_RA_REPLAY", live ? 5 : 11),
+  replayLong: numberEnv("GITDB_RA_REPLAY_LONG", live ? 3 : 7),
   tasksPerWriter: numberEnv("GITDB_RA_TASKS_PER_WRITER", 2),
   taskTimeoutMs: numberEnv("GITDB_RA_TASK_TIMEOUT_MS", live ? 1_200_000 : 600_000),
   warm: numberEnv("GITDB_RA_WARM", live ? 10 : 20),
@@ -192,6 +209,11 @@ if (sections.has("profiles")) {
     const evidence = { ...common, profile: await runProfile(profile) }
     await writeEvidence(`profile-${profile.id}`, evidence)
   }
+}
+if (sections.has("replay")) {
+  const replayIds = profileIds.filter((id) => !profileById(id).probe)
+  const evidence = { ...common, replay: await runReplay(replayIds.map(profileById)) }
+  await writeEvidence("replay", evidence)
 }
 log("done")
 
@@ -1324,7 +1346,10 @@ async function runTasks() {
     sharedCache: true,
     tasksPerWriter: samplePlan.tasksPerWriter,
     writerCounts,
-  })
+  }).filter((scenario) => scenarioFilter === null || scenarioFilter.has(scenario.key))
+  if (scenarioFilter !== null && scenarios.length !== scenarioFilter.size) {
+    throw new Error(`unknown --scenarios entries: ${[...scenarioFilter].join(",")}`)
+  }
   const tempBefore = await tempAudit()
   const results = []
   for (const scenario of scenarios) {
@@ -1342,7 +1367,7 @@ async function runTasks() {
       conflictHandling:
         "typed conflict -> refresh({ target: observed }) on the same handle -> re-read the task -> re-evaluate -> an explicit new transaction or decline; GitDB never re-runs the callback",
       counting:
-        "throughput counts only writes the worker saw confirmed AND the committed state contains (audit.verifiedConfirmed); indeterminate outcomes are resolved explicitly and reported separately",
+        "throughput counts only writes the worker saw confirmed AND the committed state contains (audit.verifiedConfirmed); a worker's own indeterminate writes are resolved by their exact attempt ID and candidate and reported separately; a refusal because another attempt is pending published nothing and is never attributed to the refused worker (ra-recovery.mjs)",
       schema: TASK_SCHEMA,
       snapshotPolicy: "store default for revision-aware handles (everyMutation)",
     },
@@ -1934,6 +1959,248 @@ function rotate(items, index) {
 }
 
 // ---------------------------------------------------------------------------
+// Replay open on journal-only inputs (#7 workload, #13 review)
+
+// The #3 commit plan of `profile` (one commit per mutation, as the #3
+// fixture), written without any visible snapshot, verified journal-only in
+// every commit of its history.
+async function journalOnlyFixture(profile) {
+  const directory = join(scratch, `replay-fixture-${profile.id}`)
+  const seeded = await recorder.paused(
+    async () => await seedFixture({ directory, profile, snapshotPolicy: REPLAY_SEED_POLICY }),
+  )
+  const journalPath = (path) =>
+    path === `${prefix}/manifest.json` || /^[^/]+\/[^/]+\/log\/\d+\.json$/.test(path)
+  const tip = (await git(directory, ["ls-tree", "-r", "--name-only", seeded.commitSha]))
+    .split("\n")
+    .filter(Boolean)
+  const touched = [
+    ...new Set(
+      (await git(directory, ["log", "--name-only", "--format=", seeded.commitSha]))
+        .split("\n")
+        .filter(Boolean),
+    ),
+  ]
+  const segments = tip.filter((path) => path.startsWith(`${prefix}/log/`)).length
+  const foreign = [...tip, ...touched].filter((path) => !journalPath(path))
+  const manifest = JSON.parse(
+    await git(directory, ["show", `${seeded.commitSha}:${prefix}/manifest.json`]),
+  )
+  if (
+    foreign.length > 0 ||
+    segments !== profile.commits ||
+    seeded.commitCount !== profile.commits ||
+    manifest.sequence !== profile.commits
+  ) {
+    throw new Error(
+      `${profile.id}: journal-only fixture is not snapshot-free or does not match the plan (${foreign.slice(0, 3).join(", ")}; ${segments} segments)`,
+    )
+  }
+  return {
+    ...seeded,
+    directory,
+    journalSegments: segments,
+    manifestSequence: manifest.sequence,
+    pathsInHistory: touched.length,
+    snapshotFree: true,
+    source: "#3 commit plan, never-snapshot seed policy (as #23), one commit per mutation",
+    tree: await git(directory, ["rev-parse", `${seeded.commitSha}^{tree}`]),
+  }
+}
+
+async function replayOpenSample({ mode, branch, cacheDir, expectedRows, freshness }) {
+  const store = storeFor(mode, branch, cacheDir)
+  const mark = recorder.mark()
+  const startedAt = performance.now()
+  const db = await GitDb.open({
+    snapshotPolicy: SNAPSHOT_POLICY,
+    store,
+    ...(freshness === undefined ? {} : { freshness }),
+  })
+  const openMs = performance.now() - startedAt
+  const rows = await db.query("SELECT COUNT(*) AS n FROM items")
+  const ms = performance.now() - startedAt
+  const events = recorder.since(mark)
+  const rowCount = Number(rows[0]?.n ?? 0)
+  if (rowCount !== expectedRows) {
+    throw new Error(`${mode} replay open returned ${rowCount} rows, expected ${expectedRows}`)
+  }
+  const byCommand = {}
+  for (const event of events) byCommand[event.command] = (byCommand[event.command] ?? 0) + 1
+  const revision = db.getRevision?.() ?? null
+  return {
+    db,
+    sample: {
+      git: gitCounts(events),
+      gitByCommand: byCommand,
+      // Phase 3 only: how the state was materialized (journal replay vs snapshot).
+      materialization: revision?.materialization ?? null,
+      ms,
+      openMs,
+      revision: revision?.revision ?? null,
+      rowCount,
+    },
+  }
+}
+
+async function stateDigest(db) {
+  const rows = await db.query("SELECT * FROM items ORDER BY id")
+  return {
+    rows: rows.length,
+    sha256: createHash("sha256").update(JSON.stringify(rows)).digest("hex"),
+  }
+}
+
+async function runReplay(profiles) {
+  const results = []
+  for (const profile of profiles) {
+    const fixture = await journalOnlyFixture(profile)
+    const dir = join(scratch, "replay", profile.id)
+    await mkdir(dir, { recursive: true })
+    const branches = {}
+    const caches = {}
+    for (const mode of REPLAY_MODES) {
+      branches[mode] = branchName("replay", `${profile.id}/${mode}`)
+      await createRef(branches[mode], fixture.commitSha, fixture.directory)
+      caches[mode] = join(dir, `${mode}-reader.git`)
+    }
+    const count = profile.commits >= 1000 ? samplePlan.replayLong : samplePlan.replay
+    const out = Object.fromEntries(
+      REPLAY_MODES.map((mode) => [mode, { cachedOpen: { samples: [] }, mode, samples: [] }]),
+    )
+    const digests = {}
+    const pace = pacer()
+    recorder.install()
+    try {
+      // Prime each reader cache once (the cold fetch is not a sample), as #7.
+      for (const mode of REPLAY_MODES) {
+        const primed = await replayOpenSample({
+          branch: branches[mode],
+          cacheDir: caches[mode],
+          expectedRows: profile.rows,
+          mode,
+        })
+        out[mode].prime = primed.sample
+        digests[mode] = await recorder.paused(async () => await stateDigest(primed.db))
+      }
+      for (let index = 0; index < count; index += 1) {
+        for (const mode of rotate(REPLAY_MODES, index)) {
+          await pace(`replay-${mode}`)
+          const { sample } = await replayOpenSample({
+            branch: branches[mode],
+            cacheDir: caches[mode],
+            expectedRows: profile.rows,
+            mode,
+          })
+          out[mode].samples.push(sample)
+        }
+        // Phase 3 cache-only open of the same confirmed revision: no network.
+        const cached = await replayOpenSample({
+          branch: branches.remoteAuthoritative,
+          cacheDir: caches.remoteAuthoritative,
+          expectedRows: profile.rows,
+          freshness: "cached",
+          mode: "remoteAuthoritative",
+        })
+        out.remoteAuthoritative.cachedOpen.samples.push(cached.sample)
+      }
+    } finally {
+      recorder.uninstall()
+    }
+    // Audit: both sides opened the same fixture revision and the same rows by
+    // replaying the whole journal, and no open wrote to its ref.
+    const tips = {}
+    for (const mode of REPLAY_MODES) tips[mode] = await remoteTip(branches[mode])
+    const phase3 = [
+      out.remoteAuthoritative.prime,
+      ...out.remoteAuthoritative.samples,
+      ...out.remoteAuthoritative.cachedOpen.samples,
+    ]
+    const checks = [
+      {
+        name: "every sample opened the fixture commit",
+        ok: REPLAY_MODES.every((mode) =>
+          [out[mode].prime, ...out[mode].samples].every(
+            (sample) => mode === "sync" || sample.revision === fixture.commitSha,
+          ),
+        ),
+      },
+      {
+        name: "same rows on both sides (sha256 of SELECT * ORDER BY id)",
+        ok: digests.sync.sha256 === digests.remoteAuthoritative.sha256,
+      },
+      {
+        name: "no open changed its ref (still the snapshot-free fixture commit)",
+        ok: REPLAY_MODES.every(
+          (mode) =>
+            tips[mode].sha === fixture.commitSha &&
+            (!live || tips[mode].rest === fixture.commitSha),
+        ),
+      },
+      {
+        name: "Phase 3 replayed the whole journal, no visible snapshot",
+        ok: phase3.every(
+          (sample) =>
+            sample.materialization?.kind === "full" &&
+            sample.materialization?.source !== "visibleSnapshot" &&
+            sample.materialization?.replayedMutations === profile.commits &&
+            sample.materialization?.checkpoint === undefined,
+        ),
+      },
+      {
+        name: "Phase 3 cache-only opens ran no network process",
+        ok: out.remoteAuthoritative.cachedOpen.samples.every((sample) => sample.git.network === 0),
+      },
+      {
+        name: "warm opens ran exactly one fetch and no push",
+        ok: REPLAY_MODES.every((mode) =>
+          out[mode].samples.every(
+            (sample) =>
+              sample.git.fetches === 1 && sample.git.pushes === 0 && sample.git.network === 1,
+          ),
+        ),
+      },
+    ]
+    for (const mode of REPLAY_MODES) {
+      out[mode].summary = {
+        local: stats(out[mode].samples.map((sample) => sample.git.local)),
+        ms: stats(out[mode].samples.map((sample) => sample.ms)),
+        network: stats(out[mode].samples.map((sample) => sample.git.network)),
+        networkMs: stats(out[mode].samples.map((sample) => sample.git.networkMs)),
+        n: out[mode].samples.length,
+      }
+    }
+    out.remoteAuthoritative.cachedOpen.summary = {
+      local: stats(out.remoteAuthoritative.cachedOpen.samples.map((sample) => sample.git.local)),
+      ms: stats(out.remoteAuthoritative.cachedOpen.samples.map((sample) => sample.ms)),
+      n: out.remoteAuthoritative.cachedOpen.samples.length,
+      network: stats(
+        out.remoteAuthoritative.cachedOpen.samples.map((sample) => sample.git.network),
+      ),
+    }
+    const result = {
+      audit: { checks, digests, passed: checks.every((check) => check.ok), tips },
+      branches,
+      definition: {
+        method:
+          "#7 replay open (warm reader cache primed once, a new store per sample, GitDb.open then COUNT(*)), on refs whose every commit holds only the journal and manifest, so no store method is intercepted",
+        order: "modes rotated per sample; Phase 3 cache-only open after each pair",
+        snapshotPolicy: { open: SNAPSHOT_POLICY, seed: REPLAY_SEED_POLICY },
+      },
+      fixture: { ...fixture, directory: undefined },
+      modes: out,
+      profile,
+    }
+    results.push(result)
+    log(
+      `replay ${profile.id}: sync ${fmt(out.sync.summary.ms.median)} / Phase 3 ${fmt(out.remoteAuthoritative.summary.ms.median)} / cached ${fmt(out.remoteAuthoritative.cachedOpen.summary.ms.median)} ms (n=${count}); audit ${result.audit.passed}`,
+    )
+    if (!result.audit.passed) throw new Error(`replay ${profile.id} audit failed`)
+  }
+  return { modes: REPLAY_MODES, results }
+}
+
+// ---------------------------------------------------------------------------
 // Plumbing
 
 async function git(cwd, gitArgs) {
@@ -1951,7 +2218,14 @@ async function environmentMetadata() {
     () => true,
     () => false,
   )
+  // The reviewed Phase 3 base; evidence from later production code records
+  // its own production revision and `productionCodeMatchesBase: false`.
   const productionBase = "023844b449d006cc2bbfdeb98ae984c13b526d5e"
+  const productionRevision = (
+    await run("git", ["log", "-1", "--format=%H", "--", "src", "pnpm-lock.yaml", "tsconfig.json"], {
+      cwd: repoRoot,
+    })
+  ).stdout.trim()
   const productionMatchesBase = await run(
     "git",
     ["diff", "--quiet", productionBase, "--", "src", "pnpm-lock.yaml", "tsconfig.json"],
@@ -1973,6 +2247,7 @@ async function environmentMetadata() {
     productionBase,
     productionCodeCleanAtHead: productionClean,
     productionCodeMatchesBase: productionMatchesBase,
+    productionRevision,
     release: release(),
     totalMemoryGiB: Math.round(totalmem() / 2 ** 30),
   }
