@@ -40,6 +40,8 @@
     "benchmark:gate:github": "corepack pnpm build && node scripts/benchmark-gate.mjs --profile github --input site/benchmark.json",
     "benchmark:site": "GITDB_SITE_OUTPUT=site/benchmark.json corepack pnpm benchmark:evaluate > /dev/null",
     "benchmark:github": "corepack pnpm build && node scripts/benchmark.mjs --github",
+    "benchmark:local-first": "corepack pnpm build && node scripts/local-first/run-local-first.mjs",
+    "benchmark:local-first:summary": "node scripts/local-first/summarize.mjs --in evidence/local-first --out docs/local-first/RESULTS.md",
     "check": "biome check . && tsc --noEmit",
     "example": "corepack pnpm example:api",
     "example:api": "corepack pnpm build && node examples/api-plaintext/index.mjs && node examples/api-encrypted/index.mjs",

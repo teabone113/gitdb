@@ -86,19 +86,24 @@ export class GitSpawnRecorder {
   #original = null
   #currentMethod = null
   #paused = false
+  #origin
 
   // `childProcess` is the CommonJS `node:child_process` module object and
   // `syncBuiltinESMExports` comes from `node:module`; both are injectable for tests.
-  constructor({ childProcess, syncBuiltinESMExports }) {
+  // `origin` (opt-in, #20) is called at spawn time and its result is stored on
+  // the event, with the spawn time, so callers can attribute background work.
+  constructor({ childProcess, syncBuiltinESMExports, origin = null }) {
     this.#childProcess = childProcess
     this.#syncBuiltinESMExports = syncBuiltinESMExports
+    this.#origin = origin
   }
 
-  static async create() {
+  static async create({ origin = null } = {}) {
     const { createRequire, syncBuiltinESMExports } = await import("node:module")
     const require = createRequire(import.meta.url)
     return new GitSpawnRecorder({
       childProcess: require("node:child_process"),
+      origin,
       syncBuiltinESMExports,
     })
   }
@@ -165,6 +170,10 @@ export class GitSpawnRecorder {
       ms: 0,
       stdoutBytes: 0,
       storeMethod: this.#currentMethod,
+    }
+    if (this.#origin !== null) {
+      event.origin = this.#origin()
+      event.startedAt = startedAt
     }
     // Events are appended in spawn order and completed on close.
     this.#events.push(event)
