@@ -295,7 +295,7 @@ async function main() {
     "",
     ...all.map(profileMarkdown),
   ]
-  await writeFile(args.out ?? "docs/compare/RESULTS.md", `${out.join("\n")}\n`)
+  await writeFile(args.out ?? "docs/compare/RESULTS.md", `${out.join("\n").trimEnd()}\n`)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -294,4 +294,3 @@ Hot queries on an open database (no network on either side):
 | Post-write committed state | — | — |
 | Remote publication audit | 0 commits on ref vs 0 instrumented confirmed publications (match); 0 write transactions, 0 failed; merges 0; REST ref view matches | 0 commits on ref vs 0 instrumented confirmed publications (match); 0 write transactions, 0 failed; merges 0; REST ref view matches |
 | Final ref head | `9f283846955267b3801301eeaf87908f141a84c7` | `9f283846955267b3801301eeaf87908f141a84c7` |
-
