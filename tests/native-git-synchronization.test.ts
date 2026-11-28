@@ -1,6 +1,7 @@
 import { access, chmod, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import alasql from "alasql"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { z } from "zod"
 import { EXPECTED_FINAL, runBackendSwitch } from "../examples/backend-switching/round-trip.mjs"
@@ -1030,6 +1031,7 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
 
       // When: ordinary Git appends a descendant that is not a usable GitDB revision, and the database syncs.
       const invalid = await corrupt(remote)
+      const databases = Object.keys(alasql.databases)
       const synced = await target.sync()
 
       // Then: the fetched data is reported invalid; no ref changed and the store is not retired.
@@ -1042,6 +1044,7 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       if (synced.status !== "invalidRemote") fail()
       expect(synced.error).toBeInstanceOf(NativeGitRemoteStateInvalidError)
       expect(synced.error.message).toContain(invalid)
+      expect(Object.keys(alasql.databases)).toEqual(databases)
       await expect(target.readRevisions()).resolves.toEqual(clean)
       expect(await cacheGit(cache, ["for-each-ref", "refs/gitdb/"])).toBe(refs)
       await insertTeams(db, "t2")
@@ -1073,7 +1076,9 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       const advanced = await remote.head()
 
       // When/Then: sync adopts it, and a fresh store reopens it offline with every row.
+      const databases = Object.keys(alasql.databases)
       await expect(target.sync()).resolves.toMatchObject({ status: "adopted", to: advanced })
+      expect(Object.keys(alasql.databases)).toEqual(databases)
       await disconnect(remote)
       const reopened = await GitDb.open({ store: store(remote, cache) })
       expect(await teamIds(reopened)).toEqual(["t1", "t8", "t9"])

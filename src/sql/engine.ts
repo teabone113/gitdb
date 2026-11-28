@@ -75,15 +75,29 @@ export class GitDbEngine {
       options.snapshotPolicy ?? { mode: "everyMutation" },
       options.durability ?? "sync",
     )
-    const restoredSnapshot = await engine.#restoreVisibleSnapshot()
-    if (!restoredSnapshot) {
-      await engine.#replay()
-    }
+    await engine.#hydrate()
     if (manifest.sequence === 0) {
       await options.store.writeManifest(manifest)
     }
     engine.#rebuildIndexes()
     return engine
+  }
+
+  /** Checks a pinned revision using the normal hydration path without writing to its store. */
+  static async validateCommittedState(store: GitDbStore, manifest: GitDbManifest): Promise<void> {
+    const engine = new GitDbEngine(store, manifest, { mode: "everyMutation" }, "sync")
+    try {
+      await engine.#hydrate()
+      engine.#rebuildIndexes()
+    } finally {
+      disposeDatabase(engine.#db)
+    }
+  }
+
+  async #hydrate(): Promise<void> {
+    if (!(await this.#restoreVisibleSnapshot())) {
+      await this.#replay()
+    }
   }
 
   async execute(sql: string): Promise<SqlResult> {

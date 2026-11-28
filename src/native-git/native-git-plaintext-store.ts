@@ -894,15 +894,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         readManifest: async () => manifest,
         readMutations: async (segments) => await this.#mutationsAt(tree, segments),
         readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
-        // Opening a database whose manifest is still at sequence 0 rewrites it
-        // unchanged; that is not a change to the revision.
-        writeManifest: async (next) => {
-          if (next !== manifest) {
-            await refuse()
-          }
-        },
+        writeManifest: refuse,
       }
-      await GitDbEngine.open({ store: view })
+      await GitDbEngine.validateCommittedState(view, manifest)
       return null
     } catch (error: unknown) {
       return error instanceof NativeGitRemoteStateInvalidError
