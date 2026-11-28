@@ -1,4 +1,4 @@
-import { access, chmod, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { access, chmod, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
@@ -11,6 +11,7 @@ import {
   NativeGitLocalRefConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
+  NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
   type NativeGitSyncCycleEvent,
   type NativeGitSynchronizationPolicy,
@@ -188,6 +189,35 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
     }
     releases.push(restore)
     return restore
+  }
+
+  /** Appends a commit to the remote with plain Git that removes `path` (a file or directory). */
+  async function removeRemoteFile(remote: BareGitHubRemote, path: string): Promise<string> {
+    const index = join(await scratch("index"), "index")
+    const env = { GIT_INDEX_FILE: index }
+    const head = await remote.head()
+    const zero = "0".repeat(head.length)
+    const paths = (await remoteGit(remote, ["ls-tree", "-r", "--name-only", head, "--", path]))
+      .split("\n")
+      .filter((line) => line !== "")
+    await runGit(["--git-dir", remote.gitDir, "read-tree", head], { env })
+    await runGit(["--git-dir", remote.gitDir, "update-index", "--index-info"], {
+      env,
+      input: paths.map((removed) => `0 ${zero}\t${removed}\n`).join(""),
+    })
+    const tree = (await runGit(["--git-dir", remote.gitDir, "write-tree"], { env })).stdout
+      .toString("utf8")
+      .trim()
+    const commit = await remoteGit(remote, [
+      "commit-tree",
+      tree,
+      "-p",
+      head,
+      "-m",
+      `remove ${path}`,
+    ])
+    await remoteGit(remote, ["update-ref", "refs/heads/main", commit, head])
+    return commit
   }
 
   /** Advances the remote append-only as another writer would (a Phase 1 sync store on its own cache). */
@@ -701,6 +731,96 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       await expect(remote.head()).resolves.toBe(tip)
       expect(await git.pushes()).toHaveLength(initialPushes + 2)
     })
+
+    it("does not publish again for a queued flush whose captured tip another cycle confirmed", async () => {
+      // Given: two handles on one cache; the first handle's pushes can be held, the
+      // second handle's pushes always fail, and its upstream reads are observable.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const first = await gitControl({ hold: { pattern: "*' push '*", script: HOLD } })
+      const target = store(remote, cache, { gitBinary: first.binary })
+      const db = await openDb(target)
+      await insertTeams(db, "t1")
+      const captured = (await target.readRevisions()).local ?? fail()
+      const second = await gitControl({
+        fail: { pattern: "*' push '*", script: FAIL },
+        upstream: { after: true, pattern: "*/upstream/main*", script: 'touch "$F.entered"' },
+      })
+      const other = store(remote, cache, { gitBinary: second.binary })
+      await second.arm("fail")
+
+      // When: the first flush is held in its push of the captured tip, the second
+      // flush reads the same tip and the (still unpublished) upstream and queues.
+      await first.arm("hold")
+      const flushing = target.flush()
+      await first.entered("hold")
+      await second.arm("upstream")
+      const queued = other.flush()
+      await second.entered("upstream")
+      await second.release("upstream")
+      // Then a later local commit lands before the first push is released.
+      await insertTeams(db, "t2")
+      const later = (await target.readRevisions()).local ?? fail()
+      await first.release("hold")
+      const [flushed, otherFlushed] = await Promise.all([flushing, queued])
+
+      // Then: both flushes confirm the captured tip; the queued one ran no push,
+      // so the later commit is still pending and was never sent.
+      expect(flushed).toEqual({ status: "confirmed", target: captured, upstream: captured })
+      expect(otherFlushed).toEqual({ status: "confirmed", target: captured, upstream: captured })
+      expect(await first.pushes()).toHaveLength(1)
+      expect(await second.pushes()).toEqual([])
+      await expect(remote.head()).resolves.toBe(captured)
+      expect(await target.readSyncStatus()).toMatchObject({
+        inFlight: null,
+        lastError: null,
+        local: later,
+        pending: true,
+        pendingCommits: 1,
+        upstream: captured,
+      })
+    })
+
+    it("serializes cycles of stores that reach the same cache through a symlink", async () => {
+      // Given: a store with a held push, and a second store opened through a directory
+      // symlink to the same physical cache, remote and branch.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const first = await gitControl({ hold: { pattern: "*' push '*", script: HOLD } })
+      const target = store(remote, cache, { gitBinary: first.binary })
+      const db = await openDb(target)
+      await insertTeams(db, "t1")
+      const tip = (await target.readRevisions()).local ?? fail()
+      const alias = join(await scratch("alias"), "cache.git")
+      await symlink(cache, alias, "dir")
+      const second = await gitControl()
+      const aliased = store(remote, alias, { gitBinary: second.binary })
+      // A genuinely separate cache, remote and ref is not serialized with them.
+      const separateRemote = await bareRemote()
+      const separate = store(separateRemote, await cacheDir())
+      const separateDb = await openDb(separate)
+      await insertTeams(separateDb, "s1")
+
+      // When: the aliased store flushes while the first push is held.
+      await first.arm("hold")
+      const flushing = target.flush()
+      await first.entered("hold")
+      const queued = aliased.flush()
+      // Then: the separate store publishes meanwhile, but the aliased one runs no network operation.
+      await expect(separate.flush()).resolves.toMatchObject({ status: "confirmed" })
+      await delay(200)
+      expect(await second.networkCalls()).toEqual([])
+      await first.release("hold")
+      const [flushed, aliasedFlushed] = await Promise.all([flushing, queued])
+
+      // Then: one push published the tip; the aliased flush confirmed it without any network operation.
+      expect(flushed).toEqual({ status: "confirmed", target: tip, upstream: tip })
+      expect(aliasedFlushed).toEqual({ status: "confirmed", target: tip, upstream: tip })
+      expect(await first.pushes()).toHaveLength(1)
+      expect(await second.networkCalls()).toEqual([])
+      await expect(remote.head()).resolves.toBe(tip)
+      expect(await target.readSyncStatus()).toMatchObject({ inFlight: null, pending: false })
+    })
   })
 
   describe("sync and remote adoption", () => {
@@ -869,6 +989,96 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       expect(await teamIds(db)).toEqual(["t1"])
     })
 
+    it.each([
+      {
+        corrupt: async (remote: BareGitHubRemote) =>
+          await remote.commitFiles({ "gitdb/v1/manifest.json": "{ not json" }, "bad manifest"),
+        name: "a malformed manifest",
+      },
+      {
+        corrupt: async (remote: BareGitHubRemote) =>
+          await removeRemoteFile(remote, "gitdb/v1/manifest.json"),
+        name: "a deleted manifest",
+      },
+      {
+        corrupt: async (remote: BareGitHubRemote) => await removeRemoteFile(remote, "gitdb/v1"),
+        name: "every database file deleted",
+      },
+      {
+        corrupt: async (remote: BareGitHubRemote) =>
+          await remote.commitFiles(await advancedManifest(remote), "missing segment"),
+        name: "a manifest listing a missing journal segment past its snapshot",
+      },
+      {
+        corrupt: async (remote: BareGitHubRemote) =>
+          await remote.commitFiles(
+            await advancedManifest(remote, "{ not a mutation"),
+            "malformed segment",
+          ),
+        name: "a malformed journal segment past its snapshot",
+      },
+    ])("does not adopt an append-only advance with $name", async ({ corrupt }) => {
+      // Given: a clean, published database.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const target = store(remote, cache)
+      const db = await openDb(target)
+      await insertTeams(db, "t1")
+      await expect(target.flush()).resolves.toMatchObject({ status: "confirmed" })
+      const clean = await target.readRevisions()
+      const refs = await cacheGit(cache, ["for-each-ref", "refs/gitdb/"])
+
+      // When: ordinary Git appends a descendant that is not a usable GitDB revision, and the database syncs.
+      const invalid = await corrupt(remote)
+      const synced = await target.sync()
+
+      // Then: the fetched data is reported invalid; no ref changed and the store is not retired.
+      expect(synced).toMatchObject({
+        local: clean.local,
+        remote: invalid,
+        status: "invalidRemote",
+        upstream: clean.upstream,
+      })
+      if (synced.status !== "invalidRemote") fail()
+      expect(synced.error).toBeInstanceOf(NativeGitRemoteStateInvalidError)
+      expect(synced.error.message).toContain(invalid)
+      await expect(target.readRevisions()).resolves.toEqual(clean)
+      expect(await cacheGit(cache, ["for-each-ref", "refs/gitdb/"])).toBe(refs)
+      await insertTeams(db, "t2")
+      expect(await teamIds(db)).toEqual(["t1", "t2"])
+
+      // Then: a fresh store reopens the healthy local database offline.
+      await disconnect(remote)
+      const reopened = await GitDb.open({ store: store(remote, cache) })
+      expect(await teamIds(reopened)).toEqual(["t1", "t2"])
+    })
+
+    it("adopts an advance whose visible snapshot is stale by replaying its journal", async () => {
+      // Given: a clean, published database and a remote writer that snapshots rarely.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const target = store(remote, cache)
+      await insertTeams(await openDb(target), "t1")
+      await expect(target.flush()).resolves.toMatchObject({ status: "confirmed" })
+      const writer = new NativeGitPlaintextStore({
+        cacheDir: await cacheDir(),
+        publication: "sync",
+        remote: remote.url,
+      })
+      const writerDb = await GitDb.open({
+        snapshotPolicy: { mode: "interval", mutations: 100 },
+        store: writer,
+      })
+      await insertTeams(writerDb, "t8", "t9")
+      const advanced = await remote.head()
+
+      // When/Then: sync adopts it, and a fresh store reopens it offline with every row.
+      await expect(target.sync()).resolves.toMatchObject({ status: "adopted", to: advanced })
+      await disconnect(remote)
+      const reopened = await GitDb.open({ store: store(remote, cache) })
+      expect(await teamIds(reopened)).toEqual(["t1", "t8", "t9"])
+    })
+
     it("returns fetchFailed when the remote cannot be read", async () => {
       const remote = await bareRemote()
       const cache = await cacheDir()
@@ -963,6 +1173,34 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
     })
   })
 })
+
+/**
+ * Files for an append-only commit whose manifest lists one more journal segment
+ * than the remote head, without a matching visible snapshot. The segment is
+ * absent unless `segment` gives its content.
+ */
+async function advancedManifest(
+  remote: BareGitHubRemote,
+  segment?: string,
+): Promise<Record<string, string>> {
+  const manifest = JSON.parse((await remote.fileAt("gitdb/v1/manifest.json")) ?? fail()) as {
+    logSegments: string[]
+    sequence: number
+  }
+  const sequence = manifest.sequence + 1
+  const id = sequence.toString().padStart(20, "0")
+  const files: Record<string, string> = {
+    "gitdb/v1/manifest.json": JSON.stringify(
+      { ...manifest, logSegments: [...manifest.logSegments, id], sequence },
+      null,
+      2,
+    ),
+  }
+  if (segment !== undefined) {
+    files[`gitdb/v1/log/${id}.json`] = segment
+  }
+  return files
+}
 
 async function waitForFile(path: string, timeoutMs = 30_000): Promise<void> {
   await waitUntil(async () => await exists(path), timeoutMs)

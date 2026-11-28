@@ -7,6 +7,7 @@ import {
   githubVisibleSnapshotEntries,
   readGitHubVisibleSnapshot,
 } from "../github/github-visible-snapshot.js"
+import { GitDbEngine } from "../sql/engine.js"
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
@@ -16,6 +17,7 @@ import {
 import {
   type GitDbCommitBatch,
   type GitDbCommitResult,
+  type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,
   storeCapabilities,
@@ -51,6 +53,7 @@ import {
   NativeGitLocalStateMissingError,
   type NativeGitLocalStateMissingReason,
   NativeGitModeConflictError,
+  NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
   type NativeGitTreeEntry,
   pushWithLease,
@@ -84,6 +87,7 @@ export {
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
+  NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
 } from "./native-git-publication.js"
 export type {
@@ -216,6 +220,8 @@ export type NativeGitFetchEvidence = {
 type PinnedTree = {
   readonly blobs: ReadonlyMap<string, string>
   readonly commit: string
+  /** A remote revision being validated before adoption, not local committed state. */
+  readonly fetched?: true
 }
 
 /**
@@ -414,7 +420,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * bootstrapped or initialized only as `bootstrap` requests.
    */
   async readManifest(): Promise<GitDbManifest | null> {
-    const tree = await this.#load()
+    return await this.#manifestAt(await this.#load())
+  }
+
+  async #manifestAt(tree: PinnedTree | null): Promise<GitDbManifest | null> {
     const payload = await this.#readNullable(tree, `${this.#prefix}/manifest.json`)
     if (this.#mode !== "localFirst") {
       return payload === null ? null : parsePlaintextManifest(payload)
@@ -435,7 +444,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async readMutations(segments: readonly SegmentId[]): Promise<readonly PersistedMutation[]> {
-    const tree = await this.#pinnedTree()
+    return await this.#mutationsAt(await this.#pinnedTree(), segments)
+  }
+
+  async #mutationsAt(
+    tree: PinnedTree | null,
+    segments: readonly SegmentId[],
+  ): Promise<readonly PersistedMutation[]> {
     // Segments resolve to blob IDs in the pinned tree, so a concurrent ref update
     // cannot change which objects replay reads. As in the per-segment reader, the
     // first failure in request order wins: the available prefix up to the first
@@ -483,7 +498,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null> {
-    const tree = await this.#pinnedTree()
+    return await this.#visibleSnapshotAt(await this.#pinnedTree())
+  }
+
+  async #visibleSnapshotAt(tree: PinnedTree | null): Promise<VisibleDatabaseSnapshot | null> {
     return await readGitHubVisibleSnapshot({
       prefix: this.#prefix,
       readNullable: (path) => this.#readNullable(tree, path),
@@ -800,7 +818,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#fetchPrivately(inspect),
       isAncestor: async (commit: string, descendant: string) =>
         await this.#isAncestor(commit, descendant),
-      key: `${this.#cacheDir}\0${this.#remoteKey}\0${this.#branch}`,
+      key: async () => `${await this.#cacheIdentity()}\0${this.#remoteKey}\0${this.#branch}`,
       push: async (attempt: {
         readonly candidate: string
         readonly expectedUpstream: string | null
@@ -822,7 +840,90 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         return await this.#readLocalStateRef(this.#upstreamRef())
       },
       syncState: this.#syncState,
+      validate: async (remote: string, upstream: string | null) =>
+        await this.#validateFetched(remote, upstream),
     }
+  }
+
+  /**
+   * The physical identity of the cache directory (device and inode), so
+   * handles that reach one cache through different paths (symlinks, case or
+   * `..` variants) share one cycle lock while separate caches never do.
+   */
+  async #cacheIdentity(): Promise<string> {
+    await this.#ensureCache()
+    const info = await stat(this.#cacheDir, { bigint: true })
+    return `${info.dev}:${info.ino}`
+  }
+
+  /**
+   * Checks, without writing anything, that the fetched remote revision is a
+   * GitDB revision an ordinary reopen can use: its tree lists, its manifest
+   * parses (and is present when the confirmed upstream had one), and the
+   * engine hydrates it exactly as `GitDb.open` would, from its current
+   * visible snapshot or, when that is stale or absent, by replaying its
+   * journal. The hydration runs on a read-only view of that commit; any write
+   * it would attempt is refused.
+   */
+  async #validateFetched(remote: string, upstream: string | null): Promise<Error | null> {
+    try {
+      let tree: PinnedTree
+      try {
+        tree = { ...(await this.#listTree(remote)), fetched: true }
+      } catch (error: unknown) {
+        return this.#invalidRemote(remote, "its tree cannot be listed", error)
+      }
+      const manifest = await this.#manifestAt(tree)
+      if (manifest === null) {
+        const established =
+          upstream !== null &&
+          (await this.#listTree(upstream)).blobs.has(`${this.#prefix}/manifest.json`)
+        if (established) {
+          return this.#invalidRemote(
+            remote,
+            `it has no ${this.#prefix}/manifest.json, but the confirmed upstream ${upstream} has one`,
+          )
+        }
+        return null
+      }
+      const refuse = async (): Promise<never> => {
+        throw new GitDbStorageError("validation of a fetched revision never writes")
+      }
+      const view: GitDbStore = {
+        appendMutation: refuse,
+        readManifest: async () => manifest,
+        readMutations: async (segments) => await this.#mutationsAt(tree, segments),
+        readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
+        // Opening a database whose manifest is still at sequence 0 rewrites it
+        // unchanged; that is not a change to the revision.
+        writeManifest: async (next) => {
+          if (next !== manifest) {
+            await refuse()
+          }
+        },
+      }
+      await GitDbEngine.open({ store: view })
+      return null
+    } catch (error: unknown) {
+      return error instanceof NativeGitRemoteStateInvalidError
+        ? error
+        : this.#invalidRemote(remote, "it cannot be opened as a database", error)
+    }
+  }
+
+  #invalidRemote(
+    commit: string,
+    reason: string,
+    cause?: unknown,
+  ): NativeGitRemoteStateInvalidError {
+    const detail =
+      cause instanceof Error && !(cause instanceof NativeGitRemoteStateInvalidError)
+        ? ` (${cause.message})`
+        : ""
+    return new NativeGitRemoteStateInvalidError(
+      `native Git fetched remote revision ${commit} of ${this.#branch} is not a usable GitDB revision: ${reason}${detail}`,
+      cause === undefined ? undefined : { cause },
+    )
   }
 
   /**
@@ -887,6 +988,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   #corrupt(tree: PinnedTree | null, reason: string, cause?: unknown): Error {
+    if (tree?.fetched === true) {
+      return this.#invalidRemote(tree.commit, reason, cause)
+    }
     return new NativeGitLocalStateCorruptError(
       `native Git local committed state ${this.#localRef()} at ${tree?.commit ?? "(none)"} is unreadable: ${reason}`,
       cause === undefined ? undefined : { cause },

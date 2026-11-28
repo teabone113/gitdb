@@ -33,6 +33,7 @@ export {
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
+  NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
   type NativeGitRevisions,
   type NativeGitSyncCycleEvent,

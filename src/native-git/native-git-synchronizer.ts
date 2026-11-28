@@ -156,6 +156,20 @@ export type NativeGitSyncResult =
       readonly local: string | null
       readonly upstream: string | null
     }
+  /**
+   * The remote is an append-only advance, but its revision is not a usable
+   * GitDB revision (for example a missing or malformed manifest, or journal
+   * data an ordinary reopen could not replay). Nothing was adopted: the local
+   * committed ref, the confirmed upstream and this store are unchanged.
+   * `error` is a `NativeGitRemoteStateInvalidError`.
+   */
+  | {
+      readonly status: "invalidRemote"
+      readonly local: string | null
+      readonly upstream: string | null
+      readonly remote: string
+      readonly error: Error
+    }
   /** The remote could not be read. Nothing changed. */
   | { readonly status: "fetchFailed"; readonly error: Error }
   /** Publishing the pending work did not confirm; see `publication`. */
@@ -184,8 +198,12 @@ export type NativeGitAdoption =
 
 /** What the synchronizer needs from the store. Every method except `push` and `fetchRemote` is local. */
 export type NativeGitSynchronizerHost = {
-  /** Identifies the cache, remote and branch; cycles with the same key never overlap in this process. */
-  readonly key: string
+  /**
+   * Identifies the physical cache, remote and branch; cycles with the same key
+   * never overlap in this process. Resolved per cycle (it may touch the file
+   * system), never on the local commit path.
+   */
+  key(): Promise<string>
   readonly syncState: NativeGitSyncState
   readLocal(): Promise<string | null>
   readUpstream(): Promise<string | null>
@@ -194,6 +212,12 @@ export type NativeGitSynchronizerHost = {
   push(attempt: NativeGitPublicationAttempt): Promise<void>
   /** Fetches the remote ref into a private staging ref, runs `inspect` while it is held, then deletes it. */
   fetchRemote<T>(inspect: (remote: string | null) => Promise<T>): Promise<T>
+  /**
+   * Read-only check that the fetched `remote` (held by `fetchRemote`) is a
+   * usable GitDB revision that an ordinary reopen can hydrate. Returns the
+   * reason it is not, or `null`. Never writes a ref or object.
+   */
+  validate(remote: string, upstream: string | null): Promise<Error | null>
   /**
    * Moves the local committed ref from `local` to `remote` only while the
    * confirmed upstream is still `upstream` and no attempt is recorded, then
@@ -361,7 +385,25 @@ export class NativeGitSynchronizer {
     if (published) {
       return { local: await this.#host.readLocal(), status: "published", upstream: result.upstream }
     }
-    return await serialized(this.#host.key, async () => await this.#adoptRemote())
+    try {
+      return await this.#serialized(async () => await this.#adoptRemote())
+    } catch (error: unknown) {
+      return { publication: failed(null, error), status: "failed" }
+    }
+  }
+
+  async #serialized<T>(work: () => Promise<T>): Promise<T> {
+    return await serialized(await this.#host.key(), work)
+  }
+
+  /** The confirmed upstream, and whether it contains `target` (a `null` target always is). */
+  async #covers(
+    target: string | null,
+  ): Promise<{ readonly covered: boolean; readonly upstream: string | null }> {
+    const upstream = await this.#host.readUpstream()
+    const covered =
+      target === null || (upstream !== null && (await this.#host.isAncestor(target, upstream)))
+    return { covered, upstream }
   }
 
   async #flush(): Promise<{ readonly published: boolean; readonly result: NativeGitFlushResult }> {
@@ -372,35 +414,64 @@ export class NativeGitSynchronizer {
       return { published: false, result: this.#flushFailure(null, null, failed(null, error)) }
     }
     let published = false
+    const confirmed = (upstream: string | null) => {
+      if (published) {
+        this.#unblock()
+      }
+      return { published, result: { status: "confirmed", target, upstream } } as const
+    }
+    // Fast path without queueing behind a cycle in flight.
+    try {
+      const { covered, upstream } = await this.#covers(target)
+      if (covered) {
+        return confirmed(upstream)
+      }
+    } catch (error: unknown) {
+      return { published, result: this.#flushFailure(target, null, failed(null, error)) }
+    }
     for (let cycle = 0; ; cycle += 1) {
-      let upstream: string | null
-      try {
-        upstream = await this.#host.readUpstream()
-        if (
-          target === null ||
-          (upstream !== null && (await this.#host.isAncestor(target, upstream)))
-        ) {
-          if (published) {
-            this.#unblock()
+      // The target is re-checked inside the cycle lock: a cycle that ran while
+      // this one was queued (here or on another handle of the same cache) may
+      // already have confirmed it, and then nothing further is published, so a
+      // later local commit can neither be sent nor fail this flush.
+      let step:
+        | { readonly kind: "covered"; readonly upstream: string | null }
+        | { readonly kind: "exhausted"; readonly upstream: string | null }
+        | {
+            readonly kind: "published"
+            readonly publication: NativeGitPublication
+            readonly upstream: string | null
           }
-          return { published, result: { status: "confirmed", target, upstream } }
-        }
+      try {
+        step = await this.#serialized(async () => {
+          const { covered, upstream } = await this.#covers(target)
+          if (covered) {
+            return { kind: "covered", upstream } as const
+          }
+          if (cycle === MAX_FLUSH_CYCLES) {
+            return { kind: "exhausted", upstream } as const
+          }
+          return { kind: "published", publication: await this.#publishOnce(), upstream } as const
+        })
       } catch (error: unknown) {
         return { published, result: this.#flushFailure(target, null, failed(null, error)) }
       }
-      if (cycle === MAX_FLUSH_CYCLES) {
+      if (step.kind === "covered") {
+        return confirmed(step.upstream)
+      }
+      if (step.kind === "exhausted") {
         const error = new GitDbStorageError(
           `native Git flush could not confirm ${target}: it is not in the confirmed upstream history after ${MAX_FLUSH_CYCLES} publication cycles`,
         )
-        return { published, result: this.#flushFailure(target, upstream, failed(null, error)) }
+        return { published, result: this.#flushFailure(target, step.upstream, failed(null, error)) }
       }
-      const publication = await serialized(this.#host.key, async () => await this.#publishOnce())
+      const { publication } = step
       if (publication.status === "confirmed") {
         published = true
         continue
       }
       if (publication.status !== "nothingToPublish") {
-        return { published, result: this.#flushFailure(target, upstream, publication) }
+        return { published, result: this.#flushFailure(target, step.upstream, publication) }
       }
     }
   }
@@ -493,6 +564,12 @@ export class NativeGitSynchronizer {
         if (upstream !== null && !(await host.isAncestor(upstream, remote))) {
           return { local, reason: "remoteRewritten", remote, status: "conflict", upstream }
         }
+        // Every check on the fetched data runs before the compare-and-swap that
+        // adopts it, so an unusable revision never moves a ref or retires this store.
+        const invalid = await host.validate(remote, upstream)
+        if (invalid !== null) {
+          return { error: invalid, local, remote, status: "invalidRemote", upstream }
+        }
         const adoption = await host.adopt({ local, remote, upstream })
         if (adoption.status === "adopted") {
           host.adopted(local, remote)
@@ -559,7 +636,7 @@ export class NativeGitSynchronizer {
     this.#dirty = false
     let publication: NativeGitPublication
     try {
-      publication = await serialized(this.#host.key, async () => await this.#publishOnce())
+      publication = await this.#serialized(async () => await this.#publishOnce())
     } catch (error: unknown) {
       publication = failed(null, error)
     }

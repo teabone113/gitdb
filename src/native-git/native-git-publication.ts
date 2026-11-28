@@ -99,6 +99,16 @@ export class NativeGitLocalStateCorruptError extends GitDbStorageError {
   readonly name: string = "NativeGitLocalStateCorruptError"
 }
 
+/**
+ * A remote revision fetched by `sync()` is not a usable GitDB revision: its
+ * manifest is missing or malformed, or its visible snapshot or journal could
+ * not hydrate a database as an ordinary reopen would. It was not adopted; the
+ * local committed state and confirmed upstream are unchanged.
+ */
+export class NativeGitRemoteStateInvalidError extends GitDbStorageError {
+  readonly name: string = "NativeGitRemoteStateInvalidError"
+}
+
 export type NativeGitTreeEntry = {
   readonly content: string
   readonly path: string

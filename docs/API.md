@@ -447,7 +447,7 @@ const store = new NativeGitPlaintextStore({
 const db = await GitDb.open({ store })
 await db.table(Team).insert({ id: "t1", name: "Storage" }) // local acknowledgement only
 const flushed = await store.flush() // { status: "confirmed", target, upstream } or an explicit failure
-const synced = await store.sync() // published | upToDate | adopted | conflict | localAdvanced | fetchFailed | …
+const synced = await store.sync() // published | upToDate | adopted | conflict | invalidRemote | localAdvanced | fetchFailed | …
 await store.stopSynchronization() // automatic mode: stop the background loop cleanly
 ```
 
@@ -478,12 +478,20 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
   clears it.
 - **Serialization**: cycles of one cache, remote and branch never overlap in
   a process, whether they come from the background loop, `flush()`, `sync()`
-  or another store instance on the same cache. No cycle locks the local
+  or another store instance on the same cache. The cache is identified
+  physically (device and inode, read once the cache exists, never on the
+  local commit path), so stores that reach one cache through a symlink or
+  another spelling of its path share the serialization, while separate
+  caches, remotes and branches never wait for each other. Serialization is
+  per process; a cache still has one owning process. No cycle locks the local
   committed ref while it pushes or fetches, so local commits keep landing
   during a push and remain pending for the next cycle.
 - **`flush()`** is a barrier for the local committed tip read when it is
   called (`target`). It runs cycles until that revision is in the confirmed
-  upstream history and then resolves `{ status: "confirmed", target,
+  upstream history and then resolves. Each cycle re-checks the target once it
+  holds the serialization, so a flush that queued behind a cycle which
+  confirmed its target (on any store of the cache) starts no further push and
+  cannot be failed by commits made later; it resolves `{ status: "confirmed", target,
   upstream }`; otherwise it resolves with the failing cycle's status and
   `publication` (never a false confirmation). A commit made after `flush()`
   was called is not covered: it may ride along in the same push or stay
@@ -496,7 +504,17 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
   - `adopted`: the remote is an append-only advance of the confirmed
     upstream. The local committed ref moves to it by compare-and-swap, only
     while the inspected local tip, confirmed upstream and (absent) attempt
-    are all unchanged, then the confirmed upstream follows.
+    are all unchanged, then the confirmed upstream follows. Before that
+    compare-and-swap the staged revision is validated read-only: its manifest
+    must parse (and be present when the confirmed upstream had one), and the
+    engine must hydrate it exactly as `GitDb.open` would, from a current
+    visible snapshot or, when that is stale or absent, by replaying the
+    journal. Validation replays the whole journal when no current snapshot
+    exists, so its cost matches an ordinary reopen.
+  - `invalidRemote`: the remote is an append-only advance but not a usable
+    GitDB revision (`error` is a `NativeGitRemoteStateInvalidError`, with
+    `local`, `upstream` and `remote`). Nothing is adopted; refs and the store
+    are unchanged and it keeps working.
   - `conflict` (`remoteRewritten`, `remoteBranchMissing`, or
     `remoteAdvanced` when a local commit landed after the clean state was
     inspected): nothing is adopted, overwritten or discarded; the new local
