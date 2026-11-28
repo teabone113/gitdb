@@ -1,7 +1,6 @@
 // Workloads shared by the live GitHub and local-reference runs. Everything goes
 // through the public `GitDb.open({ store })` entry point.
 import { performance } from "node:perf_hooks"
-import { GitDb } from "../../dist/src/index.js"
 import { summarizeCalls, traceStore } from "./instrumentation.mjs"
 import { TABLE_NAME, TEAM_COUNT, writeTargets } from "./profiles.mjs"
 import { aggregateHttp } from "./stats.mjs"
@@ -33,6 +32,8 @@ export async function measureOpen({
   expectedRows,
   hideVisibleSnapshot = false,
 }) {
+  // Imported lazily so the store-agnostic workloads load without a build.
+  const { GitDb } = await import("../../dist/src/index.js")
   const calls = []
   const store = traceStore(makeStore(), { calls, hideVisibleSnapshot, recorder })
   const mark = recorder?.mark() ?? 0
@@ -86,7 +87,9 @@ export async function measureHotQueries({ db, rows, recorder, samples, warmup })
 }
 
 // Write samples: k=1 uses the single-statement path (db.execute), k>1 uses
-// db.transaction with k UPDATE statements. Returns samples plus expected state.
+// db.transaction with k UPDATE statements. Returns samples plus expected state:
+// a sample's revisions enter `expected` only after its write succeeds, so a failed
+// write never hides an earlier successful revision of the same row.
 export async function measureWrites({
   db,
   rows,
@@ -106,9 +109,10 @@ export async function measureWrites({
       const wait = lastStart + paceMs - performance.now()
       if (wait > 0) await sleep(wait)
       const targets = writeTargets({ mutations, offset, rows, sample })
+      const attempted = new Map()
       const statements = targets.map((id) => {
         revision += 1
-        expected.set(id, revision)
+        attempted.set(id, revision)
         return `UPDATE ${TABLE_NAME} SET revision = ${revision} WHERE id = '${id}'`
       })
       const callMark = storeCalls.length
@@ -123,9 +127,9 @@ export async function measureWrites({
             for (const sql of statements) await transaction.execute(sql)
           })
         }
+        for (const [id, value] of attempted) expected.set(id, value)
       } catch (caught) {
         error = errorMessage(caught)
-        for (const id of targets) expected.delete(id)
       }
       const ms = performance.now() - lastStart
       const snapshotError = db.getEngine().getLastVisibleSnapshotError()

@@ -1,5 +1,5 @@
 // Builds a synthetic fixture with the unmodified LocalPlaintextStore, recording one
-// Git commit per GitDB mutation, and optionally pushes it to a dedicated ref.
+// Git commit per GitDB mutation. Publishing to a live ref lives in remote.mjs.
 // LocalPlaintextStore writes the same `gitdb/v1/...` layout the REST store reads.
 import { execFile } from "node:child_process"
 import { mkdir, rm } from "node:fs/promises"
@@ -66,19 +66,6 @@ export async function seedFixture({ directory, profile }) {
     seedMs: performance.now() - startedAt,
     statements: statements.length,
   }
-}
-
-// Pushes the fixture to a brand-new ref. `--force` is never used; an existing ref
-// makes the push fail instead of overwriting it.
-export async function pushFixture({ directory, pushUrl, branch }) {
-  const startedAt = performance.now()
-  await git(directory, ["push", "--quiet", pushUrl, `HEAD:refs/heads/${branch}`])
-  const remote = await git(directory, ["ls-remote", pushUrl, `refs/heads/${branch}`])
-  return { lsRemote: remote.split(/\s+/)[0] ?? null, pushMs: performance.now() - startedAt }
-}
-
-export async function deleteRemoteRef({ directory, pushUrl, branch }) {
-  await git(directory, ["push", "--quiet", pushUrl, `:refs/heads/${branch}`])
 }
 
 export async function copyFixture({ from, to }) {

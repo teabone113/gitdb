@@ -40,27 +40,3 @@ export function resolveGitHubToken() {
   }
   return { source: "gh auth token (in-process)", token }
 }
-
-// Reads back repository identity and the dedicated ref without recording headers.
-export async function readBackGitHub({ owner, repo, branch, token }) {
-  const headers = {
-    accept: "application/vnd.github+json",
-    authorization: `Bearer ${token}`,
-    "x-github-api-version": "2022-11-28",
-  }
-  const repoResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers })
-  if (!repoResponse.ok) throw new Error(`repository read-back failed with ${repoResponse.status}`)
-  const repoBody = await repoResponse.json()
-  const refResponse = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${branch}`,
-    { headers },
-  )
-  const refBody = refResponse.ok ? await refResponse.json() : null
-  return {
-    branch,
-    fullName: repoBody.full_name,
-    private: repoBody.private,
-    refSha: refBody?.object?.sha ?? null,
-    refStatus: refResponse.status,
-  }
-}

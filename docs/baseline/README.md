@@ -87,9 +87,17 @@ returns when the preceding `GET git/ref` served a stale SHA, is **not** retried
   while each seeded commit holds both.
 - The fixture is pushed over SSH (existing authorized `gh`/SSH setup) to a **new**
   ref `refs/heads/gitdb-baseline/<runId>/<profile>` in the private
-  `teabone113/gitdb_store` (never `--force`). Before measuring, the harness reads
-  back `owner/repo`, checks `private: true` (it refuses otherwise) and checks the
-  ref SHA equals the local fixture commit. Owner, repo, ref and SHAs are stored in
+  `teabone113/gitdb_store` (never `--force`). The run id must be a single safe
+  path/ref component (`[A-Za-z0-9_-]`, 1-64 characters, starting alphanumeric) and
+  is checked before any fixture setup. The Git push URL is derived from
+  `GITDB_BASELINE_OWNER`/`GITDB_BASELINE_REPO`; an override must name the same
+  github.com repository. Before any remote mutation the harness checks via REST that
+  the repository's canonical `full_name` is the configured `owner/repo` and that it
+  is `private: true`, and that the dedicated ref is absent through both REST and
+  `git ls-remote`. The push creates the ref with an empty
+  `--force-with-lease=<ref>:` so a competing ref created meanwhile rejects it, even
+  one the candidate would fast-forward. After the push both `ls-remote` and the REST
+  ref must equal the local fixture commit. Owner, repo, ref and SHAs are stored in
   each raw file under `remote`.
 
 ### Workloads and sample plan
@@ -191,7 +199,9 @@ Hot queries (live-opened database, 200 samples each) make **zero** requests. Med
 `GROUP BY` count 0.0300 / 0.0501, 0.3183 / 0.4315, 0.0200 / 0.0366.
 
 Every post-write reopen verified all updated rows (100, 357 and 100 rows) with 0
-mismatches. Cold-open child processes took a further ~50 ms for Node startup and
+mismatches. No recorded write sample failed, so these counts are unaffected by the
+later fix that records a sample's expected revisions only after its write succeeds
+(a failed write no longer drops an earlier successful revision from the check). Cold-open child processes took a further ~50 ms for Node startup and
 module loading (`processMs` vs `ms` in the raw data).
 
 ### Findings
@@ -264,7 +274,8 @@ median 1.9 s is in store calls (network plus JSON parsing) and 1.3 s is engine w
 corepack pnpm install --frozen-lockfile
 corepack pnpm check && corepack pnpm test && corepack pnpm build
 
-# Live REST baseline: unique refs gitdb-baseline/<runId>/<profile>; refuses non-private repos.
+# Live REST baseline: fresh refs gitdb-baseline/<runId>/<profile>; refuses non-private repos,
+# an existing ref, or a push URL for a different repository.
 # Credentials: GITDB_GITHUB_TOKEN, or an authorized `gh` (read in-process). Pushes use SSH.
 GITDB_BASELINE_OWNER=teabone113 GITDB_BASELINE_REPO=gitdb_store \
   node scripts/baseline/run-baseline.mjs --target github --profiles p1-small,p2-rows,p3-history
@@ -290,7 +301,8 @@ runner with a build first; pass `--profiles …` after them.
 Sample-plan overrides, all optional: `GITDB_BASELINE_COLD` (7), `_WARM` (10), `_HOT`
 (200), `_HOT_WARMUP` (20), `_REPLAY` (3), `_REPLAY_LONG` (1, profiles ≥ 1,000
 commits), `_WRITES_1` (7), `_WRITES_10` (5), `_WRITES_100` (3), `_PACE_MS` (5000 live),
-`GITDB_BASELINE_PREFIX` (`gitdb/v1`), `GITDB_BASELINE_PUSH_URL` (SSH URL of the repo).
+`GITDB_BASELINE_PREFIX` (`gitdb/v1`), `GITDB_BASELINE_PUSH_URL` (defaults to the SSH URL of OWNER/REPO; must name the same repo),
+`--run-id` (defaults to a UTC timestamp).
 
 For #7, keep the profile ids, `commitPlan`, workloads, snapshot policy and sample
 plan unchanged, and add a target in `scripts/baseline/targets.mjs` that builds the

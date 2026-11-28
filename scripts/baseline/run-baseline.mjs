@@ -4,8 +4,9 @@
 //
 //   node scripts/baseline/run-baseline.mjs --target github --profiles p1-small
 //
-// Live runs require GITDB_BASELINE_OWNER and GITDB_BASELINE_REPO and refuse to
-// write to a repository that is not private.
+// Live runs require GITDB_BASELINE_OWNER and GITDB_BASELINE_REPO. The Git push URL
+// must name the same repository, which must be private, and every profile goes to
+// a fresh dedicated ref that is verified before and after the push.
 import { execFile } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import { arch, cpus, platform, release, totalmem } from "node:os"
@@ -14,11 +15,12 @@ import { performance } from "node:perf_hooks"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { numberEnv, writeJson } from "../benchmark-utils.mjs"
-import { copyFixture, pushFixture, seedFixture } from "./fixtures.mjs"
+import { copyFixture, seedFixture } from "./fixtures.mjs"
 import { HttpRecorder } from "./instrumentation.mjs"
 import { DEFAULT_PROFILE_IDS, MUTATIONS_PER_TRANSACTION, profileById } from "./profiles.mjs"
+import { checkRepository, publishFixture, resolveGitHubTarget, validateRunId } from "./remote.mjs"
 import { assertNoSecrets } from "./stats.mjs"
-import { DEFAULT_PREFIX, makeStoreFactory, readBackGitHub, resolveGitHubToken } from "./targets.mjs"
+import { DEFAULT_PREFIX, makeStoreFactory, resolveGitHubToken } from "./targets.mjs"
 import {
   errorMessage,
   HOT_QUERIES,
@@ -38,12 +40,17 @@ const args = parseArgs(process.argv.slice(2))
 const target = args.target ?? "local"
 const profileIds = (args.profiles ?? DEFAULT_PROFILE_IDS.join(",")).split(",").filter(Boolean)
 const outDir = resolve(repoRoot, args.out ?? join("evidence", "baseline"))
-const runId =
+// Validated before anything else: it names recursively deleted scratch paths and
+// the remote ref.
+const runId = validateRunId(
   args["run-id"] ??
-  new Date()
-    .toISOString()
-    .replaceAll(/[-:]/g, "")
-    .replace(/\.\d+Z$/, "Z")
+    new Date()
+      .toISOString()
+      .replaceAll(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z"),
+)
+if (target !== "github" && target !== "local") throw new Error(`unknown target ${target}`)
+const profiles = profileIds.map((id) => profileById(id))
 const prefix = process.env.GITDB_BASELINE_PREFIX ?? DEFAULT_PREFIX
 
 const samplePlan = {
@@ -62,23 +69,18 @@ const samplePlan = {
   ),
 }
 
+const github = target === "github" ? resolveGitHubTarget(process.env) : null
 const credential = target === "github" ? resolveGitHubToken() : null
-const github =
-  target === "github"
-    ? {
-        owner: requireEnv("GITDB_BASELINE_OWNER"),
-        pushUrl:
-          process.env.GITDB_BASELINE_PUSH_URL ??
-          `git@github.com:${process.env.GITDB_BASELINE_OWNER}/${process.env.GITDB_BASELINE_REPO}.git`,
-        repo: requireEnv("GITDB_BASELINE_REPO"),
-      }
-    : null
+if (github !== null) {
+  // Fail fast before seeding anything; publishFixture re-checks before each push.
+  await checkRepository({ owner: github.owner, repo: github.repo, token: credential.token })
+}
 
 const environment = await environmentMetadata()
 log(`run ${runId} target=${target} profiles=${profileIds.join(",")}`)
 
-for (const id of profileIds) {
-  const profile = profileById(id)
+for (const profile of profiles) {
+  const id = profile.id
   const evidence = await runProfile(profile)
   const file = join(outDir, `${runId}-${target}-${id}.json`)
   const serialized = `${JSON.stringify(evidence, null, 2)}\n`
@@ -110,19 +112,14 @@ async function runProfile(profile) {
   let config
   if (target === "github") {
     const branch = `gitdb-baseline/${runId}/${profile.id}`
-    const push = await pushFixture({ branch, directory: fixtureDir, pushUrl: github.pushUrl })
-    const readBack = await readBackGitHub({
+    const published = await publishFixture({
       branch,
-      owner: github.owner,
-      repo: github.repo,
+      directory: fixtureDir,
+      sha: fixture.commitSha,
+      target: github,
       token: credential.token,
     })
-    if (readBack.private !== true) {
-      throw new Error(`refusing to benchmark against non-private repository ${readBack.fullName}`)
-    }
-    if (readBack.refSha !== fixture.commitSha) {
-      throw new Error(`ref read-back mismatch for ${branch}`)
-    }
+    const { push, ...readBack } = published
     evidence.remote = { ...readBack, owner: github.owner, push, repo: github.repo }
     config = {
       branch,
@@ -296,14 +293,6 @@ function parseArgs(argv) {
     }
   }
   return parsed
-}
-
-function requireEnv(name) {
-  const value = process.env[name]
-  if (value === undefined || value.trim().length === 0) {
-    throw new Error(`${name} is required for --target github`)
-  }
-  return value
 }
 
 function log(message) {

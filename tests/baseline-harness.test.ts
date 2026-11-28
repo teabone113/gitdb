@@ -266,3 +266,380 @@ describe("instrumentation", () => {
     expect(JSON.stringify(recorder.since(0))).not.toContain("not-a-real-credential-value")
   })
 })
+
+type GitHubTarget = { readonly owner: string; readonly pushUrl: string; readonly repo: string }
+type FetchLike = (url: string) => Promise<Response>
+
+type RemoteModule = {
+  readonly lsRemoteRef: (input: {
+    readonly branch: string
+    readonly directory: string
+    readonly pushUrl: string
+  }) => Promise<string | null>
+  readonly publishFixture: (input: {
+    readonly branch: string
+    readonly directory: string
+    readonly fetchImpl: FetchLike
+    readonly sha: string
+    readonly target: GitHubTarget
+    readonly token: string
+  }) => Promise<{ readonly refSha: string | null; readonly push: { readonly lsRemote: string } }>
+  readonly pushNewRef: (input: {
+    readonly branch: string
+    readonly directory: string
+    readonly pushUrl: string
+    readonly sha: string
+  }) => Promise<void>
+  readonly resolveGitHubTarget: (env: Record<string, string | undefined>) => GitHubTarget
+  readonly validateRunId: (runId: unknown) => string
+}
+
+const remote = await load<RemoteModule>("../scripts/baseline/remote.mjs")
+
+describe("live target guards", () => {
+  it("accepts only a single safe path and ref component as the run id", () => {
+    expect(remote.validateRunId("20261128T005848Z")).toBe("20261128T005848Z")
+    expect(remote.validateRunId("run_2-a")).toBe("run_2-a")
+    for (const bad of [
+      "",
+      "..",
+      "../escape",
+      "a/b",
+      "a\\b",
+      ".hidden",
+      "-flag",
+      "x.lock",
+      "a b",
+      "a@{1}",
+      "a~1",
+      "a:b",
+      "x".repeat(65),
+      undefined,
+    ]) {
+      expect(() => remote.validateRunId(bad), String(bad)).toThrow(/invalid run id/)
+    }
+  })
+
+  it("binds the push URL to the configured owner and repo", () => {
+    const env = { GITDB_BASELINE_OWNER: "teabone113", GITDB_BASELINE_REPO: "gitdb_store" }
+
+    expect(remote.resolveGitHubTarget(env)).toEqual({
+      owner: "teabone113",
+      pushUrl: "git@github.com:teabone113/gitdb_store.git",
+      repo: "gitdb_store",
+    })
+    expect(
+      remote.resolveGitHubTarget({
+        ...env,
+        GITDB_BASELINE_PUSH_URL: "https://github.com/teabone113/gitdb_store.git",
+      }).pushUrl,
+    ).toBe("https://github.com/teabone113/gitdb_store.git")
+
+    for (const pushUrl of [
+      "git@github.com:teabone113/other_repo.git",
+      "git@github.com:someone-else/gitdb_store.git",
+      "https://github.com/someone-else/gitdb_store",
+      "git@gitlab.com:teabone113/gitdb_store.git",
+      "https://user:secret@github.com/teabone113/gitdb_store.git",
+      "file:///tmp/gitdb_store.git",
+      "/tmp/gitdb_store.git",
+    ]) {
+      expect(
+        () => remote.resolveGitHubTarget({ ...env, GITDB_BASELINE_PUSH_URL: pushUrl }),
+        pushUrl,
+      ).toThrow(/GITDB_BASELINE_PUSH_URL/)
+    }
+    expect(() => remote.resolveGitHubTarget({ GITDB_BASELINE_OWNER: "teabone113" })).toThrow(
+      /required/,
+    )
+    expect(() =>
+      remote.resolveGitHubTarget({ ...env, GITDB_BASELINE_REPO: "../gitdb_store" }),
+    ).toThrow(/invalid GITDB_BASELINE_REPO/)
+  })
+})
+
+describe("fixture publication", () => {
+  const branch = "gitdb-baseline/run1/p1-small"
+  const token = "not-a-real-credential-value"
+
+  async function git(cwd: string, args: readonly string[]): Promise<string> {
+    const { execFile } = await import("node:child_process")
+    const { promisify } = await import("node:util")
+    const { stdout } = await promisify(execFile)(
+      "git",
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { cwd },
+    )
+    return stdout.trim()
+  }
+
+  // A fixture repo with two commits (base -> candidate) and an empty bare remote
+  // standing in for the configured GitHub repository's Git transport.
+  async function setup() {
+    const root = await mkdtemp(join(tmpdir(), "gitdb-baseline-publish-"))
+    const work = join(root, "work")
+    const bare = join(root, "remote.git")
+    await git(root, ["init", "--quiet", "--bare", bare])
+    await git(root, ["init", "--quiet", "--initial-branch=fixture", work])
+    await git(work, ["commit", "--quiet", "--allow-empty", "-m", "base"])
+    const base = await git(work, ["rev-parse", "HEAD"])
+    await git(work, ["commit", "--quiet", "--allow-empty", "-m", "candidate"])
+    const candidate = await git(work, ["rev-parse", "HEAD"])
+    const target: GitHubTarget = { owner: "teabone113", pushUrl: bare, repo: "gitdb_store" }
+    const remoteRef = async () =>
+      await remote.lsRemoteRef({ branch, directory: work, pushUrl: bare })
+    return { bare, base, candidate, remoteRef, root, target, work }
+  }
+
+  // GitHub REST stand-in: repository metadata is configurable; the ref endpoint
+  // reports the bare remote's ref unless overridden.
+  function fakeGitHub(
+    bare: string,
+    options: {
+      readonly fullName?: string
+      readonly private?: boolean
+      readonly refSha?: () => Promise<string | null>
+    } = {},
+  ): { readonly fetchImpl: FetchLike; readonly urls: string[] } {
+    const urls: string[] = []
+    const fetchImpl: FetchLike = async (url) => {
+      urls.push(url)
+      if (url === "https://api.github.com/repos/teabone113/gitdb_store") {
+        return Response.json({
+          full_name: options.fullName ?? "teabone113/gitdb_store",
+          private: options.private ?? true,
+        })
+      }
+      if (url === `https://api.github.com/repos/teabone113/gitdb_store/git/ref/heads/${branch}`) {
+        const sha =
+          options.refSha === undefined
+            ? await git(bare, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(
+                () => null,
+              )
+            : await options.refSha()
+        return sha === null || sha === ""
+          ? new Response("{}", { status: 404 })
+          : Response.json({ object: { sha }, ref: `refs/heads/${branch}` })
+      }
+      return new Response("{}", { status: 500 })
+    }
+    return { fetchImpl, urls }
+  }
+
+  it("creates a fresh ref and verifies it through both views", async () => {
+    const env = await setup()
+    try {
+      const { fetchImpl } = fakeGitHub(env.bare)
+
+      const result = await remote.publishFixture({
+        branch,
+        directory: env.work,
+        fetchImpl,
+        sha: env.candidate,
+        target: env.target,
+        token,
+      })
+
+      expect(result.refSha).toBe(env.candidate)
+      expect(result.push.lsRemote).toBe(env.candidate)
+      expect(await env.remoteRef()).toBe(env.candidate)
+    } finally {
+      await rm(env.root, { force: true, recursive: true })
+    }
+  })
+
+  it("refuses a public repository before pushing", async () => {
+    const env = await setup()
+    try {
+      const { fetchImpl, urls } = fakeGitHub(env.bare, { private: false })
+
+      await expect(
+        remote.publishFixture({
+          branch,
+          directory: env.work,
+          fetchImpl,
+          sha: env.candidate,
+          target: env.target,
+          token,
+        }),
+      ).rejects.toThrow(/non-private/)
+      expect(await env.remoteRef()).toBeNull()
+      expect(urls).toHaveLength(1)
+    } finally {
+      await rm(env.root, { force: true, recursive: true })
+    }
+  })
+
+  it("refuses a repository whose canonical identity differs before pushing", async () => {
+    const env = await setup()
+    try {
+      const { fetchImpl } = fakeGitHub(env.bare, { fullName: "someone-else/gitdb_store" })
+
+      await expect(
+        remote.publishFixture({
+          branch,
+          directory: env.work,
+          fetchImpl,
+          sha: env.candidate,
+          target: env.target,
+          token,
+        }),
+      ).rejects.toThrow(/identity mismatch/)
+      expect(await env.remoteRef()).toBeNull()
+    } finally {
+      await rm(env.root, { force: true, recursive: true })
+    }
+  })
+
+  it("refuses an existing ref the candidate would fast-forward", async () => {
+    const env = await setup()
+    try {
+      await git(env.work, ["push", "--quiet", env.bare, `${env.base}:refs/heads/${branch}`])
+
+      // Seen through REST.
+      await expect(
+        remote.publishFixture({
+          branch,
+          directory: env.work,
+          fetchImpl: fakeGitHub(env.bare).fetchImpl,
+          sha: env.candidate,
+          target: env.target,
+          token,
+        }),
+      ).rejects.toThrow(/existing ref/)
+      // Seen only on the Git transport.
+      await expect(
+        remote.publishFixture({
+          branch,
+          directory: env.work,
+          fetchImpl: fakeGitHub(env.bare, { refSha: async () => null }).fetchImpl,
+          sha: env.candidate,
+          target: env.target,
+          token,
+        }),
+      ).rejects.toThrow(/existing ref .* push remote/)
+      // Created by a competitor after the checks: the lease rejects the push.
+      await expect(
+        remote.pushNewRef({
+          branch,
+          directory: env.work,
+          pushUrl: env.bare,
+          sha: env.candidate,
+        }),
+      ).rejects.toThrow()
+      expect(await env.remoteRef()).toBe(env.base)
+    } finally {
+      await rm(env.root, { force: true, recursive: true })
+    }
+  })
+
+  it("fails when the REST read-back disagrees with the pushed commit", async () => {
+    const env = await setup()
+    try {
+      let calls = 0
+      const { fetchImpl } = fakeGitHub(env.bare, {
+        refSha: async () => {
+          calls += 1
+          return calls === 1 ? null : env.base
+        },
+      })
+
+      await expect(
+        remote.publishFixture({
+          branch,
+          directory: env.work,
+          fetchImpl,
+          sha: env.candidate,
+          target: env.target,
+          token,
+        }),
+      ).rejects.toThrow(/REST read-back mismatch/)
+    } finally {
+      await rm(env.root, { force: true, recursive: true })
+    }
+  })
+})
+
+type WorkloadsModule = {
+  readonly measureWrites: (input: {
+    readonly db: unknown
+    readonly paceMs: number
+    readonly plan: ReadonlyArray<{ readonly mutations: number; readonly samples: number }>
+    readonly revisionBase: number
+    readonly rows: number
+    readonly storeCalls: readonly Call[]
+  }) => Promise<{
+    readonly expected: Map<string, number>
+    readonly samples: ReadonlyArray<{
+      readonly error: string | null
+      readonly snapshotError: string | null
+    }>
+  }>
+  readonly verifyCommittedState: (input: {
+    readonly db: unknown
+    readonly expected: Map<string, number>
+  }) => Promise<{
+    readonly checkedRows: number
+    readonly mismatches: readonly unknown[]
+  }>
+}
+
+const workloads = await load<WorkloadsModule>("../scripts/baseline/workloads.mjs")
+
+describe("write workload expected state", () => {
+  it("keeps checking a row's earlier revision after a failed overlapping write", async () => {
+    const root = await mkdtemp(join(tmpdir(), "gitdb-baseline-writes-"))
+    try {
+      const db = await GitDb.open({ store: new LocalPlaintextStore({ root }) })
+      for (const sql of profiles.commitPlan({ commits: 3, id: "w", rows: 4 })) {
+        await db.execute(sql)
+      }
+      let executes = 0
+      const flaky = {
+        execute: async (sql: string) => {
+          executes += 1
+          if (executes === 2) throw new Error("simulated publish failure")
+          return await db.execute(sql)
+        },
+        getEngine: () => ({
+          getLastVisibleSnapshotError: () =>
+            executes === 2 ? new Error("simulated snapshot failure") : undefined,
+        }),
+      }
+
+      // rows: 1 makes both samples target p0; the second write fails.
+      const result = await workloads.measureWrites({
+        db: flaky,
+        paceMs: 0,
+        plan: [{ mutations: 1, samples: 2 }],
+        revisionBase: 100,
+        rows: 1,
+        storeCalls: [],
+      })
+
+      expect(result.samples.map((sample) => sample.error)).toEqual([
+        null,
+        "Error: simulated publish failure",
+      ])
+      expect(result.samples[1]?.snapshotError).toBe("Error: simulated snapshot failure")
+      expect([...result.expected]).toEqual([["p0", 101]])
+
+      const reopened = await GitDb.open({ store: new LocalPlaintextStore({ root }) })
+      const verification = await workloads.verifyCommittedState({
+        db: reopened,
+        expected: result.expected,
+      })
+      expect(verification).toMatchObject({ checkedRows: 1, mismatches: [] })
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+})
