@@ -29,6 +29,119 @@ export function databaseFromSnapshot(snapshot: VisibleDatabaseSnapshot): AlaSqlD
   return db
 }
 
+/**
+ * Schema statements (CREATE, ALTER, DROP) each database has executed
+ * successfully, in order. Replaying them on an empty database rebuilds the
+ * same tables, constraints, defaults, indexes and triggers through alasql
+ * itself, with every compiled check bound to that database.
+ */
+const schemaLogs = new WeakMap<AlaSqlDatabase, string[]>()
+const SCHEMA_STATEMENT = /^\s*(create|alter|drop)\b/i
+
+/** The parts of an alasql table whose state a staged copy must carry over. */
+type AlaSqlTableState = {
+  columns: { readonly columnid: string }[]
+  data: unknown[]
+  identities: Record<string, object>
+  indexColumns(): void
+  indices: Record<string, Record<string, unknown[]>>
+  uniqs: Record<string, Record<string, unknown>>
+  readonly view?: boolean
+}
+
+type AlaSqlDatabaseState = {
+  counter: number
+  readonly databaseid: string
+  readonly tables: Record<string, AlaSqlTableState>
+}
+
+/**
+ * Builds an isolated, schema-faithful copy of `source` for staging writes.
+ * The recorded schema statements are replayed on a new database, so primary
+ * keys, unique constraints, checks, foreign keys, defaults, indexes and
+ * triggers behave exactly as on the source, bound to the copy. Rows are then
+ * copied one level deep together with the unique-key and index maps and the
+ * identity counters, so staged mutations never touch the rows or constraint
+ * state that concurrent readers of `source` use. Cost is linear in rows and
+ * schema statements; the journal is never replayed.
+ */
+export function stageDatabase(source: AlaSqlDatabase): AlaSqlDatabase {
+  const staged = createDatabase()
+  for (const statement of schemaLogs.get(source) ?? []) {
+    execOn(staged, statement, "stage schema")
+  }
+  const from = source as unknown as AlaSqlDatabaseState
+  const to = staged as unknown as AlaSqlDatabaseState
+  to.counter = from.counter
+  for (const [name, table] of Object.entries(from.tables)) {
+    if (to.tables[name] === undefined) {
+      // A table whose schema was not recorded (only possible if a statement
+      // failed after partly changing the schema): stage its columns as stored.
+      const columns = table.columns.map((column) => column.columnid).join(", ")
+      execOn(staged, `CREATE TABLE ${name} (${columns})`, `stage ${name}`)
+    }
+    const target = to.tables[name]
+    if (target === undefined) {
+      throw new SqlExecutionError(`stage ${name}`, "staged table was not created")
+    }
+    copyTableState(table, target)
+  }
+  return staged
+}
+
+function copyTableState(source: AlaSqlTableState, target: AlaSqlTableState): void {
+  const sameColumns =
+    source.columns.length === target.columns.length &&
+    source.columns.every((column, index) => column.columnid === target.columns[index]?.columnid)
+  if (!sameColumns) {
+    target.columns = source.columns.map((column) => ({ ...column }))
+    target.indexColumns()
+  }
+  if (source.view === true) {
+    return
+  }
+  const copies = new Map<unknown, unknown>()
+  target.data = source.data.map((row) => {
+    const copy = typeof row === "object" && row !== null ? { ...row } : row
+    copies.set(row, copy)
+    return copy
+  })
+  const copyOf = (row: unknown): unknown => (copies.has(row) ? copies.get(row) : row)
+  target.uniqs = mapValues(source.uniqs, (keys) => {
+    const copied: Record<string, unknown> = {}
+    for (const [key, row] of Object.entries(keys)) {
+      if (row !== undefined) {
+        copied[key] = copyOf(row)
+      }
+    }
+    return copied
+  })
+  target.indices = mapValues(source.indices, (buckets) =>
+    mapValues(buckets, (rows) => rows.map(copyOf)),
+  )
+  target.identities = mapValues(source.identities, (identity) => ({ ...identity }))
+}
+
+function mapValues<T, U>(
+  record: Readonly<Record<string, T>>,
+  map: (value: T) => U,
+): Record<string, U> {
+  const mapped: Record<string, U> = {}
+  for (const [key, value] of Object.entries(record)) {
+    mapped[key] = map(value)
+  }
+  return mapped
+}
+
+/** Unregisters a database that is no longer reachable, so alasql can release it. */
+export function disposeDatabase(db: AlaSqlDatabase): void {
+  const registry = alasql.databases as Record<string, unknown>
+  const { databaseid } = db as unknown as AlaSqlDatabaseState
+  if (registry[databaseid] === db) {
+    delete registry[databaseid]
+  }
+}
+
 export function snapshotFromDatabase(
   db: AlaSqlDatabase,
   sequence: number,
@@ -57,7 +170,16 @@ export function restoreSnapshot(db: AlaSqlDatabase, snapshot: VisibleDatabaseSna
 
 export function execOn(db: AlaSqlDatabase, normalizedSql: string, originalSql: string): unknown {
   try {
-    return db.exec(normalizedSql)
+    const result = db.exec(normalizedSql)
+    if (SCHEMA_STATEMENT.test(normalizedSql)) {
+      const log = schemaLogs.get(db)
+      if (log === undefined) {
+        schemaLogs.set(db, [normalizedSql])
+      } else {
+        log.push(normalizedSql)
+      }
+    }
+    return result
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw new SqlExecutionError(originalSql, detail)

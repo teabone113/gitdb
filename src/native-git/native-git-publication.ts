@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -24,6 +25,25 @@ export class NativeGitRefConflictError extends NativeGitPublicationRejectedError
  */
 export class NativeGitPublicationUncertainError extends GitDbStorageError {
   readonly name: string = "NativeGitPublicationUncertainError"
+}
+
+/**
+ * The local committed ref no longer points at the commit this handle built on:
+ * another handle on the same cache committed first. Nothing was overwritten and
+ * the candidate was not acknowledged; reopen the database to continue.
+ */
+export class NativeGitLocalRefConflictError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalRefConflictError"
+}
+
+/**
+ * The same cache is being used for both publication modes of one remote and
+ * branch: a synchronous publication was refused because local-first commits
+ * there are not published upstream, or because a local-first handle was
+ * committing at the same moment. Nothing was published.
+ */
+export class NativeGitModeConflictError extends GitDbStorageError {
+  readonly name: string = "NativeGitModeConflictError"
 }
 
 export type NativeGitTreeEntry = {
@@ -137,6 +157,120 @@ export async function pushWithLease(
   throw new NativeGitPublicationUncertainError(
     `native Git publication to ${input.branch} has an unknown outcome (exit ${result.exitCode}): ${detail}`,
   )
+}
+
+/**
+ * Advances a local ref to `commit` only if it still equals `expected` (`null` =
+ * the ref must not exist), using Git's locked compare-and-swap ref update.
+ * Success means the ref file was replaced atomically. When the update reports
+ * failure, the ref is re-read: if it already holds `commit` the update landed;
+ * if it moved elsewhere the caller lost a race; otherwise the failure is a
+ * local storage error and the ref still equals `expected`.
+ */
+export async function advanceLocalRef(
+  git: NativeGitRunner,
+  input: { readonly commit: string; readonly expected: string | null; readonly ref: string },
+): Promise<void> {
+  const expected = input.expected ?? "0".repeat(input.commit.length)
+  const result = await git(["update-ref", input.ref, input.commit, expected])
+  if (result.exitCode === 0) {
+    return
+  }
+  const current = await git(["rev-parse", "--verify", "--quiet", `${input.ref}^{commit}`])
+  const tip = current.exitCode === 0 ? current.stdout.toString("utf8").trim() : null
+  if (tip === input.commit) {
+    return
+  }
+  if (tip !== input.expected) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because ${input.ref} moved from ${input.expected ?? "(absent)"} to ${tip ?? "(absent)"}; reopen the database`,
+    )
+  }
+  if (isRefLockContention(result.stderr)) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because another writer on this cache holds the lock on ${input.ref} (for example a synchronous publication in progress); nothing was committed`,
+    )
+  }
+  throw new GitDbStorageError(
+    `native Git could not advance ${input.ref}: ${result.stderr.trim() || `exit ${result.exitCode}`}`,
+  )
+}
+
+/** Git reported that another process holds the `.lock` file of a ref it had to update. */
+export function isRefLockContention(stderr: string): boolean {
+  return /Unable to create '[^']*\.lock': File exists/.test(stderr)
+}
+
+/** Git refused a ref transaction because the ref does not hold the verified value. */
+const REF_VALUE_MISMATCH = /but expected|reference already exists|unable to resolve reference/
+
+export type RefLock = {
+  /** Aborts the held ref transaction, leaving the ref unchanged and unlocked. */
+  release(): Promise<void>
+}
+
+/**
+ * Locks `ref` without changing it, after verifying it still equals `expected`
+ * (`null` = absent), by holding a prepared `git update-ref --stdin`
+ * transaction open. Other ref updates of `ref` wait for or fail on the lock
+ * until `release`. If this process dies, Git sees stdin close and aborts the
+ * transaction, removing the lock. Throws `NativeGitLocalRefConflictError` when
+ * another writer holds the lock or the ref moved, and `GitDbStorageError` when
+ * Git could not run the transaction at all.
+ */
+export async function lockRefAt(
+  git: { readonly args: readonly string[]; readonly gitBinary: string },
+  input: { readonly expected: string | null; readonly ref: string },
+): Promise<RefLock> {
+  const child = spawn(git.gitBinary, [...git.args, "update-ref", "--stdin"], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+  const stdin = child.stdin
+  let stdout = ""
+  let stderr = ""
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString("utf8")
+  })
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8")
+  })
+  // A closed pipe is reported through the exit status and stderr below.
+  stdin.on("error", () => undefined)
+  const exited = new Promise<number | null>((resolve) => {
+    child.on("error", (error) => {
+      stderr += error.message
+      resolve(null)
+    })
+    child.on("close", (code) => resolve(code))
+  })
+  const prepared = new Promise<boolean>((resolve) => {
+    child.stdout.on("data", () => {
+      if (/^prepare: ok$/m.test(stdout)) {
+        resolve(true)
+      }
+    })
+    void exited.then(() => resolve(false))
+  })
+  const verify =
+    input.expected === null ? `verify ${input.ref}` : `verify ${input.ref} ${input.expected}`
+  stdin.write(`start\n${verify}\nprepare\n`)
+  if (!(await prepared)) {
+    stdin.end()
+    await exited
+    if (isRefLockContention(stderr) || REF_VALUE_MISMATCH.test(stderr)) {
+      throw new NativeGitLocalRefConflictError(
+        `native Git could not lock ${input.ref} at ${input.expected ?? "(absent)"}: ${stderr.trim()}`,
+      )
+    }
+    throw new GitDbStorageError(`native Git could not lock ${input.ref}: ${stderr.trim()}`)
+  }
+  return {
+    release: async () => {
+      stdin.end("abort\n")
+      await exited
+    },
+  }
 }
 
 type RefStatus = { readonly flag: string; readonly summary: string }
