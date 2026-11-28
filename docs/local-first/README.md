@@ -26,7 +26,7 @@ Contents: [What is compared](#what-is-compared) ·
 
 | Mode | Store configuration | Acknowledged when | Publication |
 | --- | --- | --- | --- |
-| `sync` (Phase 1) | `NativeGitPlaintextStore`, default `publication: "sync"` | both pushes (data commit, then visible-snapshot commit) are accepted | synchronous, on the transaction path |
+| `sync` (Phase 1) | `NativeGitPlaintextStore`, default `publication: "sync"` | the remote accepts the data commit and the due snapshot push has finished | synchronous, on the transaction path |
 | `manual` | `publication: "localFirst"`, `synchronization: { mode: "manual" }` | the local committed ref advanced (fsynced) | explicit `flush()`, timed separately |
 | `automatic` | `publication: "localFirst"`, `synchronization: { mode: "automatic" }` (default 100 ms delay, default backoff) | same as manual | background loop; confirmation observed through `onCycle` |
 
@@ -293,9 +293,8 @@ Live GitHub, run `20261128T0929Z` (3 workflows × 6 transitions, PATH `git`):
 
 Local acknowledgements (columns 2–4, about 240 ms) are about half the
 synchronous publication cost per transition, and they never touch the network.
-Remote confirmation is a separate quantity. Flushing every transition is the
-slowest way to reach the remote, because each flush pays a full publication
-cycle. Background batching, or a single flush at handover, confirms all transitions
+Remote confirmation is a separate quantity. Flushing each transition incurs a
+full publication cycle every time. Background batching, or a single flush at handover, confirms all transitions
 sooner: 8.0 s against 13.2 s locally, and 9.4–10.3 s against 73.8 s live. It
 needs 14 pushes or 1 push instead of 48 locally, and 4 or 1 instead of 36
 live. The cost is a window in which work is only local: up to 7.6 s locally and
@@ -415,7 +414,7 @@ unchanged from the reviewed head `63a161f`.
 | Lint and type check | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm check` | pass (biome, 163 files; `tsc --noEmit`) |
 | Build | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm build` | pass |
 | Complete suite | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm test` | **48 files, 447 tests, all passed** (the starting tree had 43 files / 407 tests; no existing assertion removed or weakened) |
-| Same suite, recorded per test | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm exec vitest run --reporter=json` | 447/447 passed, [`evidence/local-first/test-run-final.json`](../../evidence/local-first/test-run-final.json) |
+| Same suite, recorded per test | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm exec vitest run --reporter=json` | 447/447 passed, [per-test evidence](../../evidence/local-first/tests/final.json) |
 | Browser entry point graph in `dist/` | walk relative imports from `dist/src/browser.js` | 28 modules, external imports `zod` and `alasql` only, no `node:` and no `native-git` module |
 
 New suites in this issue: `publication-mode-parity` (8 tests),
@@ -442,4 +441,3 @@ Preexisting discrepancies found, not hidden:
   replays the journal. It returns the same state.
 - The encrypted REST and browser adapters had only store-level suites, with no
   application-level scenario. This issue added `encrypted-adapter-parity`.
-

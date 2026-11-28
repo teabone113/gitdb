@@ -116,7 +116,7 @@ and automatic share the publication cycle; they differ only in what starts it).
 | Complete suite (original, Phase 1 and Phase 2 suites, assertions intact) | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm test` | 48 files, 447/447 passed |
 | Functional equivalence across modes | `corepack pnpm exec vitest run tests/publication-mode-parity.test.ts tests/publication-mode-parity-sql.test.ts` | passed (part of the complete suite) |
 | New persistence guarantees | `corepack pnpm exec vitest run tests/local-first-durability.test.ts tests/native-git-local-first.test.ts tests/native-git-sync-state.test.ts tests/native-git-synchronization.test.ts tests/native-git-reconciliation.test.ts` | passed (part of the complete suite) |
-| Performance verification | [README.md](README.md) | zero-network target met in every mode/target; latency targets met with the real Git binary, missed with the macOS PATH shim (localized) |
+| Performance verification | [README.md](README.md) | zero network operations on the transaction path in both local-first modes; latency targets met with the direct Git binary and missed with the macOS PATH shim |
 
 ## Final run
 
@@ -130,7 +130,7 @@ unchanged from the reviewed head `63a161f`.
 | Lint and type check | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm check` | pass (biome, 163 files; `tsc --noEmit`) |
 | Build | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm build` | pass |
 | Complete suite | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm test` | **48 files, 447 tests, all passed** (the starting tree had 43 files / 407 tests; no existing assertion removed or weakened) |
-| Same suite, recorded per test | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm exec vitest run --reporter=json` | 447/447 passed, [`evidence/local-first/test-run-final.json`](../../evidence/local-first/test-run-final.json) |
+| Same suite, recorded per test | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm exec vitest run --reporter=json` | 447/447 passed, [per-test evidence](../../evidence/local-first/tests/final.json) |
 | Browser entry point graph in `dist/` | walk relative imports from `dist/src/browser.js` | 28 modules, external imports `zod` and `alasql` only, no `node:` and no `native-git` module |
 
 New suites in this issue: `publication-mode-parity` (8 tests),
@@ -157,4 +157,3 @@ Preexisting discrepancies found, not hidden:
   replays the journal. It returns the same state.
 - The encrypted REST and browser adapters had only store-level suites, with no
   application-level scenario. This issue added `encrypted-adapter-parity`.
-
