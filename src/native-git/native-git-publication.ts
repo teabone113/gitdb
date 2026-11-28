@@ -50,12 +50,15 @@ export async function writeCandidateCommit(
     readonly message: string
   },
 ): Promise<string> {
+  for (const entry of input.entries) {
+    assertTreePath(entry.path)
+  }
+  assertNoEntryCollisions(input.entries)
   const scratch = await mkdtemp(join(tmpdir(), "gitdb-native-publish-"))
   try {
     const env = { GIT_INDEX_FILE: join(scratch, "index") }
     const files = await Promise.all(
       input.entries.map(async (entry, index) => {
-        assertTreePath(entry.path)
         const file = join(scratch, `blob-${index}`)
         await writeFile(file, entry.content, "utf8")
         return file
@@ -66,6 +69,9 @@ export async function writeCandidateCommit(
     )
     if (blobs.length !== input.entries.length) {
       throw new GitDbStorageError("native Git hash-object returned an unexpected blob count")
+    }
+    if (input.base !== null) {
+      await assertNoPathShapeConflicts(git, input.base, input.entries)
     }
     await checked(git, input.base === null ? ["read-tree", "--empty"] : ["read-tree", input.base], {
       env,
@@ -141,6 +147,77 @@ function refStatus(porcelain: string, ref: string): RefStatus | null {
     }
   }
   return null
+}
+
+/** Rejects a batch in which one entry path is a directory ancestor of another. */
+function assertNoEntryCollisions(entries: readonly NativeGitTreeEntry[]): void {
+  const paths = new Set(entries.map((entry) => entry.path))
+  for (const path of paths) {
+    for (const ancestor of ancestorsOf(path)) {
+      if (paths.has(ancestor)) {
+        throw pathShapeConflict(path, `${JSON.stringify(ancestor)} is also published as a file`)
+      }
+    }
+  }
+}
+
+/**
+ * `git update-index --index-info` silently removes whatever stands in the way
+ * of a new path: a file where a directory is needed, or a whole populated
+ * directory where a file is written. GitDB never deletes unrelated content, so
+ * any such file/directory collision with the base tree is rejected instead.
+ */
+async function assertNoPathShapeConflicts(
+  git: NativeGitRunner,
+  base: string,
+  entries: readonly NativeGitTreeEntry[],
+): Promise<void> {
+  const queried = new Set<string>()
+  for (const entry of entries) {
+    queried.add(entry.path)
+    for (const ancestor of ancestorsOf(entry.path)) {
+      queried.add(ancestor)
+    }
+  }
+  // Without -r, ls-tree lists a queried non-directory as itself and a queried
+  // directory as a tree entry unless a deeper queried path leads through it.
+  // Entries never nest (assertNoEntryCollisions), so a directory standing at an
+  // entry path is listed as a tree, and any non-directory ancestor is listed.
+  const listing = await checked(git, ["ls-tree", "-z", "--full-tree", base, "--", ...queried], {
+    env: { GIT_LITERAL_PATHSPECS: "1" },
+  })
+  const types = new Map<string, string>()
+  for (const record of listing.split("\0")) {
+    const match = /^\d+ (\w+) [0-9a-f]+\t(.+)$/s.exec(record)
+    if (match?.[1] !== undefined && match[2] !== undefined) {
+      types.set(match[2], match[1])
+    }
+  }
+  for (const entry of entries) {
+    if (types.get(entry.path) === "tree") {
+      throw pathShapeConflict(entry.path, "the base tree holds a directory at that path")
+    }
+    for (const ancestor of ancestorsOf(entry.path)) {
+      const type = types.get(ancestor)
+      if (type !== undefined && type !== "tree") {
+        throw pathShapeConflict(
+          entry.path,
+          `the base tree holds a non-directory ${type} at ${JSON.stringify(ancestor)}`,
+        )
+      }
+    }
+  }
+}
+
+function ancestorsOf(path: string): string[] {
+  const components = path.split("/")
+  return components.slice(0, -1).map((_, index) => components.slice(0, index + 1).join("/"))
+}
+
+function pathShapeConflict(path: string, reason: string): GitDbStorageError {
+  return new GitDbStorageError(
+    `native Git cannot publish ${JSON.stringify(path)} without replacing unrelated content: ${reason}`,
+  )
 }
 
 function assertTreePath(path: string): void {

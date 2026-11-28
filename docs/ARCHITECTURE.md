@@ -50,9 +50,14 @@ read ref -> read base commit -> create tree -> create commit -> update ref
 The Node-only native Git store publishes the same files with local Git
 plumbing. It builds the candidate tree from the ref commit it last read or
 published (unrelated paths are preserved), checks any expected manifest
-sequence at that commit, and pushes with a lease on it. The remote applies the
+sequence at that commit, and pushes with a lease on it. A write whose path
+would collide with an existing file or directory of the other shape is rejected
+before the push rather than replacing that content. The remote applies the
 ref update only if the ref still equals that commit. Rejected or uncertain
-pushes are surfaced to the caller and never retried or forced.
+pushes are surfaced to the caller and never retried or forced. The readable
+tree of the candidate is prepared before the push, so a confirmed push
+advances the store immediately; updating the local tracking ref afterwards is
+best-effort and cannot fail the write.
 
 ```text
 fetch ref -> base commit -> temp index + blobs -> commit-tree -> push --force-with-lease=<base>

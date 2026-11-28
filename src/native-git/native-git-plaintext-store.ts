@@ -230,9 +230,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   /**
    * Serializes publications from this store instance. The base is the pinned
-   * commit (fetched only if this store has not read the ref yet). On success
-   * the pinned tree advances to the published commit; on any failure it stays
-   * on the base, so later publications remain conditioned on that ref state.
+   * commit (fetched only if this store has not read the ref yet). Once the push
+   * is confirmed the pinned tree advances to the published commit, and local
+   * tracking-ref bookkeeping afterwards cannot fail the publication. On any
+   * failure before or during the push it stays on the base, so later
+   * publications remain conditioned on that ref state.
    */
   async #publish(
     prepare: (base: PinnedTree | null) => Promise<{
@@ -252,18 +254,33 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         env: this.#commitEnv,
         message,
       })
+      // The next readable tree is prepared before the push, so a confirmed push
+      // can advance in-memory state without any further fallible step.
+      const next = await this.#listTree(commit)
       await pushWithLease(this.#gitRunner(), {
         branch: this.#branch,
         commit,
         expected: base?.commit ?? null,
         remote: this.#remote,
       })
-      await this.#git(["update-ref", this.#trackingRef(), commit])
-      this.#pinned = await this.#listTree(commit)
+      this.#pinned = next
+      await this.#recordPublished(commit)
     }
     const queued = this.#publications.then(run, run)
     this.#publications = queued.catch(() => undefined)
     await queued
+  }
+
+  /**
+   * Best-effort cache bookkeeping after a confirmed push. The remote ref already
+   * points at `commit` and the pinned tree has advanced, so a failure here must
+   * not reject the publication; the next fetch refreshes the tracking ref.
+   */
+  async #recordPublished(commit: string): Promise<void> {
+    await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "update-ref", this.#trackingRef(), commit],
+      { gitBinary: this.#gitBinary },
+    ).catch(() => undefined)
   }
 
   async #assertManifestSequence(

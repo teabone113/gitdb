@@ -558,6 +558,95 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
     await expect(remote.head()).resolves.toBe(before)
   })
 
+  it("resolves a confirmed write when local tracking-ref bookkeeping fails", async () => {
+    // Given: a git wrapper whose local `update-ref` fails, while push succeeds on the remote.
+    const remote = await emptyRemote()
+    const cache = await cacheDir()
+    await GitDb.open({ store: nativeStore(remote, cache), syncSchema: true, tables: TABLES })
+    const root = await scratch("git-update-ref")
+    const log = join(root, "update-ref.log")
+    await writeFile(log, "")
+    const realGit = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+    const binary = join(root, "git")
+    await writeFile(
+      binary,
+      [
+        "#!/bin/sh",
+        'case " $* " in',
+        "  *' update-ref -d '*) ;;",
+        `  *' update-ref '*) printf '%s\\n' "$*" >> '${log}'; echo "fatal: cannot lock ref" >&2; exit 128 ;;`,
+        "esac",
+        `exec '${realGit}' "$@"`,
+        "",
+      ].join("\n"),
+    )
+    await chmod(binary, 0o755)
+    const db = await GitDb.open({
+      snapshotPolicy: NO_SNAPSHOTS,
+      store: nativeStore(remote, cache, { gitBinary: binary }),
+    })
+
+    // When: two public API writes run, each after a confirmed push.
+    await expect(db.table(TeamTable).insert({ id: "t1", name: "First" })).resolves.toEqual({
+      inserted: 1,
+    })
+    const afterFirst = await remote.head()
+    await expect(db.table(TeamTable).select()).resolves.toEqual([{ id: "t1", name: "First" }])
+    await db.table(TeamTable).insert({ id: "t2", name: "Second" })
+
+    // Then: the bookkeeping fault was injected, and the second write built on the first.
+    const failures = (await readFile(log, "utf8")).split("\n").filter((line) => line !== "")
+    expect(failures.length).toBeGreaterThanOrEqual(2)
+    const head = await remote.head()
+    expect(head).not.toBe(afterFirst)
+    const parent = await runGit(["--git-dir", remote.gitDir, "rev-parse", `${head}^`])
+    expect(parent.stdout.toString("utf8").trim()).toBe(afterFirst)
+    const expected = [
+      { id: "t1", name: "First" },
+      { id: "t2", name: "Second" },
+    ]
+    expect([...(await db.table(TeamTable).select())].sort(byId)).toEqual(expected)
+
+    // Then: both the warm cache (with a stale tracking ref) and a cold cache read remote truth.
+    for (const reopenCache of [cache, await cacheDir()]) {
+      const reopened = await GitDb.open({ store: nativeStore(remote, reopenCache) })
+      expect([...(await reopened.table(TeamTable).select())].sort(byId)).toEqual(expected)
+    }
+  })
+
+  it.each([
+    {
+      blocking: { gitdb: "a file where the database directory belongs\n" },
+      name: "an existing ancestor blob",
+    },
+    {
+      blocking: { "gitdb/v1/manifest.json/keep.txt": "a populated directory at the manifest\n" },
+      name: "a populated subtree at a target file",
+    },
+  ])("rejects publication over $name and leaves the remote unchanged", async ({ blocking }) => {
+    // Given: a bare remote whose tree collides with the database layout.
+    const remote = await bareRemote()
+    await remote.commitFiles(blocking, "conflicting content")
+    const head = await remote.head()
+    const paths = await remote.paths()
+
+    // When/Then: schema initialization through the public API is rejected.
+    await expect(
+      GitDb.open({
+        store: nativeStore(remote, await cacheDir()),
+        syncSchema: true,
+        tables: TABLES,
+      }),
+    ).rejects.toThrow("without replacing unrelated content")
+
+    // Then: the remote head, tree paths and conflicting file are unchanged.
+    await expect(remote.head()).resolves.toBe(head)
+    await expect(remote.paths()).resolves.toEqual(paths)
+    for (const [path, content] of Object.entries(blocking)) {
+      await expect(remote.fileAt(path)).resolves.toBe(content)
+    }
+  })
+
   it("publishes to a nested branch with a configured identity", async () => {
     // Given: a database branch with slashes and an explicit commit identity.
     const remote = await BareGitHubRemote.createEmpty("db/prod")
