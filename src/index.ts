@@ -64,6 +64,8 @@ export {
   type NativeGitSyncTarget,
 } from "./native-git/native-git-sync-state.js"
 export {
+  type GitDbCheckpointDiagnostics,
+  type GitDbCheckpointTrust,
   GitDbEngine,
   type GitDbEngineOptions,
   type GitDbRefreshOptions,

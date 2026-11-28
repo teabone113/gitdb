@@ -1,4 +1,9 @@
-import { ConfigError, GitDbRevisionWriteUnavailableError, GitDbStorageError } from "../errors.js"
+import {
+  ConfigError,
+  GitDbDatabaseLayoutError,
+  GitDbRevisionWriteUnavailableError,
+  GitDbStorageError,
+} from "../errors.js"
 import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
 import type {
   GitDbInitialization,
@@ -56,6 +61,42 @@ export type GitDbRevisionMaterialization = {
    * because the visible state was restored from a visible snapshot.
    */
   readonly basis?: "writeBasis"
+  /**
+   * The journal sequences replayed to build the state (inclusive), present
+   * whenever `replayedMutations` is not zero.
+   */
+  readonly replayed?: { readonly from: number; readonly through: number }
+  /**
+   * The revision's visible snapshot (its checkpoint) and how far it was
+   * trusted, present whenever `full` found one or `published` wrote one.
+   */
+  readonly checkpoint?: GitDbCheckpointDiagnostics
+}
+
+/**
+ * A visible snapshot keeps only column names and rows: no column types,
+ * keys, constraints, defaults, identities or indexes. It is therefore never
+ * used as the basis that journal SQL is replayed on.
+ *
+ * - `restored`: at the manifest sequence; the state was restored from it
+ *   (writes then rebuild a faithful basis from the journal).
+ * - `verified`: older than the manifest sequence, with a complete journal: the
+ *   journal replayed through its sequence rebuilt exactly its rows, and the
+ *   remaining journal tail was replayed on that faithful state.
+ * - `mismatch`: older, but the journal through its sequence rebuilds different
+ *   rows; the checkpoint was ignored and the whole journal is the state.
+ * - `ignored`: it cannot be placed in the journal (it records no sequence, or
+ *   a sequence past the manifest); the whole journal is the state.
+ * - `published`: this handle wrote it with the revision it published.
+ */
+export type GitDbCheckpointTrust = "restored" | "verified" | "mismatch" | "ignored" | "published"
+
+export type GitDbCheckpointDiagnostics = {
+  /** The checkpoint's sequence; `null` when it records none (a legacy unsequenced snapshot). */
+  readonly sequence: number | null
+  readonly trust: GitDbCheckpointTrust
+  /** `mismatch` and `ignored` only: why it was not trusted. */
+  readonly reason?: string
 }
 
 /** The revision a revision-aware database currently serves. */
@@ -169,7 +210,18 @@ export function snapshotMatches(
   return snapshot.sequence === undefined ? sequence === 0 : snapshot.sequence === sequence
 }
 
-/** Builds a revision's state exactly as a cold open does, in a new database. */
+/**
+ * Builds a revision's state exactly as a cold open does, in a new database:
+ * from its visible snapshot when that is at the manifest sequence, otherwise
+ * by replaying its journal through AlaSQL. A journal replay requires the
+ * contiguous journal from the creation of the database; an older visible
+ * snapshot found on the way is verified against the replay (see
+ * `GitDbCheckpointTrust`) but never replayed on, since it keeps only column
+ * names and rows. A journal whose prefix was compacted away cannot be
+ * rebuilt faithfully then, so it fails with `GitDbDatabaseLayoutError`
+ * (`journalCompacted`) instead of replaying its tail on a schema-lossy
+ * checkpoint or on an empty database.
+ */
 export async function materializeFull(
   pinned: GitDbRevisionView,
   fallbackReason?: string,
@@ -178,36 +230,138 @@ export async function materializeFull(
   const db = createDatabase()
   try {
     const snapshot = await pinned.readVisibleSnapshot()
-    let replayedMutations = 0
-    let source: "visibleSnapshot" | "journal"
+    const fallback = fallbackReason === undefined ? {} : { fallbackReason }
     if (snapshotMatches(snapshot, manifest.sequence)) {
       restoreSnapshot(db, snapshot)
-      source = "visibleSnapshot"
-    } else {
-      const mutations = await pinned.readMutations(manifest.logSegments)
-      for (const mutation of mutations) {
-        execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
+      return {
+        db,
+        faithful: false,
+        indexes: prepareEqualityIndex(snapshotFromDatabase(db, manifest.sequence)),
+        manifest,
+        materialization: {
+          checkpoint: { sequence: snapshot.sequence ?? null, trust: "restored" },
+          kind: "full",
+          replayedMutations: 0,
+          source: "visibleSnapshot",
+          ...fallback,
+        },
       }
-      replayedMutations = mutations.length
-      source = "journal"
     }
-    const indexes = prepareEqualityIndex(snapshotFromDatabase(db, manifest.sequence))
+    const mutations = await readWholeJournal(pinned, manifest, snapshot)
+    const placed = placeCheckpoint(snapshot, manifest.sequence)
+    let checkpoint = placed?.kind === "ignored" ? placed.diagnostics : undefined
+    const verifyAt = placed?.kind === "verify" ? placed.sequence : null
+    const verify = (checkpointRows: VisibleDatabaseSnapshot, at: number) => {
+      const rebuilt = canonicalRows(snapshotFromDatabase(db, at))
+      checkpoint =
+        rebuilt === canonicalRows(checkpointRows)
+          ? { sequence: at, trust: "verified" }
+          : {
+              reason: `the journal through sequence ${at} rebuilds different rows than the checkpoint holds`,
+              sequence: at,
+              trust: "mismatch",
+            }
+    }
+    if (verifyAt === 0 && snapshot !== null) verify(snapshot, 0)
+    for (const mutation of mutations) {
+      execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
+      if (mutation.sequence === verifyAt && snapshot !== null) verify(snapshot, verifyAt)
+    }
     return {
       db,
-      faithful: source === "journal",
-      indexes,
+      faithful: true,
+      indexes: prepareEqualityIndex(snapshotFromDatabase(db, manifest.sequence)),
       manifest,
       materialization: {
         kind: "full",
-        replayedMutations,
-        source,
-        ...(fallbackReason === undefined ? {} : { fallbackReason }),
+        replayedMutations: mutations.length,
+        source: "journal",
+        ...(mutations.length === 0 ? {} : { replayed: { from: 1, through: manifest.sequence } }),
+        ...(checkpoint === undefined ? {} : { checkpoint }),
+        ...fallback,
       },
     }
   } catch (error: unknown) {
     disposeDatabase(db)
     throw error
   }
+}
+
+/**
+ * The revision's whole journal, sequences 1 through the manifest sequence.
+ * Fails with `GitDbDatabaseLayoutError` when the manifest lists fewer
+ * segments than its sequence (a compacted prefix) or the segments do not hold
+ * the contiguous sequence of mutations.
+ */
+async function readWholeJournal(
+  pinned: GitDbRevisionView,
+  manifest: GitDbManifest,
+  snapshot: VisibleDatabaseSnapshot | null,
+): Promise<readonly PersistedMutation[]> {
+  const revision = pinned.revision ?? "(absent)"
+  const segments = manifest.logSegments
+  if (segments.length < manifest.sequence) {
+    const through = manifest.sequence - segments.length
+    const held =
+      snapshot === null
+        ? "it holds no visible snapshot"
+        : snapshot.sequence === undefined
+          ? "its visible snapshot records no sequence"
+          : `its visible snapshot is at sequence ${snapshot.sequence}`
+    throw new GitDbDatabaseLayoutError(
+      `revision ${revision} cannot be materialized faithfully: its journal was compacted through sequence ${through} and holds only the ${segments.length} segments after it (sequence ${manifest.sequence}); ${held}, and a visible snapshot keeps only column names and rows (no column types, keys, constraints, defaults or identities), so its ${segments.length} journal segments are not replayed on it or on an empty database; nothing was installed`,
+      "journalCompacted",
+      revision,
+    )
+  }
+  const mutations = await pinned.readMutations(segments)
+  const discontinuous = mutations.findIndex((mutation, index) => mutation.sequence !== index + 1)
+  if (mutations.length !== manifest.sequence || discontinuous !== -1) {
+    throw new GitDbDatabaseLayoutError(
+      `revision ${revision} cannot be materialized: its journal does not hold the contiguous mutations 1 to ${manifest.sequence}${discontinuous === -1 ? "" : ` (segment ${segments[discontinuous]} holds sequence ${mutations[discontinuous]?.sequence})`}; nothing was installed`,
+      "journalMalformed",
+      revision,
+    )
+  }
+  return mutations
+}
+
+/**
+ * Where an older visible snapshot sits in the journal: the sequence to verify
+ * it at after replaying that far, a diagnostic when it cannot be placed, or
+ * `null` when the revision holds none.
+ */
+function placeCheckpoint(
+  snapshot: VisibleDatabaseSnapshot | null,
+  sequence: number,
+):
+  | { readonly kind: "verify"; readonly sequence: number }
+  | { readonly kind: "ignored"; readonly diagnostics: GitDbCheckpointDiagnostics }
+  | null {
+  if (snapshot === null) {
+    return null
+  }
+  if (snapshot.sequence === undefined) {
+    return {
+      diagnostics: {
+        reason: `it records no sequence, so it cannot be placed in the journal of sequence ${sequence}`,
+        sequence: null,
+        trust: "ignored",
+      },
+      kind: "ignored",
+    }
+  }
+  if (snapshot.sequence > sequence) {
+    return {
+      diagnostics: {
+        reason: `it is past the manifest sequence ${sequence}`,
+        sequence: snapshot.sequence,
+        trust: "ignored",
+      },
+      kind: "ignored",
+    }
+  }
+  return { kind: "verify", sequence: snapshot.sequence }
 }
 
 /**
@@ -295,6 +449,9 @@ export async function materializeIncremental(
         kind: "incremental",
         replayedMutations: mutations.length,
         ...(basis.writeBasis ? { basis: "writeBasis" as const } : {}),
+        ...(mutations.length === 0
+          ? {}
+          : { replayed: { from: installedManifest.sequence + 1, through: next.sequence } }),
       },
     }
   } catch (error: unknown) {
@@ -423,25 +580,43 @@ export async function initializeRevision(
  * revision and the state to install for it; nothing visible changes here.
  * On any failure (conflict, rejection, unknown outcome, I/O) it throws and
  * nothing is installed, confirmed or retried.
+ *
+ * With `snapshotDue` (#11), the visible snapshot of `state` at the new
+ * manifest sequence is generated before anything is staged and becomes part
+ * of the same candidate, so the journal, manifest and snapshot are published
+ * by that one ref update; the candidate is offered only after its snapshot
+ * reads back as exactly the generated one. A failure to generate, encode,
+ * stage or validate it fails the write the same way, before any push.
  */
 export async function publishWrites(input: {
   readonly installed: InstalledRevision
   readonly installedManifest: GitDbManifest
   readonly manifest: GitDbManifest
   readonly mutations: readonly PersistedMutation[]
+  readonly snapshotDue: boolean
   readonly state: AlaSqlDatabase
 }): Promise<{ readonly published: GitDbPinnedRevision; readonly staged: StagedRevision }> {
-  const { installed, installedManifest, manifest, mutations, state } = input
+  const { installed, installedManifest, manifest, mutations, snapshotDue, state } = input
   const stage = installed.pinned.stage
   if (stage === undefined) {
     throw new ConfigError(
       "writes require a store with conditional publication (capabilities.conditionalPublication)",
     )
   }
-  const candidate = await stage({ manifest, mutations })
+  // One snapshot of the staged state serves the indexes and, when due, the candidate.
+  const snapshot = snapshotFromDatabase(state, manifest.sequence)
+  const visibleSnapshot = snapshotDue ? snapshot : undefined
+  const candidate = await stage({
+    manifest,
+    mutations,
+    ...(visibleSnapshot === undefined ? {} : { visibleSnapshot }),
+  })
   try {
     await assertCandidateJournal(installed, installedManifest, candidate, manifest, mutations)
-    const indexes = prepareEqualityIndex(snapshotFromDatabase(state, manifest.sequence))
+    if (visibleSnapshot !== undefined) {
+      await assertCandidateSnapshot(candidate, visibleSnapshot)
+    }
+    const indexes = prepareEqualityIndex(snapshot)
     const published = await candidate.publish()
     return {
       published,
@@ -451,11 +626,40 @@ export async function publishWrites(input: {
         faithful: true,
         indexes,
         manifest,
-        materialization: { kind: "published", replayedMutations: 0 },
+        materialization: {
+          kind: "published",
+          replayedMutations: 0,
+          ...(visibleSnapshot === undefined
+            ? {}
+            : { checkpoint: { sequence: manifest.sequence, trust: "published" as const } }),
+        },
       },
     }
   } finally {
     await candidate.discard().catch(() => undefined)
+  }
+}
+
+/**
+ * The candidate's visible snapshot must read back, as a cold open reads it,
+ * as exactly the generated snapshot: at its sequence, with the same tables,
+ * columns and rows (a snapshot without tables reads back as none).
+ */
+async function assertCandidateSnapshot(
+  candidate: GitDbStagedRevision,
+  expected: VisibleDatabaseSnapshot,
+): Promise<void> {
+  const written = await candidate.readVisibleSnapshot()
+  const matches =
+    expected.tables.length === 0
+      ? written === null
+      : written !== null &&
+        written.sequence === expected.sequence &&
+        canonicalRows(written) === canonicalRows(expected)
+  if (!matches) {
+    throw new GitDbStorageError(
+      `candidate ${candidate.revision} does not hold the staged write: its visible snapshot does not read back as the snapshot generated at sequence ${expected.sequence ?? "(none)"}; nothing was published`,
+    )
   }
 }
 

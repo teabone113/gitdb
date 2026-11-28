@@ -365,6 +365,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           })
         : this.#mode === "remoteAuthoritative"
           ? storeCapabilities({
+              atomicVisibleSnapshots: true,
               conditionalPublication: true,
               pinnedRevisions: true,
               remote: true,
@@ -589,8 +590,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * `#assertNextBatch`): an initialization of a revision without a database,
    * or journal segments that continue the base journal with a manifest that
    * lists them. Every candidate carries a random attempt identity, so two
-   * attempts with identical inputs are distinct commits. Due visible
-   * snapshots are not part of a conditional publication yet.
+   * attempts with identical inputs are distinct commits.
+   *
+   * A due visible snapshot (#11) must be at the candidate manifest's sequence.
+   * It is written in the same candidate commit with the existing plaintext
+   * snapshot layout and page sizing, and the candidate's snapshot area is
+   * exactly that snapshot: files of table directories the snapshot no longer
+   * writes (a dropped table, pages past its new page count) are removed, so
+   * a reader never restores a table the state does not hold.
    */
   async #stage(
     base: PinnedHistoryView,
@@ -606,11 +613,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       candidate.mutations.length === 0
         ? "gitdb remote plaintext initialize"
         : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
+    const entries = this.#batchEntries({ ...candidate }, segments)
     const commit = await writeCandidateCommit(git, {
       base: base.revision,
-      entries: this.#batchEntries({ ...candidate }, segments),
+      entries,
       env: this.#commitEnv,
       message: `${summary}\n\nGitDB-Attempt: ${randomBytes(16).toString("hex")}`,
+      ...(candidate.visibleSnapshot === undefined
+        ? {}
+        : { removals: this.#staleSnapshotPaths(base.tree, entries) }),
     })
     let staging: string | null = await this.#stagingRef("candidate", this.#revisionRefs.root)
     const held = await updateRefsAtomically(git, [`create ${staging} ${commit}`])
@@ -687,12 +698,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       new GitDbStorageError(
         `native Git cannot stage a candidate on ${base.revision ?? "(absent)"} of ${this.#branch}: ${reason}; nothing was staged or published`,
       )
-    if (candidate.visibleSnapshot !== undefined) {
-      throw new GitDbRevisionWriteUnavailableError(
-        `native Git remoteAuthoritative publication of ${this.#branch} does not include visible snapshots yet; nothing was staged or published`,
-      )
-    }
     const manifest = candidate.manifest
+    const snapshot = candidate.visibleSnapshot
+    if (snapshot !== undefined) {
+      if (candidate.mutations.length === 0) {
+        throw refuse("an initialization holds no visible snapshot")
+      }
+      if (snapshot.sequence !== manifest.sequence) {
+        throw refuse(
+          `its visible snapshot is at sequence ${snapshot.sequence ?? "(none)"}, not at its manifest sequence ${manifest.sequence}`,
+        )
+      }
+    }
     if (candidate.mutations.length === 0) {
       if (base.manifest !== null) {
         throw refuse("it adds no journal segment to an existing database")
@@ -1197,6 +1214,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         ? []
         : githubVisibleSnapshotEntries(this.#prefix, batch.visibleSnapshot, this.#pageSizeBytes)),
     ]
+  }
+
+  /**
+   * Files of the base tree's table directories that a candidate whose
+   * snapshot writes `entries` does not rewrite: the remains of a previous
+   * visible snapshot (a dropped table's files, pages past a table's new page
+   * count, a legacy `data.json`). The journal, manifest and checkpoint are
+   * top-level files and every path outside the prefix is outside the tree
+   * listing, so neither is ever removed.
+   */
+  #staleSnapshotPaths(
+    tree: PinnedTree | null,
+    entries: readonly NativeGitTreeEntry[],
+  ): readonly string[] {
+    if (tree === null) {
+      return []
+    }
+    const written = new Set(entries.map((entry) => entry.path))
+    const stale: string[] = []
+    for (const path of tree.blobs.keys()) {
+      const [name, ...rest] = path.slice(this.#prefix.length + 1).split("/")
+      if (name !== undefined && name !== "log" && rest.length > 0 && !written.has(path)) {
+        stale.push(path)
+      }
+    }
+    return stale
   }
 
   #messageMode(): string {

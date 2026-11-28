@@ -57,6 +57,8 @@ import {
 export type { GitDbDurabilityMode } from "../types.js"
 export type { GitDbEngineOptions } from "./engine-options.js"
 export type {
+  GitDbCheckpointDiagnostics,
+  GitDbCheckpointTrust,
   GitDbRefreshOptions,
   GitDbRefreshResult,
   GitDbRevisionMaterialization,
@@ -506,7 +508,23 @@ export class GitDbEngine {
     return db
   }
 
-  /** Publishes staged writes on exactly the installed revision and installs them once acknowledged. */
+  /**
+   * Whether exact-base publications carry the visible snapshot the snapshot
+   * policy makes due (#11): only stores that publish it in the same candidate
+   * revision (`capabilities.atomicVisibleSnapshots`), so a snapshot never
+   * needs a second ref update. Other revision-aware stores publish the
+   * journal alone, which reopens by replay.
+   */
+  get #publishesVisibleSnapshots(): boolean {
+    const capabilities = this.#store.capabilities
+    return capabilities?.visibleSnapshots === true && capabilities.atomicVisibleSnapshots === true
+  }
+
+  /**
+   * Publishes staged writes on exactly the installed revision and installs
+   * them once acknowledged. The cadence is the legacy one: a snapshot is due
+   * when the policy selects the batch's final manifest sequence.
+   */
   async #publishPinned(
     installed: InstalledRevision,
     state: AlaSqlDatabase,
@@ -518,6 +536,9 @@ export class GitDbEngine {
       installedManifest: this.#manifest,
       manifest,
       mutations,
+      snapshotDue:
+        this.#publishesVisibleSnapshots &&
+        shouldPersistVisibleSnapshot(this.#snapshotPolicy, manifest.sequence),
       state,
     })
     // The remote acknowledged the ref update, so the handle serves it.

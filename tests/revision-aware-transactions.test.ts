@@ -352,10 +352,17 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
       const calls = (await control.networkCalls()).length
       await expect(write(), name).resolves.toEqual(expected)
       const head = await remote.head()
+      const sequence = (before?.sequence ?? 0) + segments
+      // The default snapshot policy (every mutation) publishes the due
+      // visible snapshot in the same candidate (#11).
       expect(db.getRevision(), name).toEqual({
-        materialization: { kind: "published", replayedMutations: 0 },
+        materialization: {
+          checkpoint: { sequence, trust: "published" },
+          kind: "published",
+          replayedMutations: 0,
+        },
         revision: head,
-        sequence: (before?.sequence ?? 0) + segments,
+        sequence,
       })
       // Exactly the installed revision as parent and as the lease, in one push;
       // a successful uncontended write runs no other network operation.
@@ -366,16 +373,24 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
         `--force-with-lease=refs/heads/${remote.branch}:${before?.revision}`,
       )
       const paths = await changedPaths(remote, head)
-      expect(paths.sort(), name).toEqual(
-        [
-          MANIFEST,
-          ...Array.from(
-            { length: segments },
-            (_, index) =>
-              `${PREFIX}/log/${String((before?.sequence ?? 0) + index + 1).padStart(20, "0")}.json`,
-          ),
-        ].sort(),
-      )
+      const journal = [
+        MANIFEST,
+        ...Array.from(
+          { length: segments },
+          (_, index) =>
+            `${PREFIX}/log/${String((before?.sequence ?? 0) + index + 1).padStart(20, "0")}.json`,
+        ),
+      ]
+      expect(paths.filter((path) => journal.includes(path)).sort(), name).toEqual(journal.sort())
+      // Everything else the commit changed is the visible snapshot of the new sequence.
+      const snapshotPaths = paths.filter((path) => !journal.includes(path))
+      expect(snapshotPaths, name).toContain(`${PREFIX}/snapshot.json`)
+      for (const path of snapshotPaths) {
+        expect(path, name).toMatch(/^gitdb\/v1\/(snapshot\.json|(teams|people|tasks)\/.+)$/)
+      }
+      expect(JSON.parse((await remote.fileAt(`${PREFIX}/snapshot.json`)) as string), name).toEqual({
+        sequence,
+      })
       expect(await confirmed(authoritativeStore, cache), name).toBe(head)
     }
     expect(await journalSql(remote)).toContain(
@@ -838,9 +853,14 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
     const root = await absent.head()
     expect(await parents(absent, root)).toEqual([])
     expect(fresh.getRevision()).toMatchObject({ revision: root, sequence: 1 })
+    // The root commit holds the journal, manifest and the due visible snapshot (#11).
     expect([...(await absent.paths())].sort()).toEqual([
       `${PREFIX}/log/00000000000000000001.json`,
       MANIFEST,
+      `${PREFIX}/snapshot.json`,
+      `${PREFIX}/teams/indexes.json`,
+      `${PREFIX}/teams/pages.json`,
+      `${PREFIX}/teams/schema.json`,
     ])
   })
 

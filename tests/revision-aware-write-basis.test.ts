@@ -123,8 +123,12 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
   }
 
   /** A cold reopen on a new cache. */
-  async function coldOpen(remote: BareGitHubRemote): Promise<GitDb> {
+  async function coldOpen(
+    remote: BareGitHubRemote,
+    snapshotPolicy?: SnapshotPolicy,
+  ): Promise<GitDb> {
     return await GitDb.open({
+      ...(snapshotPolicy === undefined ? {} : { snapshotPolicy }),
       store: lab.native({
         cacheDir: await lab.cacheDir(),
         publication: "remoteAuthoritative",
@@ -324,9 +328,14 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
       return { remote, writer }
     }
 
-    /** An authoritative handle on its own cache, as a second process would open it. */
+    /**
+     * An authoritative handle on its own cache, as a second process would
+     * open it. Its writes publish no visible snapshot, so a refresh onto them
+     * has only the journal to build on (with #11 the default policy would
+     * publish a matching snapshot with each write instead).
+     */
     async function authoritative(remote: BareGitHubRemote): Promise<GitDb> {
-      return await coldOpen(remote)
+      return await coldOpen(remote, NO_SNAPSHOTS)
     }
 
     /**
@@ -407,7 +416,11 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
       // genuine incremental replay of only the new segment.
       await writer.execute("INSERT INTO tasks (id) VALUES ('third')")
       const next = await observer.refresh()
-      expect(next.materialization).toEqual({ kind: "incremental", replayedMutations: 1 })
+      expect(next.materialization).toEqual({
+        kind: "incremental",
+        replayed: { from: 4, through: 4 },
+        replayedMutations: 1,
+      })
       expect(journalReads.at(-1)).toBe(1)
       expect(await observer.query(TASKS)).toEqual(await (await authoritative(remote)).query(TASKS))
       // An unchanged ref is still zero work.
@@ -438,6 +451,7 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
       expect(refreshed.materialization).toEqual({
         basis: "writeBasis",
         kind: "incremental",
+        replayed: { from: 3, through: 3 },
         replayedMutations: 1,
       })
       expect(journalReads).toEqual([2, 1])

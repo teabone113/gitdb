@@ -251,6 +251,7 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
         if (faithful) {
           expect(refreshed.materialization).toEqual({
             kind: "incremental",
+            replayed: { from: before + 1, through: refreshed.sequence },
             replayedMutations: refreshed.sequence - before,
           })
         } else {

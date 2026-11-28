@@ -785,14 +785,25 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
         expect(error, JSON.stringify(candidate)).toBeInstanceOf(Error)
         expect(error.message).toMatch(/nothing was staged or published/)
       }
-      // Visible snapshots are not part of a conditional publication yet (#11).
-      await expect(
-        pinned.stage?.({
+      // A due visible snapshot (#11) belongs to the candidate's own sequence,
+      // and an initialization carries none.
+      for (const candidate of [
+        {
           manifest: manifest(1, [segment(1)]),
           mutations: [mutation(1)],
-          visibleSnapshot: { sequence: 1, tables: [] },
-        }),
-      ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+          visibleSnapshot: { sequence: 2, tables: [] },
+        },
+        {
+          manifest: manifest(1, [segment(1)]),
+          mutations: [mutation(1)],
+          visibleSnapshot: { tables: [] },
+        },
+        { manifest: manifest(0, []), mutations: [], visibleSnapshot: { sequence: 0, tables: [] } },
+      ]) {
+        const error = await pinned.stage?.(candidate).catch((e) => e)
+        expect(error, JSON.stringify(candidate)).toBeInstanceOf(Error)
+        expect(error.message).toMatch(/nothing was staged or published/)
+      }
     } finally {
       await pinned.release()
     }

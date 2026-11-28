@@ -41,6 +41,8 @@ export {
 } from "./gitdb/index.js"
 export type { GitHubConfig } from "./github/types.js"
 export {
+  type GitDbCheckpointDiagnostics,
+  type GitDbCheckpointTrust,
   GitDbEngine,
   type GitDbEngineOptions,
   type GitDbRefreshOptions,

@@ -114,8 +114,14 @@ export type GitDbDatabaseLayoutProblem =
   | "manifestMalformed"
   /** The manifest lists a journal segment the revision does not hold. */
   | "journalIncomplete"
-  /** A journal segment the manifest lists cannot be parsed. */
+  /** A journal segment the manifest lists cannot be parsed, or the journal is not contiguous. */
   | "journalMalformed"
+  /**
+   * The journal was compacted (the manifest lists fewer segments than its
+   * sequence) and no visible snapshot at the manifest sequence stands in for
+   * it, so the state cannot be rebuilt faithfully.
+   */
+  | "journalCompacted"
 
 /**
  * A revision holds database files that do not form a usable database (partial

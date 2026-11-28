@@ -36,7 +36,10 @@ export type GitDbStoreCapabilities = {
   readonly atomicLocal: boolean
   /**
    * The store commits `GitDbCommitBatch.visibleSnapshot` in the same atomic
-   * revision as the batch's journal segments and manifest. Absent means false.
+   * revision as the batch's journal segments and manifest. With
+   * `conditionalPublication`, it means a staged candidate's
+   * `GitDbRevisionCandidate.visibleSnapshot` is part of the candidate revision
+   * and is published by the same single ref update. Absent means false.
    */
   readonly atomicVisibleSnapshots?: boolean
   readonly compaction: boolean
@@ -147,6 +150,12 @@ export interface GitDbPinnedRevision extends GitDbRevisionView {
 export type GitDbRevisionCandidate = {
   readonly manifest: GitDbManifest
   readonly mutations: readonly PersistedMutation[]
+  /**
+   * A due visible snapshot of the state after `mutations`, at the candidate
+   * manifest's sequence. Only passed to stores advertising
+   * `capabilities.atomicVisibleSnapshots`; it becomes the candidate's whole
+   * visible snapshot in the same revision as its journal and manifest.
+   */
   readonly visibleSnapshot?: VisibleDatabaseSnapshot
 }
 

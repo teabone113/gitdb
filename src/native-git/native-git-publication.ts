@@ -120,9 +120,10 @@ export type NativeGitRunner = (
 ) => Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer }>
 
 /**
- * Writes a commit whose tree is `base`'s tree with `entries` added or replaced.
- * Every other path in the base tree is preserved. Uses a temporary index file,
- * so the bare cache never gets a working tree or a persistent index.
+ * Writes a commit whose tree is `base`'s tree with `entries` added or replaced
+ * and `removals` (paths of the base tree no entry writes) deleted. Every other
+ * path in the base tree is preserved. Uses a temporary index file, so the bare
+ * cache never gets a working tree or a persistent index.
  */
 export async function writeCandidateCommit(
   git: NativeGitRunner,
@@ -131,12 +132,21 @@ export async function writeCandidateCommit(
     readonly entries: readonly NativeGitTreeEntry[]
     readonly env: NodeJS.ProcessEnv
     readonly message: string
+    readonly removals?: readonly string[]
   },
 ): Promise<string> {
   for (const entry of input.entries) {
     assertTreePath(entry.path)
   }
   assertNoEntryCollisions(input.entries)
+  const removals = input.removals ?? []
+  const written = new Set(input.entries.map((entry) => entry.path))
+  for (const path of removals) {
+    assertTreePath(path)
+    if (written.has(path)) {
+      throw new GitDbStorageError(`native Git candidate both writes and removes ${path}`)
+    }
+  }
   const scratch = await mkdtemp(join(tmpdir(), "gitdb-native-publish-"))
   try {
     const env = { GIT_INDEX_FILE: join(scratch, "index") }
@@ -161,9 +171,12 @@ export async function writeCandidateCommit(
     await checked(git, input.base === null ? ["read-tree", "--empty"] : ["read-tree", input.base], {
       env,
     })
-    const indexInfo = input.entries
-      .map((entry, index) => `100644 ${blobs[index]}\t${entry.path}\0`)
-      .join("")
+    // Mode 0 removes a path from the index; the object id is ignored but must be well formed.
+    const none = "0".repeat(blobs[0]?.length ?? 40)
+    const indexInfo = [
+      ...removals.map((path) => `0 ${none}\t${path}\0`),
+      ...input.entries.map((entry, index) => `100644 ${blobs[index]}\t${entry.path}\0`),
+    ].join("")
     await checked(git, ["update-index", "-z", "--index-info"], { env, input: indexInfo })
     const tree = (await checked(git, ["write-tree"], { env })).trim()
     const parents = input.base === null ? [] : ["-p", input.base]

@@ -722,7 +722,8 @@ result.revision // the revision actually installed
 - **Open.** `validate` (default) fetches the branch into a private staging
   ref, verifies the commit is an append-only continuation of the cache's last
   confirmed revision, and hydrates it exactly as a cold open would (visible
-  snapshot at the manifest sequence, otherwise full journal replay). Only
+  snapshot at the manifest sequence, otherwise full journal replay; see
+  checkpoints below). Only
   after that succeeds is it recorded as the cache's confirmed revision
   (`store.confirmedRevisionRef`). `cached` opens that confirmed revision with
   zero network operations, and fails with `GitDbRevisionCacheMissError`
@@ -765,7 +766,31 @@ result.revision // the revision actually installed
   its `source` and `replayedMutations` counting the whole journal when it
   is replayed). A descendant that adds no segments still advances with zero
   replay. Otherwise too (for example a compacted journal) the revision is
-  materialized in full; `fallbackReason` always says why.
+  materialized in full; `fallbackReason` always says why. Whenever journal
+  mutations are replayed, `replayed: { from, through }` names their
+  sequences.
+- **Checkpoints.** A visible snapshot keeps only column names and rows, so
+  journal SQL is never replayed on it. A full materialization reports the
+  snapshot it found as `materialization.checkpoint` (`sequence`, `null` for a
+  legacy snapshot without `snapshot.json`, and `trust`):
+  - `restored`: it is at the manifest sequence and the state was restored
+    from it (a write first rebuilds a faithful basis, see below);
+  - `verified`: an older checkpoint, for example one written by a legacy or
+    Phase 1 writer with an `interval` policy. The whole journal is replayed
+    (`source: "journal"`), the rows at the checkpoint's sequence are checked
+    against it on the way, and the contiguous tail after it is replayed on
+    that faithful state, so the result equals a cold journal replay and is
+    writable without a rebuild;
+  - `mismatch`: an older checkpoint whose rows the journal does not rebuild;
+    it is ignored (`reason`) and the journal is the state;
+  - `ignored`: it records no sequence (while the manifest is past 0) or a
+    sequence past the manifest; the journal is the state.
+  A journal replay needs the contiguous journal from sequence 1. A compacted
+  journal prefix (the manifest lists fewer segments than its sequence) with
+  no snapshot at the manifest sequence cannot be rebuilt faithfully: the open
+  or refresh fails with `GitDbDatabaseLayoutError` (`problem:
+  "journalCompacted"`) instead of replaying the tail on an older checkpoint
+  or an empty database, and installs nothing.
 - **History checks.** A deleted ref (`kind: "deleted"`), a commit that does
   not descend from the installed or confirmed revision, a removed manifest,
   a manifest sequence that went back, or a rewritten committed journal
@@ -894,16 +919,27 @@ result.revision // the revision actually installed
      waiting, for the whole publication.
   3. When the callback returns with writes, they are staged as one candidate
      commit: the journal segments and manifest added on exactly the
-     installed revision as parent, every other tree entry preserved. The
-     candidate is checked to hold exactly the installed journal followed by
-     these statements, then published with one leased push whose expected
-     old value is the installed revision (create-if-absent for an absent
-     branch). Every attempt has its own commit identity, and success requires
-     an actual ref update.
+     installed revision as parent, every other tree entry preserved. When
+     the handle's `snapshotPolicy` makes a visible snapshot due (the legacy
+     cadence: `everyMutation`, the default, or an `interval` that divides the
+     batch's final sequence), the snapshot of the staged state at that
+     sequence is generated first and written in the same candidate, in the
+     existing layout and page size; table files of the previous snapshot it
+     does not rewrite (a dropped table, surplus pages) are removed from the
+     candidate. The candidate is checked to hold exactly the installed
+     journal followed by these statements and, when one is due, a snapshot
+     that reads back as the generated one, then published with one leased
+     push whose expected old value is the installed revision
+     (create-if-absent for an absent branch). Every attempt has its own
+     commit identity, and success requires an actual ref update. A snapshot
+     that cannot be generated, encoded, staged or validated fails the write
+     before the push, like any other failure below.
   4. Only after the remote acknowledged the update are the staged rows,
      indexes, manifest and revision installed together
-     (`getRevision().materialization.kind === "published"`). A successful,
-     uncontended write runs exactly one network operation, the push.
+     (`getRevision().materialization.kind === "published"`, with
+     `checkpoint: { sequence, trust: "published" }` when it carried a
+     snapshot). A successful, uncontended write runs exactly one network
+     operation, the push, with or without a snapshot.
   - A callback that throws, a write that fails (even part-way, even if the
     callback caught the error), a stale base, a rejection and an unknown
     outcome all discard the staged copy and leave the installed revision,
@@ -946,10 +982,10 @@ result.revision // the revision actually installed
     attempt for this remote and branch in the same cache refuse them with
     `NativeGitModeConflictError` before anything is pushed, and local-first
     commits on that cache are refused while a push runs.
-  - Not yet included: due visible snapshots are not published with a write
-    (a reader replays the journal from the newest snapshot that matches;
-    older snapshot files are left as they were), and `compact()` fails with
-    `GitDbRevisionWriteUnavailableError`. A store with `pinnedRevisions` but
+  - Not yet included: `compact()` fails with
+    `GitDbRevisionWriteUnavailableError`. A revision-aware store without
+    `atomicVisibleSnapshots` publishes the journal alone (reopened by
+    replay); a snapshot is never published by a second ref update. A store with `pinnedRevisions` but
     without `conditionalPublication` refuses every write with
     `GitDbRevisionWriteUnavailableError` before it runs. The store's legacy
     `readManifest`-style reads and writes are refused; use `GitDb.open`.
