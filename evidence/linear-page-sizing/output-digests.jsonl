@@ -1,0 +1,12 @@
+{"build":"after","budget":4194304,"digest":"16b9b146b73615d201081a9da2a7dd0803c6a9aee992fc6402c2d22ca5522810","fixture":"p1-small","files":5}
+{"build":"after","budget":65536,"digest":"16b9b146b73615d201081a9da2a7dd0803c6a9aee992fc6402c2d22ca5522810","fixture":"p1-small","files":5}
+{"build":"after","budget":4194304,"digest":"6f1756af54f25861c36d8ce7dad2666a5a479f0299fe2a5a28f7dcdd7d96a58b","fixture":"p2-rows","files":5}
+{"build":"after","budget":65536,"digest":"0d098794d5e7e3493a08e8e7430b1796bc6ed880f73d99280514f91dc8fee0da","fixture":"p2-rows","files":19}
+{"build":"after","budget":4194304,"digest":"7760549f019625cd51840097ece13cc56da99e3a4ffe584733831b7377f30b3b","fixture":"p4-large-probe","files":7}
+{"build":"after","budget":65536,"digest":"3015a84ddee8e4cb67155bb77579c3457954193bd4d723582141e38ff4238956","fixture":"p4-large-probe","files":148}
+{"build":"before","budget":4194304,"digest":"16b9b146b73615d201081a9da2a7dd0803c6a9aee992fc6402c2d22ca5522810","fixture":"p1-small","files":5}
+{"build":"before","budget":65536,"digest":"16b9b146b73615d201081a9da2a7dd0803c6a9aee992fc6402c2d22ca5522810","fixture":"p1-small","files":5}
+{"build":"before","budget":4194304,"digest":"6f1756af54f25861c36d8ce7dad2666a5a479f0299fe2a5a28f7dcdd7d96a58b","fixture":"p2-rows","files":5}
+{"build":"before","budget":65536,"digest":"0d098794d5e7e3493a08e8e7430b1796bc6ed880f73d99280514f91dc8fee0da","fixture":"p2-rows","files":19}
+{"build":"before","budget":4194304,"digest":"7760549f019625cd51840097ece13cc56da99e3a4ffe584733831b7377f30b3b","fixture":"p4-large-probe","files":7}
+{"build":"before","budget":65536,"digest":"3015a84ddee8e4cb67155bb77579c3457954193bd4d723582141e38ff4238956","fixture":"p4-large-probe","files":148}
