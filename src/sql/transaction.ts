@@ -37,60 +37,131 @@ export class EngineTransaction implements GitDbTransaction {
   }
 }
 
+/** A SQL call on a revision-aware database, classified before anything executes. */
+export type PinnedStatement =
+  | { readonly kind: "control" }
+  | { readonly kind: "read"; readonly normalized: string }
+  | { readonly kind: "write"; readonly normalized: string }
+
 /**
- * Decides, before anything executes, whether a SQL call may run as a read of
- * a pinned revision. Transaction control is a no-op (`null`); a call that
- * would write anything throws `refuseWrite()`, and one that is not a single
- * supported query throws `SqlExecutionError`. Returns the normalized SQL to
- * execute. Exact-base publication (#10) replaces the write refusal with staging.
+ * Decides, before anything executes, what a SQL call on a revision-aware
+ * database is: a single transaction-control command (a no-op), a single
+ * read query, or a write whose journal entry reproduces it (see
+ * `GitDbStatementKind`). Anything else throws `SqlExecutionError`, so
+ * ambiguous or unreproducible SQL never runs as a read or a write.
  */
-export function pinnedReadSql(sql: string, refuseWrite: () => Error): string | null {
+export function classifyPinnedSql(sql: string): PinnedStatement {
   if (/^\s*(begin|commit|rollback)(?:\s+transaction)?\s*;?\s*$/i.test(sql)) {
-    return null
+    return { kind: "control" }
   }
   const normalized = normalizeGitDbSql(sql)
   const statement = classifyStatement(normalized)
-  if (statement.kind === "write") {
-    throw refuseWrite()
-  }
   if (statement.kind === "unsupported") {
     throw new SqlExecutionError(
       sql,
-      `a revision-aware database executes only single read queries; this call is not one: ${statement.reason}`,
+      `a revision-aware database executes only single read queries and reproducible writes; this call is neither: ${statement.reason}`,
     )
   }
-  return normalized
+  return { kind: statement.kind, normalized }
 }
 
 /**
- * A transaction on a pinned revision: reads run on the pinned state, and any
- * write is refused before it executes. A refusal is remembered, so the
- * transaction fails even when its callback catches the error.
+ * A transaction on a revision-aware database. Reads run on the committed
+ * state until the first write, then on a staged copy of it, so they see the
+ * transaction's own changes while ordinary queries keep the committed state.
+ * Writes are classified before they execute and recorded in order as the
+ * journal of the candidate the engine publishes.
+ *
+ * Fail-closed rules that make the staged state and the journal agree:
+ * - a write that fails (possibly part-way) poisons the transaction, and so
+ *   does a write refused because the store cannot publish (`refuseWrite`):
+ *   the transaction fails even if its callback caught the error;
+ * - unsupported SQL is refused before it executes and changes nothing;
+ * - once the transaction finished, every further call is refused, so a
+ *   callback that kept the handle cannot change a promoted state.
  */
-export class PinnedReadTransaction implements GitDbTransaction {
-  readonly #db: AlaSqlDatabase
-  readonly #refuseWrite: () => Error
-  #refused: Error | null = null
+export class PinnedTransaction implements GitDbTransaction {
+  readonly #committed: AlaSqlDatabase
+  readonly #stage: () => AlaSqlDatabase
+  readonly #refuseWrite: (() => Error) | null
+  readonly #writes: string[] = []
+  #staged: AlaSqlDatabase | null = null
+  #failure: Error | null = null
+  #finished = false
 
-  constructor(db: AlaSqlDatabase, refuseWrite: () => Error) {
-    this.#db = db
-    this.#refuseWrite = refuseWrite
+  constructor(input: {
+    readonly committed: AlaSqlDatabase
+    readonly stage: () => AlaSqlDatabase
+    /** Set when the store cannot publish: every write is refused with this error. */
+    readonly refuseWrite: (() => Error) | null
+  }) {
+    this.#committed = input.committed
+    this.#stage = input.stage
+    this.#refuseWrite = input.refuseWrite
   }
 
   async execute(sql: string): Promise<SqlResult> {
-    const normalized = pinnedReadSql(sql, () => {
-      this.#refused ??= this.#refuseWrite()
-      return this.#refused
-    })
-    if (normalized === null) {
+    if (this.#finished) {
+      throw new SqlExecutionError(sql, "the transaction has already finished")
+    }
+    const statement = classifyPinnedSql(sql)
+    if (statement.kind === "control") {
       return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
     }
-    const rows = toRows(execOn(this.#db, normalized, sql))
-    return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
+    if (statement.kind === "read") {
+      const rows = toRows(execOn(this.#staged ?? this.#committed, statement.normalized, sql))
+      return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
+    }
+    if (this.#refuseWrite !== null) {
+      this.#failure ??= this.#refuseWrite()
+      throw this.#failure
+    }
+    if (this.#failure !== null) {
+      throw this.#failure
+    }
+    this.#staged ??= this.#stage()
+    try {
+      const result = execOn(this.#staged, statement.normalized, sql)
+      // Recorded as soon as it changed the staged state, before anything else can fail.
+      this.#writes.push(sql)
+      return pinnedResult(sql, result)
+    } catch (error: unknown) {
+      this.#failure = error instanceof Error ? error : new SqlExecutionError(sql, String(error))
+      throw this.#failure
+    }
   }
 
-  /** The refusal of a write this transaction attempted, if any. */
-  refused(): Error | null {
-    return this.#refused
+  /**
+   * Ends the transaction: no further call executes. Returns the staged state
+   * and its journal, or throws the failure that poisoned the transaction.
+   */
+  finish(): { readonly staged: AlaSqlDatabase | null; readonly writes: readonly string[] } {
+    this.#finished = true
+    if (this.#failure !== null) {
+      throw this.#failure
+    }
+    return { staged: this.#staged, writes: this.#writes }
   }
+
+  /** Ends the transaction without using its result; returns the staged state to dispose of. */
+  abandon(): AlaSqlDatabase | null {
+    this.#finished = true
+    return this.#staged
+  }
+}
+
+/**
+ * The result of one SQL call. A call of several statements (a write after a
+ * read) reports its last statement, as AlaSQL returns one result per statement.
+ */
+function pinnedResult(sql: string, result: unknown): SqlResult {
+  const last =
+    Array.isArray(result) &&
+    result.length > 0 &&
+    result.every((item) => Array.isArray(item) || typeof item === "number" || item === undefined)
+      ? result.at(-1)
+      : result
+  const rows = toRows(last)
+  const rowCount = rows.length > 0 ? rows.length : typeof last === "number" ? last : 0
+  return { command: commandTag(sql, rowCount), rowCount, rows }
 }

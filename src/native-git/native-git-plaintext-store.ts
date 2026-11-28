@@ -130,6 +130,8 @@ const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
 const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
 /** Attempts to record a confirmed revision while other handles on the cache record theirs. */
 const CONFIRM_ATTEMPTS = 20
+/** How often (every 20 ms) to look for a new cache another process is creating concurrently. */
+const CACHE_INIT_WAIT_ATTEMPTS = 100
 /** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
 const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
 /**
@@ -146,6 +148,17 @@ const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMet
 const REF_LOCK_TIMEOUT_MS = 500
 const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`]
 /**
+ * How long a remote-authoritative publication waits for the same lock. Other
+ * remote-authoritative publishers sharing the cache hold it for the length of
+ * their push, so they publish one after another and the later one gets the
+ * remote's typed conflict instead of a local lock failure.
+ */
+const AUTHORITATIVE_REF_LOCK_TIMEOUT_MS = 60_000
+const AUTHORITATIVE_REF_LOCK_CONFIG = [
+  "-c",
+  `core.filesRefLockTimeout=${AUTHORITATIVE_REF_LOCK_TIMEOUT_MS}`,
+]
+/**
  * A local-first ref update never waits for a lock held by another writer on
  * this cache (another handle's compare-and-swap, or a synchronous publication
  * guarding the ref for the length of its push): it is rejected immediately.
@@ -161,11 +174,13 @@ const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, "-c", "core.filesRefLockTim
  *   the remote-tracking ref keeps recording only the confirmed upstream revision.
  * - `remoteAuthoritative` (Phase 3): the remote is the only authority.
  *   `GitDb.open` pins one verified immutable remote revision and the handle
- *   serves exactly that revision until `refresh()`; see `pinRevision`. The
- *   only write so far is conditional initialization of a missing database
- *   (`GitDb.open({ initialize: "ifMissing" })`, see `GitDbStagedRevision`);
- *   other writes are refused with `GitDbRevisionWriteUnavailableError` until
- *   exact-base publication of transactions is available.
+ *   serves exactly that revision until `refresh()` or one of its own writes
+ *   is acknowledged; see `pinRevision`. Conditional initialization of a
+ *   missing database (`GitDb.open({ initialize: "ifMissing" })`) and every
+ *   SQL, CRUD and transaction write are staged on exactly the installed
+ *   revision and published with one leased push (see `GitDbStagedRevision`).
+ *   Due visible snapshots are not published with them yet, and the legacy
+ *   store methods (`readManifest`, `commitBatch`, ...) are refused.
  */
 export type NativeGitPublicationMode = "sync" | "localFirst" | "remoteAuthoritative"
 
@@ -566,24 +581,20 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * is exactly the pinned revision (a root commit for an absent ref), with
    * the candidate's database files added and every other path of the pinned
    * tree preserved, and keeps it reachable through a private staging ref.
-   * Only the initialization of an uninitialized revision is accepted so far.
+   *
+   * The candidate must be the next batch of the base's database exactly (see
+   * `#assertNextBatch`): an initialization of a revision without a database,
+   * or journal segments that continue the base journal with a manifest that
+   * lists them. Every candidate carries a random attempt identity, so two
+   * attempts with identical inputs are distinct commits. Due visible
+   * snapshots are not part of a conditional publication yet.
    */
   async #stage(
     base: PinnedHistoryView,
     confirmed: PinnedHistoryView | null,
     candidate: GitDbRevisionCandidate,
   ): Promise<GitDbStagedRevision> {
-    if (
-      base.manifest !== null ||
-      candidate.mutations.length > 0 ||
-      candidate.manifest.sequence !== 0 ||
-      candidate.manifest.logSegments.length > 0 ||
-      candidate.visibleSnapshot !== undefined
-    ) {
-      throw new GitDbRevisionWriteUnavailableError(
-        `native Git remoteAuthoritative publication of ${this.#branch} only initializes a missing database so far; exact-base publication of other writes is not available yet; nothing was staged or published`,
-      )
-    }
+    this.#assertNextBatch(base, candidate)
     const segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
     const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
     // Recovery must distinguish independent attempts even when their base, files,
@@ -615,6 +626,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     let view: PinnedHistoryView
     try {
       view = await this.#historyView(await this.#listTree(commit))
+      // The candidate as written must extend its base like any later revision.
+      assertDatabaseHistoryExtends(base, view, "base")
     } catch (error: unknown) {
       await drop()
       throw error
@@ -652,9 +665,58 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           },
           release: drop,
           revision: commit,
+          // The next write on this handle is built on exactly this revision.
+          stage: async (next) => await this.#stage(view, confirmed, next),
         }
       },
       revision: commit,
+    }
+  }
+
+  /**
+   * Refuses a candidate that is not exactly the next batch of `base`'s
+   * database: an initialization (no mutations, sequence 0, empty journal) of
+   * a revision without one, or mutations numbered on from the base sequence
+   * whose segments the candidate manifest appends to the base journal.
+   */
+  #assertNextBatch(base: PinnedHistoryView, candidate: GitDbRevisionCandidate): void {
+    const refuse = (reason: string) =>
+      new GitDbStorageError(
+        `native Git cannot stage a candidate on ${base.revision ?? "(absent)"} of ${this.#branch}: ${reason}; nothing was staged or published`,
+      )
+    if (candidate.visibleSnapshot !== undefined) {
+      throw new GitDbRevisionWriteUnavailableError(
+        `native Git remoteAuthoritative publication of ${this.#branch} does not include visible snapshots yet; nothing was staged or published`,
+      )
+    }
+    const manifest = candidate.manifest
+    if (candidate.mutations.length === 0) {
+      if (base.manifest !== null) {
+        throw refuse("it adds no journal segment to an existing database")
+      }
+      if (manifest.sequence !== 0 || manifest.logSegments.length > 0) {
+        throw refuse("an initialization holds an empty journal at sequence 0")
+      }
+      return
+    }
+    const previous = base.manifest?.sequence ?? 0
+    const journal = [
+      ...(base.manifest?.logSegments ?? []),
+      ...candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence)),
+    ]
+    const numbered = candidate.mutations.every(
+      (mutation, index) => mutation.sequence === previous + index + 1,
+    )
+    if (!numbered || manifest.sequence !== previous + candidate.mutations.length) {
+      throw refuse(
+        `its mutations and manifest sequence ${manifest.sequence} do not continue base sequence ${previous}`,
+      )
+    }
+    if (
+      manifest.logSegments.length !== journal.length ||
+      manifest.logSegments.some((segment, index) => segment !== journal[index])
+    ) {
+      throw refuse("its manifest does not list the base journal followed by its new segments")
     }
   }
 
@@ -1162,7 +1224,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const run = async () => {
       if (this.#mode === "remoteAuthoritative") {
         throw new GitDbRevisionWriteUnavailableError(
-          `native Git remoteAuthoritative publication of ${this.#branch} is not available yet: it requires exact-base publication; nothing was published`,
+          `native Git remoteAuthoritative publication of ${this.#branch} goes only through pinned revisions (GitDb.open, or pinRevision and stage), never the legacy store methods; nothing was published`,
         )
       }
       this.#assertNotRetired()
@@ -1239,13 +1301,20 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       throw this.#unpublishedLocalCommits()
     }
     await this.#assertNoPublicationAttempt()
+    const authoritative = this.#mode === "remoteAuthoritative"
+    const kind = authoritative ? "remoteAuthoritative" : "sync"
     let lock: RefLock
     try {
-      lock = await lockRefAt(this.#gitRunnerProcess(REF_LOCK_CONFIG), { expected: local, ref })
+      lock = await lockRefAt(
+        this.#gitRunnerProcess(authoritative ? AUTHORITATIVE_REF_LOCK_CONFIG : REF_LOCK_CONFIG),
+        { expected: local, ref },
+      )
     } catch (error: unknown) {
       if (error instanceof NativeGitLocalRefConflictError) {
         throw new NativeGitModeConflictError(
-          `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
+          authoritative
+            ? `native Git remoteAuthoritative publication was rejected because ${ref} on cache ${this.#cacheDir} changed or stayed locked by another writer (a local-first commit, or another publication for ${AUTHORITATIVE_REF_LOCK_TIMEOUT_MS} ms); nothing was published`
+            : `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
           { cause: error },
         )
       }
@@ -1253,7 +1322,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // between the check above and the push, so the publication fails closed.
       const detail = error instanceof Error ? error.message : String(error)
       throw new GitDbStorageError(
-        `native Git sync publication was rejected because ${ref} could not be locked on cache ${this.#cacheDir}; nothing was published: ${detail}`,
+        `native Git ${kind} publication was rejected because ${ref} could not be locked on cache ${this.#cacheDir}; nothing was published: ${detail}`,
         { cause: error },
       )
     }
@@ -1753,20 +1822,40 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   async #initCache(): Promise<void> {
     if (await isMissingOrEmptyDirectory(this.#cacheDir)) {
-      await this.#git(["init", "--bare", "--quiet", "--", this.#cacheDir], false)
-      return
+      const created = await runGitAllowFailure(
+        ["init", "--bare", "--quiet", "--", this.#cacheDir],
+        { gitBinary: this.#gitBinary },
+      )
+      if (created.exitCode === 0) {
+        return
+      }
+      // Another process sharing this new cache may be creating it at the same
+      // moment; accept the bare repository it creates.
+      for (let attempt = 0; attempt < CACHE_INIT_WAIT_ATTEMPTS; attempt += 1) {
+        if (await this.#isBareCache()) {
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      throw new GitDbStorageError(
+        `git init failed with exit code ${created.exitCode}: ${created.stderr.trim()}`,
+      )
     }
     // An existing path is only reused when it is itself a bare repository, so a
     // working repository (or its .git directory) is never converted or written.
-    const isBare = await runGitAllowFailure(
-      ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
-      { gitBinary: this.#gitBinary },
-    )
-    if (isBare.exitCode !== 0 || isBare.stdout.toString("utf8").trim() !== "true") {
+    if (!(await this.#isBareCache())) {
       throw new GitDbStorageError(
         `native Git cacheDir ${this.#cacheDir} must be a bare Git repository or an empty directory`,
       )
     }
+  }
+
+  async #isBareCache(): Promise<boolean> {
+    const isBare = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
+      { gitBinary: this.#gitBinary },
+    )
+    return isBare.exitCode === 0 && isBare.stdout.toString("utf8").trim() === "true"
   }
 
   /**

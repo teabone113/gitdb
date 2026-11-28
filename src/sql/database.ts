@@ -36,7 +36,8 @@ export function databaseFromSnapshot(snapshot: VisibleDatabaseSnapshot): AlaSqlD
  * itself, with every compiled check bound to that database.
  */
 const schemaLogs = new WeakMap<AlaSqlDatabase, string[]>()
-const SCHEMA_STATEMENT = /^\s*(create|alter|drop)\b/i
+/** A schema statement, after any leading `--` or block comments. */
+const SCHEMA_STATEMENT = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(create|alter|drop)\b/i
 
 /** The parts of an alasql table whose state a staged copy must carry over. */
 type AlaSqlTableState = {

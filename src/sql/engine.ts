@@ -37,6 +37,7 @@ import {
   initializeRevision,
   materializeFull,
   materializeIncremental,
+  publishWrites,
   type RevisionAwareStore,
   revisionAwareStore,
   type StagedRevision,
@@ -46,10 +47,10 @@ import {
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
 import {
+  classifyPinnedSql,
   EngineTransaction,
   type GitDbTransaction,
-  PinnedReadTransaction,
-  pinnedReadSql,
+  PinnedTransaction,
 } from "./transaction.js"
 
 export type { GitDbDurabilityMode } from "../types.js"
@@ -187,7 +188,8 @@ export class GitDbEngine {
 
   /**
    * The revision this database serves, or `undefined` on the legacy store
-   * path. It changes only when `refresh()` installs another revision.
+   * path. It changes only when `refresh()` installs another revision or a
+   * write on this handle is confirmed by the remote.
    */
   getRevision(): GitDbRevisionState | undefined {
     return this.#installed?.state
@@ -261,7 +263,10 @@ export class GitDbEngine {
     return store
   }
 
-  /** Makes a staged revision visible in one synchronous step; it cannot fail. */
+  /**
+   * Makes a staged revision visible in one synchronous step; it cannot fail.
+   * Revision, rows, indexes and manifest change together.
+   */
   #install(
     pinned: GitDbPinnedRevision,
     staged: StagedRevision,
@@ -279,6 +284,7 @@ export class GitDbEngine {
     this.#indexes.install(staged.indexes)
     this.#installed = {
       manifestPresent: pinned.manifest !== null,
+      pinned,
       revision: pinned.revision,
       segmentIdentities: new Map(
         staged.manifest.logSegments.map((segment) => [segment, pinned.segmentIdentity(segment)]),
@@ -293,8 +299,18 @@ export class GitDbEngine {
 
   #writeUnavailable(): GitDbRevisionWriteUnavailableError {
     return new GitDbRevisionWriteUnavailableError(
-      `writes through a revision-aware database are not available yet: they require exact-base publication against the pinned revision ${this.#installed?.revision ?? "(absent)"}; nothing was staged or published`,
+      `writes through this revision-aware database are not available: its store cannot publish a candidate conditioned on the installed revision ${this.#installed?.revision ?? "(absent)"} (capabilities.conditionalPublication); nothing was staged or published`,
     )
+  }
+
+  /** Whether the installed state holds a table of that name. */
+  hasTable(name: string): boolean {
+    return Object.hasOwn(this.#db.tables, name)
+  }
+
+  /** Whether writes are staged and published conditionally on the installed revision. */
+  get publishesExactBase(): boolean {
+    return this.#installed?.pinned.stage !== undefined
   }
 
   /** Checks a pinned revision using the normal hydration path without writing to its store. */
@@ -316,7 +332,7 @@ export class GitDbEngine {
 
   async execute(sql: string): Promise<SqlResult> {
     if (this.#installed !== null) {
-      return this.#executePinnedRead(sql)
+      return await this.#executePinned(sql)
     }
     if (isTransactionControl(sql)) {
       return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
@@ -340,22 +356,31 @@ export class GitDbEngine {
   }
 
   /**
-   * Revision-aware stores: the SQL is classified before anything executes, so
-   * a write (including one hidden after a read or behind a comment) never
-   * touches the pinned state; only single read queries run.
+   * Revision-aware stores: the SQL is classified before anything executes
+   * (see `classifyPinnedSql`), so a write hidden after a read or behind a
+   * comment is never executed as a read. A read runs on the installed state
+   * at once, without waiting for refreshes or publications in progress. A
+   * write runs as a single-statement transaction (see `transaction`).
    */
-  #executePinnedRead(sql: string): SqlResult {
-    const normalized = pinnedReadSql(sql, () => this.#writeUnavailable())
-    if (normalized === null) {
+  async #executePinned(sql: string): Promise<SqlResult> {
+    const statement = classifyPinnedSql(sql)
+    if (statement.kind === "control") {
       return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
     }
-    const rows = this.#indexes.lookup(normalized) ?? toRows(execOn(this.#db, normalized, sql))
-    return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
+    if (statement.kind === "read") {
+      const normalized = statement.normalized
+      const rows = this.#indexes.lookup(normalized) ?? toRows(execOn(this.#db, normalized, sql))
+      return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
+    }
+    if (!this.publishesExactBase) {
+      throw this.#writeUnavailable()
+    }
+    return await this.#pinnedTransaction(async (transaction) => await transaction.execute(sql))
   }
 
   async transaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     if (this.#installed !== null) {
-      return await this.#readOnlyTransaction(work)
+      return await this.#pinnedTransaction(work)
     }
     if (this.#stagesInIsolation) {
       return await this.#stagedTransaction(work)
@@ -380,22 +405,71 @@ export class GitDbEngine {
   }
 
   /**
-   * Revision-aware stores, until exact-base publication exists: the callback
-   * reads the pinned state, serialized with refresh, and every write is
-   * refused before it executes. A transaction that attempted a write fails
-   * even if its callback caught the refusal, so it is never reported as a
-   * success.
+   * Revision-aware stores (#10): one transaction, serialized with refresh and
+   * other writes on this handle. Its reads see its own staged writes;
+   * ordinary queries keep the installed state throughout. Writes run on a
+   * staged copy of the installed state (made at the first write) and are
+   * recorded as its journal; when the callback returns with writes, they are
+   * published as one candidate whose parent and lease are exactly the
+   * installed revision (see `publishWrites`), and the staged rows, indexes,
+   * manifest and revision are installed together only after the remote
+   * acknowledged the ref update.
+   *
+   * A callback error, a failed or refused write (even one the callback
+   * caught), a conflict, a rejection and an unknown outcome all leave the
+   * installed state untouched and discard the staged copy. Nothing is ever
+   * retried: neither the callback nor the staged mutations run again. After
+   * a `GitDbRevisionConflictError`, the caller may `refresh()` (for example
+   * to its `observed.revision`), re-read, and decide whether to call
+   * `transaction` again.
    */
-  async #readOnlyTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
+  async #pinnedTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     return await this.#enqueueMutation(async () => {
-      const transaction = new PinnedReadTransaction(this.#db, () => this.#writeUnavailable())
-      const value = await work(transaction)
-      const refused = transaction.refused()
-      if (refused !== null) {
-        throw refused
+      const installed = this.#installed as InstalledRevision
+      const committed = this.#db
+      const transaction = new PinnedTransaction({
+        committed,
+        refuseWrite: this.publishesExactBase ? null : () => this.#writeUnavailable(),
+        stage: () => stageDatabase(committed),
+      })
+      let staged: AlaSqlDatabase | null = null
+      try {
+        const value = await work(transaction)
+        const finished = transaction.finish()
+        staged = finished.staged
+        if (staged === null || finished.writes.length === 0) {
+          return value
+        }
+        await this.#publishPinned(installed, staged, finished.writes)
+        return value
+      } finally {
+        staged ??= transaction.abandon()
+        if (staged !== null && this.#db !== staged) {
+          disposeDatabase(staged)
+        }
       }
-      return value
     })
+  }
+
+  /** Publishes staged writes on exactly the installed revision and installs them once acknowledged. */
+  async #publishPinned(
+    installed: InstalledRevision,
+    state: AlaSqlDatabase,
+    writes: readonly string[],
+  ): Promise<void> {
+    const { manifest, mutations } = nextBatch(this.#manifest, writes)
+    const { published, staged } = await publishWrites({
+      installed,
+      installedManifest: this.#manifest,
+      manifest,
+      mutations,
+      state,
+    })
+    // The remote acknowledged the ref update, so the handle serves it.
+    // Recording it as the cache's confirmed revision is bookkeeping that
+    // cannot undo that; a later validating open or refresh records it.
+    await published.confirm().catch(async () => await published.release().catch(() => undefined))
+    this.#install(published, staged)
   }
 
   async #executeSingleMutation(normalizedSql: string, originalSql: string): Promise<SqlResult> {
@@ -503,7 +577,9 @@ export class GitDbEngine {
 
   async compact(): Promise<GitDbCompactionResult> {
     if (this.#installed !== null) {
-      throw this.#writeUnavailable()
+      throw new GitDbRevisionWriteUnavailableError(
+        "compaction of a revision-aware database is not available: it is not an exact-base write yet; nothing was staged or published",
+      )
     }
     return await this.#enqueueMutation(async () => {
       const result = await compactEngineState({
@@ -562,25 +638,7 @@ export class GitDbEngine {
     sqlStatements: readonly string[],
     visibleSnapshot?: VisibleDatabaseSnapshot,
   ): Promise<void> {
-    let sequence = this.#manifest.sequence
-    const logSegments = [...this.#manifest.logSegments]
-    let updatedAt = this.#manifest.updatedAt
-    const mutations: PersistedMutation[] = []
-    for (const sql of sqlStatements) {
-      sequence += 1
-      updatedAt = new Date().toISOString()
-      const mutation = { at: updatedAt, sequence, sql } satisfies PersistedMutation
-      mutations.push(mutation)
-      logSegments.push(segmentId(sequence.toString().padStart(20, "0")))
-    }
-    const nextManifest = {
-      ...this.#manifest,
-      logSegments,
-      metadata: nextManifestMetadata(this.#manifest),
-      sequence,
-      updatedAt,
-      version: 2 as const,
-    } satisfies GitDbManifest
+    const { manifest: nextManifest, mutations } = nextBatch(this.#manifest, sqlStatements)
     const result = await commitBatchThroughStore(this.#store, {
       compareAndSwap: { expectedSequence: this.#manifest.sequence },
       manifest: nextManifest,
@@ -611,5 +669,33 @@ export class GitDbEngine {
 
   #rebuildIndexes(snapshot?: VisibleDatabaseSnapshot): void {
     this.#indexes.rebuild(snapshot ?? snapshotFromDatabase(this.#db, this.#manifest.sequence))
+  }
+}
+
+/** The journal mutations and manifest that append `sqlStatements` to `manifest`. */
+function nextBatch(
+  manifest: GitDbManifest,
+  sqlStatements: readonly string[],
+): { readonly manifest: GitDbManifest; readonly mutations: readonly PersistedMutation[] } {
+  let sequence = manifest.sequence
+  const logSegments = [...manifest.logSegments]
+  let updatedAt = manifest.updatedAt
+  const mutations: PersistedMutation[] = []
+  for (const sql of sqlStatements) {
+    sequence += 1
+    updatedAt = new Date().toISOString()
+    mutations.push({ at: updatedAt, sequence, sql } satisfies PersistedMutation)
+    logSegments.push(segmentId(sequence.toString().padStart(20, "0")))
+  }
+  return {
+    manifest: {
+      ...manifest,
+      logSegments,
+      metadata: nextManifestMetadata(manifest),
+      sequence,
+      updatedAt,
+      version: 2 as const,
+    } satisfies GitDbManifest,
+    mutations,
   }
 }

@@ -29,7 +29,6 @@ describe("classifyStatement", () => {
     "/* comment */ DELETE FROM teams",
     "  /* a */ -- b\n UPDATE teams SET name = 'x'",
     "SELECT id FROM teams; INSERT INTO teams VALUES ('uncommitted', 'x')",
-    "SELECT id FROM teams; DROP TABLE teams",
     "SELECT * INTO other FROM teams",
     "CREATE TABLE other (id TEXT)",
     "ALTER TABLE teams ADD COLUMN extra TEXT",
@@ -49,7 +48,33 @@ describe("classifyStatement", () => {
     "SELECT * FROM teams t JOIN JSON('/tmp/x.json') j ON 1 = 1",
     "SELECT * FROM ?",
     "SELECT FROM WHERE",
+    // Writes whose journal entry would not reproduce them (#10).
+    "SELECT id FROM teams; DROP TABLE teams",
+    "SELECT 1 AS x; CREATE TABLE other (id TEXT)",
+    "INSERT INTO teams SELECT * FROM CSV('/etc/hosts')",
+    "SELECT * INTO CSV('/tmp/out.csv') FROM teams",
+    "INSERT INTO teams VALUES (?, ?)",
+    "INSERT INTO teams VALUES (@id, 'x')",
+    "UPDATE teams SET name = ``'x'``",
+    "INSERT INTO teams VALUES (NEWID(), 'x')",
+    "UPDATE teams SET name = NOW()",
+    "INSERT INTO teams VALUES ('t1', 'x'); SHOW TABLES",
+    "CREATE TRIGGER audit BEFORE INSERT ON teams audit_fn",
   ])("unsupported: %s", (sql) => {
     expect(kind(sql)).toBe("unsupported")
+  })
+
+  it("marks schema changes, which always stand alone", () => {
+    const of = (sql: string) => classifyStatement(normalizeGitDbSql(sql))
+    expect(of("-- c\nCREATE TABLE other (id TEXT)")).toEqual({ kind: "write", schema: true })
+    expect(of("DROP TABLE IF EXISTS other")).toEqual({ kind: "write", schema: true })
+    expect(of("INSERT INTO teams VALUES ('a', 'b'), ('c', 'd')")).toEqual({
+      kind: "write",
+      schema: false,
+    })
+    expect(of("SELECT id FROM teams; DELETE FROM teams WHERE id = 'a'")).toEqual({
+      kind: "write",
+      schema: false,
+    })
   })
 })

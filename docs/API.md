@@ -700,7 +700,8 @@ application decision made in step 3.
 reads through the ordinary `GitDb.open` and query paths. The handle serves one
 verified, immutable remote commit (its manifest, journal and visible snapshot
 are all read from that commit's tree by object ID) until `refresh()` installs
-another one. Phase 1 `sync`, Phase 2 `localFirst`, the REST, local and browser
+another one or a write on the handle is acknowledged by the remote (see
+**Writes** below). Phase 1 `sync`, Phase 2 `localFirst`, the REST, local and browser
 stores are unchanged; `freshness` and `refresh()` are refused on them with
 `ConfigError`, and `getRevision()` returns `undefined`.
 
@@ -806,30 +807,121 @@ result.revision // the revision actually installed
   - Store seam: a store advertising `capabilities.conditionalPublication`
     implements `GitDbPinnedRevision.stage(candidate)`, returning a readable
     `GitDbStagedRevision` built on the pinned revision whose single
-    `publish()` is the compare-and-swap above. The native store accepts only
-    an initialization candidate so far; anything else is refused with
-    `GitDbRevisionWriteUnavailableError`.
-  - `syncSchema` with tables is refused (`GitDbRevisionWriteUnavailableError`)
-    before the open, so it never publishes an initialization it cannot follow
-    with the schema.
+    `publish()` is the compare-and-swap above. Initialization and every
+    later write use this same primitive (see **Writes**).
+  - `syncSchema` with tables creates every table the installed revision lacks
+    in one exact-base write after the open (after the initialization, when
+    one ran), and writes nothing when they all exist. On a store without
+    conditional publication it is refused before the open
+    (`GitDbRevisionWriteUnavailableError`).
 - **Malformed layouts.** A revision whose files under the prefix do not form
   a database fails with `GitDbDatabaseLayoutError` (`problem`:
   `manifestMissing`, `manifestMalformed`, `journalIncomplete` or
   `journalMalformed`; `revision`), never as an empty database and never
   initialized over.
-- **Other writes are not available yet.** Until exact-base publication of
-  transactions lands, every mutation, mutating transaction, `compact()` and `syncSchema` open on a
-  remote-authoritative database fails with
-  `GitDbRevisionWriteUnavailableError` before anything is staged or pushed.
-  SQL is classified from AlaSQL's parse of the whole call before anything
-  executes: a call that writes anywhere (DML or DDL after a read or behind a
-  comment, `SELECT ... INTO`) is refused, and anything other than exactly one
-  query over database tables and subqueries (several statements, `SHOW`,
-  `SET`, external sources such as `CSV(...)`) fails with `SqlExecutionError`.
-  Comments, `WITH`, joins and unions read normally. Read-only transactions
-  work; one that attempted a write fails even if its callback caught the
-  refusal. The store's legacy `readManifest`-style reads
-  are refused (`ConfigError`); use `GitDb.open`.
+- **Writes (exact-base publication).** Standalone SQL writes, table
+  operations (`insert`, `insertMany`, `upsert`, `deleteWhere`, `createTable`)
+  and explicit `transaction` callbacks all take one path, serialized with
+  `refresh()` and each other on the handle:
+  1. The SQL is classified from AlaSQL's parse of the whole call before
+     anything executes. One query over database tables and subqueries is a
+     read. A call that writes anywhere (also after a read or behind a
+     comment, `SELECT ... INTO` a table) is a write only when its journal
+     entry alone reproduces it: every statement is DML, DDL or a query, it
+     reads only database tables, it holds no `?` parameters, `@` variables,
+     embedded JavaScript or time/random functions (`NOW()`, `RANDOM()`,
+     `NEWID()`, ...), and a schema change is the only statement of its call.
+     Everything else (several reads, `SHOW`, `SET`, triggers, `CSV(...)` and
+     other external sources or sinks, unparseable SQL) fails with
+     `SqlExecutionError` before it runs. Single `BEGIN`/`COMMIT`/`ROLLBACK`
+     commands are no-ops, as on the legacy path.
+  2. Writes run on a staged copy of the installed state. Reads inside the
+     transaction see the staged changes; ordinary queries (including
+     equality-index lookups) keep serving the installed revision without
+     waiting, for the whole publication.
+  3. When the callback returns with writes, they are staged as one candidate
+     commit: the journal segments and manifest added on exactly the
+     installed revision as parent, every other tree entry preserved. The
+     candidate is checked to hold exactly the installed journal followed by
+     these statements, then published with one leased push whose expected
+     old value is the installed revision (create-if-absent for an absent
+     branch). Every attempt has its own commit identity, and success requires
+     an actual ref update.
+  4. Only after the remote acknowledged the update are the staged rows,
+     indexes, manifest and revision installed together
+     (`getRevision().materialization.kind === "published"`). A successful,
+     uncontended write runs exactly one network operation, the push.
+  - A callback that throws, a write that fails (even part-way, even if the
+    callback caught the error), a stale base, a rejection and an unknown
+    outcome all discard the staged copy and leave the installed revision,
+    rows, indexes and the cache's confirmed revision exactly as they were. A
+    transaction handle kept after its transaction finished refuses every
+    call. Read-only transactions publish nothing.
+  - A stale base fails with `GitDbRevisionConflictError`: `ref`,
+    `expectedRevision` (the installed revision the lease named) and
+    `observed`, what one fetch after the rejection saw (`status:
+    "observed"`, `revision`), or `status: "unknown"` with a `reason` when the
+    ref could not be observed. The observation is later than the rejection
+    and does not attest to the revision the ref held when it was rejected;
+    it is only fetched after a refusal, never on the success path. Another
+    definite refusal is a `GitDbPublicationRejectedError`; an unknown push
+    outcome a `GitDbPublicationUncertainError` (`candidateRevision`, which
+    may or may not be on the remote).
+  - GitDB never retries: the callback is not called again and the staged
+    statements are never reapplied to another base. The caller decides:
+
+    ```ts
+    try {
+      await db.transaction(claimTask)
+    } catch (error) {
+      if (!(error instanceof GitDbRevisionConflictError)) throw error
+      const target = error.observed.status === "observed" ? error.observed.revision : undefined
+      await db.refresh(target === null || target === undefined ? {} : { target }) // same handle
+      const [task] = await db.query("SELECT * FROM tasks WHERE id = 'task-1'") // re-read
+      if (task?.status === "pending") await db.transaction(claimTask) // re-evaluate, retry or not
+    }
+    ```
+
+    After an unknown outcome the handle keeps its installed revision; a
+    further write on it cannot land unnoticed on top of a candidate that did
+    reach the remote (its lease fails), and a validating `refresh()` installs
+    that candidate once if it landed. Durable recovery of unknown outcomes
+    across restarts is not part of this release.
+  - Writes run under the same-cache boundary as initialization and Phase 1
+    sync publication: unpublished local-first commits, or local-first commits
+    the installed revision does not contain, or an unresolved local-first
+    attempt for this remote and branch in the same cache refuse them with
+    `NativeGitModeConflictError` before anything is pushed, and local-first
+    commits on that cache are refused while a push runs.
+  - Not yet included: due visible snapshots are not published with a write
+    (a reader replays the journal from the newest snapshot that matches;
+    older snapshot files are left as they were), and `compact()` fails with
+    `GitDbRevisionWriteUnavailableError`. A store with `pinnedRevisions` but
+    without `conditionalPublication` refuses every write with
+    `GitDbRevisionWriteUnavailableError` before it runs. The store's legacy
+    `readManifest`-style reads and writes are refused; use `GitDb.open`.
+- **Cache sharing.** Supported:
+  - one persistent bare cache per process or handle (separate caches);
+  - one persistent bare cache shared by remote-authoritative handles in one
+    or several processes on the same machine and local file system, for the
+    same or different remotes, branches and prefixes. Each attempt stages
+    through its own temporary index file and private staging refs, the
+    confirmed revision only moves forward by compare-and-swap, and
+    publications through the cache take turns on the same-cache publication
+    lock (waiting up to 60 s), so a losing writer gets the remote's typed
+    conflict;
+  - the same cache also used by Phase 1 `sync` stores or Phase 2 `localFirst`
+    stores of the same remote and branch, within the boundary above.
+
+  Not supported: a cache on a network or otherwise shared file system without
+  reliable POSIX file locks and atomic renames; copying or syncing a cache
+  between machines (another machine's unpublished local-first work cannot be
+  seen; use the explicit handoff above); writing through a remote-authoritative
+  handle while local-first work on the same cache is unpublished (refused);
+  running `git gc`, `git prune` or other maintenance other than
+  `cleanNativeGitCache` on the cache while handles publish. Retention of
+  candidates of unknown outcome and recovery records across restarts and
+  cache cleanup are not provided yet.
 
  Finish
 writing with one store, then open the next one. See

@@ -1,13 +1,19 @@
-import { ConfigError } from "../errors.js"
+import { ConfigError, GitDbStorageError } from "../errors.js"
 import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
 import type {
   GitDbInitialization,
   GitDbPinnedRevision,
   GitDbRevisionFreshness,
   GitDbRevisionView,
+  GitDbStagedRevision,
   GitDbStore,
 } from "../storage/store.js"
-import type { GitDbManifest, SegmentId, VisibleDatabaseSnapshot } from "../types.js"
+import type {
+  GitDbManifest,
+  PersistedMutation,
+  SegmentId,
+  VisibleDatabaseSnapshot,
+} from "../types.js"
 import {
   type AlaSqlDatabase,
   createDatabase,
@@ -29,8 +35,11 @@ export type GitDbRevisionMaterialization = {
    *   segments appended since, after append-only ancestry and journal
    *   continuity were proven.
    * - `unchanged`: the revision was already installed; nothing was read or replayed.
+   * - `published`: this handle published the revision (an exact-base write
+   *   on the previously installed revision) and installed the state it
+   *   staged, once the remote acknowledged the ref update; nothing was replayed.
    */
-  readonly kind: "full" | "incremental" | "unchanged"
+  readonly kind: "full" | "incremental" | "unchanged" | "published"
   /** Journal mutations (one per segment) applied to build the state. */
   readonly replayedMutations: number
   /** `full` only: what the state was restored from. */
@@ -81,8 +90,10 @@ export type StagedRevision = {
   readonly materialization: GitDbRevisionMaterialization
 }
 
-/** What a handle keeps about its installed revision to decide the next refresh. */
+/** What a handle keeps about its installed revision to decide the next refresh and write. */
 export type InstalledRevision = {
+  /** The pinned revision itself; its `stage` builds the next write on exactly this revision. */
+  readonly pinned: GitDbPinnedRevision
   readonly manifestPresent: boolean
   readonly revision: string | null
   readonly segmentIdentities: ReadonlyMap<SegmentId, string | undefined>
@@ -287,5 +298,99 @@ export async function initializeRevision(
     throw error
   } finally {
     await candidate.discard().catch(() => undefined)
+  }
+}
+
+/**
+ * Exact-base publication of a write (#10): stages `mutations` (already
+ * executed, in order, on `state`, a staged copy of the installed state) as a
+ * candidate whose parent is exactly the installed revision, checks that the
+ * candidate holds precisely the installed journal followed by these
+ * mutations, prepares the indexes of `state`, and offers the candidate in one
+ * conditional attempt whose lease is the installed revision. Resolves only
+ * once the remote acknowledged an actual ref update, with the published
+ * revision and the state to install for it; nothing visible changes here.
+ * On any failure (conflict, rejection, unknown outcome, I/O) it throws and
+ * nothing is installed, confirmed or retried.
+ */
+export async function publishWrites(input: {
+  readonly installed: InstalledRevision
+  readonly installedManifest: GitDbManifest
+  readonly manifest: GitDbManifest
+  readonly mutations: readonly PersistedMutation[]
+  readonly state: AlaSqlDatabase
+}): Promise<{ readonly published: GitDbPinnedRevision; readonly staged: StagedRevision }> {
+  const { installed, installedManifest, manifest, mutations, state } = input
+  const stage = installed.pinned.stage
+  if (stage === undefined) {
+    throw new ConfigError(
+      "writes require a store with conditional publication (capabilities.conditionalPublication)",
+    )
+  }
+  const candidate = await stage({ manifest, mutations })
+  try {
+    await assertCandidateJournal(installed, installedManifest, candidate, manifest, mutations)
+    const indexes = prepareEqualityIndex(snapshotFromDatabase(state, manifest.sequence))
+    const published = await candidate.publish()
+    return {
+      published,
+      staged: {
+        db: state,
+        indexes,
+        manifest,
+        materialization: { kind: "published", replayedMutations: 0 },
+      },
+    }
+  } finally {
+    await candidate.discard().catch(() => undefined)
+  }
+}
+
+/** The candidate must be built on the installed revision and hold exactly the staged journal. */
+async function assertCandidateJournal(
+  installed: InstalledRevision,
+  installedManifest: GitDbManifest,
+  candidate: GitDbStagedRevision,
+  manifest: GitDbManifest,
+  mutations: readonly PersistedMutation[],
+): Promise<void> {
+  const refuse = (reason: string) =>
+    new GitDbStorageError(
+      `candidate ${candidate.revision} does not hold the staged write: ${reason}; nothing was published`,
+    )
+  if (candidate.base !== installed.revision) {
+    throw refuse(
+      `it is built on ${candidate.base ?? "(absent)"}, not on the installed revision ${installed.revision ?? "(absent)"}`,
+    )
+  }
+  const written = candidate.manifest
+  if (
+    written === null ||
+    written.sequence !== manifest.sequence ||
+    written.logSegments.length !== manifest.logSegments.length ||
+    written.logSegments.some((segment, index) => segment !== manifest.logSegments[index])
+  ) {
+    throw refuse("its manifest differs from the staged manifest")
+  }
+  assertDatabaseHistoryExtends(
+    {
+      manifest: installed.manifestPresent ? installedManifest : null,
+      revision: installed.revision,
+      segmentIdentity: (segment) => installed.segmentIdentities.get(segment),
+    },
+    candidate,
+    "installed",
+  )
+  const added = await candidate.readMutations(
+    written.logSegments.slice(installedManifest.logSegments.length),
+  )
+  if (
+    added.length !== mutations.length ||
+    added.some(
+      (mutation, index) =>
+        mutation.sequence !== mutations[index]?.sequence || mutation.sql !== mutations[index]?.sql,
+    )
+  ) {
+    throw refuse("its new journal segments differ from the staged statements")
   }
 }

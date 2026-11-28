@@ -49,23 +49,36 @@ export class GitDb {
   }
 
   static async open(options: GitDbOpenOptions): Promise<GitDb> {
+    const tables = options.syncSchema === true ? (options.tables ?? []) : []
+    const capabilities = options.store.capabilities
     if (
-      options.syncSchema === true &&
-      (options.tables ?? []).length > 0 &&
-      options.store.capabilities?.pinnedRevisions === true
+      tables.length > 0 &&
+      capabilities?.pinnedRevisions === true &&
+      capabilities.conditionalPublication !== true
     ) {
       // Refused before the open, so an initializing open never publishes
       // anything when the schema it was asked for cannot be written.
       throw new GitDbRevisionWriteUnavailableError(
-        "syncSchema writes through a revision-aware database are not available yet: they require exact-base publication; nothing was staged or published",
+        "syncSchema writes through this revision-aware database are not available: its store cannot publish exact-base writes (capabilities.conditionalPublication); nothing was staged or published",
       )
     }
     const engine = await GitDbEngine.open(engineOptions(options))
     const db = new GitDb(engine)
-    if (options.syncSchema === true) {
-      for (const table of options.tables ?? []) {
-        await db.createTable(table)
+    if (engine.getRevision() !== undefined) {
+      // Revision-aware: every missing table in one exact-base publication,
+      // and no write at all when the installed revision already has them.
+      const missing = tables.filter((table) => !engine.hasTable(table.name))
+      if (missing.length > 0) {
+        await db.transaction(async (transaction) => {
+          for (const table of missing) {
+            await transaction.execute(createTableSql(table))
+          }
+        })
       }
+      return db
+    }
+    for (const table of tables) {
+      await db.createTable(table)
     }
     return db
   }

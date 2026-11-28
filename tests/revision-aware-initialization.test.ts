@@ -440,11 +440,19 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     expect(cachedEmpty.getRevision()?.revision).toBe(await empty.head())
     expect(await empty.fileAt(MANIFEST)).toBeNull()
 
-    // Requested schema that cannot be written yet refuses the open before anything is published.
+    // Requested schema a store cannot publish refuses the open before anything is published.
+    const cannotPublish = plain.store()
     await expect(
       GitDb.open({
         initialize: "ifMissing",
-        store: plain.store(),
+        store: {
+          appendMutation: async (mutation) => await cannotPublish.appendMutation(mutation),
+          capabilities: { ...cannotPublish.capabilities, conditionalPublication: false },
+          pinRevision: async (input) => await cannotPublish.pinRevision(input),
+          readManifest: async () => await cannotPublish.readManifest(),
+          readMutations: async (segments) => await cannotPublish.readMutations(segments),
+          writeManifest: async (manifest) => await cannotPublish.writeManifest(manifest),
+        },
         syncSchema: true,
         tables: TABLES,
       }),
@@ -733,16 +741,13 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     expect(await control.pushes()).toEqual([])
   })
 
-  it("offers no write bypass beyond initialization", async () => {
+  it("stages only the exact next batch of the pinned database", async () => {
     const remote = await lab.remote()
     const { control, store } = await controlled(remote)
     const initializer = store()
     const db = await GitDb.open({ initialize: "ifMissing", store: initializer })
     const head = await remote.head()
 
-    await expect(db.execute("CREATE TABLE teams (id STRING)")).rejects.toBeInstanceOf(
-      GitDbRevisionWriteUnavailableError,
-    )
     await expect(db.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     await expect(
       initializer.writeManifest({
@@ -754,44 +759,44 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
       }),
     ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
 
-    // The store's staging primitive accepts only an initialization of a missing database.
+    const manifest = (sequence: number, logSegments: readonly string[]) => ({
+      createdAt: "t",
+      logSegments: logSegments as never,
+      sequence,
+      updatedAt: "t",
+      version: 2 as const,
+    })
+    const mutation = (sequence: number) => ({
+      at: "t",
+      sequence,
+      sql: "CREATE TABLE teams (id STRING)",
+    })
+    const segment = (sequence: number) => sequence.toString().padStart(20, "0")
+    // On an initialized database: no empty candidate, no gaps, no rewritten journal.
     const pinned = await initializer.pinRevision({ freshness: "validate" })
     try {
-      const manifest = {
-        createdAt: "t",
-        logSegments: [],
-        sequence: 0,
-        updatedAt: "t",
-        version: 1 as const,
+      for (const candidate of [
+        { manifest: manifest(0, []), mutations: [] },
+        { manifest: manifest(2, [segment(2)]), mutations: [mutation(2)] },
+        { manifest: manifest(1, []), mutations: [mutation(1)] },
+        { manifest: manifest(2, [segment(1)]), mutations: [mutation(1)] },
+      ]) {
+        const error = await pinned.stage?.(candidate).catch((e) => e)
+        expect(error, JSON.stringify(candidate)).toBeInstanceOf(Error)
+        expect(error.message).toMatch(/nothing was staged or published/)
       }
-      await expect(pinned.stage?.({ manifest, mutations: [] })).rejects.toBeInstanceOf(
-        GitDbRevisionWriteUnavailableError,
-      )
-    } finally {
-      await pinned.release()
-    }
-    const other = await lab.remote()
-    const uninitialized = await authoritative(other, await lab.cacheDir()).pinRevision({
-      freshness: "validate",
-    })
-    try {
+      // Visible snapshots are not part of a conditional publication yet (#11).
       await expect(
-        uninitialized.stage?.({
-          manifest: {
-            createdAt: "t",
-            logSegments: ["00000000000000000001" as never],
-            sequence: 1,
-            updatedAt: "t",
-            version: 2,
-          },
-          mutations: [{ at: "t", sequence: 1, sql: "CREATE TABLE teams (id STRING)" }],
+        pinned.stage?.({
+          manifest: manifest(1, [segment(1)]),
+          mutations: [mutation(1)],
+          visibleSnapshot: { sequence: 1, tables: [] },
         }),
       ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     } finally {
-      await uninitialized.release()
+      await pinned.release()
     }
     expect(await control.pushes()).toHaveLength(1)
     expect(await remote.head()).toBe(head)
-    expect(await other.fileAt(MANIFEST)).toBeNull()
   })
 })

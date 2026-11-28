@@ -48,13 +48,16 @@ export type GitDbStoreCapabilities = {
   /**
    * The store implements `pinRevision`, and `GitDb.open` uses it instead of the
    * legacy reads: the database is pinned to one verified immutable revision
-   * and changes only through `refresh()`. Absent means false.
+   * and changes only through `refresh()` or a write the remote acknowledged.
+   * Absent means false.
    */
   readonly pinnedRevisions?: boolean
   /**
    * The store's pinned revisions implement `stage`: a candidate built on the
    * pinned revision is published only while the database ref still holds
-   * exactly that revision (create-if-absent for an absent ref). Absent means false.
+   * exactly that revision (create-if-absent for an absent ref). `GitDb`
+   * routes every SQL, CRUD and transaction write through it. Absent means
+   * false: writes are refused with `GitDbRevisionWriteUnavailableError`.
    */
   readonly conditionalPublication?: boolean
 }
@@ -126,8 +129,16 @@ export interface GitDbPinnedRevision extends GitDbRevisionView {
    * Conditional publication (`capabilities.conditionalPublication`): builds a
    * candidate revision whose parent is exactly this revision (a root commit
    * when the ref is absent), preserving every file outside the database. The
-   * candidate is readable before it is published, so the caller can validate
-   * it. Staging never touches the database ref.
+   * candidate must be the next batch of this revision's database: an
+   * initialization (no mutations, empty journal at sequence 0) of a revision
+   * without one, or mutations numbered on from its manifest sequence whose
+   * segments the candidate manifest appends to its journal. The candidate is
+   * readable before it is published, so the caller can validate it. Staging
+   * never touches the database ref. It may be called again, also after
+   * `confirm()` or `release()`; every call builds an independent attempt,
+   * distinct even for identical inputs. The revision a successful
+   * `publish()` resolves with implements `stage` too, so a handle's next
+   * write builds on exactly the revision it published.
    */
   stage?(candidate: GitDbRevisionCandidate): Promise<GitDbStagedRevision>
 }
@@ -152,10 +163,13 @@ export interface GitDbStagedRevision extends GitDbRevisionView {
    * Updates the database ref from `base` to the candidate in one
    * compare-and-swap, with one attempt: never forced, never retried. Resolves
    * with the published revision (to `confirm()` or `release()`) only once the
-   * remote acknowledged it. Fails with `GitDbRevisionConflictError` when the
-   * ref no longer holds `base`, `GitDbPublicationRejectedError` for another
-   * definite refusal, and `GitDbPublicationUncertainError` when the outcome is
-   * unknown.
+   * remote acknowledged an actual update of the ref (a remote that already
+   * holds the candidate is a conflict, not a success). Fails with
+   * `GitDbRevisionConflictError` when the ref no longer holds `base`,
+   * `GitDbPublicationRejectedError` for another definite refusal, and
+   * `GitDbPublicationUncertainError` when the outcome is unknown. A
+   * successful publication runs no network operation beyond the push;
+   * observing the ref for a conflict report happens only after a refusal.
    */
   publish(): Promise<GitDbPinnedRevision>
   discard(): Promise<void>

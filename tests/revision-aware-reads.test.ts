@@ -157,6 +157,24 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     }
   }
 
+  /**
+   * Delegates to `store` without conditional publication: a revision-aware
+   * database on it can only read, so every write must be refused before it runs.
+   */
+  function withoutPublication(store: NativeGitPlaintextStore): GitDbStore {
+    return {
+      appendMutation: async (mutation) => await store.appendMutation(mutation),
+      capabilities: { ...store.capabilities, conditionalPublication: false },
+      pinRevision: async (input) => {
+        const { stage: _stage, ...pinned } = await store.pinRevision(input)
+        return pinned
+      },
+      readManifest: async () => await store.readManifest(),
+      readMutations: async (segments) => await store.readMutations(segments),
+      writeManifest: async (manifest) => await store.writeManifest(manifest),
+    }
+  }
+
   describe("incremental refresh matches a cold reopen for every writer mode", () => {
     it.each(
       PUBLICATION_MODES.flatMap((mode) =>
@@ -548,14 +566,15 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     })
   })
 
-  it("keeps revision-aware writes fail-closed", async () => {
+  it("keeps writes fail-closed without conditional publication and off legacy store methods", async () => {
     const { remote } = await seeded()
     const control = await gitControl(await lab.scratch("git"))
     const store = reader(remote, await lab.cacheDir(), { gitBinary: control.binary })
-    const db = await GitDb.open({ store })
+    const db = await GitDb.open({ store: withoutPublication(store) })
     const head = await remote.head()
     const before = await state(db)
 
+    // A store that cannot publish conditionally refuses every write before it runs.
     await expect(
       db.execute("INSERT INTO people VALUES ('p9', 'Zed', 't1')"),
     ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
@@ -572,10 +591,16 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     await expect(
       db.transaction(async (tx) => (await tx.execute("SELECT COUNT(*) AS n FROM people")).rows),
     ).resolves.toEqual([{ n: 1 }])
-    await expect(db.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     await expect(
-      GitDb.open({ store: reader(remote, await lab.cacheDir()), syncSchema: true, tables: TABLES }),
+      GitDb.open({
+        store: withoutPublication(reader(remote, await lab.cacheDir())),
+        syncSchema: true,
+        tables: TABLES,
+      }),
     ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    // Compaction is not an exact-base write yet, even with conditional publication.
+    const publishing = await GitDb.open({ store })
+    await expect(publishing.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     // The legacy store methods are not a way around the pinned revision.
     await expect(store.readManifest()).rejects.toBeInstanceOf(ConfigError)
     await expect(
@@ -586,6 +611,7 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
 
     expect(await state(db)).toEqual(before)
+    expect(await state(publishing)).toEqual(before)
     expect(await remote.head()).toBe(head)
     expect(await control.pushes()).toEqual([])
   })
@@ -656,12 +682,14 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     expect(await state(first)).toEqual(await state(second))
   })
 
-  it("refuses writes hidden in read calls before anything executes", async () => {
+  it("never runs writes hidden in read calls as reads", async () => {
     const { remote, writer: write } = await seeded()
     await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
     const control = await gitControl(await lab.scratch("git"))
     const cache = await lab.cacheDir()
-    const store = reader(remote, cache, { gitBinary: control.binary })
+    // Without conditional publication a classified write is refused, so any
+    // write that slipped through as a read would show up as changed state.
+    const store = withoutPublication(reader(remote, cache, { gitBinary: control.binary }))
     const db = await GitDb.open({ store })
     const head = await remote.head()
     const before = await state(db)
@@ -674,15 +702,16 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
       "/* note */ DELETE FROM people WHERE id = 'p1'",
       "  /* a */ -- b\n  UPDATE people SET team_id = 'uncommitted'",
       "SELECT * INTO teams FROM people",
-      "SELECT id FROM people; DROP TABLE teams",
-      "WITH t AS (SELECT * FROM teams) SELECT * FROM t; ALTER TABLE teams ADD COLUMN x TEXT",
     ]
     for (const sql of writes) {
       await expect(db.query(sql), sql).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
       await expect(db.execute(sql), sql).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     }
-    // Several reads, or anything that is not a single query, fail closed.
+    // Several reads, or anything that is neither a single query nor a
+    // reproducible write (such as a schema change mixed with a read), fail closed.
     for (const sql of [
+      "SELECT id FROM people; DROP TABLE teams",
+      "WITH t AS (SELECT * FROM teams) SELECT * FROM t; ALTER TABLE teams ADD COLUMN x TEXT",
       "SELECT id FROM teams; SELECT id FROM people",
       "BEGIN; INSERT INTO teams VALUES ('uncommitted', 'x')",
       "COMMIT; SELECT id FROM teams",
