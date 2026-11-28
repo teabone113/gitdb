@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
@@ -78,8 +78,39 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     } satisfies GitHubConfig)
   }
 
-  function nativeStore(remote: BareGitHubRemote, cache: string): NativeGitPlaintextStore {
-    return new NativeGitPlaintextStore({ cacheDir: cache, remote: remote.url })
+  function nativeStore(
+    remote: BareGitHubRemote,
+    cache: string,
+    options: { readonly gitBinary?: string; readonly transferDiagnostics?: boolean } = {},
+  ): NativeGitPlaintextStore {
+    return new NativeGitPlaintextStore({ cacheDir: cache, remote: remote.url, ...options })
+  }
+
+  function diagnosticStore(remote: BareGitHubRemote, cache: string): NativeGitPlaintextStore {
+    return nativeStore(remote, cache, { transferDiagnostics: true })
+  }
+
+  async function scratchDir(label: string): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), `gitdb-native-${label}-`))
+    cleanup.push(() => rm(root, { force: true, recursive: true }))
+    return root
+  }
+
+  /** A `git` wrapper that logs each invocation's pack-trace env and arguments. */
+  async function loggingGit(): Promise<{ readonly binary: string; calls(): Promise<string[]> }> {
+    const root = await scratchDir("git-log")
+    const log = join(root, "calls.log")
+    const realGit = (await runGit(["--exec-path"])).stdout.toString("utf8").trim()
+    const binary = join(root, "git")
+    await writeFile(
+      binary,
+      `#!/bin/sh\nprintf '%s|%s\\n' "\${GIT_TRACE_PACKFILE:-}" "$*" >> '${log}'\nexec '${realGit}/git' "$@"\n`,
+    )
+    await chmod(binary, 0o755)
+    return {
+      binary,
+      calls: async () => (await readFile(log, "utf8")).trim().split("\n"),
+    }
   }
 
   it.each([
@@ -136,9 +167,9 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     const head = await remote.head()
 
     // When: one store instance cold-opens and a fresh instance warm-reopens.
-    const cold = nativeStore(remote, cache)
+    const cold = diagnosticStore(remote, cache)
     const coldState = await committedState(cold)
-    const warm = nativeStore(remote, cache)
+    const warm = diagnosticStore(remote, cache)
     const warmState = await committedState(warm)
 
     // Then: the cold fetch transferred every object reachable from the database ref.
@@ -185,7 +216,7 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     const writer = await GitDb.open({ snapshotPolicy: EVERY_MUTATION, store: restStore(remote) })
     await writer.table(PersonTable).insert({ id: "p4", name: "Quill", team_id: "t2" })
     const after = await remote.head()
-    const reopened = nativeStore(remote, cache)
+    const reopened = diagnosticStore(remote, cache)
     const state = await committedState(reopened)
 
     // Then: native Git received exactly the objects the cache lacked.
@@ -209,6 +240,89 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     // Then: the advanced database state is visible through the ordinary API.
     expect(state.join).toContainEqual({ person: "p4", team: "Runtime" })
     expect(state).toEqual(await committedState(restStore(remote)))
+  })
+
+  it("collects no transfer diagnostics on the default read path", async () => {
+    // Given: a REST-written database and two caches read through a logging git wrapper.
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), EVERY_MUTATION)
+    const plainGit = await loggingGit()
+    const tracedGit = await loggingGit()
+
+    // When: one store reads with defaults and another with diagnostics enabled.
+    const plain = nativeStore(remote, await cacheDir(), { gitBinary: plainGit.binary })
+    const plainState = await committedState(plain)
+    const traced = nativeStore(remote, await cacheDir(), {
+      gitBinary: tracedGit.binary,
+      transferDiagnostics: true,
+    })
+    const tracedState = await committedState(traced)
+
+    // Then: both return the same committed state as the REST adapter.
+    expect(plainState).toEqual(await committedState(restStore(remote)))
+    expect(tracedState).toEqual(plainState)
+    // Then: the default path retains no evidence, never traces packs, never counts objects.
+    expect(plain.fetchEvidence()).toEqual([])
+    const plainCalls = await plainGit.calls()
+    expect(plainCalls.filter((call) => / fetch /.test(call))).toHaveLength(1)
+    expect(plainCalls.every((call) => call.startsWith("|"))).toBe(true)
+    expect(plainCalls.some((call) => call.includes("count-objects"))).toBe(false)
+    // Then: the opt-in path traces the fetch pack and records evidence.
+    expect(traced.fetchEvidence()).toHaveLength(1)
+    const tracedFetch = (await tracedGit.calls()).filter((call) => / fetch /.test(call))
+    expect(tracedFetch).toHaveLength(1)
+    expect(tracedFetch[0]).toMatch(/^[^|]+received\.pack\|/)
+  })
+
+  it("initializes a new cache inside an existing empty directory", async () => {
+    // Given: a REST-written database and an empty, pre-created cache directory.
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), EVERY_MUTATION)
+    const cache = await cacheDir()
+    await mkdir(cache)
+
+    // When: the native store opens the database.
+    const state = await committedState(nativeStore(remote, cache))
+
+    // Then: the directory becomes a bare cache and reads match the REST adapter.
+    expect(state).toEqual(await committedState(restStore(remote)))
+    const isBare = await runGit(["--git-dir", cache, "rev-parse", "--is-bare-repository"])
+    expect(isBare.stdout.toString("utf8").trim()).toBe("true")
+  })
+
+  it("rejects an existing non-bare repository as cacheDir without modifying it", async () => {
+    // Given: a working repository with a committed file and a nonempty plain directory.
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), EVERY_MUTATION)
+    const work = join(await scratchDir("work"), "repo")
+    await runGit(["init", "--quiet", "--initial-branch=main", work])
+    await writeFile(join(work, "notes.txt"), "keep me\n")
+    await runGit(["-C", work, "add", "notes.txt"])
+    await runGit(["-C", work, "commit", "--quiet", "-m", "work"])
+    const snapshot = async () => ({
+      bare: (await runGit(["-C", work, "config", "core.bare"])).stdout.toString("utf8").trim(),
+      gitEntries: (await readdir(join(work, ".git"))).sort(),
+      head: (await runGit(["-C", work, "rev-parse", "HEAD"])).stdout.toString("utf8").trim(),
+      refs: (await runGit(["-C", work, "for-each-ref"])).stdout.toString("utf8"),
+      status: (await runGit(["-C", work, "status", "--porcelain"])).stdout.toString("utf8"),
+      worktree: (await readdir(work)).sort(),
+    })
+    const before = await snapshot()
+    const plain = await scratchDir("plain")
+    await writeFile(join(plain, "data.txt"), "not git\n")
+
+    // When/Then: opening with the .git directory, the work tree, or a plain directory fails.
+    for (const cache of [join(work, ".git"), work, plain]) {
+      await expect(GitDb.open({ store: nativeStore(remote, cache) })).rejects.toThrow(
+        "must be a bare Git repository or an empty directory",
+      )
+    }
+
+    // Then: the working repository and plain directory are untouched.
+    expect(before.bare).toBe("false")
+    expect(await snapshot()).toEqual(before)
+    await expect(readFile(join(work, "notes.txt"), "utf8")).resolves.toBe("keep me\n")
+    await expect(readdir(plain)).resolves.toEqual(["data.txt"])
   })
 
   it("rejects writes while native publication is unsupported", async () => {

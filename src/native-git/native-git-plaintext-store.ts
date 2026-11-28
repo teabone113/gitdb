@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { GitDbStorageError } from "../errors.js"
@@ -25,6 +25,13 @@ export type NativeGitPlaintextStoreConfig = {
   readonly branch?: string
   readonly gitBinary?: string
   readonly prefix?: string
+  /**
+   * Records per-fetch transfer diagnostics, retrieved with `fetchEvidence()`.
+   * Off by default: ordinary reads run a single `git fetch` without pack tracing
+   * or object counting. When on, Git copies each received pack to a temporary
+   * file; only its header is read and its size is taken from the file system.
+   */
+  readonly transferDiagnostics?: boolean
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -59,7 +66,7 @@ export class NativeGitPlaintextStore implements GitDbStore {
   readonly #gitBinary: string
   readonly #prefix: string
   readonly #remote: string
-  readonly #fetches: NativeGitFetchEvidence[] = []
+  readonly #fetches: NativeGitFetchEvidence[] | null
   #cacheReady: Promise<void> | undefined
   #pinned: PinnedTree | null | undefined
 
@@ -69,11 +76,15 @@ export class NativeGitPlaintextStore implements GitDbStore {
     this.#gitBinary = config.gitBinary ?? "git"
     this.#prefix = config.prefix ?? DEFAULT_PREFIX
     this.#remote = config.remote
+    this.#fetches = config.transferDiagnostics === true ? [] : null
   }
 
-  /** Transfer evidence for each fetch this store instance ran, oldest first. */
+  /**
+   * Transfer evidence for each fetch this store instance ran, oldest first.
+   * Always empty unless the store was created with `transferDiagnostics: true`.
+   */
   fetchEvidence(): readonly NativeGitFetchEvidence[] {
-    return [...this.#fetches]
+    return this.#fetches === null ? [] : [...this.#fetches]
   }
 
   /** Fetches the database ref and pins its commit for subsequent reads. */
@@ -130,47 +141,42 @@ export class NativeGitPlaintextStore implements GitDbStore {
   }
 
   async #initCache(): Promise<void> {
+    if (await isMissingOrEmptyDirectory(this.#cacheDir)) {
+      await this.#git(["init", "--bare", "--quiet", this.#cacheDir], false)
+      return
+    }
+    // An existing path is only reused when it is itself a bare repository, so a
+    // working repository (or its .git directory) is never converted or written.
     const isBare = await runGitAllowFailure(
       ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
       { gitBinary: this.#gitBinary },
     )
-    if (isBare.exitCode === 0 && isBare.stdout.toString("utf8").trim() === "true") {
-      return
+    if (isBare.exitCode !== 0 || isBare.stdout.toString("utf8").trim() !== "true") {
+      throw new GitDbStorageError(
+        `native Git cacheDir ${this.#cacheDir} must be a bare Git repository or an empty directory`,
+      )
     }
-    await this.#git(["init", "--bare", "--quiet", this.#cacheDir], false)
   }
 
   async #fetch(): Promise<string | null> {
+    if (this.#fetches === null) {
+      await this.#fetchRef()
+      return await this.#resolveTrackingRef()
+    }
+    return await this.#fetchWithDiagnostics(this.#fetches)
+  }
+
+  async #fetchWithDiagnostics(fetches: NativeGitFetchEvidence[]): Promise<string | null> {
     const previousCommit = await this.#resolveTrackingRef()
     const cachedObjectsBefore = await this.#countCachedObjects()
     const traceDir = await mkdtemp(join(tmpdir(), "gitdb-native-fetch-"))
     const packTrace = join(traceDir, "received.pack")
     try {
-      const result = await runGitAllowFailure(
-        [
-          "--git-dir",
-          this.#cacheDir,
-          "fetch",
-          "--no-tags",
-          "--no-write-fetch-head",
-          "--quiet",
-          this.#remote,
-          `+refs/heads/${this.#branch}:${this.#trackingRef()}`,
-        ],
-        // Git copies the pack exactly as received from the transport into this file.
-        { env: { GIT_TRACE_PACKFILE: packTrace }, gitBinary: this.#gitBinary },
-      )
-      if (result.exitCode !== 0) {
-        if (!/couldn't find remote ref/i.test(result.stderr)) {
-          throw new GitDbStorageError(
-            `native Git fetch of ${this.#branch} failed: ${result.stderr.trim()}`,
-          )
-        }
-        await this.#git(["update-ref", "-d", this.#trackingRef()])
-      }
+      // Git copies the pack exactly as received from the transport into this file.
+      await this.#fetchRef({ GIT_TRACE_PACKFILE: packTrace })
       const received = await receivedPackStats(packTrace)
       const commit = await this.#resolveTrackingRef()
-      this.#fetches.push({
+      fetches.push({
         cachedObjectsAfter: await this.#countCachedObjects(),
         cachedObjectsBefore,
         commit,
@@ -181,6 +187,30 @@ export class NativeGitPlaintextStore implements GitDbStore {
       return commit
     } finally {
       await rm(traceDir, { force: true, recursive: true })
+    }
+  }
+
+  async #fetchRef(env: NodeJS.ProcessEnv = {}): Promise<void> {
+    const result = await runGitAllowFailure(
+      [
+        "--git-dir",
+        this.#cacheDir,
+        "fetch",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--quiet",
+        this.#remote,
+        `+refs/heads/${this.#branch}:${this.#trackingRef()}`,
+      ],
+      { env, gitBinary: this.#gitBinary },
+    )
+    if (result.exitCode !== 0) {
+      if (!/couldn't find remote ref/i.test(result.stderr)) {
+        throw new GitDbStorageError(
+          `native Git fetch of ${this.#branch} failed: ${result.stderr.trim()}`,
+        )
+      }
+      await this.#git(["update-ref", "-d", this.#trackingRef()])
     }
   }
 
@@ -257,23 +287,47 @@ function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] 
   return [...names].sort()
 }
 
-/** Reads the object count and size of the pack Git received over the transport. */
+async function isMissingOrEmptyDirectory(path: string): Promise<boolean> {
+  try {
+    const info = await stat(path)
+    return info.isDirectory() && (await readdir(path)).length === 0
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return true
+    }
+    throw error
+  }
+}
+
+const PACK_HEADER_BYTES = 12
+
+/**
+ * Reads the object count from the header of the pack Git received over the
+ * transport and its size from the file system, without loading the pack.
+ */
 async function receivedPackStats(
   path: string,
 ): Promise<{ readonly bytes: number; readonly objects: number }> {
-  let pack: Buffer
+  let file: Awaited<ReturnType<typeof open>>
   try {
-    pack = await readFile(path)
+    file = await open(path, "r")
   } catch {
     return { bytes: 0, objects: 0 }
   }
-  if (pack.length === 0) {
-    return { bytes: 0, objects: 0 }
+  try {
+    const { size } = await file.stat()
+    if (size === 0) {
+      return { bytes: 0, objects: 0 }
+    }
+    const header = Buffer.alloc(PACK_HEADER_BYTES)
+    const { bytesRead } = await file.read(header, 0, PACK_HEADER_BYTES, 0)
+    if (bytesRead < PACK_HEADER_BYTES || header.toString("latin1", 0, 4) !== "PACK") {
+      throw new GitDbStorageError("native Git fetch received an unrecognized pack stream")
+    }
+    return { bytes: size, objects: header.readUInt32BE(8) }
+  } finally {
+    await file.close()
   }
-  if (pack.length < 12 || pack.toString("latin1", 0, 4) !== "PACK") {
-    throw new GitDbStorageError("native Git fetch received an unrecognized pack stream")
-  }
-  return { bytes: pack.length, objects: pack.readUInt32BE(8) }
 }
 
 function unsupportedWrite(operation: string): GitDbStorageError {
