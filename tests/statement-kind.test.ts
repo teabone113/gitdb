@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest"
+import { normalizeGitDbSql } from "../src/sql/normalize.js"
+import { classifyStatement } from "../src/sql/statement-kind.js"
+
+/** The SQL classification revision-aware databases apply before executing anything (#8). */
+describe("classifyStatement", () => {
+  const kind = (sql: string) => classifyStatement(normalizeGitDbSql(sql)).kind
+
+  it.each([
+    "SELECT * FROM teams",
+    "select id from teams where id = 't1'",
+    "-- leading comment\nSELECT * FROM teams",
+    "/* block */ SELECT COUNT(*) AS n FROM people",
+    "SELECT * FROM teams; ",
+    "WITH active AS (SELECT * FROM people WHERE team_id = 't1') SELECT id FROM active",
+    "WITH a AS (SELECT id FROM teams), b AS (SELECT team_id FROM people) SELECT * FROM a JOIN b ON a.id = b.team_id",
+    "SELECT t.name, COUNT(p.id) AS n FROM teams t LEFT JOIN people p ON p.team_id = t.id GROUP BY t.name ORDER BY n DESC LIMIT 5",
+    "SELECT * FROM teams WHERE id IN (SELECT team_id FROM people) UNION ALL SELECT * FROM teams",
+    "SELECT * FROM teams WHERE name = '; DROP TABLE teams' -- INSERT",
+    "SELECT * FROM teams t JOIN (SELECT team_id FROM people) s ON s.team_id = t.id",
+    "SELECT CASE WHEN id = 't1' THEN 'a' ELSE 'b' END AS k FROM teams WHERE EXISTS (SELECT 1 FROM people)",
+  ])("read: %s", (sql) => {
+    expect(kind(sql)).toBe("read")
+  })
+
+  it.each([
+    "INSERT INTO teams VALUES ('t9', 'x')",
+    "-- comment\nINSERT INTO teams VALUES ('t9', 'x')",
+    "/* comment */ DELETE FROM teams",
+    "  /* a */ -- b\n UPDATE teams SET name = 'x'",
+    "SELECT id FROM teams; INSERT INTO teams VALUES ('uncommitted', 'x')",
+    "SELECT id FROM teams; DROP TABLE teams",
+    "SELECT * INTO other FROM teams",
+    "CREATE TABLE other (id TEXT)",
+    "ALTER TABLE teams ADD COLUMN extra TEXT",
+    "TRUNCATE TABLE teams",
+    "CREATE INDEX idx ON teams (name)",
+  ])("write: %s", (sql) => {
+    expect(kind(sql)).toBe("write")
+  })
+
+  it.each([
+    "SELECT 1; SELECT 2",
+    "SHOW TABLES",
+    "SET @x = 1",
+    "DECLARE @x INT",
+    "SELECT ``1 + 1`` AS x",
+    "SELECT * FROM CSV('/etc/passwd')",
+    "SELECT * FROM teams t JOIN JSON('/tmp/x.json') j ON 1 = 1",
+    "SELECT * FROM ?",
+    "SELECT FROM WHERE",
+  ])("unsupported: %s", (sql) => {
+    expect(kind(sql)).toBe("unsupported")
+  })
+})

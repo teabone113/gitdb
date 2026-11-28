@@ -22,6 +22,10 @@ import {
   stringifyPlaintext,
 } from "../storage/plaintext-codec.js"
 import {
+  assertDatabaseHistoryExtends,
+  type GitDbRevisionHistoryView,
+} from "../storage/revision-history.js"
+import {
   type GitDbCommitBatch,
   type GitDbCommitResult,
   type GitDbPinnedRevision,
@@ -466,7 +470,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    *
    * The observed revision must be an append-only continuation of the cache's
    * confirmed revision and of `installed`: a vanished ref or a commit that
-   * does not descend from them fails with `GitDbRevisionHistoryError`. A
+   * does not descend from them fails with `GitDbRevisionHistoryError`, and so
+   * does a descendant whose database does not extend the confirmed one (its
+   * manifest removed, its sequence behind, or a retained journal segment
+   * rewritten; see `assertDatabaseHistoryExtends`). An unreadable confirmed
+   * revision fails with `GitDbRevisionCacheMissError` (`unreadable`) in both
+   * freshness modes, before any network operation. A
    * `target` must be the observed revision or one of its ancestors, otherwise
    * `GitDbRevisionTargetError`. `confirm()` advances the confirmed ref to the
    * revision (never backwards, never across a rewrite); `release()` only drops
@@ -477,8 +486,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       throw new ConfigError('native Git pinRevision requires publication "remoteAuthoritative"')
     }
     await this.#ensureCache()
-    const confirmedRef = this.#revisionRefs.confirmed
-    const confirmed = await this.#readLocalStateRef(confirmedRef)
+    // The confirmed revision and its database are read before any network
+    // operation: an unreadable cache fails here, offline, and the confirmed
+    // ref is never replaced by a revision that could not be checked against it.
+    const base = await this.#confirmedHistory(null)
+    const confirmed = base?.revision ?? null
     let staging: string | null = null
     let revision: string | null
     if (input.freshness === "cached") {
@@ -506,38 +518,76 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     try {
       await this.#assertRevisionHistory(revision, confirmed, input)
-      let tree: PinnedTree | null = null
-      if (revision !== null) {
-        try {
-          tree = await this.#listTree(revision)
-        } catch (error: unknown) {
-          if (input.freshness === "cached") {
-            throw new GitDbRevisionCacheMissError(
-              `native Git cache ${this.#cacheDir} confirmed revision ${revision} of ${this.#branch} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
-              "unreadable",
-              { cause: error },
-            )
-          }
-          throw error
-        }
+      const view =
+        base !== null && base.revision === revision
+          ? base
+          : await this.#historyView(revision === null ? null : await this.#listTree(revision))
+      // Commit ancestry alone accepts an ordinary descendant that deletes or
+      // rewrites the database; the confirmed database must be extended too.
+      if (base !== null) {
+        assertDatabaseHistoryExtends(base, view, "confirmed")
       }
-      const manifest = await this.#manifestAt(tree)
-      const pinnedRevision = revision
+      const { tree } = view
       return {
         confirm: async () => {
-          await this.#confirmRevision(pinnedRevision)
+          await this.#confirmRevision(view, base)
           await release()
         },
-        manifest,
+        manifest: view.manifest,
         readMutations: async (segments) => await this.#mutationsAt(tree, segments),
         readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
         release,
-        revision: pinnedRevision,
-        segmentIdentity: (segment) => tree?.blobs.get(`${this.#prefix}/log/${segment}.json`),
+        revision: view.revision,
+        segmentIdentity: view.segmentIdentity,
       }
     } catch (error: unknown) {
       await release().catch(() => undefined)
       throw error
+    }
+  }
+
+  /** The database-level view of a commit's tree (`null`: the absent ref). */
+  async #historyView(tree: PinnedTree | null): Promise<PinnedHistoryView> {
+    const manifest = await this.#manifestAt(tree)
+    return {
+      manifest,
+      revision: tree?.commit ?? null,
+      segmentIdentity: (segment) => tree?.blobs.get(`${this.#prefix}/log/${segment}.json`),
+      tree,
+    }
+  }
+
+  /**
+   * The confirmed revision of this cache with its database, or `null` when
+   * none was confirmed. A confirmed revision whose ref, commit, tree or
+   * manifest cannot be read fails with `GitDbRevisionCacheMissError`
+   * (`unreadable`) without any network operation; the ref is left as found.
+   * `known` reuses a view already read for the same commit.
+   */
+  async #confirmedHistory(known: PinnedHistoryView | null): Promise<PinnedHistoryView | null> {
+    const ref = this.#revisionRefs.confirmed
+    const unreadable = (detail: string, cause: unknown) =>
+      new GitDbRevisionCacheMissError(
+        `native Git cache ${this.#cacheDir} confirmed revision${detail} of ${this.#branch} (prefix ${this.#prefix}) cannot be read: ${cause instanceof Error ? cause.message : String(cause)}; ${ref} was left unchanged`,
+        "unreadable",
+        { cause },
+      )
+    let commit: string | null
+    try {
+      commit = await this.#readLocalStateRef(ref)
+    } catch (error: unknown) {
+      throw unreadable("", error)
+    }
+    if (commit === null) {
+      return null
+    }
+    if (known !== null && known.revision === commit) {
+      return known
+    }
+    try {
+      return await this.#historyView(await this.#listTree(commit))
+    } catch (error: unknown) {
+      throw unreadable(` ${commit}`, error)
     }
   }
 
@@ -592,13 +642,21 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   /**
    * Advances the confirmed-revision ref to `revision` by compare-and-swap. A
    * confirmed revision that already contains it is kept; one that `revision`
-   * does not descend from (a rewrite observed by another handle) refuses it.
+   * does not descend from (a rewrite observed by another handle) refuses it,
+   * and so does a newer confirmed revision (`checked` is the one the pin was
+   * validated against) whose database `revision` does not extend.
    */
-  async #confirmRevision(revision: string | null): Promise<void> {
+  async #confirmRevision(
+    pinned: PinnedHistoryView,
+    checked: PinnedHistoryView | null,
+  ): Promise<void> {
+    const revision = pinned.revision
     const ref = this.#revisionRefs.confirmed
     const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
+    let checkedBase = checked
     for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
-      const current = await this.#readLocalStateRef(ref)
+      const known = await this.#confirmedHistory(checkedBase)
+      const current = known?.revision ?? null
       if (revision === null) {
         if (current === null) return
         throw new GitDbRevisionHistoryError(
@@ -618,6 +676,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             current,
             revision,
           )
+        }
+        // Another handle confirmed a newer base meanwhile: the pinned
+        // database must extend that one as well before it replaces it.
+        if (known !== null && known !== checkedBase) {
+          assertDatabaseHistoryExtends(known, pinned, "confirmed")
+          checkedBase = known
         }
       }
       const result = await updateRefsAtomically(git, [
@@ -1638,6 +1702,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       gitBinary: this.#gitBinary,
     })
   }
+}
+
+/** A commit's database as `assertDatabaseHistoryExtends` compares it, with the tree it was read from. */
+type PinnedHistoryView = GitDbRevisionHistoryView & {
+  readonly tree: PinnedTree | null
 }
 
 type NativeGitRevisionRefs = {

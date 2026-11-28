@@ -725,8 +725,12 @@ result.revision // the revision actually installed
   after that succeeds is it recorded as the cache's confirmed revision
   (`store.confirmedRevisionRef`). `cached` opens that confirmed revision with
   zero network operations, and fails with `GitDbRevisionCacheMissError`
-  (`reason: "none"` or `"unreadable"`) when there is none. An absent remote
-  branch opens as revision `null` with an empty database.
+  (`reason: "none"`) when there is none. If the confirmed revision's ref,
+  commit, tree or manifest can no longer be read from the cache, both
+  `validate` and `cached` opens and refreshes fail with
+  `GitDbRevisionCacheMissError` (`reason: "unreadable"`) before any network
+  operation, and the confirmed ref is left as found. An absent remote branch
+  opens as revision `null` with an empty database.
 - **Refresh.** `db.refresh()` pins a new revision with the same freshness
   choices and installs it on the same handle. Its state and indexes are built
   off to the side; queries keep the previous revision until the new one is
@@ -745,7 +749,13 @@ result.revision // the revision actually installed
   not descend from the installed or confirmed revision, a removed manifest,
   a manifest sequence that went back, or a rewritten committed journal
   segment (`kind: "rewritten"`) fail with `GitDbRevisionHistoryError` and
-  install nothing. A cached open of the last confirmed revision still works.
+  install nothing. The database checks apply to a validating open against
+  the cache's confirmed revision as well as to a refresh against the installed
+  one, and are repeated against a newer confirmed revision recorded by another
+  handle before confirmation, so an ordinary commit that deletes or rewrites
+  the database never replaces the confirmed revision. Commits that do not
+  touch the database, appended journal and compaction pass. A cached open of
+  the last confirmed revision still works.
 - **Conflict-directed refresh.** `refresh({ target })` installs `target` when
   it is the observed revision, or the newer verified revision that contains
   it, and reports `requestedRevision`, `newerThanRequested` and the installed
@@ -760,7 +770,14 @@ result.revision // the revision actually installed
   mutation, mutating transaction, `compact()` and `syncSchema` open on a
   remote-authoritative database fails with
   `GitDbRevisionWriteUnavailableError` before anything is staged or pushed.
-  Read-only transactions work. The store's legacy `readManifest`-style reads
+  SQL is classified from AlaSQL's parse of the whole call before anything
+  executes: a call that writes anywhere (DML or DDL after a read or behind a
+  comment, `SELECT ... INTO`) is refused, and anything other than exactly one
+  query over database tables and subqueries (several statements, `SHOW`,
+  `SET`, external sources such as `CSV(...)`) fails with `SqlExecutionError`.
+  Comments, `WITH`, joins and unions read normally. Read-only transactions
+  work; one that attempted a write fails even if its callback caught the
+  refusal. The store's legacy `readManifest`-style reads
   are refused (`ConfigError`); use `GitDb.open`.
 
  Finish

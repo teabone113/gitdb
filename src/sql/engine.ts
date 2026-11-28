@@ -43,7 +43,12 @@ import {
 } from "./revision-materialization.js"
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
-import { EngineTransaction, type GitDbTransaction } from "./transaction.js"
+import {
+  EngineTransaction,
+  type GitDbTransaction,
+  PinnedReadTransaction,
+  pinnedReadSql,
+} from "./transaction.js"
 
 export type { GitDbDurabilityMode } from "../types.js"
 export type { GitDbEngineOptions } from "./engine-options.js"
@@ -272,6 +277,9 @@ export class GitDbEngine {
   }
 
   async execute(sql: string): Promise<SqlResult> {
+    if (this.#installed !== null) {
+      return this.#executePinnedRead(sql)
+    }
     if (isTransactionControl(sql)) {
       return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
     }
@@ -291,6 +299,20 @@ export class GitDbEngine {
     const rows = toRows(result)
     const rowCount = rows.length > 0 ? rows.length : typeof result === "number" ? result : 0
     return { command: commandTag(sql, rowCount), rowCount, rows }
+  }
+
+  /**
+   * Revision-aware stores: the SQL is classified before anything executes, so
+   * a write (including one hidden after a read or behind a comment) never
+   * touches the pinned state; only single read queries run.
+   */
+  #executePinnedRead(sql: string): SqlResult {
+    const normalized = pinnedReadSql(sql, () => this.#writeUnavailable())
+    if (normalized === null) {
+      return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
+    }
+    const rows = this.#indexes.lookup(normalized) ?? toRows(execOn(this.#db, normalized, sql))
+    return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
   }
 
   async transaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
@@ -321,22 +343,20 @@ export class GitDbEngine {
 
   /**
    * Revision-aware stores, until exact-base publication exists: the callback
-   * runs on a staged copy, so its own reads see its changes, but a
-   * transaction that mutates is refused and its changes are discarded.
+   * reads the pinned state, serialized with refresh, and every write is
+   * refused before it executes. A transaction that attempted a write fails
+   * even if its callback caught the refusal, so it is never reported as a
+   * success.
    */
   async #readOnlyTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     return await this.#enqueueMutation(async () => {
-      const staged = stageDatabase(this.#db)
-      try {
-        const transaction = new EngineTransaction(staged)
-        const value = await work(transaction)
-        if (transaction.mutations().length > 0) {
-          throw this.#writeUnavailable()
-        }
-        return value
-      } finally {
-        disposeDatabase(staged)
+      const transaction = new PinnedReadTransaction(this.#db, () => this.#writeUnavailable())
+      const value = await work(transaction)
+      const refused = transaction.refused()
+      if (refused !== null) {
+        throw refused
       }
+      return value
     })
   }
 

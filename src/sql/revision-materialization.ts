@@ -1,4 +1,5 @@
-import { ConfigError, GitDbRevisionHistoryError } from "../errors.js"
+import { ConfigError } from "../errors.js"
+import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
 import type { GitDbPinnedRevision, GitDbRevisionFreshness, GitDbStore } from "../storage/store.js"
 import type { GitDbManifest, SegmentId, VisibleDatabaseSnapshot } from "../types.js"
 import {
@@ -157,44 +158,22 @@ export async function materializeFull(
 
 /**
  * Refuses a revision whose database history does not extend the installed
- * one: the manifest disappeared, its sequence went back, or a committed
- * journal segment kept by the new manifest has different content.
+ * one (see `assertDatabaseHistoryExtends`).
  */
 export function assertDatabaseAppendOnly(
   installed: InstalledRevision,
   installedManifest: GitDbManifest,
   pinned: GitDbPinnedRevision,
 ): void {
-  if (installed.revision === null || !installed.manifestPresent) {
-    return
-  }
-  const rewritten = (reason: string) =>
-    new GitDbRevisionHistoryError(
-      `revision ${pinned.revision ?? "(absent)"} does not extend installed revision ${installed.revision}: ${reason}; the installed state is unchanged`,
-      "rewritten",
-      installed.revision as string,
-      pinned.revision,
-    )
-  const next = pinned.manifest
-  if (next === null) {
-    throw rewritten("its database manifest was removed")
-  }
-  if (next.sequence < installedManifest.sequence) {
-    throw rewritten(
-      `its manifest sequence ${next.sequence} is behind the installed sequence ${installedManifest.sequence}`,
-    )
-  }
-  const kept = new Set(next.logSegments)
-  for (const segment of installedManifest.logSegments) {
-    if (!kept.has(segment)) {
-      continue
-    }
-    const before = installed.segmentIdentities.get(segment)
-    const after = pinned.segmentIdentity(segment)
-    if (before !== undefined && after !== undefined && before !== after) {
-      throw rewritten(`its committed journal segment ${segment} was rewritten`)
-    }
-  }
+  assertDatabaseHistoryExtends(
+    {
+      manifest: installed.manifestPresent ? installedManifest : null,
+      revision: installed.revision,
+      segmentIdentity: (segment) => installed.segmentIdentities.get(segment),
+    },
+    pinned,
+    "installed",
+  )
 }
 
 /**

@@ -43,7 +43,10 @@ export class GitDbSchemaError extends Error {
 
 /**
  * An explicit cache-only (`freshness: "cached"`) open or refresh found no
- * usable confirmed revision in the local cache. No network operation was run.
+ * usable confirmed revision in the local cache, or any revision-aware open or
+ * refresh found the confirmed revision unreadable (`unreadable`), which it
+ * could not check a remote revision against. No network operation was run and
+ * the confirmed revision was left as found.
  */
 export class GitDbRevisionCacheMissError extends GitDbStorageError {
   readonly name = "GitDbRevisionCacheMissError"

@@ -1,7 +1,9 @@
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 import { logicalState } from "../examples/backend-switching/round-trip.mjs"
-import { ConfigError } from "../src/errors.js"
+import { ConfigError, SqlExecutionError } from "../src/errors.js"
 import {
   cleanNativeGitCache,
   defineTable,
@@ -652,6 +654,279 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
       revision: ra2,
     })
     expect(await state(first)).toEqual(await state(second))
+  })
+
+  it("refuses writes hidden in read calls before anything executes", async () => {
+    const { remote, writer: write } = await seeded()
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    const control = await gitControl(await lab.scratch("git"))
+    const cache = await lab.cacheDir()
+    const store = reader(remote, cache, { gitBinary: control.binary })
+    const db = await GitDb.open({ store })
+    const head = await remote.head()
+    const before = await state(db)
+    const callsBefore = (await control.calls()).length
+
+    const writes = [
+      "SELECT id FROM teams; INSERT INTO teams VALUES ('uncommitted', 'x')",
+      "SELECT id FROM teams;\nUPDATE people SET name = 'uncommitted' WHERE id = 'p1'",
+      "-- note\nINSERT INTO teams VALUES ('uncommitted', 'x')",
+      "/* note */ DELETE FROM people WHERE id = 'p1'",
+      "  /* a */ -- b\n  UPDATE people SET team_id = 'uncommitted'",
+      "SELECT * INTO teams FROM people",
+      "SELECT id FROM people; DROP TABLE teams",
+      "WITH t AS (SELECT * FROM teams) SELECT * FROM t; ALTER TABLE teams ADD COLUMN x TEXT",
+    ]
+    for (const sql of writes) {
+      await expect(db.query(sql), sql).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+      await expect(db.execute(sql), sql).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    }
+    // Several reads, or anything that is not a single query, fail closed.
+    for (const sql of [
+      "SELECT id FROM teams; SELECT id FROM people",
+      "SHOW TABLES",
+      "SET @x = 1",
+      "SELECT * FROM CSV('/etc/hosts')",
+    ]) {
+      await expect(db.query(sql), sql).rejects.toBeInstanceOf(SqlExecutionError)
+    }
+
+    // Transaction callbacks cannot write either, even when they swallow the refusal.
+    for (const sql of [...writes, "SELECT 1 AS x; INSERT INTO teams VALUES ('uncommitted', 'x')"]) {
+      const result = await db
+        .transaction(async (tx) => {
+          await tx.execute(sql).catch(() => undefined)
+          return (await tx.execute("SELECT id FROM teams WHERE id = 'uncommitted'")).rows
+        })
+        .catch((e) => e)
+      expect(result, sql).toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    }
+
+    // Nothing changed: rows, the equality index, the revision, the network.
+    expect(await state(db)).toEqual(before)
+    expect(db.getRevision()?.revision).toBe(head)
+    expect(await db.query("SELECT * FROM teams WHERE id = 'uncommitted'")).toEqual([])
+    expect(await db.query(PERSON_P1)).toEqual([{ id: "p1", name: "Lin", team_id: "t1" }])
+    expect(await db.query("SELECT COUNT(*) AS n FROM teams")).toEqual([{ n: 2 }])
+    expect((await control.calls()).slice(callsBefore)).toEqual([])
+    expect(await control.networkCalls()).toHaveLength(1)
+    expect(await remote.head()).toBe(head)
+    expect(await state(await coldOpen(remote))).toEqual(before)
+
+    // Realistic reads still work, with comments, CTEs, joins and transactions.
+    await expect(
+      db.query("-- people per team\nSELECT id FROM teams /* all */ ORDER BY id"),
+    ).resolves.toEqual([{ id: "t1" }, { id: "t2" }])
+    await expect(
+      db.query(
+        "WITH members AS (SELECT team_id, COUNT(*) AS n FROM people GROUP BY team_id) " +
+          "SELECT t.id, m.n FROM teams t JOIN members m ON m.team_id = t.id ORDER BY t.id",
+      ),
+    ).resolves.toEqual([
+      { id: "t1", n: 1 },
+      { id: "t2", n: 1 },
+    ])
+    await expect(
+      db.query("SELECT name FROM people WHERE name = 'x; DELETE FROM people' -- INSERT"),
+    ).resolves.toEqual([])
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute("BEGIN")
+        const rows = (await tx.execute("/* c */ SELECT id FROM people ORDER BY id")).rows
+        await tx.execute("COMMIT")
+        return rows
+      }),
+    ).resolves.toEqual([{ id: "p1" }, { id: "p2" }])
+    expect(await state(db)).toEqual(before)
+  })
+
+  /** Commits on the remote with ordinary Git: a clone, a working-tree edit and a push. */
+  async function ordinaryCommit(
+    remote: BareGitHubRemote,
+    edit: (worktree: string) => Promise<void>,
+    message: string,
+  ): Promise<string> {
+    const worktree = await lab.scratch("clone")
+    const git = async (args: readonly string[]) =>
+      await runGit([
+        "-C",
+        worktree,
+        "-c",
+        "user.name=GitDB Test",
+        "-c",
+        "user.email=test@example.invalid",
+        ...args,
+      ])
+    await runGit(["clone", "--quiet", "--branch", remote.branch, remote.url, worktree])
+    await edit(worktree)
+    await git(["add", "--all"])
+    await git(["commit", "--quiet", "-m", message])
+    await git(["push", "--quiet", "origin", `HEAD:refs/heads/${remote.branch}`])
+    return await remote.head()
+  }
+
+  const HISTORY_REWRITES: readonly {
+    readonly name: string
+    readonly reason: RegExp
+    readonly edit: (worktree: string) => Promise<void>
+  }[] = [
+    {
+      edit: async (worktree) => await rm(join(worktree, "gitdb/v1"), { recursive: true }),
+      name: "deletes every database file",
+      reason: /manifest was removed/,
+    },
+    {
+      edit: async (worktree) => {
+        const path = join(worktree, "gitdb/v1/manifest.json")
+        const manifest = JSON.parse(await readFile(path, "utf8"))
+        await writeFile(
+          path,
+          JSON.stringify({
+            ...manifest,
+            logSegments: manifest.logSegments.slice(0, -1),
+            sequence: manifest.sequence - 1,
+          }),
+        )
+      },
+      name: "rolls the manifest sequence back",
+      reason: /manifest sequence .* is behind the confirmed sequence/,
+    },
+    {
+      edit: async (worktree) => {
+        const path = join(worktree, "gitdb/v1/log/00000000000000000001.json")
+        const segment = JSON.parse(await readFile(path, "utf8"))
+        await writeFile(path, JSON.stringify({ ...segment, sql: "CREATE TABLE other (id STRING)" }))
+      },
+      name: "rewrites a retained journal segment",
+      reason: /segment 00000000000000000001 was rewritten/,
+    },
+  ]
+
+  it.each(
+    HISTORY_REWRITES,
+  )("refuses a validating open whose descendant $name and keeps the confirmed cache", async ({
+    edit,
+    reason,
+  }) => {
+    const { remote } = await seeded()
+    const r1 = await remote.head()
+    const cache = await lab.cacheDir()
+    const db = await GitDb.open({ store: reader(remote, cache) })
+    const before = await state(db)
+    const r2 = await ordinaryCommit(remote, edit, "an ordinary Git commit")
+
+    await expect(db.refresh()).rejects.toBeInstanceOf(GitDbRevisionHistoryError)
+    const refused = await GitDb.open({ store: reader(remote, cache) }).catch((e) => e)
+    expect(refused).toBeInstanceOf(GitDbRevisionHistoryError)
+    expect(refused).toMatchObject({ base: r1, kind: "rewritten", observed: r2 })
+    expect(refused.message).toMatch(reason)
+    expect(await confirmedRevision(reader(remote, cache), cache)).toBe(r1)
+
+    const cached = await GitDb.open({ freshness: "cached", store: reader(remote, cache) })
+    expect(cached.getRevision()).toMatchObject({
+      revision: r1,
+      sequence: db.getRevision()?.sequence,
+    })
+    expect(await state(cached)).toEqual(before)
+    expect(db.getRevision()?.revision).toBe(r1)
+    expect(await state(db)).toEqual(before)
+    // A cache that never confirmed the earlier database has nothing to guard.
+    const elsewhere = await GitDb.open({ store: reader(remote, await lab.cacheDir()) })
+    expect(elsewhere.getRevision()?.revision).toBe(r2)
+  })
+
+  it("refuses to confirm over a newer confirmed database it does not extend", async () => {
+    const { remote } = await seeded()
+    const r1 = await remote.head()
+    const r2 = await ordinaryCommit(
+      remote,
+      async (worktree) => await rm(join(worktree, "gitdb/v1"), { recursive: true }),
+      "delete the database",
+    )
+    const cache = await lab.cacheDir()
+    let interleave: (() => Promise<void>) | undefined = async () => {
+      // Another handle on the cache confirms r1 while this open is hydrating r2.
+      await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r1])
+      await GitDb.open({ store: reader(remote, cache) })
+      await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r2])
+    }
+    const store = intercepted(reader(remote, cache), {
+      beforeRead: async () => {
+        const once = interleave
+        interleave = undefined
+        await once?.()
+      },
+    })
+    const refused = await GitDb.open({ store }).catch((e) => e)
+    expect(refused).toBeInstanceOf(GitDbRevisionHistoryError)
+    expect(refused).toMatchObject({ base: r1, kind: "rewritten", observed: r2 })
+    expect(await confirmedRevision(reader(remote, cache), cache)).toBe(r1)
+    const cached = await GitDb.open({ freshness: "cached", store: reader(remote, cache) })
+    expect(cached.getRevision()?.revision).toBe(r1)
+    expect((await state(cached)).people).toEqual([{ id: "p1", name: "Lin", team_id: "t1" }])
+  })
+
+  it("reopens a confirmed cache across valid, unrelated and compacting descendants", async () => {
+    const { remote, writer: write } = await seeded()
+    const cache = await lab.cacheDir()
+    await GitDb.open({ store: reader(remote, cache) })
+    const reopen = async () => {
+      const db = await GitDb.open({ store: reader(remote, cache) })
+      const head = await remote.head()
+      expect(db.getRevision()?.revision).toBe(head)
+      expect(await confirmedRevision(reader(remote, cache), cache)).toBe(head)
+      expect(await state(db)).toEqual(await state(await coldOpen(remote)))
+      return db
+    }
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    await reopen()
+    await ordinaryCommit(
+      remote,
+      async (worktree) => await writeFile(join(worktree, "NOTES.md"), "unrelated\n"),
+      "unrelated",
+    )
+    await reopen()
+    const manifest = JSON.parse((await remote.fileAt("gitdb/v1/manifest.json")) as string)
+    await remote.commitFiles(
+      { "gitdb/v1/manifest.json": JSON.stringify({ ...manifest, logSegments: [] }) },
+      "compact",
+    )
+    expect((await state(await reopen())).people.map((row) => row["id"])).toEqual(["p1", "p2"])
+  })
+
+  it("fails clearly and offline when the confirmed revision's objects are missing", async () => {
+    const { remote } = await seeded()
+    const control = await gitControl(await lab.scratch("git"))
+    const cache = await lab.cacheDir()
+    const store = () => reader(remote, cache, { gitBinary: control.binary })
+    const db = await GitDb.open({ store: store() })
+    const r1 = await remote.head()
+    const before = await state(db)
+    const confirmedRef = store().confirmedRevisionRef
+    // Lose every object of the cache; its refs are left in place.
+    const objects = join(cache, "objects")
+    for (const entry of await readdir(objects)) {
+      if (entry !== "info") {
+        await rm(join(objects, entry), { force: true, recursive: true })
+      }
+    }
+    await mkdir(join(objects, "pack"), { recursive: true })
+    const networkBefore = (await control.networkCalls()).length
+
+    for (const freshness of ["cached", "validate"] as const) {
+      const miss = await GitDb.open({ freshness, store: store() }).catch((e) => e)
+      expect(miss, freshness).toBeInstanceOf(GitDbRevisionCacheMissError)
+      expect(miss.reason).toBe("unreadable")
+      expect(miss.message).toContain(confirmedRef)
+      const refreshed = await db.refresh({ freshness }).catch((e) => e)
+      expect(refreshed, freshness).toBeInstanceOf(GitDbRevisionCacheMissError)
+      expect(refreshed.reason).toBe("unreadable")
+    }
+    expect(await control.networkCalls()).toHaveLength(networkBefore)
+    const ref = await runGit(["--git-dir", cache, "rev-parse", "--verify", confirmedRef])
+    expect(ref.stdout.toString("utf8").trim()).toBe(r1)
+    expect(db.getRevision()?.revision).toBe(r1)
+    expect(await state(db)).toEqual(before)
   })
 
   it("preserves the legacy store path", async () => {
