@@ -8,16 +8,23 @@
 // application should: refresh its existing handle (to the observed revision),
 // re-read, re-evaluate and decide; a retry is always a new, explicit
 // transaction. GitDB never re-runs a callback; the worker counts callback
-// invocations to show it. Indeterminate outcomes are resolved explicitly
-// through `resolvePendingPublication()` and reported separately.
+// invocations per attempt to show it. Outcomes are attributed exactly
+// (`ra-recovery.mjs`): an uncertain write of its own is resolved by its own
+// attempt ID and candidate and reported separately as indeterminate; a
+// refusal because some attempt is pending (usually another process's on a
+// shared cache) published nothing and is never counted as this worker's
+// claim or completion, whatever that attempt's outcome.
 //
 // Config: GITDB_RA_TASK (JSON, no credentials). Output: JSON lines on stdout,
 // `ready` after the open, then `report` at the end. The worker starts its
 // cycles once `goFile` exists, so all writers start from the same moment.
+import { execFile } from "node:child_process"
 import { access } from "node:fs/promises"
 import { performance } from "node:perf_hooks"
+import { promisify } from "node:util"
 import { GitDb, NativeGitPlaintextStore } from "../../dist/src/index.js"
 import { GitSpawnRecorder } from "../compare/git-recorder.mjs"
+import { attributeOwnUncertain, handlePending } from "./ra-recovery.mjs"
 import {
   claimStatements,
   completionStatements,
@@ -65,8 +72,12 @@ const report = {
   cycleRefreshes: [],
   decisions: [],
   errors: [],
+  // Pending attempts this worker resolved to help, never attributed to it.
+  foreignPending: [],
   indeterminate: [],
 }
+// This worker's own uncertain attempts that are not settled yet, by attempt ID.
+const ownUnresolved = new Map()
 
 const opened = await timed(async () => await GitDb.open({ store }))
 if (opened.error !== null) {
@@ -109,7 +120,7 @@ while (attempts < (config.maxAttempts ?? 500) && performance.now() < deadline) {
     })
     if (refreshed.error !== null) {
       report.errors.push({ at: "refresh", error: serializeError(refreshed.error) })
-      if (outcomeOf(refreshed.error) === "pending") await resolvePending("refresh")
+      if (outcomeOf(refreshed.error) === "pending") await onPending("refresh", refreshed.error)
       continue
     }
   }
@@ -133,6 +144,7 @@ while (attempts < (config.maxAttempts ?? 500) && performance.now() < deadline) {
   const before = db.getRevision()?.revision ?? null
   let wrote = false
   attempts += 1
+  const callbacksBefore = callbacks
   const attempt = await timed(
     async () =>
       await db.transaction(async (tx) => {
@@ -153,7 +165,8 @@ while (attempts < (config.maxAttempts ?? 500) && performance.now() < deadline) {
   const record = {
     at: attempt.startedAt - startedAt,
     base: before,
-    callbacks: 1,
+    // Callback invocations of this attempt, as counted (0 when refused before it ran).
+    callbacks: callbacks - callbacksBefore,
     git: attempt.git,
     kind,
     ms: attempt.ms,
@@ -202,26 +215,83 @@ while (attempts < (config.maxAttempts ?? 500) && performance.now() < deadline) {
     if (decision === "abandon") holding = null
     continue
   }
-  if (outcome === "indeterminate" || outcome === "pending") {
-    const resolution = await resolvePending(kind)
-    report.indeterminate.push({ kind, resolution, task, worker: config.worker })
-    if (resolution === "committed" && kind === "claim") holding = task
-    if (resolution === "committed" && kind === "completion") holding = null
+  if (outcome === "indeterminate") {
+    // This worker's own write: resolve exactly its attempt and candidate.
+    const resolved = await timed(
+      async () => await attributeOwnUncertain({ attemptIdOf, error: attempt.error, store }),
+    )
+    const attribution = resolved.value ?? {
+      error: serializeError(resolved.error),
+      resolution: "unresolved",
+    }
+    report.indeterminate.push({
+      ...attribution,
+      git: resolved.git,
+      kind,
+      ms: resolved.ms,
+      resolution: attribution.resolution,
+      task,
+      worker: config.worker,
+    })
+    applyOwnResolution(kind, task, attribution)
+    // Writes stay blocked while its own attempt is pending: stop, reported.
+    if (attribution.resolution === "unresolved") break
+    continue
+  }
+  if (outcome === "pending") {
+    // Refused before anything was staged: nothing of this attempt was published.
+    await onPending(kind, attempt.error)
     continue
   }
   report.errors.push({ at: kind, error: record.error })
   if (report.errors.length > 20) break
 }
 
-async function resolvePending(context) {
-  const resolved = await timed(async () => await store.resolvePendingPublication())
+/** Reads the `GitDB-Attempt:` trailer of a candidate commit in this worker's cache. */
+async function attemptIdOf(candidate) {
+  if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(candidate)) return null
+  return await recorder.paused(async () => {
+    const { stdout } = await promisify(execFile)(config.gitBinary ?? "git", [
+      "--git-dir",
+      config.cacheDir,
+      "show",
+      "-s",
+      "--format=%(trailers:key=GitDB-Attempt,valueonly,separator=%x2C)",
+      candidate,
+    ])
+    const id = stdout.trim()
+    return /^[0-9a-f]{32}$/.test(id) ? id : null
+  })
+}
+
+function applyOwnResolution(kind, task, attribution) {
+  if (attribution.resolution === "unresolved") {
+    if (typeof attribution.attemptId === "string") {
+      ownUnresolved.set(attribution.attemptId, { candidate: attribution.candidate, kind, task })
+    }
+    return
+  }
+  if (typeof attribution.attemptId === "string") ownUnresolved.delete(attribution.attemptId)
+  if (attribution.resolution === "committed") holding = kind === "claim" ? task : null
+}
+
+/** A `GitDbPublicationPendingError`: help resolve; attribute only an own attempt. */
+async function onPending(context, error) {
+  const handled = await timed(async () => await handlePending({ error, own: ownUnresolved, store }))
+  const result = handled.value ?? { error: serializeError(handled.error), own: false }
   report.errors.push({
     at: `resolve after ${context}`,
-    git: resolved.git,
-    resolution: resolved.value ?? null,
-    ...(resolved.error === null ? {} : { error: serializeError(resolved.error) }),
+    git: handled.git,
+    ms: handled.ms,
+    ...result,
   })
-  return resolved.value?.status ?? "unresolved"
+  if (result.own === true) {
+    // The pending attempt is this worker's own earlier uncertain write.
+    report.indeterminate.push({ ...result, worker: config.worker })
+    applyOwnResolution(result.kind, result.task, result)
+  } else {
+    report.foreignPending.push({ at: context, ...result })
+  }
 }
 
 const finishedAt = performance.now()
@@ -234,6 +304,7 @@ out({
     elapsedMs: finishedAt - startedAt,
     finalRevision: db.getRevision()?.revision ?? null,
     holding,
+    ownUnresolved: [...ownUnresolved.keys()],
     open: { git: opened.git, ms: opened.ms },
     timedOut: finishedAt >= deadline,
   },

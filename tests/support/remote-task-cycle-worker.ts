@@ -74,7 +74,9 @@ async function refresh(options: { target?: string } = {}): Promise<void> {
     } catch (error: unknown) {
       if (!(error instanceof GitDbPublicationPendingError)) throw error
       pendingRefreshes += 1
-      await store.resolvePendingPublication()
+      // Resolve exactly the attempt the refusal names; its outcome is that
+      // publisher's, never counted as this worker's write.
+      await store.resolvePendingPublication({ attemptId: error.attemptId })
     }
   }
 }

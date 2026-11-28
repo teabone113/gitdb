@@ -119,14 +119,19 @@ export function throughput(count, elapsedMs) {
 //
 // - `tasks`, `claims`, `completions`: rows read from a cold open of the ref.
 // - `reported`: per worker, the writes it saw confirmed, as
-//   `{ kind: "claim" | "completion", task, worker }`, and writes whose outcome
-//   was indeterminate, as `{ kind, task, worker, resolution }`.
+//   `{ kind: "claim" | "completion", task, worker }`, and its own writes whose
+//   outcome was indeterminate, as `{ kind, task, worker, resolution }`, where
+//   `resolution` is `committed` / `notCommitted` only when resolution named
+//   exactly that worker's attempt and candidate, and `unresolved` otherwise.
+//   Another process's pending attempt is never reported as a worker's write.
 // - `limit`: the tasks the scenario was meant to process (ord < limit).
 //
 // Healthy means: every task in scope is done, has exactly one claim and one
 // completion by the same worker that `tasks` records, every reported confirmed
-// write is present, nothing is present that no worker reported (confirmed or
-// resolved committed), and no task outside the scope was touched.
+// write and every write resolved `committed` is present, no write resolved
+// `notCommitted` is present, nothing is present that no worker reported
+// (confirmed, resolved committed, or still unresolved, which is counted
+// separately), and no task outside the scope was touched.
 export function auditTasks({ tasks, claims, completions, reported, limit }) {
   const problems = []
   const inScope = tasks.filter((task) => Number(task.ord) < limit)
@@ -168,24 +173,47 @@ export function auditTasks({ tasks, claims, completions, reported, limit }) {
     if (committed.has(keyOf(write))) verifiedConfirmed += 1
     else problems.push(`reported confirmed ${keyOf(write)} is not committed`)
   }
-  const resolvedCommitted = new Set(
-    indeterminate.filter((write) => write.resolution === "committed").map(keyOf),
+  const byResolution = (resolution) =>
+    new Set(indeterminate.filter((write) => write.resolution === resolution).map(keyOf))
+  const resolvedCommitted = byResolution("committed")
+  const resolvedNotCommitted = byResolution("notCommitted")
+  const unresolved = new Set(
+    indeterminate
+      .filter((write) => write.resolution !== "committed" && write.resolution !== "notCommitted")
+      .map(keyOf),
   )
+  let verifiedResolvedCommitted = 0
+  for (const key of resolvedCommitted) {
+    if (committed.has(key)) verifiedResolvedCommitted += 1
+    else problems.push(`resolved committed ${key} is not committed`)
+  }
+  let committedUnresolved = 0
   for (const key of committed) {
-    if (!confirmedKeys.has(key) && !resolvedCommitted.has(key)) {
+    if (resolvedNotCommitted.has(key) && !confirmedKeys.has(key) && !resolvedCommitted.has(key)) {
+      problems.push(`resolved not committed ${key} is committed`)
+    } else if (unresolved.has(key) && !confirmedKeys.has(key) && !resolvedCommitted.has(key)) {
+      committedUnresolved += 1
+    } else if (!confirmedKeys.has(key) && !resolvedCommitted.has(key)) {
       problems.push(`committed ${key} was reported by no worker`)
     }
   }
+  const confirmedCompletions = confirmed.filter(
+    (write) => write.kind === "completion" && committed.has(keyOf(write)),
+  ).length
   return {
     claims: claims.length,
+    committedUnresolved,
     completions: completions.length,
     confirmedReported: confirmed.length,
     exactlyOneClaim,
     healthy: problems.length === 0,
     indeterminate: indeterminate.length,
+    indeterminateUnresolved: unresolved.size,
     problems,
     tasksInScope: inScope.length,
     verifiedConfirmed,
+    verifiedConfirmedCompletions: confirmedCompletions,
+    verifiedResolvedCommitted,
   }
 }
 
@@ -232,19 +260,33 @@ export function summarizeScenario({ workers, elapsedMs, audits }) {
   const attempts = all("attempts")
   const successes = attempts.filter((attempt) => attempt.outcome === "confirmed")
   const conflicts = attempts.filter((attempt) => attempt.outcome === "conflict")
-  const indeterminate = attempts.filter(
-    (attempt) => attempt.outcome === "indeterminate" || attempt.outcome === "pending",
-  )
+  // Indeterminate: this worker's own write whose outcome was unknown. A write
+  // refused because some attempt was pending (`pending`) published nothing and
+  // is a definite refusal, counted separately.
+  const indeterminate = attempts.filter((attempt) => attempt.outcome === "indeterminate")
+  const refusedPending = attempts.filter((attempt) => attempt.outcome === "pending")
   const failed = attempts.filter(
     (attempt) => attempt.outcome === "failed" || attempt.outcome === "rejected",
   )
-  const verified = audits.reduce((sum, audit) => sum + audit.verifiedConfirmed, 0)
+  const total = (key) => audits.reduce((sum, audit) => sum + (audit[key] ?? 0), 0)
+  const verified = total("verifiedConfirmed")
   const extraNetworkOnSuccess = successes.filter(
     (attempt) => attempt.git.network !== 1 || attempt.git.pushes !== 1 || attempt.git.fetches !== 0,
   )
-  const callbacks = attempts.reduce((sum, attempt) => sum + (attempt.callbacks ?? 0), 0)
+  // The workers' own callback counters (one per worker, counted inside the
+  // callback). Evidence before the #13 review recorded a constant 1 in each
+  // attempt record, so only these totals are measured there.
+  const callbacks = workers.reduce(
+    (sum, worker) =>
+      sum +
+      (typeof worker.callbacks === "number"
+        ? worker.callbacks
+        : (worker.attempts ?? []).reduce((n, attempt) => n + (attempt.callbacks ?? 0), 0)),
+    0,
+  )
   return {
     attempts: attempts.length,
+    callbacks,
     callbacksPerAttempt: rate(callbacks, attempts.length),
     conflictDetection: distribution(conflicts),
     conflictRate: rate(conflicts.length, attempts.length),
@@ -274,13 +316,22 @@ export function summarizeScenario({ workers, elapsedMs, audits }) {
     healthy: audits.every((audit) => audit.healthy),
     failedByError: countBy(failed, (attempt) => attempt.error?.name ?? "unknown"),
     indeterminate: indeterminate.length,
+    // Own indeterminate writes resolved committed and present in the committed
+    // state: reported separately, never part of the confirmed throughput.
+    indeterminateResolvedCommitted: total("verifiedResolvedCommitted"),
+    indeterminateUnresolved: total("indeterminateUnresolved"),
+    refusedPending: refusedPending.length,
     successfulWrite: distribution(successes),
     successesWithExtraNetwork: extraNetworkOnSuccess.length,
     tasksCompleted: audits.reduce((sum, audit) => sum + audit.completions, 0),
+    // Completions in the committed state, whatever confirmed them.
     tasksPerSecond: throughput(
       audits.reduce((sum, audit) => sum + audit.completions, 0),
       elapsedMs,
     ),
+    // Completions the completing worker saw confirmed and the committed state holds.
+    tasksCompletedConfirmed: total("verifiedConfirmedCompletions"),
+    confirmedTasksPerSecond: throughput(total("verifiedConfirmedCompletions"), elapsedMs),
     verifiedConfirmedWrites: verified,
     verifiedConfirmedWritesPerSecond: throughput(verified, elapsedMs),
   }
