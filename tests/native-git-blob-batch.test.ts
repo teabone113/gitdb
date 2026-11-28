@@ -318,6 +318,41 @@ describe("batched Git blob reads", { timeout: 60_000 }, () => {
     expect(isRunning(await git.pid())).toBe(false)
   })
 
+  it.each([
+    { name: "beyond the safe integer range", size: "99999999999999999999" },
+    { name: "safe but unallocatable", size: String(Number.MAX_SAFE_INTEGER) },
+  ])("rejects a declared size $name and reaps Git", async ({ size }) => {
+    // Given: Git declares an impossible blob size, sends a few body bytes and
+    // then hangs with its pipes open.
+    const git = await fakeGit(`${A} blob ${size}\\nabc`, "exec sleep 30")
+    const uncaught: unknown[] = []
+    const onUncaught = (error: unknown): void => {
+      uncaught.push(error)
+    }
+    process.on("uncaughtException", onUncaught)
+
+    // When: the read parses the header.
+    const started = Date.now()
+    let error: unknown
+    try {
+      error = await readGitBlobs([A], text, { gitBinary: git.binary, gitDir: "/unused" }).catch(
+        (caught: unknown) => caught,
+      )
+    } finally {
+      process.off("uncaughtException", onUncaught)
+    }
+
+    // Then: it rejects through the ordinary storage-error path, nothing escapes
+    // the stdout callback, and the hung process was killed before settling.
+    expect(error).toBeInstanceOf(GitDbStorageError)
+    expect((error as Error).message).toMatch(
+      new RegExp(`(declared size ${size} for ${A}|could not buffer)`),
+    )
+    expect(uncaught).toEqual([])
+    expect(Date.now() - started).toBeLessThan(10_000)
+    expect(isRunning(await git.pid())).toBe(false)
+  })
+
   it("kills Git after a decode error while it is still streaming", async () => {
     // Given: Git answers the first request and then hangs instead of answering the rest.
     const git = await fakeGit(`${A} blob 1\\nx\\n`, "exec sleep 30")

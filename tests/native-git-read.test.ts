@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
+import { GitDbStorageError } from "../src/errors.js"
 import { defineTable, GitDb } from "../src/gitdb/index.js"
 import { GitHubPlaintextStore } from "../src/github/github-plaintext-store.js"
 import type { GitHubConfig } from "../src/github/types.js"
@@ -410,12 +411,17 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     const native = nativeStore(remote, await cacheDir(), { gitBinary: git.binary })
     await native.readManifest()
 
-    // When/Then: a segment absent from the pinned tree fails before any object is read.
+    // When/Then: a first segment absent from the pinned tree fails before any object is read.
+    const absent = "99999999999999999999" as SegmentId
     const before = (await git.calls()).length
-    await expect(
-      native.readMutations([segments[0] as SegmentId, "99999999999999999999" as SegmentId]),
-    ).rejects.toThrow("missing native Git plaintext mutation segment 99999999999999999999")
+    await expect(native.readMutations([absent, segments[0] as SegmentId])).rejects.toThrow(
+      `missing native Git plaintext mutation segment ${absent}`,
+    )
     expect((await git.calls()).length).toBe(before)
+    // When/Then: a later absent segment is reported after the readable prefix decodes.
+    await expect(native.readMutations([segments[0] as SegmentId, absent])).rejects.toThrow(
+      `missing native Git plaintext mutation segment ${absent}`,
+    )
     // When/Then: invalid content fails with the same error the REST adapter reports.
     const restError = await restStore(remote)
       .readMutations(segments)
@@ -426,6 +432,34 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     expect((nativeError as Error).message).toBe((restError as Error).message)
     // Then: the failed batch left the store usable for later reads.
     await expect(native.readMutations([segments[0] as SegmentId])).resolves.toHaveLength(1)
+  })
+
+  it("reports an earlier invalid segment before a later missing one, like Phase 1", async () => {
+    // Given: a database whose second journal segment holds invalid content, and a
+    // request that names a segment absent from the pinned tree after it.
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), NO_SNAPSHOTS)
+    const segments = (await nativeStore(remote, await cacheDir()).readManifest())?.logSegments ?? []
+    const [first, second] = segments
+    if (first === undefined || second === undefined) throw new Error("fixture must have segments")
+    await remote.commitFiles({ [`gitdb/v1/log/${second}.json`]: "{not json" }, "corrupt segment")
+    const git = await loggingGit()
+    const cache = await cacheDir()
+    const native = nativeStore(remote, cache, { gitBinary: git.binary })
+    await native.readManifest()
+    const request = [first, second, "99999999999999999999" as SegmentId]
+
+    // When: both the batched reader and the Phase 1 per-segment reader replay it.
+    const nativeError = await native.readMutations(request).catch((caught: unknown) => caught)
+    const phase1Error = await phase1Mutations(cache, await remote.head(), request).catch(
+      (caught: unknown) => caught,
+    )
+
+    // Then: both fail on the invalid segment, in request order, with the same error.
+    expect(phase1Error).toBeInstanceOf(Error)
+    expect((phase1Error as Error).message).not.toMatch(/missing/)
+    expect(nativeError).toBeInstanceOf((phase1Error as Error).constructor)
+    expect((nativeError as Error).message).toBe((phase1Error as Error).message)
   })
 
   it("initializes a new cache inside an existing empty directory", async () => {
@@ -495,7 +529,10 @@ async function seedDatabase(store: GitDbStore, snapshotPolicy: SnapshotPolicy): 
   ])
 }
 
-/** The Phase 1 reader: one `git cat-file blob` per segment at the given commit. */
+/**
+ * The Phase 1 reader: one `git cat-file blob` per segment at the given commit,
+ * in request order, failing on the first segment absent from the commit's tree.
+ */
 async function phase1Mutations(
   cache: string,
   commit: string,
@@ -503,6 +540,17 @@ async function phase1Mutations(
 ): Promise<readonly PersistedMutation[]> {
   const mutations: PersistedMutation[] = []
   for (const segment of segments) {
+    const listed = await runGit([
+      "--git-dir",
+      cache,
+      "ls-tree",
+      commit,
+      "--",
+      `gitdb/v1/log/${segment}.json`,
+    ])
+    if (listed.stdout.length === 0) {
+      throw new GitDbStorageError(`missing native Git plaintext mutation segment ${segment}`)
+    }
     const { stdout } = await runGit([
       "--git-dir",
       cache,

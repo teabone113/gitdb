@@ -158,21 +158,30 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   async readMutations(segments: readonly SegmentId[]): Promise<readonly PersistedMutation[]> {
     const tree = await this.#pinnedTree()
-    // Every segment resolves to a blob ID in the pinned tree before any object is
-    // read, so a missing segment fails without starting Git and a concurrent ref
-    // update cannot change which objects replay reads.
-    const blobs = segments.map((segment) => {
+    // Segments resolve to blob IDs in the pinned tree, so a concurrent ref update
+    // cannot change which objects replay reads. As in the per-segment reader, the
+    // first failure in request order wins: the available prefix up to the first
+    // missing entry is read and decoded, and the missing segment is reported only
+    // if that prefix succeeded. A missing first segment starts no Git process.
+    const blobs: string[] = []
+    let missing: SegmentId | undefined
+    for (const segment of segments) {
       const blob = tree?.blobs.get(`${this.#prefix}/log/${segment}.json`)
       if (blob === undefined) {
-        throw new GitDbStorageError(`missing native Git plaintext mutation segment ${segment}`)
+        missing = segment
+        break
       }
-      return blob
-    })
-    return await readGitBlobs(
+      blobs.push(blob)
+    }
+    const mutations = await readGitBlobs(
       blobs,
       (content) => parsePlaintextMutation(content.toString("utf8")),
       { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
     )
+    if (missing !== undefined) {
+      throw new GitDbStorageError(`missing native Git plaintext mutation segment ${missing}`)
+    }
+    return mutations
   }
 
   async readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null> {

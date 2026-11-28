@@ -1,3 +1,4 @@
+import { constants as bufferConstants } from "node:buffer"
 import { spawn } from "node:child_process"
 import { GitDbStorageError } from "../errors.js"
 
@@ -14,6 +15,10 @@ const MAX_HEADER_BYTES = 256
 // memory; the next chunk waits for "drain" when Git is not keeping up.
 const INPUT_CHUNK_IDS = 256
 const MAX_STDERR_BYTES = 64 * 1024
+// The largest blob this runtime can hold in one Buffer. A declared size above it
+// cannot be returned to `decode`, so it is rejected before anything is buffered.
+// This is the platform's own limit, not a GitDB compatibility limit.
+const MAX_BLOB_BYTES = bufferConstants.MAX_LENGTH
 
 /**
  * Reads blobs by object ID through a single `git cat-file --batch` process and
@@ -22,8 +27,12 @@ const MAX_STDERR_BYTES = 64 * 1024
  * resolved and a concurrent ref update cannot change what is read.
  *
  * Responses are framed by the size Git declares in each header, never by
- * newlines in blob content. Only the object being received is buffered; each
- * blob is handed to `decode` as soon as it is complete and is not retained.
+ * newlines in blob content. Only the object being received is buffered, in a
+ * single buffer of its declared size, so transient memory is bounded by the
+ * largest object and not by the request length; each blob is handed to `decode`
+ * as soon as it is complete and is not retained. A declared size the runtime
+ * cannot represent, or an allocation failure, fails the read like any other
+ * malformed output.
  * Input is written in bounded chunks that respect stdin backpressure.
  *
  * The first failure wins, in request order: an invalid ID, a missing or
@@ -61,10 +70,11 @@ export async function readGitBlobs<T>(
     let spawnError: Error | undefined
 
     // Parser state: either awaiting a header line, or receiving `remaining`
-    // content bytes followed by the single LF that terminates every object.
+    // content bytes into `body` at `filled`, followed by the single LF that
+    // terminates every object.
     let header: Buffer = Buffer.alloc(0)
-    let body: Buffer[] | null = null
-    let remaining = 0
+    let body: Buffer | null = null
+    let filled = 0
 
     const fail = (error: Error): void => {
       if (failure !== undefined) return
@@ -109,12 +119,17 @@ export async function readGitBlobs<T>(
         return
       }
       const size = Number(match[3])
-      if (!Number.isSafeInteger(size)) {
-        fail(new GitDbStorageError(`git cat-file --batch declared an invalid size for ${id}`))
+      if (!Number.isSafeInteger(size) || size > MAX_BLOB_BYTES) {
+        fail(
+          new GitDbStorageError(
+            `git cat-file --batch declared size ${match[3]} for ${id}, which cannot be buffered`,
+          ),
+        )
         return
       }
-      body = []
-      remaining = size
+      // Throws on allocation failure; `onStdout` routes that through `fail`.
+      body = Buffer.allocUnsafe(size)
+      filled = 0
     }
 
     const consume = (chunk: Buffer): void => {
@@ -135,10 +150,10 @@ export async function readGitBlobs<T>(
           parseHeader(line)
           continue
         }
-        if (remaining > 0) {
-          const take = Math.min(remaining, chunk.length - offset)
-          body.push(chunk.subarray(offset, offset + take))
-          remaining -= take
+        if (filled < body.length) {
+          const take = Math.min(body.length - filled, chunk.length - offset)
+          chunk.copy(body, filled, offset, offset + take)
+          filled += take
           offset += take
           continue
         }
@@ -147,7 +162,7 @@ export async function readGitBlobs<T>(
           return
         }
         offset += 1
-        const content = Buffer.concat(body)
+        const content = body
         body = null
         complete(content)
       }
@@ -182,7 +197,21 @@ export async function readGitBlobs<T>(
       resolve(results)
     }
 
-    child.stdout.on("data", consume)
+    const onStdout = (chunk: Buffer): void => {
+      // Any unexpected throw while framing (for example a failed allocation)
+      // must reach the same kill-then-reject path, never escape the callback.
+      try {
+        consume(chunk)
+      } catch (error) {
+        fail(
+          new GitDbStorageError(
+            `could not buffer git cat-file --batch output: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        )
+      }
+    }
+
+    child.stdout.on("data", onStdout)
     child.stdout.on("error", () => undefined)
     child.stderr.on("data", (chunk: Buffer) => {
       // Keep a bounded prefix of diagnostics; the rest is drained and dropped.
