@@ -208,10 +208,13 @@ remote updates the ref only if it has not moved:
 
 - `NativeGitRefConflictError`: another publication moved the ref first. Nothing
   was overwritten. Reopen the database to continue from the new state.
-- `NativeGitPublicationRejectedError`: the remote declined the update (for
-  example, a server hook). The ref did not change.
-- `NativeGitPublicationUncertainError`: the push did not report an outcome. The
-  commit may or may not have landed. GitDB does not retry; reopen to observe it.
+- `NativeGitPublicationRejectedError`: the remote declined the update
+  explicitly for this ref (Git's `[remote rejected] (<reason>)`, for example a
+  server hook or GitHub's `failed`). The ref did not change.
+- `NativeGitPublicationUncertainError`: the push did not report a per-ref
+  outcome (no status, or Git's `[remote failure] (remote failed to report
+  status)` after the remote took the pack). The commit may or may not have
+  landed. GitDB does not retry; reopen to observe it.
   Further writes from the same open database stay conditioned on the old base,
   so they are rejected rather than overwrite a landed commit.
 
@@ -1005,8 +1008,10 @@ result.revision // the revision actually installed
     through its own temporary index file and private staging refs, the
     confirmed revision only moves forward by compare-and-swap, and
     publications through the cache take turns on the same-cache publication
-    lock (waiting up to 60 s), so a losing writer gets the remote's typed
-    conflict;
+    lock (waiting up to 60 s in total, including any re-acquisition after
+    Git's transient absent-ref directory race on that lock), so a losing
+    writer gets the remote's typed conflict, or `NativeGitModeConflictError`
+    with nothing published once the wait is spent;
   - the same cache also used by Phase 1 `sync` stores or Phase 2 `localFirst`
     stores of the same remote and branch, within the boundary above.
 

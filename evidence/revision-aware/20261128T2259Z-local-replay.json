@@ -1,0 +1,3330 @@
+{
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpuCount": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitExecPath": "git version 2.54.0 (Apple Git-157)",
+    "gitHead": "33da9f736461cc3c83f5168cd9f6bf815080f54f",
+    "node": "v22.12.0",
+    "platform": "darwin",
+    "productionBase": "023844b449d006cc2bbfdeb98ae984c13b526d5e",
+    "productionCodeCleanAtHead": true,
+    "productionCodeMatchesBase": false,
+    "productionRevision": "bce47680d1c74007cae93a95878aa47e0549c4ce",
+    "release": "27.2.0",
+    "totalMemoryGiB": 16
+  },
+  "remote": {
+    "transport": "file://<scratch>/remote.git",
+    "refs": {
+      "ra/seed/tasks": {
+        "createdAt": "a5df9d4853de555ad94427041de85e3404cf9e7d"
+      },
+      "ra/gates/exact": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/gates/contention-separate": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/gates/contention-shared": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/gates/unknown": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/gates/newer": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/gates/cached": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/gates/init": {
+        "createdAt": null,
+        "createdBy": "GitDB conditional initialization (create-only lease)"
+      },
+      "ra/gates/recovery": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/sameRef-separate-w1/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w1/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/sameRef-separate-w4/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/sameRef-shared-w4/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w4/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w4/1": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w4/2": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w4/3": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/sameRef-separate-w16/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/sameRef-shared-w16/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/0": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/1": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/2": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/3": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/4": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/5": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/6": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/7": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/8": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/9": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/10": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/11": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/12": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/13": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/14": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/tasks/independent-separate-w16/15": {
+        "createdAt": "074571d381cb6b274d652d6888ec0112e156c787"
+      },
+      "ra/replay/p1-small/sync": {
+        "createdAt": "80f88d9398b4c5c6a699c872add32b32120a6e59"
+      },
+      "ra/replay/p1-small/remoteAuthoritative": {
+        "createdAt": "80f88d9398b4c5c6a699c872add32b32120a6e59"
+      },
+      "ra/replay/p2-rows/sync": {
+        "createdAt": "3571953d30c988bc5e66b4075a4016d63184aa20"
+      },
+      "ra/replay/p2-rows/remoteAuthoritative": {
+        "createdAt": "3571953d30c988bc5e66b4075a4016d63184aa20"
+      },
+      "ra/replay/p3-history/sync": {
+        "createdAt": "c7291eb2a620e57849ec50e7d10cb2023afefc35"
+      },
+      "ra/replay/p3-history/remoteAuthoritative": {
+        "createdAt": "c7291eb2a620e57849ec50e7d10cb2023afefc35"
+      }
+    }
+  },
+  "run": {
+    "command": [
+      "node",
+      "scripts/revision-aware/run-revision-aware.mjs",
+      "--target",
+      "local",
+      "--sections",
+      "gates,tasks,replay",
+      "--profiles",
+      "p1-small,p2-rows,p3-history",
+      "--run-id",
+      "20261128T2259Z"
+    ],
+    "credentialSource": null,
+    "gitBinary": "git (PATH)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "runId": "20261128T2259Z",
+    "samplePlan": {
+      "burst": 20,
+      "cold": 7,
+      "hot": 200,
+      "hotWarmup": 20,
+      "paceMs": 0,
+      "probeCold": 3,
+      "probeWarm": 3,
+      "advance": 5,
+      "refresh": 20,
+      "replay": 11,
+      "replayLong": 7,
+      "tasksPerWriter": 2,
+      "taskTimeoutMs": 600000,
+      "warm": 20,
+      "writes": {
+        "1": 15,
+        "10": 7,
+        "100": 7
+      }
+    },
+    "startedAt": "2026-11-28T22:59:09.335Z",
+    "target": "local",
+    "transport": "file:// bare remote (no user or system Git config)",
+    "finishedAt": "2026-11-28T23:12:17.032Z"
+  },
+  "replay": {
+    "modes": [
+      "sync",
+      "remoteAuthoritative"
+    ],
+    "results": [
+      {
+        "audit": {
+          "checks": [
+            {
+              "name": "every sample opened the fixture commit",
+              "ok": true
+            },
+            {
+              "name": "same rows on both sides (sha256 of SELECT * ORDER BY id)",
+              "ok": true
+            },
+            {
+              "name": "no open changed its ref (still the snapshot-free fixture commit)",
+              "ok": true
+            },
+            {
+              "name": "Phase 3 replayed the whole journal, no visible snapshot",
+              "ok": true
+            },
+            {
+              "name": "Phase 3 cache-only opens ran no network process",
+              "ok": true
+            },
+            {
+              "name": "warm opens ran exactly one fetch and no push",
+              "ok": true
+            }
+          ],
+          "digests": {
+            "sync": {
+              "rows": 100,
+              "sha256": "739acb5bf521afbb7c5be3f6b402e604ae2e4ee3b988fc503a0e132b9641360d"
+            },
+            "remoteAuthoritative": {
+              "rows": 100,
+              "sha256": "739acb5bf521afbb7c5be3f6b402e604ae2e4ee3b988fc503a0e132b9641360d"
+            }
+          },
+          "passed": true,
+          "tips": {
+            "sync": {
+              "rest": null,
+              "sha": "80f88d9398b4c5c6a699c872add32b32120a6e59"
+            },
+            "remoteAuthoritative": {
+              "rest": null,
+              "sha": "80f88d9398b4c5c6a699c872add32b32120a6e59"
+            }
+          }
+        },
+        "branches": {
+          "sync": "ra/replay/p1-small/sync",
+          "remoteAuthoritative": "ra/replay/p1-small/remoteAuthoritative"
+        },
+        "definition": {
+          "method": "#7 replay open (warm reader cache primed once, a new store per sample, GitDb.open then COUNT(*)), on refs whose every commit holds only the journal and manifest, so no store method is intercepted",
+          "order": "modes rotated per sample; Phase 3 cache-only open after each pair",
+          "snapshotPolicy": {
+            "open": {
+              "mode": "everyMutation"
+            },
+            "seed": {
+              "mode": "interval",
+              "mutations": 1000000000
+            }
+          }
+        },
+        "fixture": {
+          "commitCount": 10,
+          "commitSha": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+          "manifestSequence": 10,
+          "seedMs": 787.8334999999497,
+          "statements": 10,
+          "journalSegments": 10,
+          "pathsInHistory": 11,
+          "snapshotFree": true,
+          "source": "#3 commit plan, never-snapshot seed policy (as #23), one commit per mutation",
+          "tree": "e71ccfd4136729dbf6be50c1aebd0828d58f430b"
+        },
+        "modes": {
+          "sync": {
+            "cachedOpen": {
+              "samples": []
+            },
+            "mode": "sync",
+            "samples": [
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 38.13600000005681,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 184.2016659999499,
+                "openMs": 183.9806249999674,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 38.01170799997635,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 202.59795799991116,
+                "openMs": 202.39520799997263,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.758207999984734,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 169.70058399997652,
+                "openMs": 169.21395899995696,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.9208749999525,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 177.55554199998733,
+                "openMs": 177.06358399998862,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 33.55395800003316,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 174.8799580000341,
+                "openMs": 174.7013750000624,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 34.818667000043206,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 172.64691699994728,
+                "openMs": 172.4547499999171,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.456665999954566,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 170.3607909999555,
+                "openMs": 169.96087499998976,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.46695799997542,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 247.58987499994691,
+                "openMs": 247.37479199992958,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.391875000088476,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 176.71295800001826,
+                "openMs": 176.5207919999957,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.31266699999105,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 172.69587499997579,
+                "openMs": 172.48179200000595,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.15658299997449,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 173.46516699995846,
+                "openMs": 172.7105000000447,
+                "revision": null,
+                "rowCount": 100
+              }
+            ],
+            "prime": {
+              "git": {
+                "fetches": 1,
+                "local": 7,
+                "network": 1,
+                "networkMs": 95.22229199996218,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "gitByCommand": {
+                "init": 1,
+                "rev-parse": 3,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "materialization": null,
+              "ms": 243.52049999998417,
+              "openMs": 242.54770899994764,
+              "revision": null,
+              "rowCount": 100
+            },
+            "summary": {
+              "local": {
+                "max": 7,
+                "mean": 7,
+                "median": 7,
+                "min": 7,
+                "n": 11,
+                "p95": 7
+              },
+              "ms": {
+                "max": 247.58987499994691,
+                "mean": 183.85520827269647,
+                "median": 174.8799580000341,
+                "min": 169.70058399997652,
+                "n": 11,
+                "p95": 247.58987499994691
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 11,
+                "p95": 1
+              },
+              "networkMs": {
+                "max": 38.13600000005681,
+                "mean": 36.08946954545734,
+                "median": 36.15658299997449,
+                "min": 33.55395800003316,
+                "n": 11,
+                "p95": 38.13600000005681
+              },
+              "n": 11
+            }
+          },
+          "remoteAuthoritative": {
+            "cachedOpen": {
+              "samples": [
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 189.02149999991525,
+                  "openMs": 188.62437500001397,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 191.10379199997988,
+                  "openMs": 190.7297500000568,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 194.69141600001603,
+                  "openMs": 194.34333299996797,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 192.63925000000745,
+                  "openMs": 192.25483400002122,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 192.2947920000879,
+                  "openMs": 191.8409170000814,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 191.11804199998733,
+                  "openMs": 190.77716699999291,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 184.74358300003223,
+                  "openMs": 184.3837910000002,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 188.1775000001071,
+                  "openMs": 187.69975000002887,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 189.43129099998623,
+                  "openMs": 189.06483299995307,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 183.98595899995416,
+                  "openMs": 183.5720839999849,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 10,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 10
+                    }
+                  },
+                  "ms": 201.6536250000354,
+                  "openMs": 201.07341700000688,
+                  "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                  "rowCount": 100
+                }
+              ],
+              "summary": {
+                "local": {
+                  "max": 10,
+                  "mean": 10,
+                  "median": 10,
+                  "min": 10,
+                  "n": 11,
+                  "p95": 10
+                },
+                "ms": {
+                  "max": 201.6536250000354,
+                  "mean": 190.80552272728264,
+                  "median": 191.10379199997988,
+                  "min": 183.98595899995416,
+                  "n": 11,
+                  "p95": 201.6536250000354
+                },
+                "n": 11,
+                "network": {
+                  "max": 0,
+                  "mean": 0,
+                  "median": 0,
+                  "min": 0,
+                  "n": 11,
+                  "p95": 0
+                }
+              }
+            },
+            "mode": "remoteAuthoritative",
+            "samples": [
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.03562500001863,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 284.8831249999348,
+                "openMs": 284.4913339999039,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 35.974415999953635,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 293.9716250000056,
+                "openMs": 292.09499999997206,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.34158300003037,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 282.5419170000823,
+                "openMs": 282.12837500008754,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 34.89950000005774,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 280.8810839999933,
+                "openMs": 280.5128749998985,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 37.859167000046,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 293.42829199996777,
+                "openMs": 293.08595799992327,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 35.23058299999684,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 280.487000000081,
+                "openMs": 280.1341670000693,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 35.56729100004304,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 285.2222919999622,
+                "openMs": 284.84404200001154,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.7925830000313,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 286.454458000022,
+                "openMs": 285.8839170000283,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 35.91270900005475,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 283.0199590000557,
+                "openMs": 282.6687089999905,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.60633300000336,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 309.6312499999767,
+                "openMs": 309.29979199997615,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 38.90608300000895,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 10,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 10
+                  }
+                },
+                "ms": 294.7208330000285,
+                "openMs": 294.314916000003,
+                "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+                "rowCount": 100
+              }
+            ],
+            "prime": {
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 93.28987500001676,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "gitByCommand": {
+                "init": 1,
+                "for-each-ref": 2,
+                "rev-parse": 4,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2,
+                "update-ref": 2
+              },
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 10,
+                "source": "journal",
+                "replayed": {
+                  "from": 1,
+                  "through": 10
+                }
+              },
+              "ms": 348.9660000000149,
+              "openMs": 348.1825419999659,
+              "revision": "80f88d9398b4c5c6a699c872add32b32120a6e59",
+              "rowCount": 100
+            },
+            "summary": {
+              "local": {
+                "max": 13,
+                "mean": 13,
+                "median": 13,
+                "min": 13,
+                "n": 11,
+                "p95": 13
+              },
+              "ms": {
+                "max": 309.6312499999767,
+                "mean": 288.6583486363736,
+                "median": 285.2222919999622,
+                "min": 280.487000000081,
+                "n": 11,
+                "p95": 309.6312499999767
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 11,
+                "p95": 1
+              },
+              "networkMs": {
+                "max": 38.90608300000895,
+                "mean": 36.3750793636586,
+                "median": 36.03562500001863,
+                "min": 34.89950000005774,
+                "n": 11,
+                "p95": 38.90608300000895
+              },
+              "n": 11
+            }
+          }
+        },
+        "profile": {
+          "id": "p1-small",
+          "commits": 10,
+          "description": "100 rows, 10 commits: smallest realistic database; isolates fixed per-request cost.",
+          "rows": 100
+        }
+      },
+      {
+        "audit": {
+          "checks": [
+            {
+              "name": "every sample opened the fixture commit",
+              "ok": true
+            },
+            {
+              "name": "same rows on both sides (sha256 of SELECT * ORDER BY id)",
+              "ok": true
+            },
+            {
+              "name": "no open changed its ref (still the snapshot-free fixture commit)",
+              "ok": true
+            },
+            {
+              "name": "Phase 3 replayed the whole journal, no visible snapshot",
+              "ok": true
+            },
+            {
+              "name": "Phase 3 cache-only opens ran no network process",
+              "ok": true
+            },
+            {
+              "name": "warm opens ran exactly one fetch and no push",
+              "ok": true
+            }
+          ],
+          "digests": {
+            "sync": {
+              "rows": 10000,
+              "sha256": "d2d36b518f5136f2411449a0db7f75b611d6cc3d74fdb3dea3a2948d39fec66b"
+            },
+            "remoteAuthoritative": {
+              "rows": 10000,
+              "sha256": "d2d36b518f5136f2411449a0db7f75b611d6cc3d74fdb3dea3a2948d39fec66b"
+            }
+          },
+          "passed": true,
+          "tips": {
+            "sync": {
+              "rest": null,
+              "sha": "3571953d30c988bc5e66b4075a4016d63184aa20"
+            },
+            "remoteAuthoritative": {
+              "rest": null,
+              "sha": "3571953d30c988bc5e66b4075a4016d63184aa20"
+            }
+          }
+        },
+        "branches": {
+          "sync": "ra/replay/p2-rows/sync",
+          "remoteAuthoritative": "ra/replay/p2-rows/remoteAuthoritative"
+        },
+        "definition": {
+          "method": "#7 replay open (warm reader cache primed once, a new store per sample, GitDb.open then COUNT(*)), on refs whose every commit holds only the journal and manifest, so no store method is intercepted",
+          "order": "modes rotated per sample; Phase 3 cache-only open after each pair",
+          "snapshotPolicy": {
+            "open": {
+              "mode": "everyMutation"
+            },
+            "seed": {
+              "mode": "interval",
+              "mutations": 1000000000
+            }
+          }
+        },
+        "fixture": {
+          "commitCount": 100,
+          "commitSha": "3571953d30c988bc5e66b4075a4016d63184aa20",
+          "manifestSequence": 100,
+          "seedMs": 8534.185334000038,
+          "statements": 100,
+          "journalSegments": 100,
+          "pathsInHistory": 101,
+          "snapshotFree": true,
+          "source": "#3 commit plan, never-snapshot seed policy (as #23), one commit per mutation",
+          "tree": "bad9b1e9cecf3e87201ed71ba36a5c67c29d1d3f"
+        },
+        "modes": {
+          "sync": {
+            "cachedOpen": {
+              "samples": []
+            },
+            "mode": "sync",
+            "samples": [
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 34.75770800001919,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 798.7556249999907,
+                "openMs": 795.48675000004,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 38.257042000070214,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 845.4284169999883,
+                "openMs": 844.7224169999827,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.118292000028305,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 805.2477079998935,
+                "openMs": 804.7122079998953,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.012291999999434,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 808.5644590000156,
+                "openMs": 808.031874999986,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.60720899992157,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 807.8860829999903,
+                "openMs": 807.3466659999685,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.481874999939464,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 822.4433750000317,
+                "openMs": 821.7659170000115,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.93999999994412,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 824.9582079999382,
+                "openMs": 824.4276669999817,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 37.1464589999523,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 821.9019170000684,
+                "openMs": 821.2196669999976,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 33.76495799992699,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 830.9142909999937,
+                "openMs": 830.3988329999847,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 44.62424999999348,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 887.6252089999616,
+                "openMs": 886.7905000000028,
+                "revision": null,
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.32733300002292,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 842.7639169999165,
+                "openMs": 842.2277079999913,
+                "revision": null,
+                "rowCount": 10000
+              }
+            ],
+            "prime": {
+              "git": {
+                "fetches": 1,
+                "local": 7,
+                "network": 1,
+                "networkMs": 57.11670899996534,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "gitByCommand": {
+                "init": 1,
+                "rev-parse": 3,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "materialization": null,
+              "ms": 831.5164160000859,
+              "openMs": 828.2166660000803,
+              "revision": null,
+              "rowCount": 10000
+            },
+            "summary": {
+              "local": {
+                "max": 7,
+                "mean": 7,
+                "median": 7,
+                "min": 7,
+                "n": 11,
+                "p95": 7
+              },
+              "ms": {
+                "max": 887.6252089999616,
+                "mean": 826.9535644545263,
+                "median": 822.4433750000317,
+                "min": 798.7556249999907,
+                "n": 11,
+                "p95": 887.6252089999616
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 11,
+                "p95": 1
+              },
+              "networkMs": {
+                "max": 44.62424999999348,
+                "mean": 36.821583454528906,
+                "median": 36.481874999939464,
+                "min": 33.76495799992699,
+                "n": 11,
+                "p95": 44.62424999999348
+              },
+              "n": 11
+            }
+          },
+          "remoteAuthoritative": {
+            "cachedOpen": {
+              "samples": [
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 821.5946249999106,
+                  "openMs": 821.0027919999557,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 857.5090420000488,
+                  "openMs": 856.8492079999996,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 826.0718750000233,
+                  "openMs": 825.4882920000236,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 826.5927919999231,
+                  "openMs": 825.9166669999249,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 839.5417920000618,
+                  "openMs": 838.9326669999864,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 845.3105000000214,
+                  "openMs": 844.7184170000255,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 845.5311249999795,
+                  "openMs": 844.854791999911,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 852.4052920000395,
+                  "openMs": 851.6801670000423,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 846.7837079999736,
+                  "openMs": 846.126958000008,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 875.6791669999948,
+                  "openMs": 874.9427079999587,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 100,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 100
+                    }
+                  },
+                  "ms": 972.2100830000127,
+                  "openMs": 971.5952080000425,
+                  "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                  "rowCount": 10000
+                }
+              ],
+              "summary": {
+                "local": {
+                  "max": 10,
+                  "mean": 10,
+                  "median": 10,
+                  "min": 10,
+                  "n": 11,
+                  "p95": 10
+                },
+                "ms": {
+                  "max": 972.2100830000127,
+                  "mean": 855.3845455454535,
+                  "median": 845.5311249999795,
+                  "min": 821.5946249999106,
+                  "n": 11,
+                  "p95": 972.2100830000127
+                },
+                "n": 11,
+                "network": {
+                  "max": 0,
+                  "mean": 0,
+                  "median": 0,
+                  "min": 0,
+                  "n": 11,
+                  "p95": 0
+                }
+              }
+            },
+            "mode": "remoteAuthoritative",
+            "samples": [
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 38.522624999983236,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 902.4120409999741,
+                "openMs": 901.8379580000183,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 34.647750000003725,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 903.4631249998929,
+                "openMs": 902.7119579999708,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 34.634250000002794,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 918.4273749999702,
+                "openMs": 917.8221249999478,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 34.23341700003948,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 916.0753329999279,
+                "openMs": 915.404666999937,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 37.11966699990444,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 923.7990419999696,
+                "openMs": 923.2031669999706,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 38.14587499992922,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 967.9597500000382,
+                "openMs": 967.2667920000385,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 34.90533400001004,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 947.3552080000518,
+                "openMs": 946.7307499999879,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 37.648500000010245,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 990.3382080000592,
+                "openMs": 989.50245800009,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 38.32220900000539,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 935.0091249999823,
+                "openMs": 934.2958329999819,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 37.39549999998417,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 963.4982910000253,
+                "openMs": 962.6922499999637,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 37.74699999997392,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 100,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 100
+                  }
+                },
+                "ms": 968.6454169999342,
+                "openMs": 968.0582079999149,
+                "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+                "rowCount": 10000
+              }
+            ],
+            "prime": {
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 57.70245900005102,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "gitByCommand": {
+                "init": 1,
+                "for-each-ref": 2,
+                "rev-parse": 4,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2,
+                "update-ref": 2
+              },
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 100,
+                "source": "journal",
+                "replayed": {
+                  "from": 1,
+                  "through": 100
+                }
+              },
+              "ms": 932.4799160000402,
+              "openMs": 931.7551659999881,
+              "revision": "3571953d30c988bc5e66b4075a4016d63184aa20",
+              "rowCount": 10000
+            },
+            "summary": {
+              "local": {
+                "max": 13,
+                "mean": 13,
+                "median": 13,
+                "min": 13,
+                "n": 11,
+                "p95": 13
+              },
+              "ms": {
+                "max": 990.3382080000592,
+                "mean": 939.7257195454387,
+                "median": 935.0091249999823,
+                "min": 902.4120409999741,
+                "n": 11,
+                "p95": 990.3382080000592
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 11,
+                "p95": 1
+              },
+              "networkMs": {
+                "max": 38.522624999983236,
+                "mean": 36.66564790907697,
+                "median": 37.39549999998417,
+                "min": 34.23341700003948,
+                "n": 11,
+                "p95": 38.522624999983236
+              },
+              "n": 11
+            }
+          }
+        },
+        "profile": {
+          "id": "p2-rows",
+          "commits": 100,
+          "description": "10,000 rows, 100 commits: row-count scaling; snapshot stays below the 1 MB contents-API inline limit.",
+          "rows": 10000
+        }
+      },
+      {
+        "audit": {
+          "checks": [
+            {
+              "name": "every sample opened the fixture commit",
+              "ok": true
+            },
+            {
+              "name": "same rows on both sides (sha256 of SELECT * ORDER BY id)",
+              "ok": true
+            },
+            {
+              "name": "no open changed its ref (still the snapshot-free fixture commit)",
+              "ok": true
+            },
+            {
+              "name": "Phase 3 replayed the whole journal, no visible snapshot",
+              "ok": true
+            },
+            {
+              "name": "Phase 3 cache-only opens ran no network process",
+              "ok": true
+            },
+            {
+              "name": "warm opens ran exactly one fetch and no push",
+              "ok": true
+            }
+          ],
+          "digests": {
+            "sync": {
+              "rows": 100,
+              "sha256": "abdd87742bc3dc2262b52bbca2b16cfe1091bb15c09ac1918f1b140b459b32b0"
+            },
+            "remoteAuthoritative": {
+              "rows": 100,
+              "sha256": "abdd87742bc3dc2262b52bbca2b16cfe1091bb15c09ac1918f1b140b459b32b0"
+            }
+          },
+          "passed": true,
+          "tips": {
+            "sync": {
+              "rest": null,
+              "sha": "c7291eb2a620e57849ec50e7d10cb2023afefc35"
+            },
+            "remoteAuthoritative": {
+              "rest": null,
+              "sha": "c7291eb2a620e57849ec50e7d10cb2023afefc35"
+            }
+          }
+        },
+        "branches": {
+          "sync": "ra/replay/p3-history/sync",
+          "remoteAuthoritative": "ra/replay/p3-history/remoteAuthoritative"
+        },
+        "definition": {
+          "method": "#7 replay open (warm reader cache primed once, a new store per sample, GitDb.open then COUNT(*)), on refs whose every commit holds only the journal and manifest, so no store method is intercepted",
+          "order": "modes rotated per sample; Phase 3 cache-only open after each pair",
+          "snapshotPolicy": {
+            "open": {
+              "mode": "everyMutation"
+            },
+            "seed": {
+              "mode": "interval",
+              "mutations": 1000000000
+            }
+          }
+        },
+        "fixture": {
+          "commitCount": 1000,
+          "commitSha": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+          "manifestSequence": 1000,
+          "seedMs": 78126.46649999998,
+          "statements": 1000,
+          "journalSegments": 1000,
+          "pathsInHistory": 1001,
+          "snapshotFree": true,
+          "source": "#3 commit plan, never-snapshot seed policy (as #23), one commit per mutation",
+          "tree": "1a531ade13381f82ee685c6e0947fe4841db930c"
+        },
+        "modes": {
+          "sync": {
+            "cachedOpen": {
+              "samples": []
+            },
+            "mode": "sync",
+            "samples": [
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.144833000027575,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 284.0677920000162,
+                "openMs": 283.7518750000745,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 38.64004199998453,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 277.22508300002664,
+                "openMs": 277.02679200004786,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 34.07933400000911,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 274.0341250000056,
+                "openMs": 273.85291699995287,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.118791999993846,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 270.59204100002535,
+                "openMs": 270.40816600003745,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 36.43754199997056,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 283.78149999992456,
+                "openMs": 283.5414999999339,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 44.324666999978945,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 306.38395799999125,
+                "openMs": 306.1972079999978,
+                "revision": null,
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 7,
+                  "network": 1,
+                  "networkMs": 35.60395799996331,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 4,
+                  "fetch": 1,
+                  "ls-tree": 1,
+                  "cat-file": 2
+                },
+                "materialization": null,
+                "ms": 291.4507910000393,
+                "openMs": 291.25116600003093,
+                "revision": null,
+                "rowCount": 100
+              }
+            ],
+            "prime": {
+              "git": {
+                "fetches": 1,
+                "local": 7,
+                "network": 1,
+                "networkMs": 147.7058749999851,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "gitByCommand": {
+                "init": 1,
+                "rev-parse": 3,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "materialization": null,
+              "ms": 423.69691599998623,
+              "openMs": 423.51049999997485,
+              "revision": null,
+              "rowCount": 100
+            },
+            "summary": {
+              "local": {
+                "max": 7,
+                "mean": 7,
+                "median": 7,
+                "min": 7,
+                "n": 7,
+                "p95": 7
+              },
+              "ms": {
+                "max": 306.38395799999125,
+                "mean": 283.933612857147,
+                "median": 283.78149999992456,
+                "min": 270.59204100002535,
+                "n": 7,
+                "p95": 306.38395799999125
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 7,
+                "p95": 1
+              },
+              "networkMs": {
+                "max": 44.324666999978945,
+                "mean": 37.04988114284684,
+                "median": 35.60395799996331,
+                "min": 34.07933400000911,
+                "n": 7,
+                "p95": 44.324666999978945
+              },
+              "n": 7
+            }
+          },
+          "remoteAuthoritative": {
+            "cachedOpen": {
+              "samples": [
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 309.72808400006033,
+                  "openMs": 309.373709000065,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 305.8275409999769,
+                  "openMs": 305.47950000001583,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 293.7351669999771,
+                  "openMs": 293.34525000001304,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 301.69491600000765,
+                  "openMs": 301.15554099995643,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 289.1378749998985,
+                  "openMs": 288.80637499992736,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 310.62879099999554,
+                  "openMs": 310.2695829999866,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                },
+                {
+                  "git": {
+                    "fetches": 0,
+                    "local": 10,
+                    "network": 0,
+                    "networkMs": 0,
+                    "pushes": 0,
+                    "pushesOk": 0
+                  },
+                  "gitByCommand": {
+                    "rev-parse": 6,
+                    "for-each-ref": 1,
+                    "ls-tree": 1,
+                    "cat-file": 2
+                  },
+                  "materialization": {
+                    "kind": "full",
+                    "replayedMutations": 1000,
+                    "source": "journal",
+                    "replayed": {
+                      "from": 1,
+                      "through": 1000
+                    }
+                  },
+                  "ms": 322.89662499993574,
+                  "openMs": 322.56383299990557,
+                  "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                  "rowCount": 100
+                }
+              ],
+              "summary": {
+                "local": {
+                  "max": 10,
+                  "mean": 10,
+                  "median": 10,
+                  "min": 10,
+                  "n": 7,
+                  "p95": 10
+                },
+                "ms": {
+                  "max": 322.89662499993574,
+                  "mean": 304.8069998571217,
+                  "median": 305.8275409999769,
+                  "min": 289.1378749998985,
+                  "n": 7,
+                  "p95": 322.89662499993574
+                },
+                "n": 7,
+                "network": {
+                  "max": 0,
+                  "mean": 0,
+                  "median": 0,
+                  "min": 0,
+                  "n": 7,
+                  "p95": 0
+                }
+              }
+            },
+            "mode": "remoteAuthoritative",
+            "samples": [
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.76179200003389,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 398.91633399995044,
+                "openMs": 398.5757919999305,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 37.907083000056446,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 411.8174590000417,
+                "openMs": 411.48687500006054,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 35.943917000084184,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 391.2796249999665,
+                "openMs": 390.9525829999475,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.316667000064626,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 389.3586249999935,
+                "openMs": 388.98508299991954,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 36.646000000066124,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 384.08975000004284,
+                "openMs": 383.7298750000773,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 43.883207999984734,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 397.83379099995364,
+                "openMs": 397.3642080000136,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              },
+              {
+                "git": {
+                  "fetches": 1,
+                  "local": 13,
+                  "network": 1,
+                  "networkMs": 38.49095899995882,
+                  "pushes": 0,
+                  "pushesOk": 0
+                },
+                "gitByCommand": {
+                  "rev-parse": 7,
+                  "for-each-ref": 2,
+                  "ls-tree": 1,
+                  "cat-file": 2,
+                  "fetch": 1,
+                  "update-ref": 1
+                },
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 1000,
+                  "source": "journal",
+                  "replayed": {
+                    "from": 1,
+                    "through": 1000
+                  }
+                },
+                "ms": 397.9277080000611,
+                "openMs": 397.5807499999646,
+                "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+                "rowCount": 100
+              }
+            ],
+            "prime": {
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 148.4234169999836,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "gitByCommand": {
+                "init": 1,
+                "for-each-ref": 2,
+                "rev-parse": 4,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2,
+                "update-ref": 2
+              },
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 1000,
+                "source": "journal",
+                "replayed": {
+                  "from": 1,
+                  "through": 1000
+                }
+              },
+              "ms": 501.9450840000063,
+              "openMs": 501.5943340000231,
+              "revision": "c7291eb2a620e57849ec50e7d10cb2023afefc35",
+              "rowCount": 100
+            },
+            "summary": {
+              "local": {
+                "max": 13,
+                "mean": 13,
+                "median": 13,
+                "min": 13,
+                "n": 7,
+                "p95": 13
+              },
+              "ms": {
+                "max": 411.8174590000417,
+                "mean": 395.8890417142871,
+                "median": 397.83379099995364,
+                "min": 384.08975000004284,
+                "n": 7,
+                "p95": 411.8174590000417
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 7,
+                "p95": 1
+              },
+              "networkMs": {
+                "max": 43.883207999984734,
+                "mean": 37.99280371432126,
+                "median": 36.76179200003389,
+                "min": 35.943917000084184,
+                "n": 7,
+                "p95": 43.883207999984734
+              },
+              "n": 7
+            }
+          }
+        },
+        "profile": {
+          "id": "p3-history",
+          "commits": 1000,
+          "description": "100 rows, 1,000 commits: history scaling at constant row count; large manifest and replay log.",
+          "rows": 100
+        }
+      }
+    ]
+  }
+}

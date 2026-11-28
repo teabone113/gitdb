@@ -32,8 +32,10 @@ const lines = [
   "",
 ]
 
+// Harness runs carry `run`; the standalone checks (`*-lock-stress.json`,
+// `*-task-recovery.json`) are summarized after them.
 const runs = groupBy(
-  evidence,
+  evidence.filter((entry) => entry.run !== undefined),
   (entry) => `${entry.run.runId} ${entry.run.target} ${entry.run.gitBinary}`,
 )
 for (const [key, entries] of runs) {
@@ -51,6 +53,12 @@ for (const [key, entries] of runs) {
   }
   void key
 }
+for (const entry of evidence.filter((item) => item.run === undefined)) {
+  if (entry.name.endsWith("-lock-stress.json")) lockStressSection(entry)
+  else if (entry.name.endsWith("-task-recovery.json")) taskRecoverySection(entry)
+  else throw new Error(`${entry.name}: unknown evidence kind`)
+}
+
 // Exactly one newline at the end of the file (`git diff --check`).
 while (lines.at(-1) === "") lines.pop()
 await writeFile(outFile, `${lines.join("\n")}\n`)
@@ -278,6 +286,39 @@ function replaySection(entry) {
       )
     }
   }
+}
+
+function lockStressSection(entry) {
+  lines.push(`## Same-cache boundary lock stress: \`${entry.name}\``, "")
+  lines.push(entry.definition, "")
+  lines.push(
+    "| Run | Source revision | Raw Git: lock failures / attempts (by message) | `lockRefAt`: outcomes | Git race messages re-acquired by `lockRefAt` | `lockRefAt` median / p95 ms |",
+    "| ---: | --- | --- | --- | --- | --- |",
+  )
+  const list = (counts) =>
+    Object.entries(counts)
+      .map(([kind, count]) => `${count}× ${kind}`)
+      .join("; ") || "none"
+  for (const [index, run] of entry.runs.entries()) {
+    const raw = Object.values(run.rawGit.failures).reduce((sum, count) => sum + count, 0)
+    lines.push(
+      `| ${index + 1} | \`${run.fixedPath.gitHead.slice(0, 12)}\` (production \`${run.fixedPath.productionRevision.slice(0, 12)}\`) | ${raw} / ${run.rawGit.attempts} (${list(run.rawGit.failures)}) | ${list(run.fixedPath.outcomes)} | ${list(run.fixedPath.stderrByKind)} | ${run.fixedPath.medianMs} / ${run.fixedPath.p95Ms} |`,
+    )
+  }
+  lines.push("")
+}
+
+function taskRecoverySection(entry) {
+  lines.push(`## Task workload outcome attribution: \`${entry.name}\``, "")
+  lines.push(
+    `Harness revision \`${entry.gitHead.slice(0, 12)}\`, ${entry.git}; real \`task-worker.mjs\` processes on a temporary bare remote. ${entry.passed ? "All checks passed." : "**Checks failed.**"}`,
+    "",
+  )
+  lines.push("| Scenario | Check | Result |", "| --- | --- | --- |")
+  for (const check of entry.checks) {
+    lines.push(`| ${check.scenario} | ${check.name} | ${check.ok ? "pass" : "**FAIL**"} |`)
+  }
+  lines.push("")
 }
 
 // Recomputed from the raw worker reports and audits, so the table never

@@ -9,7 +9,7 @@ for definitions, comparisons and limitations.
 
 ## Run 20261128T2035Z: local, git (PATH)
 
-Harness revision `023844b449d0`, production code matches `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: file:// bare remote (no user or system Git config). Files: `20261128T2035Z-local-gates.json`, `20261128T2035Z-local-profile-p1-small.json`, `20261128T2035Z-local-profile-p2-rows.json`, `20261128T2035Z-local-profile-p3-history.json`, `20261128T2035Z-local-profile-p4-large-probe.json`, `20261128T2035Z-local-tasks.json`.
+Harness revision `023844b449d0`, production code matches the reviewed base `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: file:// bare remote (no user or system Git config). Files: `20261128T2035Z-local-gates.json`, `20261128T2035Z-local-profile-p1-small.json`, `20261128T2035Z-local-profile-p2-rows.json`, `20261128T2035Z-local-profile-p3-history.json`, `20261128T2035Z-local-profile-p4-large-probe.json`, `20261128T2035Z-local-tasks.json`.
 
 ### Release gates: 8/8 passed
 
@@ -266,16 +266,16 @@ Fixture `46b81a8bb44e` (seeded locally with the #3 commit plan), snapshot policy
 
 Throughput counts only writes that were confirmed to the worker **and** found in the committed state. Conflict rate = conflicts / write attempts.
 
-| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s | Attempts | Conflict rate | Indeterminate | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
-| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| sameRef | 1 | 1 | separate | 2 | 4 | 5,039 | 0.79 | 0.40 | 4 | 0.0% | 0 | 0 | 0 | yes | 2/2 |
-| independent | 1 | 1 | separate | 2 | 4 | 5,156 | 0.78 | 0.39 | 4 | 0.0% | 0 | 0 | 0 | yes | 2/2 |
-| sameRef | 4 | 1 | separate | 8 | 16 | 22,642 | 0.71 | 0.35 | 58 | 72.4% | 0 | 0 | 0 | yes | 8/8 |
-| sameRef | 4 | 1 | shared | 8 | 16 | 26,732 | 0.60 | 0.30 | 57 | 70.2% | 0 | 1 (1× GitDbStorageError) | 5× refresh: GitDbPublicationPendingError | yes | 8/8 |
-| independent | 4 | 4 | separate | 8 | 16 | 6,460 | 2.48 | 1.24 | 16 | 0.0% | 0 | 0 | 0 | yes | 8/8 |
-| sameRef | 16 | 1 | separate | 32 | 64 | 209,184 | 0.31 | 0.15 | 829 | 92.3% | 0 | 0 | 0 | yes | 32/32 |
-| sameRef | 16 | 1 | shared | 32 | 64 | 143,970 | 0.44 | 0.22 | 320 | 79.4% | 0 | 2 (2× GitDbStorageError) | 54× refresh: GitDbPublicationPendingError | yes | 32/32 |
-| independent | 16 | 16 | separate | 32 | 64 | 16,403 | 3.90 | 1.95 | 64 | 0.0% | 0 | 0 | 0 | yes | 32/32 |
+| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s (committed) | Tasks/s (confirmed) | Attempts | Conflict rate | Indeterminate (own; resolved committed / unresolved) | Refused while pending (nothing published) | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
+| sameRef | 1 | 1 | separate | 2 | 4 | 5,039 | 0.79 | 0.40 | — | 4 | 0.0% | 0 | 0 | 0 | 0 | yes | 2/2 |
+| independent | 1 | 1 | separate | 2 | 4 | 5,156 | 0.78 | 0.39 | — | 4 | 0.0% | 0 | 0 | 0 | 0 | yes | 2/2 |
+| sameRef | 4 | 1 | separate | 8 | 16 | 22,642 | 0.71 | 0.35 | — | 58 | 72.4% | 0 | 0 | 0 | 0 | yes | 8/8 |
+| sameRef | 4 | 1 | shared | 8 | 16 | 26,732 | 0.60 | 0.30 | — | 57 | 70.2% | 0 | 0 | 1 (1× GitDbStorageError) | 5× refresh: GitDbPublicationPendingError | yes | 8/8 |
+| independent | 4 | 4 | separate | 8 | 16 | 6,460 | 2.48 | 1.24 | — | 16 | 0.0% | 0 | 0 | 0 | 0 | yes | 8/8 |
+| sameRef | 16 | 1 | separate | 32 | 64 | 209,184 | 0.31 | 0.15 | — | 829 | 92.3% | 0 | 0 | 0 | 0 | yes | 32/32 |
+| sameRef | 16 | 1 | shared | 32 | 64 | 143,970 | 0.44 | 0.22 | — | 320 | 79.4% | 0 | 0 | 2 (2× GitDbStorageError) | 54× refresh: GitDbPublicationPendingError | yes | 32/32 |
+| independent | 16 | 16 | separate | 32 | 64 | 16,403 | 3.90 | 1.95 | — | 64 | 0.0% | 0 | 0 | 0 | 0 | yes | 32/32 |
 
 Latency and network operations per operation kind (median / p95 (n); network ops median / p95):
 
@@ -294,7 +294,7 @@ Audit problems: none.
 
 ## Run 20261128T2102Z: github, git (PATH)
 
-Harness revision `023844b449d0`, production code matches `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: https (one credential helper scoped to https://github.com; no user or system Git config). Files: `20261128T2102Z-github-gates.json`, `20261128T2102Z-github-profile-p1-small.json`, `20261128T2102Z-github-tasks.json`.
+Harness revision `023844b449d0`, production code matches the reviewed base `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: https (one credential helper scoped to https://github.com; no user or system Git config). Files: `20261128T2102Z-github-gates.json`, `20261128T2102Z-github-profile-p1-small.json`, `20261128T2102Z-github-tasks.json`.
 
 ### Release gates: 8/8 passed
 
@@ -471,16 +471,16 @@ Fixture `cb5b31ed4bce` (#3 baseline fixture commit (as reused by #7 and #20)), s
 
 Throughput counts only writes that were confirmed to the worker **and** found in the committed state. Conflict rate = conflicts / write attempts.
 
-| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s | Attempts | Conflict rate | Indeterminate | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
-| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| sameRef | 1 | 1 | separate | 1 | 2 | 8,666 | 0.23 | 0.12 | 2 | 0.0% | 0 | 0 | 0 | yes | 1/1 |
-| independent | 1 | 1 | separate | 1 | 2 | 9,324 | 0.21 | 0.11 | 2 | 0.0% | 0 | 0 | 0 | yes | 1/1 |
-| sameRef | 4 | 1 | separate | 4 | 8 | 31,550 | 0.25 | 0.13 | 29 | 72.4% | 0 | 0 | 0 | yes | 4/4 |
-| sameRef | 4 | 1 | shared | 4 | 8 | 35,007 | 0.23 | 0.11 | 16 | 50.0% | 0 | 0 | 1× refresh: GitDbPublicationPendingError | yes | 4/4 |
-| independent | 4 | 4 | separate | 4 | 8 | 9,133 | 0.88 | 0.44 | 8 | 0.0% | 0 | 0 | 0 | yes | 4/4 |
-| sameRef | 16 | 1 | separate | 16 | 32 | 119,286 | 0.27 | 0.13 | 312 | 89.7% | 0 | 0 | 0 | yes | 16/16 |
-| sameRef | 16 | 1 | shared | 16 | 32 | 170,900 | 0.19 | 0.09 | 94 | 56.4% | 0 | 9 (8× NativeGitModeConflictError, 1× GitDbStorageError) | 34× refresh: GitDbPublicationPendingError | yes | 16/16 |
-| independent | 16 | 16 | separate | 16 | 32 | 16,411 | 1.95 | 0.97 | 36 | 0.0% | 0 | 4 (4× GitDbPublicationRejectedError) | 0 | yes | 16/16 |
+| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s (committed) | Tasks/s (confirmed) | Attempts | Conflict rate | Indeterminate (own; resolved committed / unresolved) | Refused while pending (nothing published) | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
+| sameRef | 1 | 1 | separate | 1 | 2 | 8,666 | 0.23 | 0.12 | — | 2 | 0.0% | 0 | 0 | 0 | 0 | yes | 1/1 |
+| independent | 1 | 1 | separate | 1 | 2 | 9,324 | 0.21 | 0.11 | — | 2 | 0.0% | 0 | 0 | 0 | 0 | yes | 1/1 |
+| sameRef | 4 | 1 | separate | 4 | 8 | 31,550 | 0.25 | 0.13 | — | 29 | 72.4% | 0 | 0 | 0 | 0 | yes | 4/4 |
+| sameRef | 4 | 1 | shared | 4 | 8 | 35,007 | 0.23 | 0.11 | — | 16 | 50.0% | 0 | 0 | 0 | 1× refresh: GitDbPublicationPendingError | yes | 4/4 |
+| independent | 4 | 4 | separate | 4 | 8 | 9,133 | 0.88 | 0.44 | — | 8 | 0.0% | 0 | 0 | 0 | 0 | yes | 4/4 |
+| sameRef | 16 | 1 | separate | 16 | 32 | 119,286 | 0.27 | 0.13 | — | 312 | 89.7% | 0 | 0 | 0 | 0 | yes | 16/16 |
+| sameRef | 16 | 1 | shared | 16 | 32 | 170,900 | 0.19 | 0.09 | — | 94 | 56.4% | 0 | 0 | 9 (8× NativeGitModeConflictError, 1× GitDbStorageError) | 34× refresh: GitDbPublicationPendingError | yes | 16/16 |
+| independent | 16 | 16 | separate | 16 | 32 | 16,411 | 1.95 | 0.97 | — | 36 | 0.0% | 0 | 0 | 4 (4× GitDbPublicationRejectedError) | 0 | yes | 16/16 |
 
 Latency and network operations per operation kind (median / p95 (n); network ops median / p95):
 
@@ -499,7 +499,7 @@ Audit problems: none.
 
 ## Run 20261128T2133Z: github, git (PATH)
 
-Harness revision `023844b449d0`, production code matches `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: https (one credential helper scoped to https://github.com; no user or system Git config). Files: `20261128T2133Z-github-profile-p2-rows.json`, `20261128T2133Z-github-profile-p3-history.json`, `20261128T2133Z-github-profile-p4-large-probe.json`.
+Harness revision `023844b449d0`, production code matches the reviewed base `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: https (one credential helper scoped to https://github.com; no user or system Git config). Files: `20261128T2133Z-github-profile-p2-rows.json`, `20261128T2133Z-github-profile-p3-history.json`, `20261128T2133Z-github-profile-p4-large-probe.json`.
 
 ### Profile p2-rows (10000 rows, 100 commits)
 
@@ -583,22 +583,22 @@ Fixture `9f2838469552` (#3 baseline fixture commit (as reused by #7 and #20)), s
 
 ## Run 20261128T2156Z: local, git (PATH)
 
-Harness revision `023844b449d0`, production code matches `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: file:// bare remote (no user or system Git config). Files: `20261128T2156Z-local-tasks.json`.
+Harness revision `023844b449d0`, production code matches the reviewed base `023844b`: true. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: file:// bare remote (no user or system Git config). Files: `20261128T2156Z-local-tasks.json`.
 
 ### Coordination workload (refresh → read → claim → complete)
 
 Throughput counts only writes that were confirmed to the worker **and** found in the committed state. Conflict rate = conflicts / write attempts.
 
-| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s | Attempts | Conflict rate | Indeterminate | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
-| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| sameRef | 1 | 1 | separate | 1 | 2 | 3,427 | 0.58 | 0.29 | 2 | 0.0% | 0 | 0 | 0 | yes | 1/1 |
-| independent | 1 | 1 | separate | 1 | 2 | 3,139 | 0.64 | 0.32 | 2 | 0.0% | 0 | 0 | 0 | yes | 1/1 |
-| sameRef | 4 | 1 | separate | 4 | 8 | 16,426 | 0.49 | 0.24 | 29 | 72.4% | 0 | 0 | 0 | yes | 4/4 |
-| sameRef | 4 | 1 | shared | 4 | 8 | 15,186 | 0.53 | 0.26 | 24 | 66.7% | 0 | 0 | 1× refresh: GitDbPublicationPendingError | yes | 4/4 |
-| independent | 4 | 4 | separate | 4 | 8 | 3,830 | 2.09 | 1.04 | 8 | 0.0% | 0 | 0 | 0 | yes | 4/4 |
-| sameRef | 16 | 1 | separate | 16 | 32 | 126,569 | 0.25 | 0.13 | 366 | 91.3% | 0 | 0 | 0 | yes | 16/16 |
-| sameRef | 16 | 1 | shared | 16 | 32 | 79,387 | 0.40 | 0.20 | 152 | 78.3% | 0 | 1 (1× GitDbStorageError) | 28× refresh: GitDbPublicationPendingError | yes | 16/16 |
-| independent | 16 | 16 | separate | 16 | 32 | 11,112 | 2.88 | 1.44 | 32 | 0.0% | 0 | 0 | 0 | yes | 16/16 |
+| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s (committed) | Tasks/s (confirmed) | Attempts | Conflict rate | Indeterminate (own; resolved committed / unresolved) | Refused while pending (nothing published) | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
+| sameRef | 1 | 1 | separate | 1 | 2 | 3,427 | 0.58 | 0.29 | — | 2 | 0.0% | 0 | 0 | 0 | 0 | yes | 1/1 |
+| independent | 1 | 1 | separate | 1 | 2 | 3,139 | 0.64 | 0.32 | — | 2 | 0.0% | 0 | 0 | 0 | 0 | yes | 1/1 |
+| sameRef | 4 | 1 | separate | 4 | 8 | 16,426 | 0.49 | 0.24 | — | 29 | 72.4% | 0 | 0 | 0 | 0 | yes | 4/4 |
+| sameRef | 4 | 1 | shared | 4 | 8 | 15,186 | 0.53 | 0.26 | — | 24 | 66.7% | 0 | 0 | 0 | 1× refresh: GitDbPublicationPendingError | yes | 4/4 |
+| independent | 4 | 4 | separate | 4 | 8 | 3,830 | 2.09 | 1.04 | — | 8 | 0.0% | 0 | 0 | 0 | 0 | yes | 4/4 |
+| sameRef | 16 | 1 | separate | 16 | 32 | 126,569 | 0.25 | 0.13 | — | 366 | 91.3% | 0 | 0 | 0 | 0 | yes | 16/16 |
+| sameRef | 16 | 1 | shared | 16 | 32 | 79,387 | 0.40 | 0.20 | — | 152 | 78.3% | 0 | 0 | 1 (1× GitDbStorageError) | 28× refresh: GitDbPublicationPendingError | yes | 16/16 |
+| independent | 16 | 16 | separate | 16 | 32 | 11,112 | 2.88 | 1.44 | — | 32 | 0.0% | 0 | 0 | 0 | 0 | yes | 16/16 |
 
 Latency and network operations per operation kind (median / p95 (n); network ops median / p95):
 
@@ -615,3 +615,393 @@ Latency and network operations per operation kind (median / p95 (n); network ops
 
 Audit problems: none.
 
+## Run 20261128T2259Z: local, git (PATH)
+
+Harness revision `33da9f736461`, production code `bce47680d1c7`, production code matches the reviewed base `023844b`: false. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: file:// bare remote (no user or system Git config). Files: `20261128T2259Z-local-gates.json`, `20261128T2259Z-local-replay.json`, `20261128T2259Z-local-tasks.json`.
+
+### Release gates: 8/8 passed
+
+Task seed `074571d381cb` on `ra/seed/tasks` (p1 fixture `a5df9d4853de` + task tables, 32 tasks).
+
+| Gate | Result | Checks | Time |
+| --- | --- | ---: | ---: |
+| `exact-base-success-and-atomic-snapshot` | pass | 11/11 | 3,773 |
+| `contention-separate-caches` | pass | 21/21 | 5,267 |
+| `contention-shared-caches` | pass | 20/20 | 5,562 |
+| `unknown-observation` | pass | 6/6 | 6,042 |
+| `newer-revision-and-failed-refresh` | pass | 8/8 | 9,304 |
+| `cached-open-no-network` | pass | 4/4 | 2,445 |
+| `conditional-initialization` | pass | 8/8 | 1,620 |
+| `restart-safe-resolution` | pass | 17/17 | 6,956 |
+
+<details><summary>Every check</summary>
+
+**exact-base-success-and-atomic-snapshot**: An uncontended conditional claim publishes one commit on exactly the installed revision with one push and zero other network operations; the due visible snapshot is in that same commit; an independent cold open restores it.
+
+- ✓ open serves the seed revision
+- ✓ claim confirmed
+- ✓ exactly one network operation: one push, zero fetches
+- ✓ materialization published
+- ✓ remote tip is the published revision
+- ✓ one commit, no merge, on the seed
+- ✓ parent is exactly the installed base
+- ✓ journal segment, manifest and snapshot in one commit
+- ✓ snapshot checkpoint at the manifest sequence
+- ✓ independent cold open restores that checkpoint
+- ✓ committed claim
+
+**contention-separate-caches**: Two independent processes (separate caches) claim the same pending task from the same revision. Exactly one is confirmed; the loser gets a typed conflict with the verified observation, refreshes its existing handle, re-reads, re-evaluates (declines) and explicitly claims another task, with no callback replay and no duplicate claim.
+
+- ✓ separate-1 opens the seed
+- ✓ separate-1 reads task-000 pending
+- ✓ separate-2 opens the seed
+- ✓ separate-2 reads task-000 pending
+- ✓ exactly one confirmed claim
+- ✓ winner's revision is the remote tip
+- ✓ winner: one push, zero fetches
+- ✓ loser: typed conflict naming the ref, expected base and verified observation
+- ✓ loser: one push and one observation fetch
+- ✓ loser handle keeps the base
+- ✓ loser refreshes its existing handle to the observed winner
+- ✓ incremental refresh replays one mutation batch
+- ✓ refresh: one fetch, no push
+- ✓ re-read sees the winner's claim
+- ✓ the loser's callback ran once (no implicit replay)
+- ✓ re-evaluated claim of the taken task publishes nothing
+- ✓ explicit new claim of another task is confirmed with one push
+- ✓ remote gained exactly two linear commits
+- ✓ committed state: one claim per task, by the confirmed claimant
+- ✓ cache c-separate-1.git: no staging refs, index files, locks or pending records
+- ✓ cache c-separate-2.git: no staging refs, index files, locks or pending records
+
+**contention-shared-caches**: Two independent processes (shared caches) claim the same pending task from the same revision. Exactly one is confirmed; the loser gets a typed conflict with the verified observation, refreshes its existing handle, re-reads, re-evaluates (declines) and explicitly claims another task, with no callback replay and no duplicate claim.
+
+- ✓ shared-1 opens the seed
+- ✓ shared-1 reads task-000 pending
+- ✓ shared-2 opens the seed
+- ✓ shared-2 reads task-000 pending
+- ✓ exactly one confirmed claim
+- ✓ winner's revision is the remote tip
+- ✓ winner: one push, zero fetches
+- ✓ loser: typed conflict naming the ref, expected base and verified observation
+- ✓ loser: one push and one observation fetch
+- ✓ loser handle keeps the base
+- ✓ loser refreshes its existing handle to the observed winner
+- ✓ incremental refresh replays one mutation batch
+- ✓ refresh: one fetch, no push
+- ✓ re-read sees the winner's claim
+- ✓ the loser's callback ran once (no implicit replay)
+- ✓ re-evaluated claim of the taken task publishes nothing
+- ✓ explicit new claim of another task is confirmed with one push
+- ✓ remote gained exactly two linear commits
+- ✓ committed state: one claim per task, by the confirmed claimant
+- ✓ cache c-shared.git: no staging refs, index files, locks or pending records
+
+**unknown-observation**: A stale write whose post-rejection fetch fails reports the observation as unknown (with a reason), leaves the handle on its revision, and a later refresh installs the verified winner.
+
+- ✓ competitor confirmed
+- ✓ typed conflict with observed.status unknown
+- ✓ one push, one failed observation fetch
+- ✓ handle keeps its revision
+- ✓ refresh installs the verified winner
+- ✓ one claim committed
+
+**newer-revision-and-failed-refresh**: refresh({ target }) installs the newer verified revision that contains the observed one (newerThanRequested); a refresh whose fetch fails leaves the revision, rows and the cache's confirmed revision unchanged; the next refresh succeeds.
+
+- ✓ conflict observed the first winner
+- ✓ the ref advanced again
+- ✓ installs the newer verified revision and says so
+- ✓ the refresh fails
+- ✓ the handle keeps the previous revision
+- ✓ rows are unchanged
+- ✓ cache's confirmed revision unchanged
+- ✓ the next refresh installs the new tip
+
+**cached-open-no-network**: freshness: cached opens the cache's confirmed revision with zero network operations, also while every fetch fails; a validating open then fails without changing it.
+
+- ✓ cached open serves the confirmed revision
+- ✓ zero Git network operations
+- ✓ validating open fails while unreachable
+- ✓ confirmed revision unchanged
+
+**conditional-initialization**: Two independent processes open an absent ref with initialize: ifMissing. One create-only publication wins; the loser gets a typed conflict and installs nothing; reopening validates and serves the winner without writing; cached + ifMissing is refused before any Git operation.
+
+- ✓ ref absent before the run (REST and Git transport)
+- ✓ exactly one initialization
+- ✓ winner serves the published root
+- ✓ winner: one push
+- ✓ loser: typed conflict on a create-only lease
+- ✓ loser reopens the winner without writing
+- ✓ cached + ifMissing refused with no Git process
+- ✓ one root commit holding only the manifest
+
+**restart-safe-resolution**: A writer process is killed (SIGKILL) right after the remote accepted its push. Independent processes on the same persistent cache see one pending attempt with the exact identity, serve the last confirmed revision without network, refuse writes and refreshes, settle it committed from the remote tip, idempotently, and never apply the logical write twice.
+
+- ✓ the writer was killed after its push was accepted
+- ✓ the remote holds exactly one new commit
+- ✓ the cache did not confirm the candidate
+- ✓ one pending attempt with the exact identity
+- ✓ the candidate commit carries the attempt id
+- ✓ open serves the last confirmed revision without network
+- ✓ writes refused while pending, before any push
+- ✓ refresh refused while pending
+- ✓ settled committed from the remote tip, by exact identity
+- ✓ repeated resolution (another process, retry requested) returns the identical outcome without pushing
+- ✓ nothing pending afterwards
+- ✓ the cache confirmed exactly the candidate
+- ✓ refresh installs the landed candidate
+- ✓ the next write is an ordinary exact-base write
+- ✓ the logical write landed exactly once
+- ✓ no pending record left; settled records kept; no lock, index or violation
+- ✓ only the killed writer's candidate staging ref is left, at the landed candidate
+
+</details>
+
+### Replay open on journal-only refs (#7 workload)
+
+Every commit of each ref holds only the journal and manifest (#3 commit plan, never-snapshot seed policy), so both sides replay the whole journal through the ordinary open; no store method is intercepted. Warm reader cache primed once; a new store per sample; modes rotated.
+
+| Profile | Fixture | Segments | Mode | Open + COUNT(*) | Network ops | Network ms | Local Git | Audit |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| p1-small | `80f88d9398b4` | 10 | Phase 1 `sync` | 174.9 / 247.6 (11) | 1 / 1 | 36.2 / 38.1 | 7 / 7 | 6/6 |
+| p1-small | `80f88d9398b4` | 10 | Phase 3 `remoteAuthoritative` | 285.2 / 309.6 (11) | 1 / 1 | 36.0 / 38.9 | 13 / 13 | 6/6 |
+| p1-small | `80f88d9398b4` | 10 | Phase 3 cache-only open | 191.1 / 201.7 (11) | 0 / 0 | — | 10 / 10 | 6/6 |
+| p2-rows | `3571953d30c9` | 100 | Phase 1 `sync` | 822.4 / 887.6 (11) | 1 / 1 | 36.5 / 44.6 | 7 / 7 | 6/6 |
+| p2-rows | `3571953d30c9` | 100 | Phase 3 `remoteAuthoritative` | 935.0 / 990.3 (11) | 1 / 1 | 37.4 / 38.5 | 13 / 13 | 6/6 |
+| p2-rows | `3571953d30c9` | 100 | Phase 3 cache-only open | 845.5 / 972.2 (11) | 0 / 0 | — | 10 / 10 | 6/6 |
+| p3-history | `c7291eb2a620` | 1000 | Phase 1 `sync` | 283.8 / 306.4 (7) | 1 / 1 | 35.6 / 44.3 | 7 / 7 | 6/6 |
+| p3-history | `c7291eb2a620` | 1000 | Phase 3 `remoteAuthoritative` | 397.8 / 411.8 (7) | 1 / 1 | 36.8 / 43.9 | 13 / 13 | 6/6 |
+| p3-history | `c7291eb2a620` | 1000 | Phase 3 cache-only open | 305.8 / 322.9 (7) | 0 / 0 | — | 10 / 10 | 6/6 |
+
+### Coordination workload (refresh → read → claim → complete)
+
+Throughput counts only writes that were confirmed to the worker **and** found in the committed state. Conflict rate = conflicts / write attempts.
+
+| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s (committed) | Tasks/s (confirmed) | Attempts | Conflict rate | Indeterminate (own; resolved committed / unresolved) | Refused while pending (nothing published) | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
+| sameRef | 1 | 1 | separate | 2 | 4 | 6,176 | 0.65 | 0.32 | 0.32 | 4 | 0.0% | 0 (0 / 0) | 0 | 0 | 0 | yes | 2/2 |
+| independent | 1 | 1 | separate | 2 | 4 | 6,132 | 0.65 | 0.33 | 0.33 | 4 | 0.0% | 0 (0 / 0) | 0 | 0 | 0 | yes | 2/2 |
+| sameRef | 4 | 1 | separate | 8 | 16 | 26,270 | 0.61 | 0.30 | 0.30 | 55 | 70.9% | 0 (0 / 0) | 0 | 0 | 0 | yes | 8/8 |
+| sameRef | 4 | 1 | shared | 8 | 16 | 31,603 | 0.51 | 0.25 | 0.25 | 57 | 71.9% | 0 (0 / 0) | 0 | 0 | 4× refresh: GitDbPublicationPendingError | yes | 8/8 |
+| independent | 4 | 4 | separate | 8 | 16 | 7,326 | 2.18 | 1.09 | 1.09 | 16 | 0.0% | 0 (0 / 0) | 0 | 0 | 0 | yes | 8/8 |
+| sameRef | 16 | 1 | separate | 32 | 64 | 281,443 | 0.23 | 0.11 | 0.11 | 801 | 92.0% | 0 (0 / 0) | 0 | 0 | 0 | yes | 32/32 |
+| sameRef | 16 | 1 | shared | 32 | 64 | 184,668 | 0.35 | 0.17 | 0.17 | 332 | 80.4% | 0 (0 / 0) | 0 | 1 (1× NativeGitModeConflictError) | 40× refresh: GitDbPublicationPendingError | yes | 32/32 |
+| independent | 16 | 16 | separate | 32 | 64 | 21,569 | 2.97 | 1.48 | 1.48 | 64 | 0.0% | 0 (0 / 0) | 0 | 0 | 0 | yes | 32/32 |
+
+Latency and network operations per operation kind (median / p95 (n); network ops median / p95):
+
+| Scenario | Writers | Successful write | net | Conflict detection | net | Conflict refresh | net | Cycle refresh | net | Successes with extra network |
+| --- | ---: | ---: | --- | ---: | --- | ---: | --- | ---: | --- | ---: |
+| sameRef-separate | 1 | 1,302.7 / 1,330.5 (4) | 1 / 1 | — / — (0) | — | — / — (0) | — | 186.8 / 193.6 (5) | 1 / 1 | 0 |
+| independent-separate | 1 | 1,292.1 / 1,309.4 (4) | 1 / 1 | — / — (0) | — | — / — (0) | — | 188.0 / 195.0 (5) | 1 / 1 | 0 |
+| sameRef-separate | 4 | 1,401.8 / 1,560.6 (16) | 1 / 1 | 1,308.8 / 1,560.4 (39) | 2 / 2 | 419.6 / 495.0 (39) | 1 / 1 | 203.0 / 213.7 (20) | 1 / 1 | 0 |
+| sameRef-shared | 4 | 1,603.2 / 1,864.2 (16) | 1 / 1 | 1,628.0 / 2,742.5 (41) | 2 / 2 | 302.2 / 332.8 (41) | 1 / 1 | 203.7 / 218.3 (24) | 1 / 1 | 0 |
+| independent-separate | 4 | 1,505.5 / 1,777.9 (16) | 1 / 1 | — / — (0) | — | — / — (0) | — | 212.7 / 220.4 (20) | 1 / 1 | 0 |
+| sameRef-separate | 16 | 4,288.8 / 4,815.3 (64) | 1 / 1 | 4,012.7 / 5,073.4 (737) | 2 / 2 | 1,367.4 / 1,712.3 (737) | 1 / 1 | 655.9 / 777.5 (80) | 1 / 1 | 0 |
+| sameRef-shared | 16 | 1,858.8 / 2,913.8 (64) | 1 / 1 | 3,798.3 / 34,360.6 (267) | 2 / 2 | 363.1 / 442.3 (267) | 1 / 1 | 252.4 / 826.5 (121) | 1 / 1 | 0 |
+| independent-separate | 16 | 4,642.6 / 5,272.4 (64) | 1 / 1 | — / — (0) | — | — / — (0) | — | 622.1 / 726.5 (80) | 1 / 1 | 0 |
+
+Audit problems: none.
+
+## Run 20261128T2314Z: github, git (PATH)
+
+Harness revision `67272abce273`, production code `bce47680d1c7`, production code matches the reviewed base `023844b`: false. Apple M1 Pro, 8 cores, darwin 27.2.0, Node v22.12.0, git version 2.54.0 (Apple Git-157). Transport: https (one credential helper scoped to https://github.com; no user or system Git config). Files: `20261128T2314Z-github-gates.json`, `20261128T2314Z-github-replay.json`, `20261128T2314Z-github-tasks.json`.
+
+### Release gates: 8/8 passed
+
+Task seed `c3f7cee03038` on `gitdb-revision-aware/20261128T2314Z/seed/tasks` (p1 fixture `cb5b31ed4bce` + task tables, 32 tasks).
+
+| Gate | Result | Checks | Time |
+| --- | --- | ---: | ---: |
+| `exact-base-success-and-atomic-snapshot` | pass | 11/11 | 15,319 |
+| `contention-separate-caches` | pass | 21/21 | 20,920 |
+| `contention-shared-caches` | pass | 20/20 | 21,861 |
+| `unknown-observation` | pass | 6/6 | 18,700 |
+| `newer-revision-and-failed-refresh` | pass | 8/8 | 26,268 |
+| `cached-open-no-network` | pass | 4/4 | 8,625 |
+| `conditional-initialization` | pass | 8/8 | 9,725 |
+| `restart-safe-resolution` | pass | 17/17 | 21,837 |
+
+<details><summary>Every check</summary>
+
+**exact-base-success-and-atomic-snapshot**: An uncontended conditional claim publishes one commit on exactly the installed revision with one push and zero other network operations; the due visible snapshot is in that same commit; an independent cold open restores it.
+
+- ✓ open serves the seed revision
+- ✓ claim confirmed
+- ✓ exactly one network operation: one push, zero fetches
+- ✓ materialization published
+- ✓ remote tip is the published revision
+- ✓ one commit, no merge, on the seed
+- ✓ parent is exactly the installed base
+- ✓ journal segment, manifest and snapshot in one commit
+- ✓ snapshot checkpoint at the manifest sequence
+- ✓ independent cold open restores that checkpoint
+- ✓ committed claim
+
+**contention-separate-caches**: Two independent processes (separate caches) claim the same pending task from the same revision. Exactly one is confirmed; the loser gets a typed conflict with the verified observation, refreshes its existing handle, re-reads, re-evaluates (declines) and explicitly claims another task, with no callback replay and no duplicate claim.
+
+- ✓ separate-1 opens the seed
+- ✓ separate-1 reads task-000 pending
+- ✓ separate-2 opens the seed
+- ✓ separate-2 reads task-000 pending
+- ✓ exactly one confirmed claim
+- ✓ winner's revision is the remote tip
+- ✓ winner: one push, zero fetches
+- ✓ loser: typed conflict naming the ref, expected base and verified observation
+- ✓ loser: one push and one observation fetch
+- ✓ loser handle keeps the base
+- ✓ loser refreshes its existing handle to the observed winner
+- ✓ incremental refresh replays one mutation batch
+- ✓ refresh: one fetch, no push
+- ✓ re-read sees the winner's claim
+- ✓ the loser's callback ran once (no implicit replay)
+- ✓ re-evaluated claim of the taken task publishes nothing
+- ✓ explicit new claim of another task is confirmed with one push
+- ✓ remote gained exactly two linear commits
+- ✓ committed state: one claim per task, by the confirmed claimant
+- ✓ cache c-separate-1.git: no staging refs, index files, locks or pending records
+- ✓ cache c-separate-2.git: no staging refs, index files, locks or pending records
+
+**contention-shared-caches**: Two independent processes (shared caches) claim the same pending task from the same revision. Exactly one is confirmed; the loser gets a typed conflict with the verified observation, refreshes its existing handle, re-reads, re-evaluates (declines) and explicitly claims another task, with no callback replay and no duplicate claim.
+
+- ✓ shared-1 opens the seed
+- ✓ shared-1 reads task-000 pending
+- ✓ shared-2 opens the seed
+- ✓ shared-2 reads task-000 pending
+- ✓ exactly one confirmed claim
+- ✓ winner's revision is the remote tip
+- ✓ winner: one push, zero fetches
+- ✓ loser: typed conflict naming the ref, expected base and verified observation
+- ✓ loser: one push and one observation fetch
+- ✓ loser handle keeps the base
+- ✓ loser refreshes its existing handle to the observed winner
+- ✓ incremental refresh replays one mutation batch
+- ✓ refresh: one fetch, no push
+- ✓ re-read sees the winner's claim
+- ✓ the loser's callback ran once (no implicit replay)
+- ✓ re-evaluated claim of the taken task publishes nothing
+- ✓ explicit new claim of another task is confirmed with one push
+- ✓ remote gained exactly two linear commits
+- ✓ committed state: one claim per task, by the confirmed claimant
+- ✓ cache c-shared.git: no staging refs, index files, locks or pending records
+
+**unknown-observation**: A stale write whose post-rejection fetch fails reports the observation as unknown (with a reason), leaves the handle on its revision, and a later refresh installs the verified winner.
+
+- ✓ competitor confirmed
+- ✓ typed conflict with observed.status unknown
+- ✓ one push, one failed observation fetch
+- ✓ handle keeps its revision
+- ✓ refresh installs the verified winner
+- ✓ one claim committed
+
+**newer-revision-and-failed-refresh**: refresh({ target }) installs the newer verified revision that contains the observed one (newerThanRequested); a refresh whose fetch fails leaves the revision, rows and the cache's confirmed revision unchanged; the next refresh succeeds.
+
+- ✓ conflict observed the first winner
+- ✓ the ref advanced again
+- ✓ installs the newer verified revision and says so
+- ✓ the refresh fails
+- ✓ the handle keeps the previous revision
+- ✓ rows are unchanged
+- ✓ cache's confirmed revision unchanged
+- ✓ the next refresh installs the new tip
+
+**cached-open-no-network**: freshness: cached opens the cache's confirmed revision with zero network operations, also while every fetch fails; a validating open then fails without changing it.
+
+- ✓ cached open serves the confirmed revision
+- ✓ zero Git network operations
+- ✓ validating open fails while unreachable
+- ✓ confirmed revision unchanged
+
+**conditional-initialization**: Two independent processes open an absent ref with initialize: ifMissing. One create-only publication wins; the loser gets a typed conflict and installs nothing; reopening validates and serves the winner without writing; cached + ifMissing is refused before any Git operation.
+
+- ✓ ref absent before the run (REST and Git transport)
+- ✓ exactly one initialization
+- ✓ winner serves the published root
+- ✓ winner: one push
+- ✓ loser: typed conflict on a create-only lease
+- ✓ loser reopens the winner without writing
+- ✓ cached + ifMissing refused with no Git process
+- ✓ one root commit holding only the manifest
+
+**restart-safe-resolution**: A writer process is killed (SIGKILL) right after the remote accepted its push. Independent processes on the same persistent cache see one pending attempt with the exact identity, serve the last confirmed revision without network, refuse writes and refreshes, settle it committed from the remote tip, idempotently, and never apply the logical write twice.
+
+- ✓ the writer was killed after its push was accepted
+- ✓ the remote holds exactly one new commit
+- ✓ the cache did not confirm the candidate
+- ✓ one pending attempt with the exact identity
+- ✓ the candidate commit carries the attempt id
+- ✓ open serves the last confirmed revision without network
+- ✓ writes refused while pending, before any push
+- ✓ refresh refused while pending
+- ✓ settled committed from the remote tip, by exact identity
+- ✓ repeated resolution (another process, retry requested) returns the identical outcome without pushing
+- ✓ nothing pending afterwards
+- ✓ the cache confirmed exactly the candidate
+- ✓ refresh installs the landed candidate
+- ✓ the next write is an ordinary exact-base write
+- ✓ the logical write landed exactly once
+- ✓ no pending record left; settled records kept; no lock, index or violation
+- ✓ only the killed writer's candidate staging ref is left, at the landed candidate
+
+</details>
+
+### Replay open on journal-only refs (#7 workload)
+
+Every commit of each ref holds only the journal and manifest (#3 commit plan, never-snapshot seed policy), so both sides replay the whole journal through the ordinary open; no store method is intercepted. Warm reader cache primed once; a new store per sample; modes rotated.
+
+| Profile | Fixture | Segments | Mode | Open + COUNT(*) | Network ops | Network ms | Local Git | Audit |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| p1-small | `a1733478c826` | 10 | Phase 1 `sync` | 941.4 / 1,079.9 (5) | 1 / 1 | 799.9 / 921.9 | 7 / 7 | 6/6 |
+| p1-small | `a1733478c826` | 10 | Phase 3 `remoteAuthoritative` | 1,089.7 / 1,253.1 (5) | 1 / 1 | 821.8 / 974.3 | 13 / 13 | 6/6 |
+| p1-small | `a1733478c826` | 10 | Phase 3 cache-only open | 193.4 / 199.8 (5) | 0 / 0 | — | 10 / 10 | 6/6 |
+| p2-rows | `4f916121c2d4` | 100 | Phase 1 `sync` | 1,560.8 / 1,634.4 (5) | 1 / 1 | 779.4 / 816.1 | 7 / 7 | 6/6 |
+| p2-rows | `4f916121c2d4` | 100 | Phase 3 `remoteAuthoritative` | 1,717.5 / 1,765.6 (5) | 1 / 1 | 797.1 / 824.7 | 13 / 13 | 6/6 |
+| p2-rows | `4f916121c2d4` | 100 | Phase 3 cache-only open | 844.3 / 849.9 (5) | 0 / 0 | — | 10 / 10 | 6/6 |
+| p3-history | `8b02659a4f2f` | 1000 | Phase 1 `sync` | 1,018.5 / 1,169.5 (3) | 1 / 1 | 770.1 / 916.4 | 7 / 7 | 6/6 |
+| p3-history | `8b02659a4f2f` | 1000 | Phase 3 `remoteAuthoritative` | 1,119.8 / 1,431.2 (3) | 1 / 1 | 761.4 / 1,049.9 | 13 / 13 | 6/6 |
+| p3-history | `8b02659a4f2f` | 1000 | Phase 3 cache-only open | 291.2 / 299.7 (3) | 0 / 0 | — | 10 / 10 | 6/6 |
+
+### Coordination workload (refresh → read → claim → complete)
+
+Throughput counts only writes that were confirmed to the worker **and** found in the committed state. Conflict rate = conflicts / write attempts.
+
+| Scenario | Writers | Refs | Cache | Tasks | Verified writes | Elapsed | Verified writes/s | Tasks/s (committed) | Tasks/s (confirmed) | Attempts | Conflict rate | Indeterminate (own; resolved committed / unresolved) | Refused while pending (nothing published) | Failed writes (nothing published) | Refresh/other errors | Audit healthy | One claim per task |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
+| sameRef | 4 | 1 | shared | 4 | 8 | 40,120 | 0.20 | 0.10 | 0.10 | 18 | 55.6% | 0 (0 / 0) | 0 | 0 | 1× refresh: GitDbPublicationPendingError | yes | 4/4 |
+| sameRef | 16 | 1 | shared | 16 | 32 | 182,002 | 0.18 | 0.09 | 0.09 | 97 | 57.7% | 0 (0 / 0) | 0 | 9 (9× NativeGitModeConflictError) | 52× refresh: GitDbPublicationPendingError | yes | 16/16 |
+
+Latency and network operations per operation kind (median / p95 (n); network ops median / p95):
+
+| Scenario | Writers | Successful write | net | Conflict detection | net | Conflict refresh | net | Cycle refresh | net | Successes with extra network |
+| --- | ---: | ---: | --- | ---: | --- | ---: | --- | ---: | --- | ---: |
+| sameRef-shared | 4 | 3,277.1 / 3,570.0 (8) | 1 / 1 | 3,224.2 / 38,077.5 (10) | 2 / 2 | 1,052.5 / 1,108.8 (10) | 1 / 1 | 946.8 / 984.8 (13) | 1 / 1 | 0 |
+| sameRef-shared | 16 | 3,118.0 / 5,254.3 (32) | 1 / 1 | 11,811.3 / 49,083.2 (56) | 2 / 2 | 1,044.1 / 1,097.4 (56) | 1 / 1 | 926.1 / 1,467.5 (109) | 1 / 1 | 0 |
+
+Audit problems: none.
+
+## Same-cache boundary lock stress: `20261128T2259Z-local-lock-stress.json`
+
+Per run: 300 raw-Git lock transactions (repro-absent-ref-lock-race.mjs, 30 concurrent x 10 rounds, the pre-fix behaviour of every Git caller) then 300 lockRefAt calls on the production path (stress-boundary-lock.mjs, same shape, 60000 ms wait). Interleaved, same machine.
+
+| Run | Source revision | Raw Git: lock failures / attempts (by message) | `lockRefAt`: outcomes | Git race messages re-acquired by `lockRefAt` | `lockRefAt` median / p95 ms |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | `67272abce273` (production `bce47680d1c7`) | 26 / 300 (8× lock file: No such file or directory (classified as contention: false); 18× unable to create directory (classified as contention: false)) | 300× locked | 28× absent-ref race: unable to create directory (re-acquired); 7× absent-ref race: lock file ENOENT (re-acquired) | 473 / 1095 |
+| 2 | `67272abce273` (production `bce47680d1c7`) | 23 / 300 (14× unable to create directory (classified as contention: false); 9× lock file: No such file or directory (classified as contention: false)) | 300× locked | 12× absent-ref race: unable to create directory (re-acquired); 2× absent-ref race: lock file ENOENT (re-acquired) | 460 / 1118 |
+| 3 | `67272abce273` (production `bce47680d1c7`) | 30 / 300 (10× lock file: No such file or directory (classified as contention: false); 20× unable to create directory (classified as contention: false)) | 300× locked | 11× absent-ref race: unable to create directory (re-acquired); 7× absent-ref race: lock file ENOENT (re-acquired) | 457 / 998 |
+
+## Task workload outcome attribution: `20261128T2259Z-local-task-recovery.json`
+
+Harness revision `67272abce273`, git version 2.54.0 (Apple Git-157); real `task-worker.mjs` processes on a temporary bare remote. All checks passed.
+
+| Scenario | Check | Result |
+| --- | --- | --- |
+| A | one indeterminate attempt, its own | pass |
+| A | resolved committed by its own attempt ID and candidate | pass |
+| A | the resolution never retried a push | pass |
+| A | the claim counts outside confirmed writes | pass |
+| A | one callback per attempt | pass |
+| A | committed state healthy, the resolved write verified | pass |
+| B | w01 was refused while w00's attempt was pending | pass |
+| B | the pending attempt it resolved was not its own and is not attributed | pass |
+| B | w00's write is w00's (confirmed to w00) | pass |
+| B | committed state healthy: one claim and one completion per task | pass |

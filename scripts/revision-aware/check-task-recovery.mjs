@@ -15,7 +15,7 @@
 //    and is refused with GitDbPublicationPendingError naming w00's attempt.
 //    w01 may help resolve it but must never count it as its own write.
 import { execFile, spawn } from "node:child_process"
-import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { access, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
