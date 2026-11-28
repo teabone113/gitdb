@@ -72,13 +72,18 @@ const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
  */
 const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"]
 /**
- * How long a local ref update waits for another writer's lock on the same ref
- * (another handle's compare-and-swap, or a synchronous publication guarding
- * the ref while it pushes) before it is rejected.
+ * How long a synchronous publication waits for a local-first commit's lock on
+ * the local committed ref before it is rejected. Local commits are short ref
+ * updates, so a brief wait lets a sync write proceed once they finish.
  */
 const REF_LOCK_TIMEOUT_MS = 500
 const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`]
-const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, ...REF_LOCK_CONFIG]
+/**
+ * A local-first ref update never waits for a lock held by another writer on
+ * this cache (another handle's compare-and-swap, or a synchronous publication
+ * guarding the ref for the length of its push): it is rejected immediately.
+ */
+const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, "-c", "core.filesRefLockTimeout=0"]
 
 /**
  * - `sync` (default, Phase 1): every commit is pushed to the remote with a lease
@@ -433,7 +438,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * history it builds on, and the local committed ref stays locked (verified,
    * never changed) until the push has finished. A local-first handle therefore
    * cannot commit on the same cache between this check and the push: its ref
-   * update waits for the lock and is rejected if the push holds it too long.
+   * update finds the lock held and is rejected immediately. The push runs only
+   * under a successfully prepared ref transaction; any failure to prepare one
+   * rejects the publication before anything is pushed.
    */
   async #whileLocalRefPublished(
     base: PinnedTree | null,
@@ -444,28 +451,30 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (local !== null && (base === null || !(await this.#isAncestor(local, base.commit)))) {
       throw this.#unpublishedLocalCommits()
     }
-    let lock: RefLock | null
+    let lock: RefLock
     try {
       lock = await lockRefAt(this.#gitRunnerProcess(REF_LOCK_CONFIG), { expected: local, ref })
     } catch (error: unknown) {
       if (error instanceof NativeGitLocalRefConflictError) {
         throw new NativeGitModeConflictError(
           `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
+          { cause: error },
         )
       }
-      // Git could not run a ref transaction in this cache at all (as opposed to
-      // finding the ref locked or moved). A local-first commit needs the same
-      // kind of ref update, so the boundary is kept by the check alone: it is
-      // repeated here and the push goes ahead only if it still holds.
-      if ((await this.#resolveRef(ref)) !== local) {
-        throw this.#unpublishedLocalCommits()
-      }
-      lock = null
+      // Without a prepared ref transaction nothing stops a local-first commit
+      // between the check above and the push, so the publication fails closed.
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new GitDbStorageError(
+        `native Git sync publication was rejected because ${ref} could not be locked on cache ${this.#cacheDir}; nothing was published: ${detail}`,
+        { cause: error },
+      )
     }
     try {
       await publish()
     } finally {
-      await lock?.release()
+      // Releasing only aborts a transaction that changes nothing; it never
+      // turns a confirmed push into a failed acknowledgement.
+      await lock.release().catch(() => undefined)
     }
   }
 

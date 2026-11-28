@@ -665,7 +665,7 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
   })
 
   it("resolves a confirmed write when local tracking-ref bookkeeping fails", async () => {
-    // Given: a git wrapper whose local `update-ref` fails, while push succeeds on the remote.
+    // Given: a git wrapper whose post-push tracking-ref update fails, while push succeeds on the remote.
     const remote = await emptyRemote()
     const cache = await cacheDir()
     await GitDb.open({ store: nativeStore(remote, cache), syncSchema: true, tables: TABLES })
@@ -679,8 +679,7 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
       [
         "#!/bin/sh",
         'case " $* " in',
-        "  *' update-ref -d '*) ;;",
-        `  *' update-ref '*) printf '%s\\n' "$*" >> '${log}'; echo "fatal: cannot lock ref" >&2; exit 128 ;;`,
+        `  *' update-ref refs/gitdb/remotes/'*) printf '%s\\n' "$*" >> '${log}'; echo "fatal: cannot lock ref" >&2; exit 128 ;;`,
         "esac",
         `exec '${realGit}' "$@"`,
         "",
@@ -718,6 +717,65 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
       const reopened = await GitDb.open({ store: nativeStore(remote, reopenCache) })
       expect([...(await reopened.table(TeamTable).select())].sort(byId)).toEqual(expected)
     }
+  })
+
+  it("rejects a sync write without pushing when the local ref guard cannot be prepared", async () => {
+    // Given: a committed database and a git wrapper whose guard transaction
+    // (`update-ref --stdin`) fails with a generic error while plain ref updates work.
+    const remote = await emptyRemote()
+    const cache = await cacheDir()
+    const seeded = await GitDb.open({
+      snapshotPolicy: NO_SNAPSHOTS,
+      store: nativeStore(remote, cache),
+      syncSchema: true,
+      tables: TABLES,
+    })
+    await seeded.table(TeamTable).insert({ id: "t1", name: "Committed" })
+    const before = await remote.head()
+    const root = await scratch("git-guard")
+    const log = join(root, "calls.log")
+    await writeFile(log, "")
+    const realGit = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+    const binary = join(root, "git")
+    await writeFile(
+      binary,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> '${log}'`,
+        'case " $* " in',
+        `  *' update-ref --stdin '*) echo "fatal: simulated ref transaction failure" >&2; exit 128 ;;`,
+        "esac",
+        `exec '${realGit}' "$@"`,
+        "",
+      ].join("\n"),
+    )
+    await chmod(binary, 0o755)
+    const db = await GitDb.open({
+      snapshotPolicy: NO_SNAPSHOTS,
+      store: nativeStore(remote, cache, { gitBinary: binary }),
+    })
+    // And: plain ref updates through the same wrapper still succeed.
+    await runGit(["--git-dir", cache, "update-ref", "refs/gitdb/probe", before], {
+      gitBinary: binary,
+    })
+    await runGit(["--git-dir", cache, "update-ref", "-d", "refs/gitdb/probe"], {
+      gitBinary: binary,
+    })
+
+    // When: a public API write is published.
+    const failure = db.table(TeamTable).insert({ id: "t2", name: "Unguarded" })
+
+    // Then: it fails closed with the lock cause, nothing is pushed and the remote is unchanged.
+    await expect(failure).rejects.toThrow(/could not be locked.*nothing was published/)
+    await expect(failure).rejects.toThrow("simulated ref transaction failure")
+    const calls = (await readFile(log, "utf8")).split("\n")
+    expect(calls.some((line) => line.includes("update-ref --stdin"))).toBe(true)
+    expect(calls.filter((line) => / push /.test(` ${line} `))).toEqual([])
+    await expect(remote.head()).resolves.toBe(before)
+    const reopened = await GitDb.open({ store: nativeStore(remote, await cacheDir()) })
+    await expect(reopened.table(TeamTable).select()).resolves.toEqual([
+      { id: "t1", name: "Committed" },
+    ])
   })
 
   it.each([
