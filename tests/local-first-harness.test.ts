@@ -216,7 +216,8 @@ describe("transaction-path instrumentation", { timeout: 60_000 }, () => {
       await db.execute("CREATE TABLE items (id STRING, revision INT)")
       const commit = recorder.since(mark)
       // Then: the commit ran local Git only, attributed to the store.
-      expect(lf.networkSplit(commit)).toMatchObject({ total: 0, transactionPath: 0 })
+      // A background push may already overlap the window under load; it must be publication.
+      expect(lf.networkSplit(commit)).toMatchObject({ transactionPath: 0 })
       expect(commit.length).toBeGreaterThan(0)
       // Background publication work may overlap the commit; it is told apart by origin.
       expect(commit.some((event) => event.origin === "store")).toBe(true)

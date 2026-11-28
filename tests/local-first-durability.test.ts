@@ -44,6 +44,9 @@ vi.mock("@octokit/rest", () => ({
   }),
 }))
 
+/** Long enough that a burst of eight local commits lands before the first cycle, even under load. */
+const BURST_DELAY_MS = 10_000
+
 const TeamTable = defineTable({
   columns: { id: "STRING", name: "STRING" },
   name: "teams",
@@ -291,7 +294,7 @@ describe("local-first durability and synchronization end to end", { timeout: 180
     const store = localFirst(remote, cacheDir, {
       gitBinary: git.binary,
       synchronization: {
-        delayMs: 3_000,
+        delayMs: BURST_DELAY_MS,
         mode: "automatic",
         onCycle: (event) => events.push(event),
       },
@@ -299,8 +302,10 @@ describe("local-first durability and synchronization end to end", { timeout: 180
     const db = await GitDb.open({ store })
     const pushesBefore = (await git.pushes()).length
 
-    // When: eight commits land inside the publication delay.
+    // When: eight commits land inside the publication delay (checked, so load cannot fake a pass or fail).
+    const burstStart = Date.now()
     await insert(db, "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8")
+    expect(Date.now() - burstStart).toBeLessThan(BURST_DELAY_MS)
     const journal = await localJournal(remote, cacheDir)
     await waitUntil(async () => events.some((event) => event.publication.status === "confirmed"))
 
