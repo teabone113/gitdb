@@ -8,6 +8,7 @@ import {
   defineTable,
   GitDb,
   GitDbDatabaseLayoutError,
+  GitDbPublicationPendingError,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
   GitDbRevisionConflictError,
@@ -671,7 +672,25 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     expect(lost).toMatchObject({ expectedRevision: base, ref: `refs/heads/${remote.branch}` })
     expect(await remote.head()).toBe(lost.candidateRevision)
     expect(await confirmed(store(), cache)).toBeNull()
-    // A later validating open observes and opens it without writing again.
+    // Restart-safe recovery (#12): the attempt stays pending, so a reopen
+    // that would initialize again is refused, nothing is pushed, and a plain
+    // reopen serves the last verified (uninitialized) state.
+    const again = await GitDb.open({ initialize: "ifMissing", store: store() }).catch((e) => e)
+    expect(again).toBeInstanceOf(GitDbPublicationPendingError)
+    expect(again).toMatchObject({
+      candidateRevision: lost.candidateRevision,
+      expectedRevision: base,
+    })
+    const unsettled = await GitDb.open({ store: store() })
+    expect(unsettled.getRevision()).toMatchObject({ revision: base, sequence: 0 })
+    expect(await confirmed(store(), cache)).toBeNull()
+    // Explicit resolution finds the candidate at the tip; then a validating
+    // open opens it without writing again.
+    await expect(store().resolvePendingPublication()).resolves.toMatchObject({
+      candidateRevision: lost.candidateRevision,
+      evidence: "remoteTip",
+      status: "committed",
+    })
     const reopened = await GitDb.open({ initialize: "ifMissing", store: store() })
     expect(reopened.getRevision()).toMatchObject({ revision: lost.candidateRevision })
     expect(reopened.getRevision()?.initialization).toBeUndefined()
@@ -689,6 +708,11 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     expect(unknown).toBeInstanceOf(GitDbPublicationUncertainError)
     expect(await other.head()).toBe(otherBase)
     expect(await confirmed(quiet.store(), quiet.cache)).toBeNull()
+    await expect(quiet.store().readPendingPublication()).resolves.toMatchObject({
+      candidateRevision: unknown.candidateRevision,
+      expectedRevision: otherBase,
+      operation: "initialize",
+    })
 
     // A remote hook refuses the push: a definite rejection, not a conflict.
     const hooked = await lab.remote()
@@ -704,6 +728,8 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     expect(rejected).toMatchObject({ expectedRevision: hookedBase })
     expect(await hooked.head()).toBe(hookedBase)
     expect(await confirmed(refusing.store(), refusing.cache)).toBeNull()
+    // A definite rejection of the first push settles the attempt as not committed.
+    await expect(refusing.store().readPendingPublication()).resolves.toBeNull()
     await rm(hook)
     await expect(
       GitDb.open({ initialize: "ifMissing", store: refusing.store() }),

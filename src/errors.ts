@@ -211,3 +211,30 @@ export class GitDbPublicationUncertainError extends GitDbStorageError {
     super(message, options)
   }
 }
+
+/**
+ * A conditional publication to this database ref through this local
+ * authority (one cache, remote, branch and prefix) was durably recorded and
+ * has no terminal outcome yet: its candidate may or may not be on the
+ * remote. Writes, conditional initialization and refreshes through that
+ * authority are refused until it is resolved explicitly (for the native Git
+ * store, `resolvePendingPublication()`); nothing was staged, published or
+ * installed by the refused call.
+ */
+export class GitDbPublicationPendingError extends GitDbStorageError {
+  readonly name = "GitDbPublicationPendingError"
+
+  constructor(
+    message: string,
+    readonly ref: string,
+    /** The exact revision the pending publication is conditioned on (`null`: create-only). */
+    readonly expectedRevision: string | null,
+    /** The recorded candidate revision, which may or may not be on the remote. */
+    readonly candidateRevision: string,
+    /** The stable identity of the pending attempt. */
+    readonly attemptId: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}

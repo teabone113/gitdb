@@ -8,6 +8,7 @@ import {
   defineTable,
   GitDb,
   type GitDbPinnedRevision,
+  GitDbPublicationPendingError,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
   GitDbRevisionConflictError,
@@ -596,26 +597,64 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
       expect(await run.remote.head()).toBe(base)
       await expectUnchanged(run)
 
-      // The push lands, its acknowledgement is lost.
-      await run.control.arm("lostAck")
-      const lost = await write(run.db, { calls: 0 })
-      await run.control.disarm("lostAck")
-      expect(lost).toBeInstanceOf(GitDbPublicationUncertainError)
-      expect(lost).not.toBeInstanceOf(GitDbPublicationRejectedError)
-      expect(lost).toMatchObject({ expectedRevision: base })
-      expect(await run.remote.head()).toBe(lost.candidateRevision)
+      // Restart-safe recovery (#12): the attempt is durably pending, so a
+      // further write through this cache is refused before anything is pushed.
+      const recovery = run.store()
+      const pending = await recovery.readPendingPublication()
+      expect(pending).toMatchObject({
+        candidateRevision: quiet.candidateRevision,
+        expectedRevision: base,
+        operation: "write",
+        outcome: null,
+      })
+      const blocked = await write(run.db, { calls: 0 })
+      expect(blocked).toBeInstanceOf(GitDbPublicationPendingError)
+      expect(blocked).toMatchObject({ attemptId: pending?.attemptId })
+      expect(await run.control.pushes()).toHaveLength(1)
       await expectUnchanged(run)
+      // The remote still at the expected base does not settle it.
+      await expect(recovery.resolvePendingPublication()).resolves.toMatchObject({
+        reason: "remoteAtExpected",
+        retried: false,
+        status: "unknown",
+      })
+
+      // An explicit retry pushes exactly the recorded candidate on the
+      // original lease; it lands, its acknowledgement is lost.
+      await run.control.arm("lostAck")
+      const lost = await recovery.resolvePendingPublication({ retry: true })
+      await run.control.disarm("lostAck")
+      expect(lost).toMatchObject({ reason: "retryUncertain", retried: true, status: "unknown" })
+      expect(await run.remote.head()).toBe(quiet.candidateRevision)
+      expect(await parents(run.remote, quiet.candidateRevision)).toEqual([base])
+      expect((await run.control.pushes()).at(-1)).toContain(
+        `--force-with-lease=refs/heads/${run.remote.branch}:${base}`,
+      )
+      await expectUnchanged(run)
+      const settled = await recovery.resolvePendingPublication()
+      expect(settled).toMatchObject({
+        attemptId: pending?.attemptId,
+        candidateRevision: quiet.candidateRevision,
+        evidence: "remoteTip",
+        status: "committed",
+      })
+      await expect(
+        run.store().resolvePendingPublication({ attemptId: pending?.attemptId as string }),
+      ).resolves.toEqual(settled)
+      expect(await recovery.readPendingPublication()).toBeNull()
+      expect(await confirmed(run.store(), run.cache)).toBe(quiet.candidateRevision)
+      expect(run.db.getRevision()).toEqual(run.before.revision)
 
       // A further write on the stale base cannot land on top of it unnoticed.
       const stale = await write(run.db, { calls: 0 })
       expect(stale).toBeInstanceOf(GitDbRevisionConflictError)
-      expect(stale.observed).toEqual({ revision: lost.candidateRevision, status: "observed" })
-      await expectUnchanged(run)
+      expect(stale.observed).toEqual({ revision: quiet.candidateRevision, status: "observed" })
+      expect(await state(run.db)).toEqual(run.before.state)
       // An explicit refresh installs the landed write exactly once.
       const refreshed = await run.db.refresh({ target: stale.observed.revision })
       expect(refreshed).toMatchObject({
         materialization: { kind: "incremental", replayedMutations: 2 },
-        revision: lost.candidateRevision,
+        revision: quiet.candidateRevision,
       })
       expect(await run.db.query("SELECT id, name FROM people ORDER BY id")).toEqual([
         { id: "p1", name: "Lin Q" },

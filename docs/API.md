@@ -842,8 +842,8 @@ result.revision // the revision actually installed
     `GitDbPublicationRejectedError`; an unknown push outcome is a
     `GitDbPublicationUncertainError` carrying `candidateRevision`, which may
     or may not be on the remote. In every failure case nothing is installed
-    or confirmed. (Durable reconciliation of unknown outcomes is not part of
-    this release.)
+    or confirmed. An unknown outcome stays durably pending and is settled
+    explicitly; see **Recovery of unknown outcomes** below.
   - Initialization runs under the same-cache boundary as Phase 1 sync
     publication: unpublished local-first commits or an unresolved local-first
     publication attempt for this remote and branch in the same cache refuse
@@ -978,11 +978,12 @@ result.revision // the revision actually installed
     }
     ```
 
-    After an unknown outcome the handle keeps its installed revision; a
-    further write on it cannot land unnoticed on top of a candidate that did
-    reach the remote (its lease fails), and a validating `refresh()` installs
-    that candidate once if it landed. Durable recovery of unknown outcomes
-    across restarts is not part of this release.
+    After an unknown outcome the handle keeps its installed revision and the
+    attempt stays durably pending: further writes and refreshes through the
+    same cache, remote, branch and prefix fail with
+    `GitDbPublicationPendingError` until it is resolved explicitly (see
+    **Recovery of unknown outcomes**). Once resolved, a validating
+    `refresh()` installs a candidate that landed exactly once.
   - Writes run under the same-cache boundary as initialization and Phase 1
     sync publication: unpublished local-first commits, or local-first commits
     the installed revision does not contain, or an unresolved local-first
@@ -1016,9 +1017,91 @@ result.revision // the revision actually installed
   handle, or opening one, while local-first work on the same cache is
   unpublished or unresolved (refused);
   running `git gc`, `git prune` or other maintenance other than
-  `cleanNativeGitCache` on the cache while handles publish. Retention of
-  candidates of unknown outcome and recovery records across restarts and
-  cache cleanup are not provided yet.
+  `cleanNativeGitCache` on the cache while handles publish. Recovery records
+  are local to one cache: see **Recovery of unknown outcomes** for its
+  limits.
+- **Recovery of unknown outcomes (restart-safe, #12).** Every
+  initialization and write (including `syncSchema` table creation) takes one
+  recovery path. Under the same-cache publication lock and before its push,
+  the attempt is durably recorded as the one *pending publication* of its
+  local authority (this cache, remote, branch and prefix): a stable
+  `attemptId` (also carried by the candidate commit as `GitDB-Attempt:`), the
+  remote identity (credential-free), `refs/heads/<branch>` and prefix, the
+  exact expected base (`null`: create-only) and the exact candidate SHA. The
+  record is a Git ref (`refs/gitdb/revisions/<remote key>/<prefix
+  key>/pending/<branch>`) to a commit whose parents are the candidate and the
+  base, so both stay pinned, also across `cleanNativeGitCache` and restarts,
+  until a terminal outcome is durable. The record is create-only, so
+  concurrent processes on the cache can never record over each other.
+  - The outcome is settled in the same lock: an acknowledged push is
+    *committed* (the confirmed revision advances to the candidate); a
+    refusal of this first push (a stale lease, as in the conflict workflow
+    above, with its post-rejection `observed`, or a hook) is *not committed*,
+    since nothing earlier could have landed. A successful uncontended write
+    still runs exactly one network operation. A failure of the local
+    bookkeeping after an acknowledgement never fails the write; the attempt
+    stays pending until resolved. An unknown outcome
+    (`GitDbPublicationUncertainError`), a crash, or a lost acknowledgement
+    leaves it pending. Nothing is retried implicitly.
+  - While an attempt is pending, `GitDb.open` (either freshness) serves the
+    last confirmed revision of the cache (or, when the cache has confirmed
+    none, the verified base the attempt was built on) without any network
+    operation, and never installs, confirms or publishes the candidate;
+    writes, `initialize: "ifMissing"` and `refresh()` fail with
+    `GitDbPublicationPendingError` (`ref`, `expectedRevision`,
+    `candidateRevision`, `attemptId`) before anything is pushed. Other
+    prefixes, branches and remotes on the cache are not blocked.
+  - Discovery: `store.readPendingPublication()` returns the pending attempt
+    (`attemptId`, `operation`: `initialize` or `write`, `target`,
+    `expectedRevision`, `candidateRevision`, `recordedAt`, and `outcome` when
+    a terminal outcome is recorded but its bookkeeping was interrupted) or
+    `null`. Local state only.
+  - Resolution: `store.resolvePendingPublication({ attemptId?, retry? })`
+    fetches the ref into a private staging ref and settles only on verified
+    evidence. `committed` (`evidence`: `acknowledgement`, `remoteTip` or
+    `remoteAncestry`) when the exact candidate is the remote tip or in its
+    history: the confirmed revision advances to the candidate only (never to
+    a later remote revision) and the logical writes are never applied again.
+    `notCommitted` (`excluded`) only when the ref advanced append-only past
+    the expected base (or was created, for a create-only attempt) without the
+    candidate, on a complete commit walk: the original lease can never
+    succeed again. Otherwise it stays pending: `unknown` with `reason`
+    `remoteAtExpected` (the ref still holds the expected base, which does
+    not prove non-commit: an earlier push may still land),
+    `remoteUnavailable`, `historyIncomplete` (a shallow cache, missing
+    objects), `retryRejected` or `retryUncertain`; or `historyViolation`
+    (`kind`: `deleted` or `rewritten`, `observedRevision`) when the ref was
+    deleted or no longer extends the expected base or confirmed revision.
+  - `retry: true` pushes, only when the ref was just verified at the expected
+    base, exactly the recorded candidate SHA with exactly the original lease
+    (`--force-with-lease=<ref>:<base>`, create-only for an absent ref), under
+    the publication lock. An acknowledgement settles it `committed`; a stale
+    lease is observed and classified again; a refusal or unknown outcome
+    leaves it `unknown` (an earlier push may still land). No callback runs
+    again and no mutation is re-staged.
+  - Terminal outcomes are idempotent: each is recorded under
+    `.../settled/<branch>/<attemptId>` before the pending record is cleared,
+    is never replaced, and every later call (from any process sharing the
+    cache, with that `attemptId`, or after a crash mid-settlement) returns
+    the same result; `{ status: "none" }` when nothing is pending,
+    `notFound` for an unknown `attemptId`. Concurrent resolutions and
+    cleanups are safe: every step is a single-ref compare-and-swap on the
+    attempt's record (interrupted multi-step bookkeeping resumes, never
+    overwrites a newer attempt and never releases the pin early).
+  - Retention: terminal records are kept indefinitely (one small commit and
+    ref per attempt; a committed outcome keeps its candidate reachable, a
+    non-commit releases it to cleanup). Deleting them loses idempotent
+    lookup of those `attemptId`s only.
+  - Limits: the record lives in the cache that published. Another cache (or
+    another machine) cannot see it, so a pending attempt must be resolved
+    through that cache; deleting a cache with a pending attempt loses its
+    record (the candidate itself is then only on the remote if it landed).
+    Evidence is only as trustworthy as the remote ref is append-only: a
+    force-push that removes and restores history is reported as a violation
+    when it is visible, but one that leaves the ref exactly at the expected
+    base keeps the outcome `unknown`. A remote that keeps refusing the
+    candidate leaves it pending until another writer advances the ref
+    (which settles it `notCommitted`).
 
  Finish
 writing with one store, then open the next one. See

@@ -18,6 +18,7 @@ export {
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
   type GitDbObservedRevision,
+  GitDbPublicationPendingError,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
   GitDbRevisionCacheMissError,

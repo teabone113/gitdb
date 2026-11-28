@@ -184,7 +184,9 @@ export interface GitDbStagedRevision extends GitDbRevisionView {
    * holds the candidate is a conflict, not a success). Fails with
    * `GitDbRevisionConflictError` when the ref no longer holds `base`,
    * `GitDbPublicationRejectedError` for another definite refusal, and
-   * `GitDbPublicationUncertainError` when the outcome is unknown. A
+   * `GitDbPublicationUncertainError` when the outcome is unknown, and
+   * `GitDbPublicationPendingError` (nothing pushed) when the store holds an
+   * earlier publication of the same authority without a terminal outcome. A
    * successful publication runs no network operation beyond the push;
    * observing the ref for a conflict report happens only after a refusal.
    */

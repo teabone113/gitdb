@@ -1,0 +1,658 @@
+import { z } from "zod"
+import {
+  type GitDbObservedRevision,
+  GitDbPublicationPendingError,
+  GitDbStorageError,
+} from "../errors.js"
+import { runGitAllowFailure } from "./git-cli.js"
+import { readCommitRef } from "./native-git-publication.js"
+
+/**
+ * Durable recovery journal of remote-authoritative publication (#12), for one
+ * local authority: one persistent bare cache, remote identity, branch and
+ * database prefix. Everything is a Git ref under the authority's revision
+ * root (`refs/gitdb/revisions/<remote key>/<prefix key>/`), written with
+ * Git's locked, fsynced compare-and-swap ref updates, so it survives restart,
+ * is shared safely by processes using the same cache, and is a Git
+ * maintenance root (`cleanNativeGitCache` never prunes what it reaches):
+ *
+ * - `pending/<branch>`: the one publication attempt of this authority that has
+ *   no terminal outcome yet. It points at an attempt record commit whose
+ *   first parent is the exact candidate and whose second parent (when the ref
+ *   was not absent) is the exact expected base, with the stable attempt
+ *   identity, target and operation in its tree. Both revisions therefore stay
+ *   reachable for as long as the attempt is pending, whatever else moves.
+ * - `settled/<branch>/<attempt id>`: the terminal outcome of an attempt,
+ *   kept indefinitely (one small commit per attempt). A committed outcome has
+ *   the candidate as its parent; a non-commit outcome has none, so the
+ *   candidate of a publication that definitely did not happen becomes
+ *   ordinary unreachable data for cleanup to reclaim.
+ * - `confirmed/<branch>` (owned by the store): the last confirmed revision. A
+ *   committed settlement advances it to the candidate; nothing else moves it
+ *   while an attempt is pending.
+ *
+ * Every step is its own single-ref transaction, because Git's files backend
+ * installs the writes of a multi-ref transaction one after another (updates
+ * before deletions), so an interrupted multi-write transaction is not atomic
+ * (the Phase 2 precedent, `NativeGitSyncState.confirm`). Settlement therefore
+ * runs in an order that every interruption leaves resumable:
+ *
+ * 1. the terminal outcome is recorded (create-only on the attempt id; an
+ *    outcome already recorded for that id stands and is reused),
+ * 2. a committed outcome advances the confirmed revision to the candidate,
+ *    conditioned on the attempt still being the pending one,
+ * 3. the pending ref is deleted, conditioned on the attempt record id.
+ *
+ * A pending ref whose attempt already has a recorded outcome is reported as
+ * such and finished (steps 2 and 3) only by explicit resolution. No step ever
+ * clears or replaces a newer attempt, releases the pin before a terminal
+ * outcome is durable, or rewrites an outcome.
+ */
+const ATTEMPT_FILE = "attempt.json"
+const OUTCOME_FILE = "outcome.json"
+const DURABLE_REF_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"]
+/** Records are internal metadata; their identity never depends on user Git configuration. */
+const RECORD_IDENTITY = {
+  GIT_AUTHOR_EMAIL: "gitdb@localhost",
+  GIT_AUTHOR_NAME: "GitDB",
+  GIT_COMMITTER_EMAIL: "gitdb@localhost",
+  GIT_COMMITTER_NAME: "GitDB",
+}
+const ADVANCE_ATTEMPTS = 20
+
+/** The remote ref and database a recovery record belongs to. `remoteKey` is credential-free. */
+export type NativeGitPublicationTarget = {
+  readonly branch: string
+  readonly prefix: string
+  readonly ref: string
+  readonly remoteKey: string
+}
+
+/** How a committed outcome was established. */
+export type NativeGitCommittedEvidence =
+  /** The remote acknowledged the ref update of this exact candidate. */
+  | "acknowledgement"
+  /** A verified fetch found the candidate at the remote tip. */
+  | "remoteTip"
+  /** A verified fetch found the candidate in the history of the remote tip. */
+  | "remoteAncestry"
+
+/** How a definite non-commit was established. */
+export type NativeGitNotCommittedEvidence =
+  /** The first push of the attempt was refused because the ref no longer held the expected base. */
+  | "conflict"
+  /** The first push of the attempt was refused by the remote for another reason (for example a hook). */
+  | "rejected"
+  /**
+   * A verified fetch found the ref advanced append-only past the expected base
+   * (or created, for a create-only attempt) without the candidate, so the
+   * attempt's lease can never succeed again.
+   */
+  | "excluded"
+
+/** The durable terminal outcome of one publication attempt. */
+export type NativeGitPublicationOutcome = {
+  readonly attemptId: string
+  readonly candidateRevision: string
+  readonly expectedRevision: string | null
+  /** The remote revision the outcome was established on (`null`: absent). */
+  readonly observedRevision: string | null
+  readonly settledAt: string
+  readonly target: NativeGitPublicationTarget
+} & (
+  | { readonly status: "committed"; readonly evidence: NativeGitCommittedEvidence }
+  | { readonly status: "notCommitted"; readonly evidence: NativeGitNotCommittedEvidence }
+)
+
+/** A durably recorded publication attempt without a terminal outcome yet. */
+export type NativeGitPendingPublication = {
+  /** Stable identity of the attempt, also carried by the candidate commit (`GitDB-Attempt:`). */
+  readonly attemptId: string
+  /** The attempt record commit (the compare-and-swap token of its settlement). */
+  readonly recordId: string
+  readonly operation: "initialize" | "write"
+  readonly target: NativeGitPublicationTarget
+  /** The exact revision the push is conditioned on; `null`: the ref had to be absent. */
+  readonly expectedRevision: string | null
+  /** The exact candidate offered to the remote. */
+  readonly candidateRevision: string
+  readonly recordedAt: string
+  /**
+   * A terminal outcome already recorded for this attempt whose local
+   * bookkeeping was interrupted (for example by a crash); explicit resolution
+   * finishes it and returns it. `null`: no outcome is known yet.
+   */
+  readonly outcome: NativeGitPublicationOutcome | null
+}
+
+export type NativeGitResolvePendingInput = {
+  /**
+   * The attempt to resolve. When it is no longer pending, its recorded
+   * terminal outcome is returned unchanged (`notFound` without one). Defaults
+   * to this authority's pending attempt.
+   */
+  readonly attemptId?: string
+  /**
+   * When verified evidence shows the remote ref still at the attempt's
+   * expected base (still absent, for a create-only attempt), push exactly the
+   * recorded candidate once more with exactly the original lease. Nothing is
+   * re-staged or re-applied. Default `false`: resolution only observes.
+   */
+  readonly retry?: boolean
+}
+
+/** Why a resolution could not establish a terminal outcome. */
+export type NativeGitUnknownOutcomeReason =
+  /**
+   * The remote ref is still at the expected base (still absent, for a
+   * create-only attempt). This does not show that the candidate was never
+   * published: an earlier push may still land, so it stays pending.
+   */
+  | "remoteAtExpected"
+  /** The remote could not be fetched. */
+  | "remoteUnavailable"
+  /** The fetched history could not be verified completely (for example a shallow cache, missing objects). */
+  | "historyIncomplete"
+  /** An explicit retry was refused by the remote (for example a hook) while an earlier push may still land. */
+  | "retryRejected"
+  /** An explicit retry reported no definite outcome. */
+  | "retryUncertain"
+
+/** What `resolvePendingPublication()` established. Terminal results are idempotent. */
+export type NativeGitPublicationResolution =
+  /** Terminal: durably recorded; repeated resolution returns the same outcome. */
+  | NativeGitPublicationOutcome
+  /** No terminal outcome; the attempt stays pending, its candidate pinned, writes blocked. */
+  | {
+      readonly status: "unknown"
+      readonly attempt: NativeGitPendingPublication
+      readonly reason: NativeGitUnknownOutcomeReason
+      /** What the verified fetch saw, or why the remote could not be observed. */
+      readonly observed: GitDbObservedRevision
+      /** Whether this resolution pushed the original candidate again. */
+      readonly retried: boolean
+      readonly detail: string
+    }
+  /**
+   * The remote ref was deleted, or its history no longer extends the
+   * expected base or the confirmed revision, and does not contain the
+   * candidate. The attempt stays pending and needs operator inspection.
+   */
+  | {
+      readonly status: "historyViolation"
+      readonly attempt: NativeGitPendingPublication
+      readonly kind: "deleted" | "rewritten"
+      readonly observedRevision: string | null
+      readonly detail: string
+    }
+  /** Nothing is pending for this authority (and no `attemptId` was given). */
+  | { readonly status: "none" }
+  /** `attemptId` is neither pending nor settled in this cache. */
+  | { readonly status: "notFound"; readonly attemptId: string }
+
+const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
+const ATTEMPT_ID = z.string().regex(/^[0-9a-f]{32}$/)
+const Target = {
+  branch: z.string(),
+  prefix: z.string(),
+  ref: z.string(),
+  remoteKey: z.string(),
+}
+const AttemptRecord = z.object({
+  ...Target,
+  attemptId: ATTEMPT_ID,
+  candidate: OID,
+  expected: OID.nullable(),
+  kind: z.literal("gitdb.remotePublicationAttempt"),
+  operation: z.enum(["initialize", "write"]),
+  recordedAt: z.string(),
+  version: z.literal(1),
+})
+const OutcomeRecord = z.object({
+  ...Target,
+  attemptId: ATTEMPT_ID,
+  candidate: OID,
+  evidence: z.enum([
+    "acknowledgement",
+    "remoteTip",
+    "remoteAncestry",
+    "conflict",
+    "rejected",
+    "excluded",
+  ]),
+  expected: OID.nullable(),
+  kind: z.literal("gitdb.remotePublicationOutcome"),
+  observed: OID.nullable(),
+  record: OID,
+  settledAt: z.string(),
+  status: z.enum(["committed", "notCommitted"]),
+  version: z.literal(1),
+})
+const COMMITTED = new Set(["acknowledgement", "remoteTip", "remoteAncestry"])
+
+export type NativeGitRecoveryRefs = {
+  readonly confirmed: string
+  readonly pending: string
+  /** Prefix of the settled outcome refs; an outcome is at `<settled><attempt id>`. */
+  readonly settled: string
+}
+
+export function nativeGitRecoveryRefs(root: string, branch: string): NativeGitRecoveryRefs {
+  return {
+    confirmed: `${root}/confirmed/${branch}`,
+    pending: `${root}/pending/${branch}`,
+    settled: `${root}/settled/${branch}/`,
+  }
+}
+
+/** A recovery record is unreadable or does not belong to this authority. Nothing was changed. */
+export class NativeGitRecoveryRecordError extends GitDbStorageError {
+  readonly name: string = "NativeGitRecoveryRecordError"
+}
+
+export class NativeGitRecoveryJournal {
+  readonly refs: NativeGitRecoveryRefs
+  readonly target: NativeGitPublicationTarget
+  readonly #cacheDir: string
+  readonly #gitBinary: string
+
+  constructor(input: {
+    readonly cacheDir: string
+    readonly gitBinary: string
+    readonly refs: NativeGitRecoveryRefs
+    readonly target: NativeGitPublicationTarget
+  }) {
+    this.refs = input.refs
+    this.target = input.target
+    this.#cacheDir = input.cacheDir
+    this.#gitBinary = input.gitBinary
+  }
+
+  /** The pending attempt, verified against its record commit, with any recorded outcome. */
+  async readPending(): Promise<NativeGitPendingPublication | null> {
+    const id = await this.#resolve(this.refs.pending)
+    if (id === null) {
+      return null
+    }
+    const attempt = await this.#readAttempt(id)
+    return { ...attempt, outcome: await this.readOutcome(attempt.attemptId) }
+  }
+
+  /** The terminal outcome recorded for `attemptId`, or `null`. */
+  async readOutcome(attemptId: string): Promise<NativeGitPublicationOutcome | null> {
+    if (!ATTEMPT_ID.safeParse(attemptId).success) {
+      return null
+    }
+    const id = await this.#resolve(`${this.refs.settled}${attemptId}`)
+    return id === null ? null : await this.#readOutcomeRecord(id, attemptId)
+  }
+
+  /**
+   * Durably records the attempt before anything is pushed: the record commit
+   * pins the candidate and expected base, and the pending ref is created only
+   * if this authority has no pending attempt (create-only). Throws
+   * `GitDbPublicationPendingError` naming the attempt that is pending instead.
+   */
+  async record(input: {
+    readonly attemptId: string
+    readonly candidate: string
+    readonly expected: string | null
+    readonly operation: "initialize" | "write"
+  }): Promise<NativeGitPendingPublication> {
+    const recordedAt = new Date().toISOString()
+    const recordId = await this.#writeRecord(
+      ATTEMPT_FILE,
+      {
+        ...this.target,
+        attemptId: input.attemptId,
+        candidate: input.candidate,
+        expected: input.expected,
+        kind: "gitdb.remotePublicationAttempt",
+        operation: input.operation,
+        recordedAt,
+        version: 1,
+      } satisfies z.infer<typeof AttemptRecord>,
+      input.expected === null ? [input.candidate] : [input.candidate, input.expected],
+      `gitdb remote publication attempt ${input.attemptId}`,
+    )
+    const created = await this.#git([
+      ...DURABLE_REF_CONFIG,
+      "update-ref",
+      this.refs.pending,
+      recordId,
+      zeroOid(recordId),
+    ])
+    if (created.exitCode !== 0) {
+      const existing = await this.readPending()
+      if (existing !== null) {
+        throw pendingError(existing, "no new publication was recorded or pushed")
+      }
+      throw new GitDbStorageError(
+        `native Git could not record publication attempt ${input.attemptId} in ${this.refs.pending}; nothing was pushed: ${created.stderr.trim()}`,
+      )
+    }
+    return {
+      attemptId: input.attemptId,
+      candidateRevision: input.candidate,
+      expectedRevision: input.expected,
+      operation: input.operation,
+      outcome: null,
+      recordId,
+      recordedAt,
+      target: this.target,
+    }
+  }
+
+  /**
+   * Settles `attempt` with a terminal outcome (see the class comment for the
+   * order). Idempotent: an outcome already recorded for the attempt is kept
+   * and returned (it is never replaced), and the remaining bookkeeping is
+   * finished. `isAncestor` decides whether the confirmed revision may advance
+   * to a committed candidate (never backwards, never across a rewrite).
+   */
+  async settle(
+    attempt: NativeGitPendingPublication,
+    decided: {
+      readonly evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence
+      readonly observed: string | null
+    },
+    isAncestor: (commit: string, descendant: string) => Promise<boolean>,
+  ): Promise<NativeGitPublicationOutcome> {
+    const outcome = attempt.outcome ?? (await this.#recordOutcome(attempt, decided))
+    await this.finish(attempt, outcome, isAncestor)
+    return outcome
+  }
+
+  /** Steps 2 and 3 of settlement for an attempt whose outcome is recorded. Idempotent. */
+  async finish(
+    attempt: NativeGitPendingPublication,
+    outcome: NativeGitPublicationOutcome,
+    isAncestor: (commit: string, descendant: string) => Promise<boolean>,
+  ): Promise<void> {
+    if (outcome.status === "committed") {
+      await this.#advanceConfirmed(attempt, isAncestor)
+    }
+    const deleted = await this.#git([
+      ...DURABLE_REF_CONFIG,
+      "update-ref",
+      "-d",
+      this.refs.pending,
+      attempt.recordId,
+    ])
+    if (deleted.exitCode !== 0 && (await this.#resolve(this.refs.pending)) === attempt.recordId) {
+      throw new GitDbStorageError(
+        `native Git recorded the outcome of publication attempt ${attempt.attemptId} but could not clear ${this.refs.pending}; it stays pending until resolved again: ${deleted.stderr.trim()}`,
+      )
+    }
+  }
+
+  async #recordOutcome(
+    attempt: NativeGitPendingPublication,
+    decided: {
+      readonly evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence
+      readonly observed: string | null
+    },
+  ): Promise<NativeGitPublicationOutcome> {
+    const committed = COMMITTED.has(decided.evidence)
+    const settledAt = new Date().toISOString()
+    const ref = `${this.refs.settled}${attempt.attemptId}`
+    const id = await this.#writeRecord(
+      OUTCOME_FILE,
+      {
+        ...this.target,
+        attemptId: attempt.attemptId,
+        candidate: attempt.candidateRevision,
+        evidence: decided.evidence,
+        expected: attempt.expectedRevision,
+        kind: "gitdb.remotePublicationOutcome",
+        observed: decided.observed,
+        record: attempt.recordId,
+        settledAt,
+        status: committed ? "committed" : "notCommitted",
+        version: 1,
+      } satisfies z.infer<typeof OutcomeRecord>,
+      committed ? [attempt.candidateRevision] : [],
+      `gitdb remote publication outcome ${attempt.attemptId}`,
+    )
+    const created = await this.#git([...DURABLE_REF_CONFIG, "update-ref", ref, id, zeroOid(id)])
+    if (created.exitCode !== 0) {
+      // Another process settled the same attempt first; that outcome stands.
+      const existing = await this.readOutcome(attempt.attemptId)
+      if (existing === null) {
+        throw new GitDbStorageError(
+          `native Git could not record the outcome of publication attempt ${attempt.attemptId} in ${ref}; it stays pending: ${created.stderr.trim()}`,
+        )
+      }
+      if (existing.status !== (committed ? "committed" : "notCommitted")) {
+        throw new NativeGitRecoveryRecordError(
+          `native Git publication attempt ${attempt.attemptId} is already settled as ${existing.status} (${existing.evidence}), but new evidence says ${decided.evidence}; the recorded outcome is kept and the remote history needs inspection`,
+        )
+      }
+      return existing
+    }
+    return await this.#readOutcomeRecord(id, attempt.attemptId)
+  }
+
+  /**
+   * Advances the confirmed revision to the committed candidate by
+   * compare-and-swap, verifying under the same ref transaction that the
+   * attempt is still the pending one (a single ref write). A confirmed
+   * revision that already contains the candidate, or that the candidate does
+   * not descend from (a rewrite), is left as it is.
+   */
+  async #advanceConfirmed(
+    attempt: NativeGitPendingPublication,
+    isAncestor: (commit: string, descendant: string) => Promise<boolean>,
+  ): Promise<void> {
+    const candidate = attempt.candidateRevision
+    for (let round = 0; round < ADVANCE_ATTEMPTS; round += 1) {
+      const current = await this.#resolve(this.refs.confirmed)
+      if (current === candidate) return
+      if (current !== null) {
+        if (await isAncestor(candidate, current)) return
+        if (!(await isAncestor(current, candidate))) return
+      }
+      const result = await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
+        input: [
+          `update ${this.refs.confirmed} ${candidate} ${current ?? zeroOid(candidate)}`,
+          `verify ${this.refs.pending} ${attempt.recordId}`,
+          "",
+        ].join("\n"),
+      })
+      if (result.exitCode === 0) return
+      // Another settlement of this attempt finished first (it advances before it clears).
+      if ((await this.#resolve(this.refs.pending)) !== attempt.recordId) return
+      await new Promise((resolve) => setTimeout(resolve, 5 + round * 5))
+    }
+    throw new GitDbStorageError(
+      `native Git could not advance ${this.refs.confirmed} to committed candidate ${candidate}; publication attempt ${attempt.attemptId} stays pending until resolved again`,
+    )
+  }
+
+  async #readAttempt(id: string): Promise<Omit<NativeGitPendingPublication, "outcome">> {
+    const record = this.#parse(AttemptRecord, await this.#blob(id, ATTEMPT_FILE), id)
+    this.#assertTarget(record, id)
+    const parents = await this.#parents(id)
+    const expected =
+      record.expected === null ? [record.candidate] : [record.candidate, record.expected]
+    if (parents.join(" ") !== expected.join(" ")) {
+      throw corrupt(id, "its parents do not pin the recorded candidate and expected base")
+    }
+    return {
+      attemptId: record.attemptId,
+      candidateRevision: record.candidate,
+      expectedRevision: record.expected,
+      operation: record.operation,
+      recordId: id,
+      recordedAt: record.recordedAt,
+      target: this.target,
+    }
+  }
+
+  async #readOutcomeRecord(id: string, attemptId: string): Promise<NativeGitPublicationOutcome> {
+    const record = this.#parse(OutcomeRecord, await this.#blob(id, OUTCOME_FILE), id)
+    this.#assertTarget(record, id)
+    const committed = COMMITTED.has(record.evidence)
+    if (
+      record.attemptId !== attemptId ||
+      committed !== (record.status === "committed") ||
+      (await this.#parents(id)).join(" ") !== (committed ? record.candidate : "")
+    ) {
+      throw corrupt(id, `it is not a consistent outcome of attempt ${attemptId}`)
+    }
+    const base = {
+      attemptId,
+      candidateRevision: record.candidate,
+      expectedRevision: record.expected,
+      observedRevision: record.observed,
+      settledAt: record.settledAt,
+      target: this.target,
+    }
+    return record.status === "committed"
+      ? { ...base, evidence: record.evidence as NativeGitCommittedEvidence, status: "committed" }
+      : {
+          ...base,
+          evidence: record.evidence as NativeGitNotCommittedEvidence,
+          status: "notCommitted",
+        }
+  }
+
+  #assertTarget(record: NativeGitPublicationTarget, id: string): void {
+    const target = this.target
+    if (
+      record.branch !== target.branch ||
+      record.prefix !== target.prefix ||
+      record.ref !== target.ref ||
+      record.remoteKey !== target.remoteKey
+    ) {
+      throw corrupt(
+        id,
+        `it belongs to remote ${record.remoteKey} ref ${record.ref} prefix ${record.prefix}`,
+      )
+    }
+  }
+
+  #parse<T>(schema: z.ZodType<T>, payload: string, id: string): T {
+    let value: unknown
+    try {
+      value = JSON.parse(payload)
+    } catch {
+      throw corrupt(id, "its record is not JSON")
+    }
+    const parsed = schema.safeParse(value)
+    if (!parsed.success) {
+      throw corrupt(id, "its record has an unexpected shape")
+    }
+    return parsed.data
+  }
+
+  async #parents(id: string): Promise<readonly string[]> {
+    return (await this.#checked(["rev-list", "--parents", "-n", "1", id]))
+      .trim()
+      .split(" ")
+      .slice(1)
+  }
+
+  async #writeRecord(
+    file: string,
+    record: unknown,
+    parents: readonly string[],
+    message: string,
+  ): Promise<string> {
+    const blob = (
+      await this.#checked([...DURABLE_REF_CONFIG, "hash-object", "-w", "--stdin"], {
+        input: `${JSON.stringify(record, null, 2)}\n`,
+      })
+    ).trim()
+    const tree = (
+      await this.#checked([...DURABLE_REF_CONFIG, "mktree"], {
+        input: `100644 blob ${blob}\t${file}\n`,
+      })
+    ).trim()
+    return (
+      await this.#checked(
+        [
+          ...DURABLE_REF_CONFIG,
+          "commit-tree",
+          tree,
+          ...parents.flatMap((parent) => ["-p", parent]),
+          "-m",
+          message,
+        ],
+        { env: RECORD_IDENTITY },
+      )
+    ).trim()
+  }
+
+  async #blob(commit: string, file: string): Promise<string> {
+    const result = await this.#git(["cat-file", "blob", `${commit}:${file}`])
+    if (result.exitCode !== 0) {
+      throw corrupt(commit, `its ${file} cannot be read: ${result.stderr.trim()}`)
+    }
+    return result.stdout.toString("utf8")
+  }
+
+  async #resolve(ref: string): Promise<string | null> {
+    try {
+      return await readCommitRef((args) => this.#git(args), ref)
+    } catch (error: unknown) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git recovery ref ${ref} cannot be read; it was left unchanged: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      )
+    }
+  }
+
+  async #checked(
+    args: readonly string[],
+    options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+  ): Promise<string> {
+    const result = await this.#git(args, options)
+    if (result.exitCode !== 0) {
+      throw new GitDbStorageError(
+        `git ${args.find((arg) => !arg.startsWith("-") && !arg.includes("=")) ?? ""} failed with exit code ${result.exitCode}: ${result.stderr.trim()}`,
+      )
+    }
+    return result.stdout.toString("utf8")
+  }
+
+  async #git(
+    args: readonly string[],
+    options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+  ) {
+    const config: string[] = []
+    let index = 0
+    while (args[index] === "-c" && args[index + 1] !== undefined) {
+      config.push("-c", args[index + 1] as string)
+      index += 2
+    }
+    return await runGitAllowFailure(
+      [...config, "--git-dir", this.#cacheDir, ...args.slice(index)],
+      { ...options, gitBinary: this.#gitBinary },
+    )
+  }
+}
+
+/** The typed refusal of a write, initialization or refresh while `attempt` is pending. */
+export function pendingError(
+  attempt: NativeGitPendingPublication,
+  detail: string,
+): GitDbPublicationPendingError {
+  return new GitDbPublicationPendingError(
+    `native Git publication attempt ${attempt.attemptId} of candidate ${attempt.candidateRevision} to ${attempt.target.ref} (prefix ${attempt.target.prefix}) on ${attempt.expectedRevision ?? "(absent)"} has no terminal outcome${attempt.outcome === null ? "" : " recorded locally yet (its bookkeeping was interrupted)"}; resolve it with resolvePendingPublication() first; ${detail}`,
+    attempt.target.ref,
+    attempt.expectedRevision,
+    attempt.candidateRevision,
+    attempt.attemptId,
+  )
+}
+
+function zeroOid(like: string): string {
+  return "0".repeat(like.length)
+}
+
+function corrupt(id: string, reason: string): NativeGitRecoveryRecordError {
+  return new NativeGitRecoveryRecordError(
+    `native Git recovery record ${id} is not valid for this database: ${reason}; it was left unchanged`,
+  )
+}
