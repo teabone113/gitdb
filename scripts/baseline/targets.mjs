@@ -1,8 +1,10 @@
-// Store factories for the two targets. "github" is the unmodified
-// GitHubPlaintextStore (the REST baseline); "local" is the unmodified
-// LocalPlaintextStore over the same fixture, used only as a local reference.
+// Store factories. "github" is the unmodified GitHubPlaintextStore (the REST
+// baseline); "local" is the unmodified LocalPlaintextStore over the same fixture,
+// used only as a local reference; "native" is NativeGitPlaintextStore (#7), with
+// its persistent bare cache at `cacheDir`.
 import { execFileSync } from "node:child_process"
 import { GitHubPlaintextStore } from "../../dist/src/github/github-plaintext-store.js"
+import { NativeGitPlaintextStore } from "../../dist/src/native-git/native-git-plaintext-store.js"
 import { LocalPlaintextStore } from "../../dist/src/storage/local-plaintext-store.js"
 
 export const DEFAULT_PREFIX = "gitdb/v1"
@@ -20,6 +22,17 @@ export function makeStoreFactory(config) {
   }
   if (config.target === "local") {
     return () => new LocalPlaintextStore({ root: config.root })
+  }
+  if (config.target === "native") {
+    return (overrides = {}) =>
+      new NativeGitPlaintextStore({
+        branch: config.branch,
+        cacheDir: overrides.cacheDir ?? config.cacheDir,
+        identity: config.identity,
+        prefix: config.prefix,
+        remote: config.remote,
+        transferDiagnostics: overrides.transferDiagnostics ?? config.transferDiagnostics === true,
+      })
   }
   throw new Error(`unknown target ${config.target}`)
 }

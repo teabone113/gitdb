@@ -8,6 +8,7 @@ import { classifyGitHubRequest, contentsKind } from "./stats.mjs"
 const RATE_HEADERS = ["x-ratelimit-remaining", "x-ratelimit-resource", "x-ratelimit-used"]
 
 export class HttpRecorder {
+  kind = "http"
   #events = []
   #currentMethod = null
   #prefix

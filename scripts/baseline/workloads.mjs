@@ -19,6 +19,17 @@ export const HOT_QUERIES = [
   },
 ]
 
+// Transport evidence for a slice of recorder events. The REST recorder yields
+// `http`/`requests` (decoded request/response bodies); the Git spawn recorder
+// used for the native store (#7) yields `git`/`gitCommands` instead.
+export function transportFields(recorder, events) {
+  if (recorder === undefined) return { http: null, requests: null }
+  if (recorder.kind === "git") {
+    return { git: recorder.aggregate(events), gitCommands: events.map((event) => ({ ...event })) }
+  }
+  return { http: aggregateHttp(events), requests: events }
+}
+
 export async function countRows(db) {
   const rows = await db.query(`SELECT COUNT(*) AS n FROM ${TABLE_NAME}`)
   return Number(rows[0]?.n ?? 0)
@@ -50,10 +61,9 @@ export async function measureOpen({
     calls,
     db,
     sample: {
-      http: recorder === undefined ? null : aggregateHttp(events),
+      ...transportFields(recorder, events),
       ms,
       openMs,
-      requests: recorder === undefined ? null : events,
       rowCount,
       storeCalls: [...calls],
       storeSummary: summarizeCalls(calls),
@@ -76,8 +86,10 @@ export async function measureHotQueries({ db, rows, recorder, samples, warmup })
       resultRows = out.length
     }
     const events = recorder?.since(mark) ?? []
+    const transport = transportFields(recorder, events)
     results[query.key] = {
-      http: recorder === undefined ? null : aggregateHttp(events),
+      git: transport.git,
+      http: transport.http,
       resultRows,
       sql,
       timingsMs: timings,
@@ -108,48 +120,69 @@ export async function measureWrites({
     for (let sample = 0; sample < count; sample += 1) {
       const wait = lastStart + paceMs - performance.now()
       if (wait > 0) await sleep(wait)
-      const targets = writeTargets({ mutations, offset, rows, sample })
-      const attempted = new Map()
-      const statements = targets.map((id) => {
-        revision += 1
-        attempted.set(id, revision)
-        return `UPDATE ${TABLE_NAME} SET revision = ${revision} WHERE id = '${id}'`
-      })
-      const callMark = storeCalls.length
-      const mark = recorder?.mark() ?? 0
+      const statements = writeStatements({ mutations, offset, revision, rows, sample })
+      revision += mutations
       lastStart = performance.now()
-      let error = null
-      try {
-        if (mutations === 1) {
-          await db.execute(statements[0])
-        } else {
-          await db.transaction(async (transaction) => {
-            for (const sql of statements) await transaction.execute(sql)
-          })
-        }
-        for (const [id, value] of attempted) expected.set(id, value)
-      } catch (caught) {
-        error = errorMessage(caught)
-      }
-      const ms = performance.now() - lastStart
-      const snapshotError = db.getEngine().getLastVisibleSnapshotError()
-      const events = recorder?.since(mark) ?? []
-      const calls = storeCalls.slice(callMark)
-      samples.push({
-        error,
-        http: recorder === undefined ? null : aggregateHttp(events),
-        ms,
-        mutations,
-        requests: recorder === undefined ? null : events,
-        sample,
-        snapshotError: snapshotError === undefined ? null : errorMessage(snapshotError),
-        storeCalls: calls,
-        storeSummary: summarizeCalls(calls),
-      })
+      samples.push(
+        await measureWriteSample({ db, expected, recorder, sample, statements, storeCalls }),
+      )
     }
     offset += count * mutations
   }
   return { expected, samples }
+}
+
+// The UPDATE statements for one write sample: `mutations` distinct rows, each set
+// to the next revision after `revision`.
+export function writeStatements({ mutations, offset, revision, rows, sample }) {
+  return writeTargets({ mutations, offset, rows, sample }).map((id, index) => ({
+    id,
+    revision: revision + index + 1,
+    sql: `UPDATE ${TABLE_NAME} SET revision = ${revision + index + 1} WHERE id = '${id}'`,
+  }))
+}
+
+// One timed write transaction on an open database. `expected` gains the
+// statements' revisions only if the write succeeds.
+export async function measureWriteSample({
+  db,
+  expected,
+  recorder,
+  sample,
+  statements,
+  storeCalls,
+}) {
+  const mutations = statements.length
+  const callMark = storeCalls.length
+  const mark = recorder?.mark() ?? 0
+  const startedAt = performance.now()
+  let error = null
+  try {
+    if (mutations === 1) {
+      await db.execute(statements[0].sql)
+    } else {
+      await db.transaction(async (transaction) => {
+        for (const statement of statements) await transaction.execute(statement.sql)
+      })
+    }
+    for (const statement of statements) expected.set(statement.id, statement.revision)
+  } catch (caught) {
+    error = errorMessage(caught)
+  }
+  const ms = performance.now() - startedAt
+  const snapshotError = db.getEngine().getLastVisibleSnapshotError()
+  const events = recorder?.since(mark) ?? []
+  const calls = storeCalls.slice(callMark)
+  return {
+    error,
+    ...transportFields(recorder, events),
+    ms,
+    mutations,
+    sample,
+    snapshotError: snapshotError === undefined ? null : errorMessage(snapshotError),
+    storeCalls: calls,
+    storeSummary: summarizeCalls(calls),
+  }
 }
 
 export async function verifyCommittedState({ db, expected }) {

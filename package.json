@@ -31,6 +31,8 @@
     "benchmark:baseline:github": "corepack pnpm build && node scripts/baseline/run-baseline.mjs --target github",
     "benchmark:baseline:local": "corepack pnpm build && node scripts/baseline/run-baseline.mjs --target local",
     "benchmark:baseline:summary": "node scripts/baseline/summarize.mjs --in evidence/baseline --out docs/baseline/RESULTS.md",
+    "benchmark:native-compare": "corepack pnpm build && node scripts/compare/run-compare.mjs",
+    "benchmark:native-compare:summary": "node scripts/compare/summarize-compare.mjs --in evidence/compare --out docs/compare/RESULTS.md",
     "benchmark:compare": "GITDB_BENCH_OUTPUT=.gitdb/bench-current.json corepack pnpm benchmark:evaluate > /dev/null && node scripts/benchmark-compare.mjs --current .gitdb/bench-current.json --baseline docs/BENCHMARK_BASELINE.json --baseline-label \"previous runtime baseline\" --output site/benchmark.json --markdown site/benchmark.md",
     "benchmark:compare:github": "GITDB_BENCH_OUTPUT=.gitdb/bench-current.json corepack pnpm benchmark:github > /dev/null && node scripts/benchmark-compare.mjs --current .gitdb/bench-current.json --baseline docs/BENCHMARK_BASELINE.json --baseline-label \"previous runtime baseline\" --output site/benchmark.json --markdown site/benchmark.md",
     "benchmark:evaluate": "corepack pnpm build && node scripts/benchmark.mjs --json",
