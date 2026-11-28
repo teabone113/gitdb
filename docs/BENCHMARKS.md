@@ -8,6 +8,15 @@ local encrypted, live GitHub plaintext, and live GitHub encrypted stores, then
 times insert, filtered select, join, and filtered delete. GitHub rows include the
 network round trip and Git commit time because the repository is the database.
 
+## Native Git and local-first evidence
+
+- REST vs native Git (Phase 1, live): [compare/README.md](compare/README.md)
+- Batched journal replay (#23): [compare/REPLAY.md](compare/REPLAY.md)
+- Local-first publication modes, factory handover and the Phase 2 targets
+  (#20, local and live): [local-first/README.md](local-first/README.md), with
+  the backend and publication-mode test matrix in
+  [local-first/TEST_MATRIX.md](local-first/TEST_MATRIX.md)
+
 ## Commands
 
 Run the current local benchmark:

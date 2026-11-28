@@ -1,0 +1,796 @@
+{
+  "command": [
+    "node",
+    "scripts/compare/run-snapshot-write-local.mjs",
+    "--before",
+    "<path>",
+    "--before-rev",
+    "d955a8fcabaf54d51585edbe32201a20bfda8146",
+    "--after",
+    "<path>",
+    "--after-rev",
+    "2358d82",
+    "--profiles",
+    "p1-small,p2-rows",
+    "--samples",
+    "15,7",
+    "--out",
+    "evidence/linear-page-sizing/transaction-write-local.json"
+  ],
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "memoryGiB": 16,
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0"
+  },
+  "pageSizeBytes": "store default (4 MiB) on both",
+  "profiles": [
+    {
+      "fixture": {
+        "commitCount": 10,
+        "manifestSequence": 10,
+        "profile": "p1-small",
+        "rows": 100
+      },
+      "samples": 15,
+      "variants": {
+        "before": {
+          "samples": [
+            {
+              "commitBatchMs": 213.20791699999972,
+              "gitProcesses": 19,
+              "ms": 405.246208,
+              "pushMs": 126.0344169999994,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.18904399999974,
+              "snapshotGitMs": 179.10995600000024,
+              "snapshotWriteMs": 191.29899999999998
+            },
+            {
+              "commitBatchMs": 207.0635000000002,
+              "gitProcesses": 19,
+              "ms": 400.8114579999997,
+              "pushMs": 124.06758300000001,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.859501999998884,
+              "snapshotGitMs": 180.51095700000133,
+              "snapshotWriteMs": 193.3704590000002
+            },
+            {
+              "commitBatchMs": 232.49983299999985,
+              "gitProcesses": 19,
+              "ms": 429.0940419999997,
+              "pushMs": 134.56337500000063,
+              "pushes": 2,
+              "snapshotEncodeMs": 13.162207999998827,
+              "snapshotGitMs": 182.65000000000055,
+              "snapshotWriteMs": 195.81220799999937
+            },
+            {
+              "commitBatchMs": 215.65308300000015,
+              "gitProcesses": 19,
+              "ms": 405.0119589999995,
+              "pushMs": 124.12158400000044,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.927624999999352,
+              "snapshotGitMs": 175.98341700000037,
+              "snapshotWriteMs": 188.91104199999972
+            },
+            {
+              "commitBatchMs": 205.73462500000005,
+              "gitProcesses": 19,
+              "ms": 404.24483299999974,
+              "pushMs": 124.30608299999949,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.729541000000609,
+              "snapshotGitMs": 185.04075099999955,
+              "snapshotWriteMs": 197.77029200000015
+            },
+            {
+              "commitBatchMs": 207.9003329999996,
+              "gitProcesses": 19,
+              "ms": 416.6815829999996,
+              "pushMs": 125.08895800000028,
+              "pushes": 2,
+              "snapshotEncodeMs": 14.903584000001501,
+              "snapshotGitMs": 193.5001659999989,
+              "snapshotWriteMs": 208.4037500000004
+            },
+            {
+              "commitBatchMs": 231.5126250000003,
+              "gitProcesses": 19,
+              "ms": 434.411709,
+              "pushMs": 136.2944579999994,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.883459999999104,
+              "snapshotGitMs": 189.21454000000085,
+              "snapshotWriteMs": 202.09799999999996
+            },
+            {
+              "commitBatchMs": 216.3752089999998,
+              "gitProcesses": 19,
+              "ms": 424.03620800000135,
+              "pushMs": 127.81070800000089,
+              "pushes": 2,
+              "snapshotEncodeMs": 14.590041999999812,
+              "snapshotGitMs": 192.01016700000037,
+              "snapshotWriteMs": 206.60020900000018
+            },
+            {
+              "commitBatchMs": 203.79241699999875,
+              "gitProcesses": 19,
+              "ms": 410.036415999999,
+              "pushMs": 132.02904099999978,
+              "pushes": 2,
+              "snapshotEncodeMs": 13.197415999999066,
+              "snapshotGitMs": 191.95025100000203,
+              "snapshotWriteMs": 205.1476670000011
+            },
+            {
+              "commitBatchMs": 211.976666999999,
+              "gitProcesses": 19,
+              "ms": 404.9814170000009,
+              "pushMs": 126.23266700000022,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.940043000000514,
+              "snapshotGitMs": 179.55691599999955,
+              "snapshotWriteMs": 192.49695900000006
+            },
+            {
+              "commitBatchMs": 205.30262500000026,
+              "gitProcesses": 19,
+              "ms": 394.997374999999,
+              "pushMs": 120.66929199999868,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.74779199999648,
+              "snapshotGitMs": 177.25870800000303,
+              "snapshotWriteMs": 189.0064999999995
+            },
+            {
+              "commitBatchMs": 207.95637499999975,
+              "gitProcesses": 19,
+              "ms": 390.4987920000003,
+              "pushMs": 119.00262499999917,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.829873000004227,
+              "snapshotGitMs": 170.4011679999967,
+              "snapshotWriteMs": 182.2310410000009
+            },
+            {
+              "commitBatchMs": 204.54012499999953,
+              "gitProcesses": 19,
+              "ms": 414.6695830000008,
+              "pushMs": 129.86937500000204,
+              "pushes": 2,
+              "snapshotEncodeMs": 13.371039999998175,
+              "snapshotGitMs": 196.04012700000203,
+              "snapshotWriteMs": 209.4111670000002
+            },
+            {
+              "commitBatchMs": 208.47491699999955,
+              "gitProcesses": 19,
+              "ms": 394.9144589999996,
+              "pushMs": 122.64874999999847,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.346669000000475,
+              "snapshotGitMs": 173.6821230000005,
+              "snapshotWriteMs": 186.02879200000098
+            },
+            {
+              "commitBatchMs": 208.9990829999988,
+              "gitProcesses": 19,
+              "ms": 402.5632079999996,
+              "pushMs": 123.13924999999836,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.090628000003562,
+              "snapshotGitMs": 180.77466399999685,
+              "snapshotWriteMs": 192.8652920000004
+            }
+          ],
+          "warmup": [
+            {
+              "commitBatchMs": 210.86912500000017,
+              "gitProcesses": 19,
+              "ms": 412.99895900000024,
+              "pushMs": 128.38083399999982,
+              "pushes": 2,
+              "snapshotEncodeMs": 13.813707999999679,
+              "snapshotGitMs": 186.7220830000001,
+              "snapshotWriteMs": 200.5357909999998
+            }
+          ],
+          "summary": {
+            "ms": {
+              "max": 434.411709,
+              "mean": 408.81328333333323,
+              "median": 405.0119589999995,
+              "min": 390.4987920000003,
+              "n": 15,
+              "p95": 434.411709
+            },
+            "commitBatchMs": {
+              "max": 232.49983299999985,
+              "mean": 212.06595559999968,
+              "median": 208.47491699999955,
+              "min": 203.79241699999875,
+              "n": 15,
+              "p95": 232.49983299999985
+            },
+            "snapshotWriteMs": {
+              "max": 209.4111670000002,
+              "mean": 196.0968252000002,
+              "median": 193.3704590000002,
+              "min": 182.2310410000009,
+              "n": 15,
+              "p95": 209.4111670000002
+            },
+            "snapshotEncodeMs": {
+              "max": 14.903584000001501,
+              "mean": 12.917897800000022,
+              "median": 12.883459999999104,
+              "min": 11.74779199999648,
+              "n": 15,
+              "p95": 14.903584000001501
+            },
+            "snapshotGitMs": {
+              "max": 196.04012700000203,
+              "mean": 183.1789274000002,
+              "median": 180.77466399999685,
+              "min": 170.4011679999967,
+              "n": 15,
+              "p95": 196.04012700000203
+            },
+            "pushMs": {
+              "max": 136.2944579999994,
+              "mean": 126.39187773333315,
+              "median": 125.08895800000028,
+              "min": 119.00262499999917,
+              "n": 15,
+              "p95": 136.2944579999994
+            },
+            "gitProcesses": [
+              19
+            ],
+            "pushes": [
+              2
+            ]
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "commitBatchMs": 215.79874999999993,
+              "gitProcesses": 19,
+              "ms": 420.6955829999997,
+              "pushMs": 130.8255009999998,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.029292000000623,
+              "snapshotGitMs": 192.26037499999939,
+              "snapshotWriteMs": 204.289667
+            },
+            {
+              "commitBatchMs": 209.37583300000006,
+              "gitProcesses": 19,
+              "ms": 416.10570800000005,
+              "pushMs": 135.89733300000034,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.750291000000743,
+              "snapshotGitMs": 194.21991799999932,
+              "snapshotWriteMs": 205.97020900000007
+            },
+            {
+              "commitBatchMs": 218.4604590000008,
+              "gitProcesses": 19,
+              "ms": 416.7984580000002,
+              "pushMs": 130.16658300000017,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.673165999999583,
+              "snapshotGitMs": 186.2895840000001,
+              "snapshotWriteMs": 197.9627499999997
+            },
+            {
+              "commitBatchMs": 209.12975000000006,
+              "gitProcesses": 19,
+              "ms": 413.6783750000004,
+              "pushMs": 130.92866699999922,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.701957000002949,
+              "snapshotGitMs": 190.97920899999735,
+              "snapshotWriteMs": 203.6811660000003
+            },
+            {
+              "commitBatchMs": 221.41425000000072,
+              "gitProcesses": 19,
+              "ms": 426.8133749999997,
+              "pushMs": 133.8502499999995,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.250833000000057,
+              "snapshotGitMs": 192.769542,
+              "snapshotWriteMs": 205.02037500000006
+            },
+            {
+              "commitBatchMs": 213.81483300000036,
+              "gitProcesses": 19,
+              "ms": 414.0598749999999,
+              "pushMs": 133.55720800000017,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.255833000000166,
+              "snapshotGitMs": 188.1483330000001,
+              "snapshotWriteMs": 199.40416600000026
+            },
+            {
+              "commitBatchMs": 223.78529099999923,
+              "gitProcesses": 19,
+              "ms": 415.72729100000015,
+              "pushMs": 130.5342499999988,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.18187399999806,
+              "snapshotGitMs": 180.38783400000102,
+              "snapshotWriteMs": 191.56970799999908
+            },
+            {
+              "commitBatchMs": 217.12195900000006,
+              "gitProcesses": 19,
+              "ms": 419.23258299999907,
+              "pushMs": 136.3829999999998,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.169290000001638,
+              "snapshotGitMs": 188.84916799999883,
+              "snapshotWriteMs": 201.01845800000046
+            },
+            {
+              "commitBatchMs": 223.0745420000003,
+              "gitProcesses": 19,
+              "ms": 417.38125000000036,
+              "pushMs": 128.4109580000004,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.629461000004085,
+              "snapshotGitMs": 181.96249799999714,
+              "snapshotWriteMs": 193.59195900000122
+            },
+            {
+              "commitBatchMs": 215.85679100000016,
+              "gitProcesses": 19,
+              "ms": 419.91949999999997,
+              "pushMs": 136.08633400000144,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.382167000001573,
+              "snapshotGitMs": 190.6124579999996,
+              "snapshotWriteMs": 202.99462500000118
+            },
+            {
+              "commitBatchMs": 199.6836660000008,
+              "gitProcesses": 19,
+              "ms": 398.94987500000025,
+              "pushMs": 127.38837500000045,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.218125000003056,
+              "snapshotGitMs": 186.68433299999742,
+              "snapshotWriteMs": 198.90245800000048
+            },
+            {
+              "commitBatchMs": 221.28187500000058,
+              "gitProcesses": 19,
+              "ms": 417.0927499999998,
+              "pushMs": 130.8875420000004,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.963248000000021,
+              "snapshotGitMs": 182.8076689999998,
+              "snapshotWriteMs": 194.77091699999983
+            },
+            {
+              "commitBatchMs": 206.30087500000081,
+              "gitProcesses": 19,
+              "ms": 408.1181250000009,
+              "pushMs": 126.92649900000106,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.147750000000087,
+              "snapshotGitMs": 190.3364590000001,
+              "snapshotWriteMs": 201.4842090000002
+            },
+            {
+              "commitBatchMs": 203.03762499999903,
+              "gitProcesses": 19,
+              "ms": 401.0168329999997,
+              "pushMs": 129.16862500000025,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.30162499999824,
+              "snapshotGitMs": 185.98504200000207,
+              "snapshotWriteMs": 197.2866670000003
+            },
+            {
+              "commitBatchMs": 206.7691250000007,
+              "gitProcesses": 19,
+              "ms": 414.94616700000006,
+              "pushMs": 130.4678330000006,
+              "pushes": 2,
+              "snapshotEncodeMs": 11.352541000000201,
+              "snapshotGitMs": 196.50716699999975,
+              "snapshotWriteMs": 207.85970799999996
+            }
+          ],
+          "warmup": [
+            {
+              "commitBatchMs": 217.1660420000003,
+              "gitProcesses": 19,
+              "ms": 414.6575420000004,
+              "pushMs": 128.38154200000054,
+              "pushes": 2,
+              "snapshotEncodeMs": 12.417002999999113,
+              "snapshotGitMs": 184.20328900000095,
+              "snapshotWriteMs": 196.62029200000006
+            }
+          ],
+          "summary": {
+            "ms": {
+              "max": 426.8133749999997,
+              "mean": 414.70238320000004,
+              "median": 416.10570800000005,
+              "min": 398.94987500000025,
+              "n": 15,
+              "p95": 426.8133749999997
+            },
+            "commitBatchMs": {
+              "max": 223.78529099999923,
+              "mean": 213.66037493333357,
+              "median": 215.79874999999993,
+              "min": 199.6836660000008,
+              "n": 15,
+              "p95": 223.78529099999923
+            },
+            "snapshotWriteMs": {
+              "max": 207.85970799999996,
+              "mean": 200.38713613333354,
+              "median": 201.01845800000046,
+              "min": 191.56970799999908,
+              "n": 15,
+              "p95": 207.85970799999996
+            },
+            "snapshotEncodeMs": {
+              "max": 12.701957000002949,
+              "mean": 11.800496866667405,
+              "median": 11.750291000000743,
+              "min": 11.147750000000087,
+              "n": 15,
+              "p95": 12.701957000002949
+            },
+            "snapshotGitMs": {
+              "max": 196.50716699999975,
+              "mean": 188.58663926666614,
+              "median": 188.84916799999883,
+              "min": 180.38783400000102,
+              "n": 15,
+              "p95": 196.50716699999975
+            },
+            "pushMs": {
+              "max": 136.3829999999998,
+              "mean": 131.43193053333349,
+              "median": 130.8255009999998,
+              "min": 126.92649900000106,
+              "n": 15,
+              "p95": 136.3829999999998
+            },
+            "gitProcesses": [
+              19
+            ],
+            "pushes": [
+              2
+            ]
+          }
+        }
+      }
+    },
+    {
+      "fixture": {
+        "commitCount": 100,
+        "manifestSequence": 100,
+        "profile": "p2-rows",
+        "rows": 10000
+      },
+      "samples": 7,
+      "variants": {
+        "before": {
+          "samples": [
+            {
+              "commitBatchMs": 211.26708299999882,
+              "gitProcesses": 19,
+              "ms": 8010.779458999998,
+              "pushMs": 127.01091699999961,
+              "pushes": 2,
+              "snapshotEncodeMs": 7582.140335000004,
+              "snapshotGitMs": 194.72662399999535,
+              "snapshotWriteMs": 7776.866958999999
+            },
+            {
+              "commitBatchMs": 210.89954099999886,
+              "gitProcesses": 19,
+              "ms": 8013.686249999999,
+              "pushMs": 126.94141700000182,
+              "pushes": 2,
+              "snapshotEncodeMs": 7596.735790999999,
+              "snapshotGitMs": 185.59570900000108,
+              "snapshotWriteMs": 7782.3315
+            },
+            {
+              "commitBatchMs": 209.70616600000358,
+              "gitProcesses": 19,
+              "ms": 8060.206625000006,
+              "pushMs": 124.71558299999742,
+              "pushes": 2,
+              "snapshotEncodeMs": 7640.034539,
+              "snapshotGitMs": 186.46287699999812,
+              "snapshotWriteMs": 7826.497415999998
+            },
+            {
+              "commitBatchMs": 209.9416249999922,
+              "gitProcesses": 19,
+              "ms": 8051.614250000013,
+              "pushMs": 119.71341799999936,
+              "pushes": 2,
+              "snapshotEncodeMs": 7633.90783299999,
+              "snapshotGitMs": 186.37504200001422,
+              "snapshotWriteMs": 7820.282875000004
+            },
+            {
+              "commitBatchMs": 219.42949999999837,
+              "gitProcesses": 19,
+              "ms": 8081.760250000007,
+              "pushMs": 128.87079099999391,
+              "pushes": 2,
+              "snapshotEncodeMs": 7652.6904590000195,
+              "snapshotGitMs": 185.11683299999277,
+              "snapshotWriteMs": 7837.807292000012
+            },
+            {
+              "commitBatchMs": 204.28416599999764,
+              "gitProcesses": 19,
+              "ms": 8002.478000000003,
+              "pushMs": 127.01404199999524,
+              "pushes": 2,
+              "snapshotEncodeMs": 7587.136293000018,
+              "snapshotGitMs": 190.62274899998738,
+              "snapshotWriteMs": 7777.759042000005
+            },
+            {
+              "commitBatchMs": 228.44366699999955,
+              "gitProcesses": 19,
+              "ms": 8182.173833000008,
+              "pushMs": 137.14812500000698,
+              "pushes": 2,
+              "snapshotEncodeMs": 7744.502624999994,
+              "snapshotGitMs": 184.42729200000758,
+              "snapshotWriteMs": 7928.929917000001
+            }
+          ],
+          "warmup": [
+            {
+              "commitBatchMs": 216.41520799999853,
+              "gitProcesses": 19,
+              "ms": 7997.973709000002,
+              "pushMs": 122.91141700000298,
+              "pushes": 2,
+              "snapshotEncodeMs": 7574.686042000001,
+              "snapshotGitMs": 184.4332499999946,
+              "snapshotWriteMs": 7759.119291999996
+            }
+          ],
+          "summary": {
+            "ms": {
+              "max": 8182.173833000008,
+              "mean": 8057.528381000005,
+              "median": 8051.614250000013,
+              "min": 8002.478000000003,
+              "n": 7,
+              "p95": 8182.173833000008
+            },
+            "commitBatchMs": {
+              "max": 228.44366699999955,
+              "mean": 213.42453542856987,
+              "median": 210.89954099999886,
+              "min": 204.28416599999764,
+              "n": 7,
+              "p95": 228.44366699999955
+            },
+            "snapshotWriteMs": {
+              "max": 7928.929917000001,
+              "mean": 7821.496428714288,
+              "median": 7820.282875000004,
+              "min": 7776.866958999999,
+              "n": 7,
+              "p95": 7928.929917000001
+            },
+            "snapshotEncodeMs": {
+              "max": 7744.502624999994,
+              "mean": 7633.878267857146,
+              "median": 7633.90783299999,
+              "min": 7582.140335000004,
+              "n": 7,
+              "p95": 7744.502624999994
+            },
+            "snapshotGitMs": {
+              "max": 194.72662399999535,
+              "mean": 187.61816085714236,
+              "median": 186.37504200001422,
+              "min": 184.42729200000758,
+              "n": 7,
+              "p95": 194.72662399999535
+            },
+            "pushMs": {
+              "max": 137.14812500000698,
+              "mean": 127.34489899999919,
+              "median": 127.01091699999961,
+              "min": 119.71341799999936,
+              "n": 7,
+              "p95": 137.14812500000698
+            },
+            "gitProcesses": [
+              19
+            ],
+            "pushes": [
+              2
+            ]
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "commitBatchMs": 212.1878330000036,
+              "gitProcesses": 19,
+              "ms": 483.19795900000463,
+              "pushMs": 153.31641700000182,
+              "pushes": 2,
+              "snapshotEncodeMs": 26.536792999984755,
+              "snapshotGitMs": 221.91799900001206,
+              "snapshotWriteMs": 248.45479199999681
+            },
+            {
+              "commitBatchMs": 212.4580829999977,
+              "gitProcesses": 19,
+              "ms": 495.54133300000103,
+              "pushMs": 161.38824900000327,
+              "pushes": 2,
+              "snapshotEncodeMs": 27.13070700001117,
+              "snapshotGitMs": 234.30070899999555,
+              "snapshotWriteMs": 261.4314160000067
+            },
+            {
+              "commitBatchMs": 216.6650410000002,
+              "gitProcesses": 19,
+              "ms": 494.39333399999305,
+              "pushMs": 154.42800099999295,
+              "pushes": 2,
+              "snapshotEncodeMs": 29.494959000032395,
+              "snapshotGitMs": 225.81058299996948,
+              "snapshotWriteMs": 255.30554200000188
+            },
+            {
+              "commitBatchMs": 216.42775000000256,
+              "gitProcesses": 19,
+              "ms": 504.9082090000011,
+              "pushMs": 156.13145899999654,
+              "pushes": 2,
+              "snapshotEncodeMs": 32.66487499998766,
+              "snapshotGitMs": 231.6174580000079,
+              "snapshotWriteMs": 264.28233299999556
+            },
+            {
+              "commitBatchMs": 208.72766600000614,
+              "gitProcesses": 19,
+              "ms": 482.58133400000224,
+              "pushMs": 155.82895799999824,
+              "pushes": 2,
+              "snapshotEncodeMs": 26.663455999980215,
+              "snapshotGitMs": 224.8551270000171,
+              "snapshotWriteMs": 251.5185829999973
+            },
+            {
+              "commitBatchMs": 261.851542000004,
+              "gitProcesses": 19,
+              "ms": 534.4968329999974,
+              "pushMs": 157.74233399999503,
+              "pushes": 2,
+              "snapshotEncodeMs": 27.493330999990576,
+              "snapshotGitMs": 223.6133770000015,
+              "snapshotWriteMs": 251.10670799999207
+            },
+            {
+              "commitBatchMs": 213.36149999999907,
+              "gitProcesses": 19,
+              "ms": 501.52945799999,
+              "pushMs": 158.4272079999937,
+              "pushes": 2,
+              "snapshotEncodeMs": 27.689167000018642,
+              "snapshotGitMs": 237.78033299998788,
+              "snapshotWriteMs": 265.4695000000065
+            }
+          ],
+          "warmup": [
+            {
+              "commitBatchMs": 209.86249999999563,
+              "gitProcesses": 19,
+              "ms": 484.0576660000006,
+              "pushMs": 152.64816699999938,
+              "pushes": 2,
+              "snapshotEncodeMs": 30.651749000011478,
+              "snapshotGitMs": 221.0244179999936,
+              "snapshotWriteMs": 251.67616700000508
+            }
+          ],
+          "summary": {
+            "ms": {
+              "max": 534.4968329999974,
+              "mean": 499.52120857142705,
+              "median": 495.54133300000103,
+              "min": 482.58133400000224,
+              "n": 7,
+              "p95": 534.4968329999974
+            },
+            "commitBatchMs": {
+              "max": 261.851542000004,
+              "mean": 220.2399164285733,
+              "median": 213.36149999999907,
+              "min": 208.72766600000614,
+              "n": 7,
+              "p95": 261.851542000004
+            },
+            "snapshotWriteMs": {
+              "max": 265.4695000000065,
+              "mean": 256.795553428571,
+              "median": 255.30554200000188,
+              "min": 248.45479199999681,
+              "n": 7,
+              "p95": 265.4695000000065
+            },
+            "snapshotEncodeMs": {
+              "max": 32.66487499998766,
+              "mean": 28.239041142857918,
+              "median": 27.493330999990576,
+              "min": 26.536792999984755,
+              "n": 7,
+              "p95": 32.66487499998766
+            },
+            "snapshotGitMs": {
+              "max": 237.78033299998788,
+              "mean": 228.55651228571307,
+              "median": 225.81058299996948,
+              "min": 221.91799900001206,
+              "n": 7,
+              "p95": 237.78033299998788
+            },
+            "pushMs": {
+              "max": 161.38824900000327,
+              "mean": 156.75180371428308,
+              "median": 156.13145899999654,
+              "min": 153.31641700000182,
+              "n": 7,
+              "p95": 161.38824900000327
+            },
+            "gitProcesses": [
+              19
+            ],
+            "pushes": [
+              2
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "publication": "sync (Phase 1)",
+  "snapshotPolicy": {
+    "mode": "everyMutation"
+  },
+  "variants": [
+    {
+      "name": "before",
+      "revision": "d955a8fcabaf54d51585edbe32201a20bfda8146"
+    },
+    {
+      "name": "after",
+      "revision": "2358d82"
+    }
+  ]
+}
