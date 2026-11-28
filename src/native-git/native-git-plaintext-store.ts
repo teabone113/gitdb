@@ -24,6 +24,9 @@ import { GitDbEngine } from "../sql/engine.js"
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
+  parseVisibleTablePageIndex,
+  parseVisibleTableRows,
+  parseVisibleTableSchema,
   segmentIdForSequence,
   stringifyPlaintext,
 } from "../storage/plaintext-codec.js"
@@ -125,6 +128,8 @@ export type {
 
 const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
+/** A page file name the visible snapshot layout writes (`visibleTablePages`). */
+const CANONICAL_PAGE_NAME = /^\d{6,}\.json$/
 const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
 const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
@@ -621,7 +626,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       message: `${summary}\n\nGitDB-Attempt: ${randomBytes(16).toString("hex")}`,
       ...(candidate.visibleSnapshot === undefined
         ? {}
-        : { removals: this.#staleSnapshotPaths(base.tree, entries) }),
+        : { removals: await this.#staleSnapshotPaths(base.tree, entries) }),
     })
     let staging: string | null = await this.#stagingRef("candidate", this.#revisionRefs.root)
     const held = await updateRefsAtomically(git, [`create ${staging} ${commit}`])
@@ -657,6 +662,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     return {
       ...reads,
+      // A staged candidate reads back an empty checkpoint too (see `GitDbStagedRevision`).
+      readVisibleSnapshot: async () =>
+        await this.#visibleSnapshotAt(view.tree, { emptyCheckpoint: true }),
       base: base.revision,
       discard: async () => {
         // A published candidate stays held until its pin is confirmed or released.
@@ -1129,8 +1137,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return await this.#visibleSnapshotAt(await this.#pinnedTree())
   }
 
-  async #visibleSnapshotAt(tree: PinnedTree | null): Promise<VisibleDatabaseSnapshot | null> {
+  async #visibleSnapshotAt(
+    tree: PinnedTree | null,
+    options: { readonly emptyCheckpoint?: boolean } = {},
+  ): Promise<VisibleDatabaseSnapshot | null> {
     return await readGitHubVisibleSnapshot({
+      ...options,
       prefix: this.#prefix,
       readNullable: (path) => this.#readNullable(tree, path),
       readTableNames: async () => tableNames(tree, this.#prefix),
@@ -1217,29 +1229,76 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * Files of the base tree's table directories that a candidate whose
-   * snapshot writes `entries` does not rewrite: the remains of a previous
-   * visible snapshot (a dropped table's files, pages past a table's new page
-   * count, a legacy `data.json`). The journal, manifest and checkpoint are
-   * top-level files and every path outside the prefix is outside the tree
-   * listing, so neither is ever removed.
+   * Files of the base tree that a candidate whose snapshot writes `entries`
+   * retires: the artifacts of the previous visible snapshot that it does not
+   * rewrite (a dropped table's files, pages past a table's new page count, a
+   * legacy `data.json` beside a page index). Ownership is grounded in the
+   * base layout (see `#snapshotTableArtifacts`): only directories a snapshot
+   * reader recognizes as tables are considered, and in them only the
+   * snapshot's own artifact names. Every other file under the prefix (notes
+   * beside a table, a directory that merely uses reserved-shaped names, the
+   * journal, manifest and checkpoint) and every path outside it is kept.
    */
-  #staleSnapshotPaths(
+  async #staleSnapshotPaths(
     tree: PinnedTree | null,
     entries: readonly NativeGitTreeEntry[],
-  ): readonly string[] {
+  ): Promise<readonly string[]> {
     if (tree === null) {
       return []
     }
     const written = new Set(entries.map((entry) => entry.path))
     const stale: string[] = []
-    for (const path of tree.blobs.keys()) {
-      const [name, ...rest] = path.slice(this.#prefix.length + 1).split("/")
-      if (name !== undefined && name !== "log" && rest.length > 0 && !written.has(path)) {
-        stale.push(path)
+    for (const name of tableNames(tree, this.#prefix)) {
+      for (const path of await this.#snapshotTableArtifacts(tree, name)) {
+        if (!written.has(path)) stale.push(path)
       }
     }
     return stale
+  }
+
+  /**
+   * The visible snapshot artifacts of directory `name` in `tree`, or none
+   * when it is not a recognized snapshot table. Like the snapshot reader, a
+   * table is a valid `schema.json` with a row source: a valid `pages.json` or
+   * (legacy) a valid `data.json`. Its artifacts are those files, its
+   * `indexes.json`, the pages its index lists and pages with the layout's
+   * canonical names (`pages/000000.json`). An incomplete or unreadable
+   * layout is left as it is; were it still read as a table, the candidate's
+   * snapshot read-back refuses the write before any push.
+   */
+  async #snapshotTableArtifacts(tree: PinnedTree, name: string): Promise<readonly string[]> {
+    const directory = `${this.#prefix}/${name}`
+    const read = async <T>(file: string, parse: (payload: string) => T): Promise<T | null> => {
+      const payload = await this.#readNullable(tree, `${directory}/${file}`)
+      if (payload === null) return null
+      try {
+        return parse(payload)
+      } catch {
+        return null
+      }
+    }
+    if ((await read("schema.json", parseVisibleTableSchema)) === null) {
+      return []
+    }
+    const pageIndex = await read("pages.json", parseVisibleTablePageIndex)
+    const legacyRows = await read("data.json", parseVisibleTableRows)
+    if (pageIndex === null && legacyRows === null) {
+      return []
+    }
+    const owned = new Set([
+      `${directory}/schema.json`,
+      `${directory}/indexes.json`,
+      ...(pageIndex === null ? [] : [`${directory}/pages.json`]),
+      ...(legacyRows === null ? [] : [`${directory}/data.json`]),
+      ...(pageIndex?.pages ?? []).map((page) => `${directory}/pages/${page}`),
+    ])
+    const pages = `${directory}/pages/`
+    for (const path of tree.blobs.keys()) {
+      if (path.startsWith(pages) && CANONICAL_PAGE_NAME.test(path.slice(pages.length))) {
+        owned.add(path)
+      }
+    }
+    return [...owned].filter((path) => tree.blobs.has(path)).sort()
   }
 
   #messageMode(): string {

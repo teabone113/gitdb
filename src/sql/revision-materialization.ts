@@ -641,24 +641,31 @@ export async function publishWrites(input: {
 }
 
 /**
- * The candidate's visible snapshot must read back, as a cold open reads it,
- * as exactly the generated snapshot: at its sequence, with the same tables,
- * columns and rows (a snapshot without tables reads back as none).
+ * The candidate's visible snapshot must read back as exactly the generated
+ * snapshot: its checkpoint at the generated sequence, with the same tables,
+ * columns and rows. A snapshot without tables is verified the same way, by
+ * its checkpoint (a staged candidate reads an empty checkpoint back, see
+ * `GitDbStagedRevision.readVisibleSnapshot`), so a due checkpoint that is
+ * missing, unreadable or at another sequence is refused before the push.
  */
 async function assertCandidateSnapshot(
   candidate: GitDbStagedRevision,
   expected: VisibleDatabaseSnapshot,
 ): Promise<void> {
   const written = await candidate.readVisibleSnapshot()
-  const matches =
-    expected.tables.length === 0
-      ? written === null
-      : written !== null &&
-        written.sequence === expected.sequence &&
-        canonicalRows(written) === canonicalRows(expected)
-  if (!matches) {
+  const problem =
+    written === null
+      ? "it holds no readable visible snapshot or checkpoint"
+      : written.sequence === undefined
+        ? "its checkpoint records no sequence"
+        : written.sequence !== expected.sequence
+          ? `its checkpoint is at sequence ${written.sequence}`
+          : canonicalRows(written) !== canonicalRows(expected)
+            ? "its tables, columns or rows differ"
+            : null
+  if (problem !== null) {
     throw new GitDbStorageError(
-      `candidate ${candidate.revision} does not hold the staged write: its visible snapshot does not read back as the snapshot generated at sequence ${expected.sequence ?? "(none)"}; nothing was published`,
+      `candidate ${candidate.revision} does not hold the staged write: ${problem}, so its visible snapshot does not read back as the snapshot generated at sequence ${expected.sequence ?? "(none)"}; nothing was published`,
     )
   }
 }

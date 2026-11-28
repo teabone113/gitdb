@@ -473,6 +473,159 @@ describe("atomic visible snapshots for exact-base writes (#11)", { timeout: 300_
     })
   })
 
+  describe("the snapshot area a due snapshot replaces", () => {
+    it("retires only prior snapshot artifacts and keeps unrelated content under the prefix byte-identical", async () => {
+      const { control, db, remote } = await seeded()
+      await db.execute("CREATE TABLE notes (id INT, body STRING)")
+      await db.execute("INSERT INTO notes VALUES (1, 'dropped below')")
+      expect(await checkpointAt(remote)).toBe(5)
+      const unrelated: Readonly<Record<string, string>> = {
+        // Beside live snapshot tables, with names the snapshot layout never writes.
+        [`${PREFIX}/members/notes.md`]: "# Members notes\n",
+        [`${PREFIX}/members/pages/catalog.txt`]: "catalog\n",
+        // Inside a table directory the next write drops.
+        [`${PREFIX}/notes/README.md`]: "kept after the drop\n",
+        [`${PREFIX}/notes/pages/keep.txt`]: "kept\n",
+        // Directories that are not snapshot tables, one with reserved-shaped names.
+        [`${PREFIX}/unmanaged/readme.md`]: "not a table\n",
+        [`${PREFIX}/reserved/schema.json`]: '{"columns":["x"],"name":"reserved"}',
+        [`${PREFIX}/reserved/indexes.json`]: "{}\n",
+        [`${PREFIX}/reserved/pages/000000.json`]: '[{"x":1}]',
+        [`${PREFIX}/assets/schema.json`]: "not json\n",
+        [`${PREFIX}/assets/pages/000001.json`]: "binary-ish\n",
+      }
+      // Remains of an older snapshot of a live table: legacy rows and a surplus page.
+      const remains = [`${PREFIX}/members/data.json`, `${PREFIX}/members/pages/000009.json`]
+      await remote.commitFiles(
+        {
+          ...unrelated,
+          [remains[0] as string]: JSON.stringify([{ email: "stale@x", role: "member" }]),
+          [remains[1] as string]: JSON.stringify([{ email: "stale@x", role: "member" }]),
+        },
+        "unrelated content and older snapshot remains",
+      )
+      await db.refresh()
+      const base = await remote.head()
+      const pushes = (await control.pushes()).length
+      await db.transaction(async (tx) => {
+        await tx.execute("DROP TABLE notes")
+        await tx.execute("INSERT INTO members (email) VALUES ('b@x')")
+      })
+      expect((await control.pushes()).length - pushes).toBe(1)
+      expect(await parents(remote, await remote.head())).toEqual([base])
+      expect(await checkpointAt(remote)).toBe(7)
+      for (const [path, content] of Object.entries({ ...unrelated, ...UNRELATED_FILES })) {
+        await expect(remote.fileAt(path), path).resolves.toBe(content)
+      }
+      for (const path of [
+        ...remains,
+        `${PREFIX}/notes/schema.json`,
+        `${PREFIX}/notes/pages.json`,
+        `${PREFIX}/notes/indexes.json`,
+        `${PREFIX}/notes/pages/000000.json`,
+      ]) {
+        await expect(remote.fileAt(path), path).resolves.toBeNull()
+      }
+      expect(await remote.fileAt(`${PREFIX}/members/pages/000000.json`)).not.toBeNull()
+      const expected = await rows(db)
+      expect(expected["notes"]).toBe("(absent)")
+      expect(expected["members"]).toEqual([
+        { email: "a@x", role: "member" },
+        { email: "b@x", role: "member" },
+      ])
+      await expectEveryReaderSees(remote, expected)
+    })
+  })
+
+  describe("a due snapshot of a state without tables", () => {
+    /** A remote without any checkpoint and a handle with the default policy on it. */
+    async function withoutCheckpoint() {
+      const run = await seeded(RARELY)
+      expect(await checkpointAt(run.remote)).toBeNull()
+      const db = await GitDb.open({ store: run.gate.store })
+      return { ...run, db }
+    }
+
+    const dropAll = async (db: GitDb) =>
+      await db.transaction(async (tx) => {
+        await tx.execute("DROP TABLE members")
+        await tx.execute("DROP TABLE tickets")
+      })
+
+    it("publishes the empty checkpoint at its sequence in the same single push", async () => {
+      const { control, db, remote } = await withoutCheckpoint()
+      const base = await remote.head()
+      const pushes = (await control.pushes()).length
+      await dropAll(db)
+      const head = await remote.head()
+      expect((await control.pushes()).length - pushes).toBe(1)
+      expect(await parents(remote, head)).toEqual([base])
+      expect(await changedPaths(remote, head)).toEqual(
+        expect.arrayContaining([MANIFEST, CHECKPOINT, segment(4), segment(5)]),
+      )
+      expect(await checkpointAt(remote)).toBe(5)
+      expect(db.getRevision()).toEqual({
+        materialization: {
+          checkpoint: { sequence: 5, trust: "published" },
+          kind: "published",
+          replayedMutations: 0,
+        },
+        revision: head,
+        sequence: 5,
+      })
+      const expected = await rows(db)
+      expect(expected).toEqual({ members: "(absent)", notes: "(absent)", tickets: "(absent)" })
+      await expectEveryReaderSees(remote, expected)
+      // The handle keeps writing on it.
+      await db.execute("CREATE TABLE notes (id INT, body STRING)")
+      expect(await checkpointAt(remote)).toBe(6)
+      await expectEveryReaderSees(remote, await rows(db))
+    })
+
+    it("refuses a candidate that omits the due empty checkpoint, before the push", async () => {
+      const { control, db, gate, remote } = await withoutCheckpoint()
+      const before = { head: await remote.head(), revision: db.getRevision(), rows: await rows(db) }
+      const pushes = (await control.pushes()).length
+      gate.tamper.stage = async (stage, candidate) =>
+        await stage({ manifest: candidate.manifest, mutations: candidate.mutations })
+      const error = await dropAll(db).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GitDbStorageError)
+      expect((error as Error).message).toMatch(
+        /holds no readable visible snapshot or checkpoint.*snapshot generated at sequence 5; nothing was published/,
+      )
+      expect((await control.pushes()).length).toBe(pushes)
+      expect(await remote.head()).toBe(before.head)
+      expect(await checkpointAt(remote)).toBeNull()
+      expect(db.getRevision()).toEqual(before.revision)
+      expect(await rows(db)).toEqual(before.rows)
+    })
+
+    it("refuses a candidate whose empty checkpoint is at another sequence, before the push", async () => {
+      const { control, db, gate, remote } = await seeded()
+      await dropAll(db)
+      expect(await checkpointAt(remote)).toBe(5)
+      const before = { head: await remote.head(), revision: db.getRevision() }
+      const pushes = (await control.pushes()).length
+      // The candidate keeps the base's empty checkpoint at 5 instead of writing one at 7.
+      gate.tamper.stage = async (stage, candidate) =>
+        await stage({ manifest: candidate.manifest, mutations: candidate.mutations })
+      const error = await db
+        .transaction(async (tx) => {
+          await tx.execute("CREATE TABLE scratch (id INT)")
+          await tx.execute("DROP TABLE scratch")
+        })
+        .catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GitDbStorageError)
+      expect((error as Error).message).toMatch(
+        /its checkpoint is at sequence 5.*snapshot generated at sequence 7; nothing was published/,
+      )
+      expect((await control.pushes()).length).toBe(pushes)
+      expect(await remote.head()).toBe(before.head)
+      expect(await checkpointAt(remote)).toBe(5)
+      expect(db.getRevision()).toEqual(before.revision)
+    })
+  })
+
   describe("a write that is not acknowledged leaves no snapshot and no state behind", () => {
     async function opened() {
       const run = await seeded()

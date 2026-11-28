@@ -165,6 +165,14 @@ export type GitDbRevisionCandidate = {
  * publication too; it never undoes one).
  */
 export interface GitDbStagedRevision extends GitDbRevisionView {
+  /**
+   * The candidate's visible snapshot, read as a cold open reads it, except
+   * that a checkpoint without tables reads back as `{ sequence, tables: [] }`
+   * instead of as no snapshot, so the writer can verify a due snapshot of a
+   * state without tables, sequence included. `null`: no readable snapshot
+   * and no checkpoint.
+   */
+  readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null>
   readonly revision: string
   /** The exact revision the candidate is built on and conditioned on; `null`: absent ref. */
   readonly base: string | null

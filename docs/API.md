@@ -924,11 +924,18 @@ result.revision // the revision actually installed
      cadence: `everyMutation`, the default, or an `interval` that divides the
      batch's final sequence), the snapshot of the staged state at that
      sequence is generated first and written in the same candidate, in the
-     existing layout and page size; table files of the previous snapshot it
-     does not rewrite (a dropped table, surplus pages) are removed from the
-     candidate. The candidate is checked to hold exactly the installed
-     journal followed by these statements and, when one is due, a snapshot
-     that reads back as the generated one, then published with one leased
+     existing layout and page size; artifacts of the previous snapshot it
+     does not rewrite (a dropped table's `schema.json`, `pages.json`,
+     `indexes.json` and pages, surplus pages, a legacy `data.json`) are
+     removed from the candidate. Only directories a snapshot reader
+     recognizes as tables (a valid `schema.json` with a valid page index or
+     `data.json`) and only those artifact names are retired; any other file
+     under the prefix, including one beside a table or in a dropped table's
+     directory, is kept byte for byte. The candidate is checked to hold
+     exactly the installed journal followed by these statements and, when
+     one is due, a snapshot that reads back as the generated one, with its
+     checkpoint at the batch's sequence (also for a state without tables,
+     whose snapshot is the checkpoint alone), then published with one leased
      push whose expected old value is the installed revision
      (create-if-absent for an absent branch). Every attempt has its own
      commit identity, and success requires an actual ref update. A snapshot
