@@ -1,6 +1,12 @@
 import { ConfigError } from "../errors.js"
 import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
-import type { GitDbPinnedRevision, GitDbRevisionFreshness, GitDbStore } from "../storage/store.js"
+import type {
+  GitDbInitialization,
+  GitDbPinnedRevision,
+  GitDbRevisionFreshness,
+  GitDbRevisionView,
+  GitDbStore,
+} from "../storage/store.js"
 import type { GitDbManifest, SegmentId, VisibleDatabaseSnapshot } from "../types.js"
 import {
   type AlaSqlDatabase,
@@ -40,6 +46,12 @@ export type GitDbRevisionState = {
   /** Manifest sequence of the installed state. */
   readonly sequence: number
   readonly materialization: GitDbRevisionMaterialization
+  /**
+   * Present only when this handle published the initialization of the
+   * database it serves: `base` is the exact revision the initialization was
+   * built on (`null`: the ref was absent and a root commit created it).
+   */
+  readonly initialization?: { readonly base: string | null }
 }
 
 export type GitDbRefreshOptions = {
@@ -100,6 +112,15 @@ export function validateFreshness(freshness: string): GitDbRevisionFreshness {
   return freshness
 }
 
+export function validateInitialization(initialize: string): GitDbInitialization {
+  if (initialize !== "never" && initialize !== "ifMissing") {
+    throw new ConfigError(
+      `initialize must be "never" or "ifMissing", got ${JSON.stringify(initialize)}`,
+    )
+  }
+  return initialize
+}
+
 export function emptyManifest(): GitDbManifest {
   const now = new Date().toISOString()
   return { createdAt: now, logSegments: [], sequence: 0, updatedAt: now, version: 1 }
@@ -118,7 +139,7 @@ export function snapshotMatches(
 
 /** Builds a revision's state exactly as a cold open does, in a new database. */
 export async function materializeFull(
-  pinned: GitDbPinnedRevision,
+  pinned: GitDbRevisionView,
   fallbackReason?: string,
 ): Promise<StagedRevision> {
   const manifest = pinned.manifest ?? emptyManifest()
@@ -230,5 +251,41 @@ export async function materializeIncremental(
   } catch (error: unknown) {
     disposeDatabase(db)
     return `incremental replay failed: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+/**
+ * Initializes an uninitialized pinned revision: stages a complete empty
+ * database on exactly that revision, validates the candidate by materializing
+ * it as a cold open would, and publishes it in one conditional attempt. The
+ * returned state is the validated candidate, so the published revision and
+ * the state installed for it are the same. On any failure nothing is
+ * published by this call except, for an unknown outcome, possibly the
+ * candidate (`GitDbPublicationUncertainError`); nothing is retried.
+ */
+export async function initializeRevision(
+  pinned: GitDbPinnedRevision,
+): Promise<{ readonly published: GitDbPinnedRevision; readonly staged: StagedRevision }> {
+  if (pinned.manifest !== null) {
+    throw new ConfigError(`revision ${pinned.revision} already holds a database`)
+  }
+  if (pinned.stage === undefined) {
+    throw new ConfigError(
+      "initialize requires a store with conditional publication (capabilities.conditionalPublication)",
+    )
+  }
+  const candidate = await pinned.stage({ manifest: emptyManifest(), mutations: [] })
+  let staged: StagedRevision | undefined
+  try {
+    staged = await materializeFull(candidate)
+    const published = await candidate.publish()
+    return { published, staged }
+  } catch (error: unknown) {
+    if (staged !== undefined) {
+      disposeDatabase(staged.db)
+    }
+    throw error
+  } finally {
+    await candidate.discard().catch(() => undefined)
   }
 }

@@ -34,12 +34,14 @@ import {
   type GitDbRefreshResult,
   type GitDbRevisionState,
   type InstalledRevision,
+  initializeRevision,
   materializeFull,
   materializeIncremental,
   type RevisionAwareStore,
   revisionAwareStore,
   type StagedRevision,
   validateFreshness,
+  validateInitialization,
 } from "./revision-materialization.js"
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
@@ -91,9 +93,9 @@ export class GitDbEngine {
     if (revisions !== null) {
       return await GitDbEngine.#openPinned(options, revisions)
     }
-    if (options.freshness !== undefined) {
+    if (options.freshness !== undefined || options.initialize !== undefined) {
       throw new ConfigError(
-        "open freshness applies only to stores with revision-aware reads (capabilities.pinnedRevisions)",
+        `open ${options.freshness === undefined ? "initialize" : "freshness"} applies only to stores with revision-aware reads (capabilities.pinnedRevisions)`,
       )
     }
     const now = new Date().toISOString()
@@ -123,18 +125,34 @@ export class GitDbEngine {
   /**
    * Revision-aware open: pins one verified immutable revision, builds its
    * state and indexes off to the side, records it as confirmed, and only then
-   * creates the engine around it. Nothing is written to the store.
+   * creates the engine around it. Nothing is written to the store, unless
+   * `initialize: "ifMissing"` finds no database at the verified revision:
+   * then a validated empty database is published on exactly that revision
+   * (see `initializeRevision`) and the handle serves the acknowledged
+   * publication. Nothing is installed or confirmed for a conflicting,
+   * rejected or uncertain publication, and nothing is retried.
    */
   static async #openPinned(
     options: GitDbEngineOptions,
     store: RevisionAwareStore,
   ): Promise<GitDbEngine> {
     const freshness = validateFreshness(options.freshness ?? "validate")
+    const initialize = validateInitialization(options.initialize ?? "never")
+    if (initialize === "ifMissing" && freshness === "cached") {
+      throw new ConfigError(
+        'initialize "ifMissing" requires freshness "validate": a cache-only open never initializes a database',
+      )
+    }
     const pinned = await store.pinRevision({ freshness })
     let staged: StagedRevision | undefined
+    let published: GitDbPinnedRevision | undefined
     try {
-      staged = await materializeFull(pinned)
-      await pinned.confirm()
+      if (pinned.manifest === null && initialize === "ifMissing") {
+        ;({ published, staged } = await initializeRevision(pinned))
+      } else {
+        staged = await materializeFull(pinned)
+        await pinned.confirm()
+      }
     } catch (error: unknown) {
       if (staged !== undefined) {
         disposeDatabase(staged.db)
@@ -142,13 +160,28 @@ export class GitDbEngine {
       await pinned.release().catch(() => undefined)
       throw error
     }
+    await pinned.release().catch(() => undefined)
+    const installed = published ?? pinned
+    if (published !== undefined) {
+      // The remote acknowledged the initialization, so the handle serves it.
+      // Recording it as the cache's confirmed revision is bookkeeping that
+      // cannot undo that; a later validating open records it if this fails.
+      const acknowledged = published
+      await acknowledged
+        .confirm()
+        .catch(async () => await acknowledged.release().catch(() => undefined))
+    }
     const engine = new GitDbEngine(
       store,
       staged.manifest,
       options.snapshotPolicy ?? { mode: "everyMutation" },
       options.durability ?? "sync",
     )
-    engine.#install(pinned, staged)
+    engine.#install(
+      installed,
+      staged,
+      published === undefined ? undefined : { base: pinned.revision },
+    )
     return engine
   }
 
@@ -229,11 +262,16 @@ export class GitDbEngine {
   }
 
   /** Makes a staged revision visible in one synchronous step; it cannot fail. */
-  #install(pinned: GitDbPinnedRevision, staged: StagedRevision): GitDbRevisionState {
+  #install(
+    pinned: GitDbPinnedRevision,
+    staged: StagedRevision,
+    initialization?: { readonly base: string | null },
+  ): GitDbRevisionState {
     const state: GitDbRevisionState = {
       materialization: staged.materialization,
       revision: pinned.revision,
       sequence: staged.manifest.sequence,
+      ...(initialization === undefined ? {} : { initialization }),
     }
     const previous = this.#db
     this.#db = staged.db

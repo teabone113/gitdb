@@ -766,8 +766,57 @@ result.revision // the revision actually installed
   compare-and-swap, and is untouched by other publication modes, so every
   revision a live handle installed stays reachable (`cleanNativeGitCache` is
   safe). Handles in several processes may share one cache.
-- **Writes are not available yet.** Until exact-base publication lands, every
-  mutation, mutating transaction, `compact()` and `syncSchema` open on a
+- **Conditional initialization.** `GitDb.open({ store, initialize:
+  "ifMissing" })` publishes a new empty database when the verified revision
+  holds none (the branch is absent, or holds no files under the prefix), then
+  serves it; `initialize: "never"` (default) opens such a revision as an
+  empty, uninitialized database and writes nothing. An initialized database
+  is opened without any write under either policy. `freshness: "cached"` with
+  `initialize: "ifMissing"` fails with `ConfigError` before any Git
+  operation: a cache-only open never initializes.
+  - The candidate is staged on exactly the verified tip (a root commit when
+    the branch is absent), adds only `manifest.json` and keeps every other
+    tree entry byte-identical. It is materialized as a cold open would before
+    it is offered, then published with one leased push conditioned on that
+    tip (`--force-with-lease=<ref>:<tip>`, create-if-absent for an absent
+    branch). The handle serves it, and the cache confirms it, only after the
+    remote acknowledged it (`getRevision().initialization.base` is the tip it
+    was built on).
+  - A moved ref fails with `GitDbRevisionConflictError` (`ref`,
+    `expectedRevision`, and `observed`: what a fetch after the rejection saw,
+    or `status: "unknown"`; it does not attest to the revision at the instant
+    of rejection). Nothing is retried, forced or written over the competing
+    publication, and no winner is installed. To continue, open again (for
+    example with `initialize: "ifMissing"` again): that validating open
+    verifies the winner like any other revision and fails with
+    `GitDbDatabaseLayoutError` instead of opening a broken one. Another
+    definite refusal (for example a server hook) is a
+    `GitDbPublicationRejectedError`; an unknown push outcome is a
+    `GitDbPublicationUncertainError` carrying `candidateRevision`, which may
+    or may not be on the remote. In every failure case nothing is installed
+    or confirmed. (Durable reconciliation of unknown outcomes is not part of
+    this release.)
+  - Initialization runs under the same-cache boundary as Phase 1 sync
+    publication: unpublished local-first commits or an unresolved local-first
+    publication attempt for this remote and branch in the same cache refuse
+    it with `NativeGitModeConflictError` before anything is pushed. Another
+    machine's offline cache cannot be inspected; see the handoff above.
+  - Store seam: a store advertising `capabilities.conditionalPublication`
+    implements `GitDbPinnedRevision.stage(candidate)`, returning a readable
+    `GitDbStagedRevision` built on the pinned revision whose single
+    `publish()` is the compare-and-swap above. The native store accepts only
+    an initialization candidate so far; anything else is refused with
+    `GitDbRevisionWriteUnavailableError`.
+  - `syncSchema` with tables is refused (`GitDbRevisionWriteUnavailableError`)
+    before the open, so it never publishes an initialization it cannot follow
+    with the schema.
+- **Malformed layouts.** A revision whose files under the prefix do not form
+  a database fails with `GitDbDatabaseLayoutError` (`problem`:
+  `manifestMissing`, `manifestMalformed`, `journalIncomplete` or
+  `journalMalformed`; `revision`), never as an empty database and never
+  initialized over.
+- **Other writes are not available yet.** Until exact-base publication of
+  transactions lands, every mutation, mutating transaction, `compact()` and `syncSchema` open on a
   remote-authoritative database fails with
   `GitDbRevisionWriteUnavailableError` before anything is staged or pushed.
   SQL is classified from AlaSQL's parse of the whole call before anything

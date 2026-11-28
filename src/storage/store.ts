@@ -51,6 +51,12 @@ export type GitDbStoreCapabilities = {
    * and changes only through `refresh()`. Absent means false.
    */
   readonly pinnedRevisions?: boolean
+  /**
+   * The store's pinned revisions implement `stage`: a candidate built on the
+   * pinned revision is published only while the database ref still holds
+   * exactly that revision (create-if-absent for an absent ref). Absent means false.
+   */
+  readonly conditionalPublication?: boolean
 }
 
 /**
@@ -60,6 +66,19 @@ export type GitDbStoreCapabilities = {
  *   network operation; fails with `GitDbRevisionCacheMissError` without one.
  */
 export type GitDbRevisionFreshness = "validate" | "cached"
+
+/**
+ * What a revision-aware open does when the verified revision holds no
+ * database (the ref is absent, or holds no files under the database prefix).
+ *
+ * - `never` (default): open it as an empty, uninitialized database; nothing is
+ *   written.
+ * - `ifMissing`: publish a new empty database on exactly that revision (a root
+ *   commit with a create-if-absent condition when the ref is absent), then
+ *   open it. An initialized database is opened without any write. Requires
+ *   `freshness: "validate"`: a cache-only open never initializes.
+ */
+export type GitDbInitialization = "never" | "ifMissing"
 
 export type GitDbPinRevisionInput = {
   readonly freshness: GitDbRevisionFreshness
@@ -77,22 +96,69 @@ export type GitDbPinRevisionInput = {
   readonly target?: string
 }
 
-/**
- * One immutable revision held for reading. Its reads never observe a later
- * movement of the database ref. The caller materializes it, then either
- * `confirm()`s it (records it as the last usable revision for cached opens)
- * or `release()`s it; exactly one of the two must be called.
- */
-export interface GitDbPinnedRevision {
+/** The database at one immutable revision, read entirely from that revision. */
+export interface GitDbRevisionView {
   /** Immutable revision identifier; `null` when the database ref is absent. */
   readonly revision: string | null
+  /**
+   * The revision's manifest; `null` when the revision holds no database files
+   * at all (uninitialized). A partial or malformed layout is never reported as
+   * `null`: pinning or staging it fails with `GitDbDatabaseLayoutError`.
+   */
   readonly manifest: GitDbManifest | null
   readMutations(segments: readonly SegmentId[]): Promise<readonly PersistedMutation[]>
   readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null>
   /** A content identity of a journal segment at this revision, `undefined` when absent. */
   segmentIdentity(segment: SegmentId): string | undefined
+}
+
+/**
+ * One immutable revision held for reading. Its reads never observe a later
+ * movement of the database ref. The caller materializes it, then either
+ * `confirm()`s it (records it as the last usable revision for cached opens)
+ * or `release()`s it; exactly one of the two must be called. `release()` may
+ * be called again after either and does nothing.
+ */
+export interface GitDbPinnedRevision extends GitDbRevisionView {
   confirm(): Promise<void>
   release(): Promise<void>
+  /**
+   * Conditional publication (`capabilities.conditionalPublication`): builds a
+   * candidate revision whose parent is exactly this revision (a root commit
+   * when the ref is absent), preserving every file outside the database. The
+   * candidate is readable before it is published, so the caller can validate
+   * it. Staging never touches the database ref.
+   */
+  stage?(candidate: GitDbRevisionCandidate): Promise<GitDbStagedRevision>
+}
+
+/** Database files a staged revision adds on top of its base revision. */
+export type GitDbRevisionCandidate = {
+  readonly manifest: GitDbManifest
+  readonly mutations: readonly PersistedMutation[]
+  readonly visibleSnapshot?: VisibleDatabaseSnapshot
+}
+
+/**
+ * A candidate revision built on `base`, not yet visible anywhere. Call
+ * `publish()` at most once, and `discard()` when done with it (after a
+ * publication too; it never undoes one).
+ */
+export interface GitDbStagedRevision extends GitDbRevisionView {
+  readonly revision: string
+  /** The exact revision the candidate is built on and conditioned on; `null`: absent ref. */
+  readonly base: string | null
+  /**
+   * Updates the database ref from `base` to the candidate in one
+   * compare-and-swap, with one attempt: never forced, never retried. Resolves
+   * with the published revision (to `confirm()` or `release()`) only once the
+   * remote acknowledged it. Fails with `GitDbRevisionConflictError` when the
+   * ref no longer holds `base`, `GitDbPublicationRejectedError` for another
+   * definite refusal, and `GitDbPublicationUncertainError` when the outcome is
+   * unknown.
+   */
+  publish(): Promise<GitDbPinnedRevision>
+  discard(): Promise<void>
 }
 
 export type ManifestCompareAndSwap = {

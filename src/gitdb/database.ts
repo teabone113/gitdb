@@ -1,3 +1,4 @@
+import { GitDbRevisionWriteUnavailableError } from "../errors.js"
 import {
   GitDbEngine,
   type GitDbEngineOptions,
@@ -7,7 +8,11 @@ import {
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "../sql/engine.js"
-import type { GitDbCompactionResult, GitDbRevisionFreshness } from "../storage/store.js"
+import type {
+  GitDbCompactionResult,
+  GitDbInitialization,
+  GitDbRevisionFreshness,
+} from "../storage/store.js"
 import type { GitDbDurabilityMode, SqlResult, SqlRow } from "../types.js"
 import { createTableSql, type GitDbTableDefinition } from "./schema.js"
 import { GitDbTable } from "./table.js"
@@ -19,6 +24,13 @@ export type GitDbOpenOptions = {
    * fails with `GitDbRevisionCacheMissError` without a confirmed revision).
    */
   readonly freshness?: GitDbRevisionFreshness
+  /**
+   * Revision-aware stores only: `never` (default) opens a revision without a
+   * database as empty and writes nothing; `ifMissing` publishes a new empty
+   * database on exactly the verified revision first. Opening an initialized
+   * database never writes. Not allowed with `freshness: "cached"`.
+   */
+  readonly initialize?: GitDbInitialization
   readonly snapshotPolicy?: SnapshotPolicy
   readonly store: GitDbEngineOptions["store"]
   readonly syncSchema?: boolean
@@ -37,6 +49,17 @@ export class GitDb {
   }
 
   static async open(options: GitDbOpenOptions): Promise<GitDb> {
+    if (
+      options.syncSchema === true &&
+      (options.tables ?? []).length > 0 &&
+      options.store.capabilities?.pinnedRevisions === true
+    ) {
+      // Refused before the open, so an initializing open never publishes
+      // anything when the schema it was asked for cannot be written.
+      throw new GitDbRevisionWriteUnavailableError(
+        "syncSchema writes through a revision-aware database are not available yet: they require exact-base publication; nothing was staged or published",
+      )
+    }
     const engine = await GitDbEngine.open(engineOptions(options))
     const db = new GitDb(engine)
     if (options.syncSchema === true) {
@@ -95,6 +118,7 @@ function engineOptions(options: GitDbOpenOptions): GitDbEngineOptions {
     store: options.store,
     ...(options.durability === undefined ? {} : { durability: options.durability }),
     ...(options.freshness === undefined ? {} : { freshness: options.freshness }),
+    ...(options.initialize === undefined ? {} : { initialize: options.initialize }),
     ...(options.snapshotPolicy === undefined ? {} : { snapshotPolicy: options.snapshotPolicy }),
   }
 }
