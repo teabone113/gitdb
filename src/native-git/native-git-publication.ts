@@ -224,7 +224,13 @@ export async function pushWithLease(
       `native Git publication to ${input.branch} did not update the ref: the remote already holds the candidate`,
     )
   }
-  if (status?.flag === "!") {
+  // Flag `!` is definite only for `[rejected]` (refused by the client before
+  // the ref update was sent) and `[remote rejected]` (the remote's
+  // report-status refused this ref explicitly with `ng <ref> <reason>`, such
+  // as GitHub's `(failed)`). Any other `!` status, notably `[remote failure]
+  // (remote failed to report status)`, means no per-ref report arrived after
+  // the remote took the commands and the pack: it may have applied them.
+  if (status?.flag === "!" && /^\[(?:remote )?rejected\]/.test(status.summary)) {
     if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
       throw new NativeGitRefConflictError(
         `native Git publication to ${input.branch} was rejected because the ref moved: ${detail}`,
