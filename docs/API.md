@@ -1037,8 +1037,15 @@ result.revision // the revision actually installed
     *committed* (the confirmed revision advances to the candidate); a
     refusal of this first push (a stale lease, as in the conflict workflow
     above, with its post-rejection `observed`, or a hook) is *not committed*,
-    since nothing earlier could have landed. A successful uncontended write
-    still runs exactly one network operation. A failure of the local
+    since nothing earlier could have landed. The outcome records what is
+    known about the tip as `observation`: a stale lease records the one
+    existing post-rejection fetch (`{ status: "observed", revision }`, with
+    `observedRevision`; `revision: null` is a verified absent ref) or, when
+    that fetch failed, `{ status: "unavailable", reason }`; a hook refusal is
+    not fetched (`{ status: "unobserved" }`). Only an observed outcome has an
+    `observedRevision`. The refusal is definite either way. A successful
+    uncontended write still runs exactly one network operation, and a
+    conflict exactly one push and one fetch. A failure of the local
     bookkeeping after an acknowledgement never fails the write; the attempt
     stays pending until resolved. An unknown outcome
     (`GitDbPublicationUncertainError`), a crash, or a lost acknowledgement
@@ -1050,12 +1057,19 @@ result.revision // the revision actually installed
     writes, `initialize: "ifMissing"` and `refresh()` fail with
     `GitDbPublicationPendingError` (`ref`, `expectedRevision`,
     `candidateRevision`, `attemptId`) before anything is pushed. Other
-    prefixes, branches and remotes on the cache are not blocked.
+    prefixes, branches and remotes on the cache are not blocked. A handle
+    opened while an attempt was pending keeps its exact installed revision;
+    every write checks the authority again, so once the attempt is settled
+    the next write on that handle is an ordinary exact-base attempt (for
+    example the typed `GitDbRevisionConflictError` with its observed winner,
+    then `refresh()`, re-read and an explicit new write by the caller).
+    Nothing is replayed or promoted implicitly: `refresh()` to the same
+    revision reports `unchanged`.
   - Discovery: `store.readPendingPublication()` returns the pending attempt
     (`attemptId`, `operation`: `initialize` or `write`, `target`,
-    `expectedRevision`, `candidateRevision`, `recordedAt`, and `outcome` when
-    a terminal outcome is recorded but its bookkeeping was interrupted) or
-    `null`. Local state only.
+    `expectedRevision`, `candidateRevision`, `recordedAt`, `historyViolation`
+    (see below, or `null`), and `outcome` when a terminal outcome is recorded
+    but its bookkeeping was interrupted) or `null`. Local state only.
   - Resolution: `store.resolvePendingPublication({ attemptId?, retry? })`
     fetches the ref into a private staging ref and settles only on verified
     evidence. `committed` (`evidence`: `acknowledgement`, `remoteTip` or
@@ -1072,6 +1086,25 @@ result.revision // the revision actually installed
     objects), `retryRejected` or `retryUncertain`; or `historyViolation`
     (`kind`: `deleted` or `rewritten`, `observedRevision`) when the ref was
     deleted or no longer extends the expected base or confirmed revision.
+  - History violations are durable per attempt: the first one observed is
+    recorded under `.../violations/<branch>/<attemptId>` (create-only, kept
+    indefinitely) and reported as `attempt.historyViolation` (`kind`,
+    `observedRevision`, `detectedAt`, `detail`) by every later discovery and
+    resolution, across processes and restarts, including ones whose own
+    observation fails. After a known discontinuity a tip that looks
+    append-only again but lacks the candidate is reported as
+    `historyViolation`, never settled `excluded`: the candidate may have
+    landed and been rewritten away. Only positive evidence (the candidate at
+    the tip or in its history, or an acknowledged `retry`) settles it, and
+    its outcome carries the `historyViolation`.
+  - An exclusion is decided only under the same-cache publication lock, on a
+    second verified fetch made while holding it, and is recorded in the same
+    ref transaction that checks no violation was recorded meanwhile: a
+    resolver with stale evidence never settles past a newer recorded
+    violation, and never ahead of a publisher of this cache whose push is
+    still in flight (it waits for the publisher's settlement and returns
+    it). That second fetch runs only on this path; reads, observing
+    resolutions that settle nothing and pushes keep their network counts.
   - `retry: true` pushes, only when the ref was just verified at the expected
     base, exactly the recorded candidate SHA with exactly the original lease
     (`--force-with-lease=<ref>:<base>`, create-only for an absent ref), under
@@ -1097,9 +1130,14 @@ result.revision // the revision actually installed
     through that cache; deleting a cache with a pending attempt loses its
     record (the candidate itself is then only on the remote if it landed).
     Evidence is only as trustworthy as the remote ref is append-only: a
-    force-push that removes and restores history is reported as a violation
-    when it is visible, but one that leaves the ref exactly at the expected
-    base keeps the outcome `unknown`. A remote that keeps refusing the
+    force-push that removes and restores history is recorded as a violation
+    only when an observation through this cache sees it. A rewrite that
+    happens entirely between two observations (for example the candidate
+    lands, is rewound and the ref advances on a sibling before any
+    resolution fetches) is undetectable from the ref alone and can settle a
+    landed attempt `excluded`; one that leaves the ref exactly at the
+    expected base keeps the outcome `unknown`. Publishers through other
+    caches are not serialized with this cache's lock. A remote that keeps refusing the
     candidate leaves it pending until another writer advances the ref
     (which settles it `notCommitted`).
 

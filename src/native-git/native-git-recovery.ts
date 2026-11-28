@@ -27,6 +27,12 @@ import { readCommitRef } from "./native-git-publication.js"
  *   the candidate as its parent; a non-commit outcome has none, so the
  *   candidate of a publication that definitely did not happen becomes
  *   ordinary unreachable data for cleanup to reclaim.
+ * - `violations/<branch>/<attempt id>`: the first history violation (a deleted
+ *   or rewritten ref) a verified observation found while the attempt was
+ *   pending, kept indefinitely and never replaced. Once one is recorded, the
+ *   attempt can no longer be settled as an append-only exclusion (a tip that
+ *   looks compatible again proves nothing after a known discontinuity); only
+ *   positive evidence (the candidate on the remote) settles it.
  * - `confirmed/<branch>` (owned by the store): the last confirmed revision. A
  *   committed settlement advances it to the candidate; nothing else moves it
  *   while an attempt is pending.
@@ -50,6 +56,7 @@ import { readCommitRef } from "./native-git-publication.js"
  */
 const ATTEMPT_FILE = "attempt.json"
 const OUTCOME_FILE = "outcome.json"
+const VIOLATION_FILE = "violation.json"
 const DURABLE_REF_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"]
 /** Records are internal metadata; their identity never depends on user Git configuration. */
 const RECORD_IDENTITY = {
@@ -90,13 +97,49 @@ export type NativeGitNotCommittedEvidence =
    */
   | "excluded"
 
+/**
+ * What was known about the remote ref when an outcome was established. A
+ * definite refusal stays definite whether or not the ref could be observed
+ * afterwards; this only says what is known about the tip.
+ */
+export type NativeGitOutcomeObservation =
+  /**
+   * A verified fetch (or, for `acknowledgement`, the remote's acknowledged ref
+   * update) showed the ref at `revision`; `null` is a verified absent ref.
+   */
+  | { readonly status: "observed"; readonly revision: string | null }
+  /** The ref was fetched to be observed, and the fetch failed; `reason` says why. */
+  | { readonly status: "unavailable"; readonly reason: string }
+  /** The ref was not observed (a hook or other refusal is reported without a fetch). */
+  | { readonly status: "unobserved" }
+
+/**
+ * A history violation a verified observation found while an attempt was
+ * pending, recorded durably for that attempt (the first one is kept).
+ */
+export type NativeGitRecordedHistoryViolation = {
+  readonly kind: "deleted" | "rewritten"
+  /** The remote revision observed (`null`: the ref was absent). */
+  readonly observedRevision: string | null
+  readonly detectedAt: string
+  readonly detail: string
+}
+
 /** The durable terminal outcome of one publication attempt. */
 export type NativeGitPublicationOutcome = {
   readonly attemptId: string
   readonly candidateRevision: string
   readonly expectedRevision: string | null
-  /** The remote revision the outcome was established on (`null`: absent). */
-  readonly observedRevision: string | null
+  /** What was known about the remote ref when the outcome was established. */
+  readonly observation: NativeGitOutcomeObservation
+  /**
+   * The observed remote revision (`null`: verified absent). Present only when
+   * `observation.status` is `"observed"`; an unavailable or unobserved tip
+   * has no `observedRevision`.
+   */
+  readonly observedRevision?: string | null
+  /** A history violation recorded while the attempt was pending, or `null`. */
+  readonly historyViolation: NativeGitRecordedHistoryViolation | null
   readonly settledAt: string
   readonly target: NativeGitPublicationTarget
 } & (
@@ -117,6 +160,12 @@ export type NativeGitPendingPublication = {
   /** The exact candidate offered to the remote. */
   readonly candidateRevision: string
   readonly recordedAt: string
+  /**
+   * The first history violation observed for this attempt (see
+   * `NativeGitRecordedHistoryViolation`), or `null`. It survives restarts
+   * and later observations, and rules out settling by exclusion.
+   */
+  readonly historyViolation: NativeGitRecordedHistoryViolation | null
   /**
    * A terminal outcome already recorded for this attempt whose local
    * bookkeeping was interrupted (for example by a crash); explicit resolution
@@ -176,12 +225,16 @@ export type NativeGitPublicationResolution =
   /**
    * The remote ref was deleted, or its history no longer extends the
    * expected base or the confirmed revision, and does not contain the
-   * candidate. The attempt stays pending and needs operator inspection.
+   * candidate; or such a violation was recorded earlier for this attempt
+   * (`attempt.historyViolation`) and the remote now lacks the candidate. The
+   * attempt stays pending, its violation recorded durably, and needs operator
+   * inspection: only the candidate on the remote can settle it.
    */
   | {
       readonly status: "historyViolation"
       readonly attempt: NativeGitPendingPublication
       readonly kind: "deleted" | "rewritten"
+      /** What the remote holds now (`null`: absent). */
       readonly observedRevision: string | null
       readonly detail: string
     }
@@ -208,6 +261,25 @@ const AttemptRecord = z.object({
   recordedAt: z.string(),
   version: z.literal(1),
 })
+const Violation = z.object({
+  detail: z.string(),
+  detectedAt: z.string(),
+  kind: z.enum(["deleted", "rewritten"]),
+  observed: OID.nullable(),
+})
+const ViolationRecord = Violation.extend({
+  ...Target,
+  attemptId: ATTEMPT_ID,
+  kind: z.enum(["deleted", "rewritten"]),
+  record: OID,
+  type: z.literal("gitdb.remotePublicationHistoryViolation"),
+  version: z.literal(1),
+})
+const Observation = z.discriminatedUnion("status", [
+  z.object({ revision: OID.nullable(), status: z.literal("observed") }),
+  z.object({ reason: z.string(), status: z.literal("unavailable") }),
+  z.object({ status: z.literal("unobserved") }),
+])
 const OutcomeRecord = z.object({
   ...Target,
   attemptId: ATTEMPT_ID,
@@ -222,11 +294,14 @@ const OutcomeRecord = z.object({
   ]),
   expected: OID.nullable(),
   kind: z.literal("gitdb.remotePublicationOutcome"),
+  /** Version 2: what was known about the tip (version 1 has only `observed`). */
+  observation: Observation.optional(),
   observed: OID.nullable(),
   record: OID,
   settledAt: z.string(),
   status: z.enum(["committed", "notCommitted"]),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
+  violation: Violation.nullable().optional(),
 })
 const COMMITTED = new Set(["acknowledgement", "remoteTip", "remoteAncestry"])
 
@@ -235,6 +310,8 @@ export type NativeGitRecoveryRefs = {
   readonly pending: string
   /** Prefix of the settled outcome refs; an outcome is at `<settled><attempt id>`. */
   readonly settled: string
+  /** Prefix of the recorded history violations; one is at `<violations><attempt id>`. */
+  readonly violations: string
 }
 
 export function nativeGitRecoveryRefs(root: string, branch: string): NativeGitRecoveryRefs {
@@ -242,12 +319,33 @@ export function nativeGitRecoveryRefs(root: string, branch: string): NativeGitRe
     confirmed: `${root}/confirmed/${branch}`,
     pending: `${root}/pending/${branch}`,
     settled: `${root}/settled/${branch}/`,
+    violations: `${root}/violations/${branch}/`,
   }
 }
 
 /** A recovery record is unreadable or does not belong to this authority. Nothing was changed. */
 export class NativeGitRecoveryRecordError extends GitDbStorageError {
   readonly name: string = "NativeGitRecoveryRecordError"
+}
+
+/**
+ * Internal: an exclusion was not recorded because a history violation was
+ * recorded for the attempt first (checked in the same ref transaction).
+ */
+export class NativeGitExclusionRefusedError extends GitDbStorageError {
+  readonly name: string = "NativeGitExclusionRefusedError"
+
+  constructor(readonly violation: NativeGitRecordedHistoryViolation) {
+    super(
+      `a history violation (${violation.kind}) was recorded for this attempt; it cannot be settled by exclusion`,
+    )
+  }
+}
+
+/** The evidence a settlement records. */
+export type NativeGitSettlementEvidence = {
+  readonly evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence
+  readonly observation: NativeGitOutcomeObservation
 }
 
 export class NativeGitRecoveryJournal {
@@ -275,7 +373,82 @@ export class NativeGitRecoveryJournal {
       return null
     }
     const attempt = await this.#readAttempt(id)
-    return { ...attempt, outcome: await this.readOutcome(attempt.attemptId) }
+    return {
+      ...attempt,
+      historyViolation: await this.readViolation(attempt.attemptId),
+      outcome: await this.readOutcome(attempt.attemptId),
+    }
+  }
+
+  /** The history violation recorded for `attemptId`, or `null`. */
+  async readViolation(attemptId: string): Promise<NativeGitRecordedHistoryViolation | null> {
+    if (!ATTEMPT_ID.safeParse(attemptId).success) {
+      return null
+    }
+    const id = await this.#resolve(`${this.refs.violations}${attemptId}`)
+    if (id === null) {
+      return null
+    }
+    const record = this.#parse(ViolationRecord, await this.#blob(id, VIOLATION_FILE), id)
+    this.#assertTarget(record, id)
+    if (record.attemptId !== attemptId || (await this.#parents(id)).length !== 0) {
+      throw corrupt(id, `it is not a history violation of attempt ${attemptId}`)
+    }
+    return violationOf(record)
+  }
+
+  /**
+   * Durably records a history violation observed for the pending `attempt`
+   * (create-only, conditioned on the attempt still being pending). The first
+   * recorded violation is kept and returned; `null` when the attempt is no
+   * longer pending and none was recorded.
+   */
+  async recordViolation(
+    attempt: NativeGitPendingPublication,
+    found: {
+      readonly kind: "deleted" | "rewritten"
+      readonly observed: string | null
+      readonly detail: string
+    },
+  ): Promise<NativeGitRecordedHistoryViolation | null> {
+    const existing = await this.readViolation(attempt.attemptId)
+    if (existing !== null) {
+      return existing
+    }
+    const id = await this.#writeRecord(
+      VIOLATION_FILE,
+      {
+        ...this.target,
+        attemptId: attempt.attemptId,
+        detail: found.detail,
+        detectedAt: new Date().toISOString(),
+        kind: found.kind,
+        observed: found.observed,
+        record: attempt.recordId,
+        type: "gitdb.remotePublicationHistoryViolation",
+        version: 1,
+      } satisfies z.infer<typeof ViolationRecord>,
+      [],
+      `gitdb remote publication history violation ${attempt.attemptId}`,
+    )
+    const created = await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
+      input: [
+        `create ${this.refs.violations}${attempt.attemptId} ${id}`,
+        `verify ${this.refs.pending} ${attempt.recordId}`,
+        "",
+      ].join("\n"),
+    })
+    const recorded = await this.readViolation(attempt.attemptId)
+    if (
+      created.exitCode !== 0 &&
+      recorded === null &&
+      (await this.#resolve(this.refs.pending)) === attempt.recordId
+    ) {
+      throw new GitDbStorageError(
+        `native Git could not record the history violation of publication attempt ${attempt.attemptId}; it stays pending: ${created.stderr.trim()}`,
+      )
+    }
+    return recorded
   }
 
   /** The terminal outcome recorded for `attemptId`, or `null`. */
@@ -335,6 +508,7 @@ export class NativeGitRecoveryJournal {
       attemptId: input.attemptId,
       candidateRevision: input.candidate,
       expectedRevision: input.expected,
+      historyViolation: null,
       operation: input.operation,
       outcome: null,
       recordId,
@@ -348,14 +522,14 @@ export class NativeGitRecoveryJournal {
    * order). Idempotent: an outcome already recorded for the attempt is kept
    * and returned (it is never replaced), and the remaining bookkeeping is
    * finished. `isAncestor` decides whether the confirmed revision may advance
-   * to a committed candidate (never backwards, never across a rewrite).
+   * to a committed candidate (never backwards, never across a rewrite). An
+   * `excluded` outcome is recorded only if no history violation is recorded
+   * for the attempt, checked in the same ref transaction; otherwise it fails
+   * with `NativeGitExclusionRefusedError` and the attempt stays pending.
    */
   async settle(
     attempt: NativeGitPendingPublication,
-    decided: {
-      readonly evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence
-      readonly observed: string | null
-    },
+    decided: NativeGitSettlementEvidence,
     isAncestor: (commit: string, descendant: string) => Promise<boolean>,
   ): Promise<NativeGitPublicationOutcome> {
     const outcome = attempt.outcome ?? (await this.#recordOutcome(attempt, decided))
@@ -388,14 +562,18 @@ export class NativeGitRecoveryJournal {
 
   async #recordOutcome(
     attempt: NativeGitPendingPublication,
-    decided: {
-      readonly evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence
-      readonly observed: string | null
-    },
+    decided: NativeGitSettlementEvidence,
   ): Promise<NativeGitPublicationOutcome> {
     const committed = COMMITTED.has(decided.evidence)
     const settledAt = new Date().toISOString()
     const ref = `${this.refs.settled}${attempt.attemptId}`
+    const violationRef = `${this.refs.violations}${attempt.attemptId}`
+    const violation = await this.readViolation(attempt.attemptId)
+    const exclusion = decided.evidence === "excluded"
+    if (exclusion && violation !== null) {
+      throw new NativeGitExclusionRefusedError(violation)
+    }
+    const observation = decided.observation
     const id = await this.#writeRecord(
       OUTCOME_FILE,
       {
@@ -405,19 +583,41 @@ export class NativeGitRecoveryJournal {
         evidence: decided.evidence,
         expected: attempt.expectedRevision,
         kind: "gitdb.remotePublicationOutcome",
-        observed: decided.observed,
+        observation,
+        observed: observation.status === "observed" ? observation.revision : null,
         record: attempt.recordId,
         settledAt,
         status: committed ? "committed" : "notCommitted",
-        version: 1,
+        version: 2,
+        violation:
+          violation === null
+            ? null
+            : {
+                detail: violation.detail,
+                detectedAt: violation.detectedAt,
+                kind: violation.kind,
+                observed: violation.observedRevision,
+              },
       } satisfies z.infer<typeof OutcomeRecord>,
       committed ? [attempt.candidateRevision] : [],
       `gitdb remote publication outcome ${attempt.attemptId}`,
     )
-    const created = await this.#git([...DURABLE_REF_CONFIG, "update-ref", ref, id, zeroOid(id)])
+    // An exclusion is conditioned, in the same locked ref transaction, on no
+    // history violation having been recorded for the attempt meanwhile.
+    const created = exclusion
+      ? await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
+          input: `create ${ref} ${id}\nverify ${violationRef} ${zeroOid(id)}\n`,
+        })
+      : await this.#git([...DURABLE_REF_CONFIG, "update-ref", ref, id, zeroOid(id)])
     if (created.exitCode !== 0) {
       // Another process settled the same attempt first; that outcome stands.
       const existing = await this.readOutcome(attempt.attemptId)
+      if (existing === null && exclusion) {
+        const recorded = await this.readViolation(attempt.attemptId)
+        if (recorded !== null) {
+          throw new NativeGitExclusionRefusedError(recorded)
+        }
+      }
       if (existing === null) {
         throw new GitDbStorageError(
           `native Git could not record the outcome of publication attempt ${attempt.attemptId} in ${ref}; it stays pending: ${created.stderr.trim()}`,
@@ -469,7 +669,9 @@ export class NativeGitRecoveryJournal {
     )
   }
 
-  async #readAttempt(id: string): Promise<Omit<NativeGitPendingPublication, "outcome">> {
+  async #readAttempt(
+    id: string,
+  ): Promise<Omit<NativeGitPendingPublication, "historyViolation" | "outcome">> {
     const record = this.#parse(AttemptRecord, await this.#blob(id, ATTEMPT_FILE), id)
     this.#assertTarget(record, id)
     const parents = await this.#parents(id)
@@ -500,11 +702,23 @@ export class NativeGitRecoveryJournal {
     ) {
       throw corrupt(id, `it is not a consistent outcome of attempt ${attemptId}`)
     }
+    // Version 1 records hold only `observed`; a refusal recorded `null` there
+    // without having observed the ref.
+    const observation: NativeGitOutcomeObservation =
+      record.observation ??
+      (record.observed === null && !committed && record.evidence !== "excluded"
+        ? { status: "unobserved" }
+        : { revision: record.observed, status: "observed" })
     const base = {
       attemptId,
       candidateRevision: record.candidate,
       expectedRevision: record.expected,
-      observedRevision: record.observed,
+      historyViolation:
+        record.violation === undefined || record.violation === null
+          ? null
+          : violationOf(record.violation),
+      observation,
+      ...(observation.status === "observed" ? { observedRevision: observation.revision } : {}),
       settledAt: record.settledAt,
       target: this.target,
     }
@@ -645,6 +859,15 @@ export function pendingError(
     attempt.candidateRevision,
     attempt.attemptId,
   )
+}
+
+function violationOf(record: z.infer<typeof Violation>): NativeGitRecordedHistoryViolation {
+  return {
+    detail: record.detail,
+    detectedAt: record.detectedAt,
+    kind: record.kind,
+    observedRevision: record.observed,
+  }
 }
 
 function zeroOid(like: string): string {

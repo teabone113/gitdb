@@ -91,9 +91,10 @@ import {
 } from "./native-git-publication.js"
 import {
   type NativeGitCommittedEvidence,
+  NativeGitExclusionRefusedError,
   type NativeGitNotCommittedEvidence,
+  type NativeGitOutcomeObservation,
   type NativeGitPendingPublication,
-  type NativeGitPublicationOutcome,
   type NativeGitPublicationResolution,
   NativeGitRecoveryJournal,
   type NativeGitResolvePendingInput,
@@ -132,10 +133,12 @@ export {
 export {
   type NativeGitCommittedEvidence,
   type NativeGitNotCommittedEvidence,
+  type NativeGitOutcomeObservation,
   type NativeGitPendingPublication,
   type NativeGitPublicationOutcome,
   type NativeGitPublicationResolution,
   type NativeGitPublicationTarget,
+  type NativeGitRecordedHistoryViolation,
   NativeGitRecoveryRecordError,
   type NativeGitResolvePendingInput,
   type NativeGitUnknownOutcomeReason,
@@ -558,6 +561,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    *   the expected base, unreachable, or its history is incomplete) or
    *   `historyViolation` (deleted or rewritten).
    *
+   * The first history violation observed is recorded durably for the
+   * attempt (`historyViolation` of the pending attempt) and is never
+   * forgotten: after it, a tip without the candidate is reported as a
+   * violation, never settled as an exclusion, and only positive evidence
+   * settles the attempt. An exclusion is decided under the same-cache
+   * publication lock (so never ahead of a publisher whose push is in
+   * flight), on a second fetch made while holding it, and recorded in the
+   * same ref transaction that checks that no violation was recorded
+   * meanwhile.
+   *
    * With `retry: true` and the remote verified at the expected base, exactly
    * the recorded candidate is pushed once more with exactly the original
    * lease (create-only for an absent ref), under the same-cache publication
@@ -593,6 +606,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (input.retry === true && found.kind === "unknown" && found.reason === "remoteAtExpected") {
       return await this.#retryAttempt(pending)
     }
+    if (found.kind === "excluded") {
+      // A negative outcome is decided only under the same-cache publication
+      // lock, on evidence observed while holding it (see `#decideLocked`).
+      return await this.#underPublicationLock(
+        pending,
+        async (current) =>
+          await this.#decideLocked(current, await this.#observeAttempt(current), false),
+      )
+    }
     return await this.#resolution(pending, found, false)
   }
 
@@ -603,6 +625,27 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (this.#mode !== "remoteAuthoritative") {
       throw new ConfigError(`native Git ${operation} requires publication "remoteAuthoritative"`)
     }
+  }
+
+  /**
+   * Runs `decide` under the same-cache publication lock, held by every
+   * publisher of this authority from its durable record through its push to
+   * its settlement. `decide` sees the attempt as re-read under the lock (with
+   * any history violation recorded meanwhile); when another publisher or
+   * resolver settled it first, its recorded outcome is returned instead.
+   */
+  async #underPublicationLock(
+    pending: NativeGitPendingPublication,
+    decide: (current: NativeGitPendingPublication) => Promise<NativeGitPublicationResolution>,
+  ): Promise<NativeGitPublicationResolution> {
+    let decided: NativeGitPublicationResolution | undefined
+    await this.#whileLocalRefPublished(pending.expectedRevision, async () => {
+      const current = await this.#recovery.readPending()
+      if (current?.recordId === pending.recordId && current.outcome === null) {
+        decided = await decide(current)
+      }
+    })
+    return decided ?? (await this.resolvePendingPublication({ attemptId: pending.attemptId }))
   }
 
   /** Fetches the remote ref privately and classifies it against the attempt, while it is pinned. */
@@ -630,7 +673,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   /**
    * Classifies a verified remote revision against the attempt. Any check
    * that cannot complete (a shallow cache, missing objects) is `unknown`,
-   * never a terminal outcome.
+   * never a terminal outcome. After a recorded history violation, a tip
+   * without the candidate is a violation, never an exclusion.
    */
   async #classifyAttempt(
     pending: NativeGitPendingPublication,
@@ -671,7 +715,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           }
         }
         return {
-          detail: `the ref was deleted after ${expected ?? confirmed} was verified`,
+          detail: `the ref was deleted after ${expected ?? confirmed ?? "the attempt"} was verified`,
           kind: "violation",
           observed: null,
           violation: "deleted",
@@ -707,6 +751,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (walk.exitCode !== 0) {
         return incomplete(`the history of ${remote} cannot be walked: ${walk.stderr.trim()}`)
       }
+      const recorded = pending.historyViolation
+      if (recorded !== null) {
+        // After a known discontinuity the candidate may have landed and been
+        // rewritten away: a compatible-looking tip excludes nothing.
+        return {
+          detail: `the remote holds ${remote} without the candidate, but a history violation (${recorded.kind}, ${recorded.observedRevision ?? "(absent)"}) was recorded for this attempt at ${recorded.detectedAt}; it cannot be settled by exclusion`,
+          kind: "violation",
+          observed: remote,
+          recorded: true,
+          violation: recorded.kind,
+        }
+      }
       return { kind: "excluded", observed: remote }
     } catch (error: unknown) {
       return incomplete(error instanceof Error ? error.message : String(error))
@@ -717,63 +773,77 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   async #retryAttempt(
     pending: NativeGitPendingPublication,
   ): Promise<NativeGitPublicationResolution> {
-    let pushed:
-      | { readonly kind: "settled" | "skipped" }
-      | { readonly kind: "conflict" }
-      | { readonly kind: "rejected" | "uncertain"; readonly error: Error }
-      | undefined
-    let outcome: NativeGitPublicationOutcome | undefined
-    await this.#whileLocalRefPublished(pending.expectedRevision, async () => {
-      // Another resolution may have settled it while this one waited for the lock.
-      const current = await this.#recovery.readPending()
-      if (current?.recordId !== pending.recordId || current.outcome !== null) {
-        pushed = { kind: "skipped" }
-        return
-      }
+    return await this.#underPublicationLock(pending, async (current) => {
       try {
         await pushWithLease(this.#gitRunner(), {
           branch: this.#branch,
-          commit: pending.candidateRevision,
-          expected: pending.expectedRevision,
+          commit: current.candidateRevision,
+          expected: current.expectedRevision,
           remote: this.#remote,
           requireUpdate: true,
         })
       } catch (error: unknown) {
-        pushed = isLeaseConflict(error)
-          ? { kind: "conflict" }
-          : {
-              error: error instanceof Error ? error : new Error(String(error)),
-              kind: error instanceof NativeGitPublicationRejectedError ? "rejected" : "uncertain",
-            }
-        return
+        if (isLeaseConflict(error)) {
+          // A stale lease (or a remote already at the candidate) settles
+          // nothing by itself: observe and classify again, still under the
+          // lock, without another push.
+          return await this.#decideLocked(current, await this.#observeAttempt(current), true)
+        }
+        const failure = error instanceof Error ? error : new Error(String(error))
+        const rejected = error instanceof NativeGitPublicationRejectedError
+        return {
+          attempt: current,
+          detail: `the retried push of ${current.candidateRevision} ${rejected ? "was refused" : "has no definite outcome"}; an earlier push may still land, so the attempt stays pending: ${failure.message}`,
+          observed: { reason: failure.message, status: "unknown" },
+          reason: rejected ? "retryRejected" : "retryUncertain",
+          retried: true,
+          status: "unknown",
+        }
       }
-      outcome = await this.#recovery.settle(
-        pending,
-        { evidence: "acknowledgement", observed: pending.candidateRevision },
+      return await this.#recovery.settle(
+        current,
+        {
+          evidence: "acknowledgement",
+          observation: { revision: current.candidateRevision, status: "observed" },
+        },
         this.#ancestry,
       )
-      pushed = { kind: "settled" }
     })
-    const result = pushed ?? { kind: "skipped" }
-    if (result.kind === "settled" && outcome !== undefined) {
-      return outcome
+  }
+
+  /**
+   * The evidence decision under the publication lock: no publisher of this
+   * cache is between its record and its settlement, so `found` was observed
+   * after any acknowledgement it received was recorded. An exclusion is
+   * recorded only if no history violation was recorded for the attempt
+   * meanwhile (checked in the outcome's ref transaction).
+   */
+  async #decideLocked(
+    pending: NativeGitPendingPublication,
+    found: AttemptEvidence,
+    retried: boolean,
+  ): Promise<NativeGitPublicationResolution> {
+    if (found.kind !== "excluded") {
+      return await this.#resolution(pending, found, retried)
     }
-    if (result.kind === "skipped") {
-      return await this.resolvePendingPublication({ attemptId: pending.attemptId })
-    }
-    if (result.kind === "conflict") {
-      // A stale lease (or a remote already at the candidate) settles nothing
-      // by itself: observe and classify again, without another push.
-      return await this.#resolution(pending, await this.#observeAttempt(pending), true)
-    }
-    const error = (result as { readonly error: Error }).error
-    return {
-      attempt: pending,
-      detail: `the retried push of ${pending.candidateRevision} ${result.kind === "rejected" ? "was refused" : "has no definite outcome"}; an earlier push may still land, so the attempt stays pending: ${error.message}`,
-      observed: { reason: error.message, status: "unknown" },
-      reason: result.kind === "rejected" ? "retryRejected" : "retryUncertain",
-      retried: true,
-      status: "unknown",
+    try {
+      return await this.#recovery.settle(
+        pending,
+        {
+          evidence: "excluded",
+          observation: { revision: found.observed, status: "observed" },
+        },
+        this.#ancestry,
+      )
+    } catch (error: unknown) {
+      if (!(error instanceof NativeGitExclusionRefusedError)) throw error
+      return {
+        attempt: { ...pending, historyViolation: error.violation },
+        detail: `the remote holds ${found.observed} without the candidate, but a history violation (${error.violation.kind}) was recorded for this attempt meanwhile; it cannot be settled by exclusion`,
+        kind: error.violation.kind,
+        observedRevision: found.observed,
+        status: "historyViolation",
+      }
     }
   }
 
@@ -786,14 +856,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       case "committed":
         return await this.#recovery.settle(
           pending,
-          { evidence: found.evidence, observed: found.observed },
+          {
+            evidence: found.evidence,
+            observation: { revision: found.observed, status: "observed" },
+          },
           this.#ancestry,
         )
       case "excluded":
-        return await this.#recovery.settle(
-          pending,
-          { evidence: "excluded", observed: found.observed },
-          this.#ancestry,
+        // Only `#decideLocked` settles an exclusion.
+        throw new GitDbStorageError(
+          `native Git publication attempt ${pending.attemptId} was not settled by exclusion outside the publication lock`,
         )
       case "unknown":
         return {
@@ -804,14 +876,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           retried,
           status: "unknown",
         }
-      case "violation":
+      case "violation": {
+        // The first violation observed for the attempt is recorded durably,
+        // so a later compatible-looking tip can never exclude it.
+        const recorded =
+          found.recorded === true
+            ? pending.historyViolation
+            : await this.#recovery.recordViolation(pending, {
+                detail: found.detail,
+                kind: found.violation,
+                observed: found.observed,
+              })
         return {
-          attempt: pending,
+          attempt: { ...pending, historyViolation: recorded ?? pending.historyViolation },
           detail: found.detail,
           kind: found.violation,
           observedRevision: found.observed,
           status: "historyViolation",
         }
+      }
     }
   }
 
@@ -925,7 +1008,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * confirmed revision, or, when the cache has confirmed none, the verified
    * revision the attempt was built on (pinned by its record). No network
    * operation runs and no ref changes: `confirm()` and `release()` do
-   * nothing, and `stage()` is refused with `GitDbPublicationPendingError`.
+   * nothing. `stage()` checks the authority again each time: while any
+   * attempt is pending it is refused with `GitDbPublicationPendingError`;
+   * once none is, it stages on exactly this view's revision like any pinned
+   * revision (the durable record before the push checks once more, under the
+   * publication lock), so a handle opened while an attempt was pending keeps
+   * its exact installed revision and writes again after resolution, getting
+   * the ordinary typed conflict if the remote moved on. Nothing is replayed
+   * or promoted implicitly.
    */
   async #pendingView(pending: NativeGitPendingPublication): Promise<GitDbPinnedRevision> {
     const confirmed = await this.#confirmedHistory(null)
@@ -943,11 +1033,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       release: async () => undefined,
       revision: view.revision,
       segmentIdentity: view.segmentIdentity,
-      stage: async () => {
-        throw pendingError(
-          (await this.#recovery.readPending()) ?? pending,
-          "nothing was staged or published",
-        )
+      stage: async (candidate) => {
+        const current = await this.#recovery.readPending()
+        if (current !== null) {
+          throw pendingError(current, "nothing was staged or published")
+        }
+        return await this.#stage(view, confirmed, candidate)
       },
     }
   }
@@ -1154,6 +1245,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     operation: "initialize" | "write",
   ): Promise<void> {
     const ref = `refs/heads/${this.#branch}`
+    let afterRejection: GitDbObservedRevision | undefined
     try {
       await this.#whileLocalRefPublished(expected, async () => {
         const attempt = await this.#recovery.record({
@@ -1180,13 +1272,23 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
                   ? "rejected"
                   : null
           if (evidence !== null) {
-            // The publication is refused either way; a failure to record that
-            // leaves the attempt pending for resolution, never cleared.
-            await this.#settleQuietly(attempt, evidence, null)
+            // A stale lease is observed once (the existing post-rejection
+            // fetch, reused for the error) and recorded with the outcome; a
+            // hook or other refusal is not observed. The publication is
+            // refused either way, whether or not the tip could be observed; a
+            // failure to record that leaves the attempt pending for
+            // resolution, never cleared.
+            if (evidence === "conflict") {
+              afterRejection = await this.#observeAfterRejection()
+            }
+            await this.#settleQuietly(attempt, evidence, outcomeObservation(afterRejection))
           }
           throw error
         }
-        await this.#settleQuietly(attempt, "acknowledgement", commit)
+        await this.#settleQuietly(attempt, "acknowledgement", {
+          revision: commit,
+          status: "observed",
+        })
       })
     } catch (error: unknown) {
       if (error instanceof NativeGitPublicationUncertainError) {
@@ -1202,7 +1304,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // (`stale info`) and by the remote's locked compare-and-swap when two
       // pushes pass that check together (`incorrect old value provided`).
       if (isLeaseConflict(error)) {
-        const observed = await this.#observeAfterRejection()
+        const observed = afterRejection ?? (await this.#observeAfterRejection())
         throw new GitDbRevisionConflictError(
           `native Git publication to ${ref} (prefix ${this.#prefix}) was rejected because the ref no longer holds ${expected ?? "(absent)"}; ${observed.status === "observed" ? `afterwards it held ${observed.revision ?? "(absent)"}` : `afterwards it could not be observed (${observed.reason})`}; nothing was published or retried`,
           ref,
@@ -1227,10 +1329,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   async #settleQuietly(
     attempt: NativeGitPendingPublication,
     evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence,
-    observed: string | null,
+    observation: NativeGitOutcomeObservation,
   ): Promise<void> {
     await this.#recovery
-      .settle(attempt, { evidence, observed }, (commit, descendant) =>
+      .settle(attempt, { evidence, observation }, (commit, descendant) =>
         this.#isAncestor(commit, descendant),
       )
       .catch(() => undefined)
@@ -2623,6 +2725,8 @@ type AttemptEvidence =
       readonly violation: "deleted" | "rewritten"
       readonly observed: string | null
       readonly detail: string
+      /** The violation is the one already recorded for the attempt (nothing new to record). */
+      readonly recorded?: true
     }
 
 /** A commit's database as `assertDatabaseHistoryExtends` compares it, with the tree it was read from. */
@@ -2762,6 +2866,16 @@ function identityEnv(identity: NativeGitIdentity | undefined): NodeJS.ProcessEnv
     GIT_COMMITTER_EMAIL: email,
     GIT_COMMITTER_NAME: name,
   }
+}
+
+/** What a terminal refusal records about the tip; `undefined`: it was not observed. */
+function outcomeObservation(
+  observed: GitDbObservedRevision | undefined,
+): NativeGitOutcomeObservation {
+  if (observed === undefined) return { status: "unobserved" }
+  return observed.status === "observed"
+    ? { revision: observed.revision, status: "observed" }
+    : { reason: observed.reason, status: "unavailable" }
 }
 
 /** A refusal because the ref no longer held the lease's expected value. */

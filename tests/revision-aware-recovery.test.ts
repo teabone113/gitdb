@@ -1,4 +1,4 @@
-import { rm, writeFile } from "node:fs/promises"
+import { rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
@@ -6,6 +6,7 @@ import {
   defineTable,
   GitDb,
   GitDbPublicationPendingError,
+  GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
   GitDbRevisionConflictError,
   type NativeGitPendingPublication,
@@ -512,21 +513,29 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
         observedRevision: root,
         status: "historyViolation",
       })
+      // The first violation is recorded durably for the attempt and kept.
+      const recorded = {
+        ...pending,
+        historyViolation: expect.objectContaining({ kind: "rewritten", observedRevision: root }),
+      }
+      expect(await run.store().readPendingPublication()).toEqual(recorded)
       await runGit(["--git-dir", run.remote.gitDir, "update-ref", "-d", ref])
       await expect(run.store().resolvePendingPublication({ retry: true })).resolves.toMatchObject({
+        attempt: { historyViolation: { kind: "rewritten" } },
         kind: "deleted",
         observedRevision: null,
         status: "historyViolation",
       })
-      expect(await run.store().readPendingPublication()).toEqual(pending)
+      expect(await run.store().readPendingPublication()).toEqual(recorded)
       expect(await run.control.pushes()).toHaveLength(1)
       // Restored to the expected base, the outcome is unknown again, never cleared.
       await runGit(["--git-dir", run.remote.gitDir, "update-ref", ref, run.base])
       await expect(run.store().resolvePendingPublication()).resolves.toMatchObject({
+        attempt: { historyViolation: { kind: "rewritten" } },
         reason: "remoteAtExpected",
         status: "unknown",
       })
-      expect(await run.store().readPendingPublication()).toEqual(pending)
+      expect(await run.store().readPendingPublication()).toEqual(recorded)
     })
   })
 
@@ -688,6 +697,345 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
     const sql = await journal(remote)
     expect(inserts(sql, "task-x")).toBe(1)
     expect(inserts(sql, "task-c")).toBe(0)
+  })
+
+  /**
+   * A deterministic wrapper gate: the first matching Git command of a store
+   * using `binary` reports that it was reached, then waits until the test
+   * opens the gate (no timing assumptions). `after` gates once the command
+   * has run.
+   */
+  async function gatedGit(pattern: string, after = false) {
+    const dir = await lab.scratch("gate")
+    const reached = join(dir, "reached")
+    const opened = join(dir, "open")
+    const control = await gitControl(await lab.scratch("git"), {
+      gate: {
+        after,
+        pattern,
+        script: `if [ ! -e '${reached}' ]; then : > '${reached}'; while [ ! -e '${opened}' ]; do sleep 0.02; done; fi`,
+      },
+    })
+    await control.arm("gate")
+    return {
+      binary: control.binary,
+      control,
+      open: async () => await writeFile(opened, ""),
+      reached: async () => await waitUntil(async () => await exists(reached)),
+    }
+  }
+
+  async function exists(path: string): Promise<boolean> {
+    return await stat(path).then(
+      () => true,
+      () => false,
+    )
+  }
+
+  async function rootOf(remote: BareGitHubRemote): Promise<string> {
+    const ref = `refs/heads/${remote.branch}`
+    return (await runGit(["--git-dir", remote.gitDir, "rev-list", "--max-parents=0", ref])).stdout
+      .toString("utf8")
+      .trim()
+  }
+
+  async function setRemote(remote: BareGitHubRemote, revision: string): Promise<void> {
+    await runGit([
+      "--git-dir",
+      remote.gitDir,
+      "update-ref",
+      `refs/heads/${remote.branch}`,
+      revision,
+    ])
+  }
+
+  /** The settled attempt ids of the cache, from its outcome refs. */
+  async function settledAttempts(cache: string): Promise<string[]> {
+    const listed = await runGit([
+      "--git-dir",
+      cache,
+      "for-each-ref",
+      "--format=%(refname)",
+      "refs/gitdb/revisions/",
+    ])
+    return listed.stdout
+      .toString("utf8")
+      .split("\n")
+      .filter((ref) => ref.includes("/settled/"))
+      .map((ref) => ref.slice(ref.lastIndexOf("/") + 1))
+  }
+
+  describe("review regressions", () => {
+    it("a handle opened while an attempt is pending writes on its exact revision once it is settled", async () => {
+      const run = await crashedWrite("beforePush")
+      const pending = (await run.store().readPendingPublication()) as NativeGitPendingPublication
+      // Opened while pending: the last confirmed view, at exactly the base.
+      const db = await GitDb.open({ store: run.store(run.control.binary) })
+      expect(db.getRevision()?.revision).toBe(run.base)
+      await expect(db.execute(insertOf("task-y"))).rejects.toBeInstanceOf(
+        GitDbPublicationPendingError,
+      )
+      // Another writer wins; the attempt is excluded append-only and settled.
+      await run.legacy.table(Task).insert({ claimed_by: "", id: "task-z", status: "pending" })
+      const winner = (await remoteHead(run.remote)) as string
+      await expect(run.store().resolvePendingPublication()).resolves.toMatchObject({
+        attemptId: pending.attemptId,
+        evidence: "excluded",
+        status: "notCommitted",
+      })
+      const pendingRef = run.store().confirmedRevisionRef.replace("/confirmed/", "/pending/")
+      expect(await refAt(run.cache, pendingRef)).toBeNull()
+      // The handle keeps its exact installed revision: nothing is replayed or promoted.
+      await expect(db.refresh({ freshness: "cached" })).resolves.toMatchObject({
+        materialization: { kind: "unchanged" },
+        revision: run.base,
+      })
+      expect(db.getRevision()?.revision).toBe(run.base)
+      // Its next write is an ordinary exact-base attempt: the typed conflict, with the winner.
+      const pushes = (await run.control.pushes()).length
+      const conflict = await db.execute(insertOf("task-y")).catch((error: unknown) => error)
+      expect(conflict).toBeInstanceOf(GitDbRevisionConflictError)
+      expect(conflict).toMatchObject({
+        expectedRevision: run.base,
+        observed: { revision: winner, status: "observed" },
+      })
+      expect(await run.control.pushes()).toHaveLength(pushes + 1)
+      expect(await db.query(TASKS)).toEqual(BASE_TASKS)
+      // The caller refreshes, re-reads and decides to write again on the same handle.
+      await expect(db.refresh({ target: winner })).resolves.toMatchObject({ revision: winner })
+      const withZ = [...BASE_TASKS, { id: "task-z", status: "pending" }]
+      expect(await db.query(TASKS)).toEqual(withZ)
+      await db.execute(insertOf("task-y"))
+      expect(await db.query(TASKS)).toEqual([
+        ...BASE_TASKS,
+        { id: "task-y", status: "pending" },
+        { id: "task-z", status: "pending" },
+      ])
+      const sql = await journal(run.remote)
+      expect(inserts(sql, "task-x")).toBe(0)
+      expect(inserts(sql, "task-y")).toBe(1)
+    })
+
+    it("a detected history violation is durable: no later exclusion, positive evidence still settles", async () => {
+      const run = await crashedWrite("afterAccept")
+      const pending = (await run.store().readPendingPublication()) as NativeGitPendingPublication
+      expect(pending.historyViolation).toBeNull()
+      // The remote really accepted the candidate.
+      expect(await remoteHead(run.remote)).toBe(pending.candidateRevision)
+      const root = await rootOf(run.remote)
+      await setRemote(run.remote, root)
+      await expect(run.store().resolvePendingPublication()).resolves.toMatchObject({
+        kind: "rewritten",
+        observedRevision: root,
+        status: "historyViolation",
+      })
+      // Recorded per attempt: a fresh store (another process, a restart) reads it.
+      const violation = { kind: "rewritten", observedRevision: root }
+      expect(await run.store().readPendingPublication()).toMatchObject({
+        attemptId: pending.attemptId,
+        historyViolation: violation,
+        outcome: null,
+      })
+      // A failed observation keeps the attempt and its earlier evidence.
+      const reconnect = await disconnect(run.remote)
+      await expect(run.store().resolvePendingPublication()).resolves.toMatchObject({
+        attempt: { historyViolation: violation },
+        reason: "remoteUnavailable",
+        status: "unknown",
+      })
+      await reconnect()
+      // Restored to the base, then a sibling of the landed candidate becomes the tip.
+      await setRemote(run.remote, run.base)
+      await run.legacy.table(Task).insert({ claimed_by: "", id: "task-z", status: "pending" })
+      const sibling = (await remoteHead(run.remote)) as string
+      // A descendant of the base that does not contain the landed candidate.
+      const ancestor = async (commit: string, descendant: string) =>
+        (
+          await runGitAllowFailure([
+            "--git-dir",
+            run.remote.gitDir,
+            "merge-base",
+            "--is-ancestor",
+            commit,
+            descendant,
+          ])
+        ).exitCode === 0
+      expect(await ancestor(run.base, sibling)).toBe(true)
+      expect(await ancestor(pending.candidateRevision, sibling)).toBe(false)
+      for (const retry of [false, true]) {
+        await expect(run.store().resolvePendingPublication({ retry })).resolves.toMatchObject({
+          attempt: { attemptId: pending.attemptId, historyViolation: violation },
+          kind: "rewritten",
+          observedRevision: sibling,
+          status: "historyViolation",
+        })
+      }
+      // Still pending and pinned; nothing was confirmed or pushed.
+      expect(await run.store().readPendingPublication()).toMatchObject({
+        attemptId: pending.attemptId,
+        historyViolation: violation,
+      })
+      await runGit(["--git-dir", run.cache, "gc", "--quiet", "--prune=now"])
+      expect(await hasObject(run.cache, pending.candidateRevision)).toBe(true)
+      expect(await refAt(run.cache, run.store().confirmedRevisionRef)).toBe(run.base)
+      expect(await run.control.pushes()).toHaveLength(1)
+      // Explicit positive evidence still settles it, and keeps the violation on record.
+      await setRemote(run.remote, pending.candidateRevision)
+      const settled = await run.store().resolvePendingPublication()
+      expect(settled).toMatchObject({
+        attemptId: pending.attemptId,
+        evidence: "remoteTip",
+        historyViolation: violation,
+        observation: { revision: pending.candidateRevision, status: "observed" },
+        status: "committed",
+      })
+      await expectIdempotent(run.store, settled, pending.attemptId)
+      expect(await refAt(run.cache, run.store().confirmedRevisionRef)).toBe(
+        pending.candidateRevision,
+      )
+      await runGit(["--git-dir", run.cache, "gc", "--quiet", "--prune=now"])
+      expect(await hasObject(run.cache, pending.candidateRevision)).toBe(true)
+    })
+
+    it("a resolver holding stale exclusion evidence never settles past a newer recorded violation", async () => {
+      const run = await crashedWrite("beforePush")
+      const pending = (await run.store().readPendingPublication()) as NativeGitPendingPublication
+      await run.legacy.table(Task).insert({ claimed_by: "", id: "task-z", status: "pending" })
+      const advanced = (await remoteHead(run.remote)) as string
+      // The slow resolver has fetched the append-only tip and stops right after.
+      const gate = await gatedGit('*" fetch "*', true)
+      const slow = run.store(gate.binary).resolvePendingPublication()
+      await gate.reached()
+      // Meanwhile the history is rewritten and another resolver records it.
+      await setRemote(run.remote, await rootOf(run.remote))
+      await expect(run.store().resolvePendingPublication()).resolves.toMatchObject({
+        kind: "rewritten",
+        status: "historyViolation",
+      })
+      await setRemote(run.remote, advanced)
+      await gate.open()
+      await expect(slow).resolves.toMatchObject({
+        attempt: { attemptId: pending.attemptId },
+        kind: "rewritten",
+        status: "historyViolation",
+      })
+      expect(await run.store().readPendingPublication()).toMatchObject({
+        attemptId: pending.attemptId,
+        outcome: null,
+      })
+      expect(await refAt(run.cache, run.store().confirmedRevisionRef)).toBe(run.base)
+    })
+
+    it("an observing resolver never eclipses an in-progress publisher's acknowledgement", async () => {
+      const { legacy, remote } = await seeded()
+      const run = await harness(remote)
+      const base = (await remote.head()) as string
+      // The publisher is held at its push, after recording its attempt, under the lock.
+      const held = await gatedGit('*" push "*')
+      const writer = await GitDb.open({ store: run.store(held.binary) })
+      const publishing = writer.execute(insertOf("task-x"))
+      await held.reached()
+      const pending = (await run.store().readPendingPublication()) as NativeGitPendingPublication
+      // Another writer moves the ref past the base: it looks append-only excluded.
+      await legacy.table(Task).insert({ claimed_by: "", id: "task-z", status: "pending" })
+      const advanced = (await remoteHead(remote)) as string
+      const observed = await gatedGit('*" fetch "*', true)
+      const resolving = run.store(observed.binary).resolvePendingPublication()
+      await observed.reached()
+      // The ref is put back to the base (undetectably for that resolver) and the push lands.
+      await setRemote(remote, base)
+      await observed.open()
+      await held.open()
+      await publishing
+      expect(await remoteHead(remote)).toBe(pending.candidateRevision)
+      const settled = await resolving
+      expect(settled).toMatchObject({
+        attemptId: pending.attemptId,
+        evidence: "acknowledgement",
+        status: "committed",
+      })
+      await expect(
+        run.store().resolvePendingPublication({ attemptId: pending.attemptId }),
+      ).resolves.toEqual(settled)
+      expect(advanced).not.toBe(pending.candidateRevision)
+      expect(await writer.query(TASKS)).toEqual(WITH_X)
+    })
+
+    it("a first-push conflict records the post-rejection observation it already made", async () => {
+      const { legacy, remote } = await seeded()
+      const run = await harness(remote)
+      const base = await remote.head()
+      const reader = await GitDb.open({ store: run.store(run.control.binary) })
+      await legacy.table(Task).insert({ claimed_by: "", id: "task-z", status: "pending" })
+      const winner = await remoteHead(remote)
+      const network = (await run.control.networkCalls()).length
+      const conflict = await reader.execute(insertOf("task-x")).catch((error: unknown) => error)
+      expect(conflict).toBeInstanceOf(GitDbRevisionConflictError)
+      expect(conflict).toMatchObject({ observed: { revision: winner, status: "observed" } })
+      // One push and the one existing post-rejection fetch: nothing more.
+      const calls = (await run.control.networkCalls()).slice(network)
+      expect(calls.map((call) => (call.includes(" push ") ? "push" : "fetch"))).toEqual([
+        "push",
+        "fetch",
+      ])
+      const [attemptId] = await settledAttempts(run.cache)
+      expect(await settledAttempts(run.cache)).toHaveLength(1)
+      const outcome = await run
+        .store()
+        .resolvePendingPublication({ attemptId: attemptId as string })
+      expect(outcome).toMatchObject({
+        evidence: "conflict",
+        expectedRevision: base,
+        observation: { revision: winner, status: "observed" },
+        observedRevision: winner,
+        status: "notCommitted",
+      })
+    })
+
+    it("a definite refusal stays definite when it could not be observed, and says so", async () => {
+      const { legacy, remote } = await seeded()
+      const run = await harness(remote)
+      const faults = await gitControl(await lab.scratch("git"), {
+        noFetch: { pattern: '*" fetch "*', script: "exit 128" },
+      })
+      const reader = await GitDb.open({ store: run.store(faults.binary) })
+      await legacy.table(Task).insert({ claimed_by: "", id: "task-z", status: "pending" })
+      await faults.arm("noFetch")
+      const conflict = await reader.execute(insertOf("task-x")).catch((error: unknown) => error)
+      await faults.disarm("noFetch")
+      expect(conflict).toBeInstanceOf(GitDbRevisionConflictError)
+      expect(conflict).toMatchObject({ observed: { status: "unknown" } })
+      const [conflicted] = await settledAttempts(run.cache)
+      const recorded = await run.store().resolvePendingPublication({
+        attemptId: conflicted as string,
+      })
+      expect(recorded).toMatchObject({
+        evidence: "conflict",
+        observation: { status: "unavailable" },
+        status: "notCommitted",
+      })
+      expect(recorded).not.toHaveProperty("observedRevision")
+
+      // A hook refusal is not observed at all: no fetch is added to learn the tip.
+      await reader.refresh()
+      const hook = join(remote.gitDir, "hooks", "pre-receive")
+      await writeFile(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
+      const network = (await faults.networkCalls()).length
+      await expect(reader.execute(insertOf("task-x"))).rejects.toBeInstanceOf(
+        GitDbPublicationRejectedError,
+      )
+      await rm(hook)
+      expect((await faults.networkCalls()).slice(network)).toHaveLength(1)
+      const refused = (await settledAttempts(run.cache)).find((id) => id !== conflicted)
+      const rejected = await run.store().resolvePendingPublication({ attemptId: refused as string })
+      expect(rejected).toMatchObject({
+        evidence: "rejected",
+        observation: { status: "unobserved" },
+        status: "notCommitted",
+      })
+      expect(rejected).not.toHaveProperty("observedRevision")
+      expect(await run.store().readPendingPublication()).toBeNull()
+    })
   })
 
   it("an unknown first push is reported with its pending attempt and never retried implicitly", async () => {
