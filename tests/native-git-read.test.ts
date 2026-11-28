@@ -9,7 +9,9 @@ import type { GitHubConfig } from "../src/github/types.js"
 import { runGit } from "../src/native-git/git-cli.js"
 import { NativeGitPlaintextStore } from "../src/native-git/native-git-plaintext-store.js"
 import type { SnapshotPolicy } from "../src/sql/engine.js"
+import { parsePlaintextMutation } from "../src/storage/plaintext-codec.js"
 import type { GitDbStore } from "../src/storage/store.js"
+import type { PersistedMutation, SegmentId } from "../src/types.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 
 const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
@@ -274,6 +276,158 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     expect(tracedFetch[0]).toMatch(/^[^|]+received\.pack\|/)
   })
 
+  it("replays the pinned journal with one batched read, matching the Phase 1 reader", async () => {
+    // Given: REST-written databases with 7 and 25 journal segments and no usable snapshot.
+    const reads: { segments: number; catFiles: string[] }[] = []
+    for (const extra of [0, 18]) {
+      const remote = await bareRemote()
+      await seedDatabase(restStore(remote), NO_SNAPSHOTS)
+      const writer = await GitDb.open({ snapshotPolicy: NO_SNAPSHOTS, store: restStore(remote) })
+      for (let index = 0; index < extra; index += 1) {
+        await writer.table(TeamTable).insert({ id: `x${index}`, name: `Extra ${index}` })
+      }
+      const git = await loggingGit()
+      const cache = await cacheDir()
+      const native = nativeStore(remote, cache, { gitBinary: git.binary })
+
+      // When: the native store opens through the ordinary API and replays the journal.
+      const state = await committedState(native)
+      const manifest = await native.readManifest()
+      const segments = manifest?.logSegments ?? []
+
+      // Then: rows match REST and the replayed mutations match the Phase 1 per-object reader.
+      expect(state).toEqual(await committedState(restStore(remote)))
+      expect(segments).toHaveLength(7 + extra)
+      await expect(native.readMutations(segments)).resolves.toEqual(
+        await phase1Mutations(cache, await remote.head(), segments),
+      )
+      reads.push({
+        catFiles: (await git.calls()).filter((call) => call.includes(" cat-file ")),
+        segments: segments.length,
+      })
+    }
+    // Then: object retrieval used one batch process per replay, whatever the journal length.
+    // Each store opened twice through committedState (once for the API open) plus once
+    // directly above; every replay is a single `cat-file --batch`.
+    for (const read of reads) {
+      const batches = read.catFiles.filter((call) => call.includes("cat-file --batch"))
+      expect(batches).toHaveLength(2)
+      expect(read.catFiles.filter((call) => / cat-file blob /.test(call))).toHaveLength(
+        read.catFiles.length - batches.length,
+      )
+    }
+    expect(reads[0]?.catFiles.length).toBe(reads[1]?.catFiles.length)
+  })
+
+  it("returns repeated and reordered segments in the requested order", async () => {
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), NO_SNAPSHOTS)
+    const cache = await cacheDir()
+    const native = nativeStore(remote, cache)
+    const segments = (await native.readManifest())?.logSegments ?? []
+    const [first, second, third] = segments
+    if (first === undefined || second === undefined || third === undefined) {
+      throw new Error("fixture must have at least three segments")
+    }
+    const order = [third, first, third, second, first]
+    await expect(native.readMutations(order)).resolves.toEqual(
+      await phase1Mutations(cache, await remote.head(), order),
+    )
+  })
+
+  it("keeps reading the pinned revision when the ref advances during a batched read", async () => {
+    // Given: a database, and a prepared advance that rewrites its first journal
+    // segment, adds a new one and changes the manifest, not yet on the ref.
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), NO_SNAPSHOTS)
+    const pinned = await remote.head()
+    const native0 = nativeStore(remote, await cacheDir())
+    const segments = (await native0.readManifest())?.logSegments ?? []
+    const [first] = segments
+    if (first === undefined) throw new Error("fixture must have segments")
+    const [original] = await native0.readMutations([first])
+    const rewritten = JSON.stringify({
+      ...original,
+      sql: "INSERT INTO teams (id, name) VALUES ('evil', 'Rewritten')",
+    })
+    const advanced = await remote.commitFiles(
+      { [`gitdb/v1/log/${first}.json`]: rewritten, "gitdb/v1/unrelated.txt": "advance\n" },
+      "advance during read",
+    )
+    await runGit(["--git-dir", remote.gitDir, "update-ref", `refs/heads/${remote.branch}`, pinned])
+
+    // And: a git wrapper that, when the batch process starts, advances the remote
+    // ref and fetches the advance into the same cache before serving the batch.
+    const cache = await cacheDir()
+    const root = await scratchDir("advance")
+    const realGit = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+    const hook = join(root, "hook.sh")
+    const binary = join(root, "git")
+    await writeFile(
+      binary,
+      [
+        "#!/bin/sh",
+        `case "$*" in *"cat-file --batch"*) if [ -f '${hook}' ]; then sh '${hook}' && rm '${hook}' || exit 97; fi;; esac`,
+        `exec '${realGit}' "$@"`,
+        "",
+      ].join("\n"),
+    )
+    await chmod(binary, 0o755)
+    const native = nativeStore(remote, cache, { gitBinary: binary })
+    const manifest = await native.readManifest()
+    await writeFile(
+      hook,
+      [
+        `'${realGit}' --git-dir '${remote.gitDir}' update-ref refs/heads/${remote.branch} ${advanced}`,
+        `'${realGit}' --git-dir '${cache}' fetch --quiet --no-tags '${remote.url}' +refs/heads/${remote.branch}:refs/gitdb/remotes/${remote.branch}`,
+        "",
+      ].join("\n"),
+    )
+
+    // When: replay reads the journal while the ref advances underneath it.
+    const mutations = await native.readMutations(manifest?.logSegments ?? [])
+
+    // Then: the advance really happened in both the remote and the shared cache.
+    await expect(readFile(hook)).rejects.toThrow(/ENOENT/)
+    expect(await remote.head()).toBe(advanced)
+    const tracking = await runGit(["--git-dir", cache, "rev-parse", "refs/gitdb/remotes/main"])
+    expect(tracking.stdout.toString("utf8").trim()).toBe(advanced)
+    // Then: replay returned exactly the pinned revision, not the advanced one.
+    expect(mutations).toEqual(await phase1Mutations(cache, pinned, segments))
+    expect(mutations).not.toEqual(await phase1Mutations(cache, advanced, segments))
+    expect(mutations[0]?.sql).not.toContain("Rewritten")
+  })
+
+  it("keeps Phase 1 errors for missing segments and invalid segment content", async () => {
+    // Given: a database whose second journal segment holds invalid content.
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), NO_SNAPSHOTS)
+    const segments = (await nativeStore(remote, await cacheDir()).readManifest())?.logSegments ?? []
+    const [, second] = segments
+    if (second === undefined) throw new Error("fixture must have segments")
+    await remote.commitFiles({ [`gitdb/v1/log/${second}.json`]: "{not json" }, "corrupt segment")
+    const git = await loggingGit()
+    const native = nativeStore(remote, await cacheDir(), { gitBinary: git.binary })
+    await native.readManifest()
+
+    // When/Then: a segment absent from the pinned tree fails before any object is read.
+    const before = (await git.calls()).length
+    await expect(
+      native.readMutations([segments[0] as SegmentId, "99999999999999999999" as SegmentId]),
+    ).rejects.toThrow("missing native Git plaintext mutation segment 99999999999999999999")
+    expect((await git.calls()).length).toBe(before)
+    // When/Then: invalid content fails with the same error the REST adapter reports.
+    const restError = await restStore(remote)
+      .readMutations(segments)
+      .catch((caught: unknown) => caught)
+    const nativeError = await native.readMutations(segments).catch((caught: unknown) => caught)
+    expect(restError).toBeInstanceOf(Error)
+    expect(nativeError).toBeInstanceOf((restError as Error).constructor)
+    expect((nativeError as Error).message).toBe((restError as Error).message)
+    // Then: the failed batch left the store usable for later reads.
+    await expect(native.readMutations([segments[0] as SegmentId])).resolves.toHaveLength(1)
+  })
+
   it("initializes a new cache inside an existing empty directory", async () => {
     // Given: a REST-written database and an empty, pre-created cache directory.
     const remote = await bareRemote()
@@ -339,6 +493,26 @@ async function seedDatabase(store: GitDbStore, snapshotPolicy: SnapshotPolicy): 
     { id: "p2", name: "Mara", team_id: "t2" },
     { id: "p3", name: "Oskar", team_id: "t1" },
   ])
+}
+
+/** The Phase 1 reader: one `git cat-file blob` per segment at the given commit. */
+async function phase1Mutations(
+  cache: string,
+  commit: string,
+  segments: readonly SegmentId[],
+): Promise<readonly PersistedMutation[]> {
+  const mutations: PersistedMutation[] = []
+  for (const segment of segments) {
+    const { stdout } = await runGit([
+      "--git-dir",
+      cache,
+      "cat-file",
+      "blob",
+      `${commit}:gitdb/v1/log/${segment}.json`,
+    ])
+    mutations.push(parsePlaintextMutation(stdout.toString("utf8")))
+  }
+  return mutations
 }
 
 async function committedState(store: GitDbStore) {
