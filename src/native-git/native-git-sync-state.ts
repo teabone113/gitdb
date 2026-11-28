@@ -83,12 +83,39 @@ export type NativeGitPublicationAttempt = {
   readonly target: NativeGitSyncTarget
 }
 
+/**
+ * How the remote ref relates to the history this cache published, observed on
+ * a privately fetched remote revision. Both histories are kept; nothing is
+ * merged, replayed or force-pushed.
+ *
+ * - `remoteAdvanced`: the remote is an append-only advance of the revision this
+ *   cache confirmed (or attempted to publish on), but it does not contain the
+ *   local commits: another writer published independently.
+ * - `remoteBranchMissing`: the remote ref was deleted although this cache
+ *   expected it to exist.
+ * - `remoteRewritten`: the remote ref no longer contains the expected revision
+ *   (history rewrite or force push).
+ * - `remoteCreated`: the remote ref was expected to be absent (a new database),
+ *   but another writer created it first.
+ */
+export type NativeGitSyncConflict = {
+  readonly reason: "remoteAdvanced" | "remoteBranchMissing" | "remoteRewritten" | "remoteCreated"
+  /** The local committed tip when the conflict was observed. */
+  readonly local: string | null
+  /** The confirmed upstream revision when the conflict was observed. */
+  readonly upstream: string | null
+  /** The remote ref observed, `null` when it was absent. */
+  readonly remote: string | null
+}
+
 export type NativeGitSyncError = {
   /** The attempt that failed, if the error belongs to one. */
   readonly attempt: string | null
   /** Error text with URL credentials removed. */
   readonly message: string
   readonly recordedAt: string
+  /** The divergence that needs explicit resolution, when the error is one. */
+  readonly conflict: NativeGitSyncConflict | null
 }
 
 export type NativeGitSyncStatus = {
@@ -132,8 +159,16 @@ const AttemptRecord = z.object({
   remoteRef: z.string(),
   version: z.literal(1),
 })
+const ConflictRecord = z.object({
+  local: OID.nullable(),
+  reason: z.enum(["remoteAdvanced", "remoteBranchMissing", "remoteRewritten", "remoteCreated"]),
+  remote: OID.nullable(),
+  upstream: OID.nullable(),
+})
 const ErrorRecord = z.object({
   attempt: OID.nullable(),
+  // Optional, so records written before conflicts were recorded stay readable.
+  conflict: ConflictRecord.optional(),
   branch: z.string(),
   kind: z.literal("gitdb.syncError"),
   message: z.string(),
@@ -241,7 +276,12 @@ export class NativeGitSyncState {
     }
     const record = this.#parse(ErrorRecord, await this.#blob(id, ERROR_FILE), id)
     this.#assertTarget(record, id)
-    return { attempt: record.attempt, message: record.message, recordedAt: record.recordedAt }
+    return {
+      attempt: record.attempt,
+      conflict: record.conflict ?? null,
+      message: record.message,
+      recordedAt: record.recordedAt,
+    }
   }
 
   /**
@@ -387,18 +427,22 @@ export class NativeGitSyncState {
   /** Durably records the last synchronization error, replacing the previous one. */
   async recordError(input: {
     readonly attempt?: NativeGitPublicationAttempt | null
+    readonly conflict?: NativeGitSyncConflict | null
     readonly message: string
   }): Promise<NativeGitSyncError> {
     await this.#ready()
     const error: NativeGitSyncError = {
       attempt: input.attempt?.id ?? null,
+      conflict: input.conflict ?? null,
       message: redactCredentials(input.message),
       recordedAt: new Date().toISOString(),
     }
+    const { conflict, ...rest } = error
     const id = await this.#writeRecord(
       ERROR_FILE,
       {
-        ...error,
+        ...rest,
+        ...(conflict === null ? {} : { conflict }),
         branch: this.target.branch,
         kind: "gitdb.syncError",
         remoteKey: this.target.remoteKey,

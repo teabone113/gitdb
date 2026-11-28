@@ -44,6 +44,7 @@ export {
   cleanNativeGitCache,
   type NativeGitCapturedAttempt,
   type NativeGitPublicationAttempt,
+  type NativeGitSyncConflict,
   type NativeGitSyncError,
   NativeGitSyncState,
   NativeGitSyncStateConflictError,

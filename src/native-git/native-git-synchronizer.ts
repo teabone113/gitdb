@@ -3,7 +3,11 @@ import {
   NativeGitPublicationRejectedError,
   NativeGitRefConflictError,
 } from "./native-git-publication.js"
-import type { NativeGitPublicationAttempt, NativeGitSyncState } from "./native-git-sync-state.js"
+import type {
+  NativeGitPublicationAttempt,
+  NativeGitSyncConflict,
+  NativeGitSyncState,
+} from "./native-git-sync-state.js"
 
 /**
  * When a local-first database publishes its local commits upstream.
@@ -14,7 +18,7 @@ import type { NativeGitPublicationAttempt, NativeGitSyncState } from "./native-g
  *   commits after each local commit and, once the database is opened, any
  *   pending work left by an earlier process. It never polls or adopts remote
  *   changes; call `sync()` for that. Transient failures are retried with
- *   bounded exponential backoff; a rejected publication pauses the loop until
+ *   bounded exponential backoff; a rejected or diverged publication pauses the loop until
  *   an explicit `flush()` or `sync()` confirms publication again.
  */
 export type NativeGitSynchronizationPolicy =
@@ -37,22 +41,42 @@ export type NativeGitSynchronizationPolicy =
  * The outcome of one publication cycle: record (or resume) the durable
  * publication attempt, push exactly its candidate with a lease on its expected
  * upstream (create-only when that is absent), and settle it.
+ *
+ * An attempt whose earlier push may have landed (it was resumed, or a conflict
+ * is recorded) is reconciled before it is pushed again: the remote ref is
+ * fetched into a private staging ref and compared with the recorded candidate
+ * and expected upstream. A push whose lease is rejected is reconciled the same
+ * way, because a stale lease does not prove that an earlier push of the
+ * candidate never landed.
  */
 export type NativeGitPublication =
   /** Every local commit is already in the confirmed upstream history; no network operation ran. */
   | { readonly status: "nothingToPublish"; readonly upstream: string | null }
-  /** The remote acknowledged the candidate and the confirmed upstream advanced to it. */
+  /** The candidate is on the remote and the confirmed upstream advanced to it. */
   | {
       readonly status: "confirmed"
       readonly attempt: NativeGitPublicationAttempt
       /** True when the attempt was recorded earlier (for example by a previous process) and resumed. */
       readonly resumed: boolean
+      /**
+       * How the candidate was confirmed: the remote acknowledged this cycle's
+       * push, or reconciliation found the candidate at the remote tip or in its
+       * history (for example after a lost acknowledgement), without pushing it again.
+       */
+      readonly confirmedBy: "acknowledgement" | "remoteTip" | "remoteAncestry"
+      /**
+       * The remote tip known when the candidate was confirmed. It differs from
+       * the candidate only for `remoteAncestry`: the remote has advanced past
+       * it, and `sync()` then adopts that advance if nothing else is pending.
+       */
+      readonly remote: string
     }
   /**
    * The push reported no definite outcome (for example the remote was
-   * unreachable or the transport failed). The candidate may or may not be on
-   * the remote. The attempt is retained, and the next cycle pushes the same
-   * candidate with the same lease, which cannot overwrite anything.
+   * unreachable or the transport failed), or the remote could not be read to
+   * reconcile an earlier one. The candidate may or may not be on the remote.
+   * The attempt is retained; the next cycle reconciles it before it pushes the
+   * same candidate on the same lease, which cannot overwrite anything.
    */
   | {
       readonly status: "indeterminate"
@@ -63,12 +87,30 @@ export type NativeGitPublication =
    * The remote refused the update: its ref is no longer at the expected
    * upstream (`remoteMoved`), or it declined it (`refused`, for example a
    * hook). Nothing was overwritten. The attempt and every local commit are
-   * retained for reconciliation; it is not retried in the background.
+   * retained for explicit resolution; it is not retried in the background.
+   * `divergence` classifies a moved remote observed by reconciliation, and is
+   * `null` when the remote was refused or could not be read afterwards.
    */
   | {
       readonly status: "rejected"
       readonly attempt: NativeGitPublicationAttempt
       readonly reason: "remoteMoved" | "refused"
+      readonly divergence: NativeGitSyncConflict | null
+      readonly error: Error
+    }
+  /**
+   * Reconciliation found the unresolved attempt's candidate in the remote
+   * history (its acknowledgement was lost) and settled it, but the remote has
+   * since advanced past the candidate while newer local commits are pending.
+   * The confirmed upstream is the candidate; the newer local commits are kept
+   * and nothing was pushed. `divergence` reports both tips (`remoteAdvanced`).
+   */
+  | {
+      readonly status: "diverged"
+      /** No attempt is left unresolved: `settled` was confirmed. */
+      readonly attempt: null
+      readonly settled: NativeGitPublicationAttempt
+      readonly divergence: NativeGitSyncConflict
       readonly error: Error
     }
   /**
@@ -90,7 +132,7 @@ export type NativeGitPublication =
 
 export type NativeGitPublicationFailure = Extract<
   NativeGitPublication,
-  { readonly status: "indeterminate" | "rejected" | "unrecorded" | "failed" }
+  { readonly status: "indeterminate" | "rejected" | "diverged" | "unrecorded" | "failed" }
 >
 
 /**
@@ -139,16 +181,23 @@ export type NativeGitSyncResult =
       readonly reopenRequired: true
     }
   /**
-   * The remote is not an append-only advance of the confirmed upstream, or a
-   * local commit landed while the remote advance was being adopted. Nothing
-   * was adopted, overwritten or discarded.
+   * The local and remote histories diverged and need explicit resolution:
+   * the remote is not an append-only advance of the confirmed upstream, a
+   * local commit landed while the remote advance was being adopted, or
+   * pending local commits could not be published because the remote moved
+   * (`publication` is then the failed cycle, see `NativeGitSyncConflict` for
+   * the reasons). Nothing was adopted, overwritten, merged or discarded.
    */
   | {
       readonly status: "conflict"
-      readonly reason: "remoteAdvanced" | "remoteBranchMissing" | "remoteRewritten"
+      readonly reason: NativeGitSyncConflict["reason"]
       readonly local: string | null
       readonly upstream: string | null
       readonly remote: string | null
+      readonly publication?: Extract<
+        NativeGitPublicationFailure,
+        { readonly status: "rejected" | "diverged" }
+      >
     }
   /** A local commit landed after publication finished; it stays pending and the remote was not read. */
   | {
@@ -231,6 +280,18 @@ export type NativeGitSynchronizerHost = {
   /** Called once the local committed ref was moved by an adoption. */
   adopted(from: string | null, to: string): void
 }
+
+/** What reconciliation found on the privately fetched remote ref. */
+type Reconciliation =
+  /** The candidate is the remote tip or in its history. */
+  | { readonly kind: "landed"; readonly remote: string }
+  /** The remote is still at the expected upstream (or absent for a new ref): the candidate did not land. */
+  | { readonly kind: "notApplied" }
+  | {
+      readonly kind: "conflict"
+      readonly reason: NativeGitSyncConflict["reason"]
+      readonly remote: string | null
+    }
 
 const DEFAULT_DELAY_MS = 100
 const DEFAULT_INITIAL_RETRY_MS = 1_000
@@ -378,11 +439,20 @@ export class NativeGitSynchronizer {
   }
 
   async sync(): Promise<NativeGitSyncResult> {
-    const { published, result } = await this.#flush()
+    const { published, remoteAhead, result } = await this.#flush()
     if (result.status !== "confirmed") {
-      return { publication: result.publication, status: result.status }
+      const { publication } = result
+      if (
+        (publication.status === "rejected" || publication.status === "diverged") &&
+        publication.divergence !== null
+      ) {
+        return { ...publication.divergence, publication, status: "conflict" }
+      }
+      return { publication, status: result.status }
     }
-    if (published) {
+    // A candidate confirmed by remote ancestry leaves the remote ahead of it;
+    // when nothing else is pending, that advance is adopted as usual.
+    if (published && !remoteAhead) {
       return { local: await this.#host.readLocal(), status: "published", upstream: result.upstream }
     }
     try {
@@ -406,19 +476,38 @@ export class NativeGitSynchronizer {
     return { covered, upstream }
   }
 
-  async #flush(): Promise<{ readonly published: boolean; readonly result: NativeGitFlushResult }> {
+  async #flush(): Promise<{
+    readonly published: boolean
+    /** A confirmed candidate was found in the history of a remote that has advanced past it. */
+    readonly remoteAhead: boolean
+    readonly result: NativeGitFlushResult
+  }> {
     let target: string | null
+    let published = false
+    let remoteAhead = false
+    const failure = (
+      upstream: string | null,
+      publication: NativeGitPublicationFailure,
+    ): {
+      readonly published: boolean
+      readonly remoteAhead: boolean
+      readonly result: NativeGitFlushResult
+    } => ({
+      published,
+      remoteAhead,
+      result: this.#flushFailure(target, upstream, publication),
+    })
     try {
       target = await this.#host.readLocal()
     } catch (error: unknown) {
-      return { published: false, result: this.#flushFailure(null, null, failed(null, error)) }
+      target = null
+      return failure(null, failed(null, error))
     }
-    let published = false
     const confirmed = (upstream: string | null) => {
       if (published) {
         this.#unblock()
       }
-      return { published, result: { status: "confirmed", target, upstream } } as const
+      return { published, remoteAhead, result: { status: "confirmed", target, upstream } } as const
     }
     // Fast path without queueing behind a cycle in flight.
     try {
@@ -427,7 +516,7 @@ export class NativeGitSynchronizer {
         return confirmed(upstream)
       }
     } catch (error: unknown) {
-      return { published, result: this.#flushFailure(target, null, failed(null, error)) }
+      return failure(null, failed(null, error))
     }
     for (let cycle = 0; ; cycle += 1) {
       // The target is re-checked inside the cycle lock: a cycle that ran while
@@ -454,7 +543,7 @@ export class NativeGitSynchronizer {
           return { kind: "published", publication: await this.#publishOnce(), upstream } as const
         })
       } catch (error: unknown) {
-        return { published, result: this.#flushFailure(target, null, failed(null, error)) }
+        return failure(null, failed(null, error))
       }
       if (step.kind === "covered") {
         return confirmed(step.upstream)
@@ -463,15 +552,31 @@ export class NativeGitSynchronizer {
         const error = new GitDbStorageError(
           `native Git flush could not confirm ${target}: it is not in the confirmed upstream history after ${MAX_FLUSH_CYCLES} publication cycles`,
         )
-        return { published, result: this.#flushFailure(target, step.upstream, failed(null, error)) }
+        return failure(step.upstream, failed(null, error))
       }
       const { publication } = step
       if (publication.status === "confirmed") {
         published = true
+        remoteAhead ||= publication.remote !== publication.attempt.candidate
         continue
       }
+      if (publication.status === "diverged") {
+        // The settled candidate may be exactly what this flush waits for; only
+        // commits made after it diverge from the remote.
+        published = true
+        remoteAhead = true
+        try {
+          const { covered, upstream } = await this.#covers(target)
+          if (covered) {
+            return confirmed(upstream)
+          }
+        } catch {
+          // Reported as the divergence below.
+        }
+        return failure(publication.settled.candidate, publication)
+      }
       if (publication.status !== "nothingToPublish") {
-        return { published, result: this.#flushFailure(target, step.upstream, publication) }
+        return failure(step.upstream, publication)
       }
     }
   }
@@ -489,6 +594,7 @@ export class NativeGitSynchronizer {
     const state = this.#host.syncState
     let attempt: NativeGitPublicationAttempt
     let resumed: boolean
+    let reconcileFirst: boolean
     try {
       const captured = await state.capture()
       if (captured === null) {
@@ -496,19 +602,77 @@ export class NativeGitSynchronizer {
       }
       attempt = captured.attempt
       resumed = !captured.created
+      // A resumed attempt may already have landed (its acknowledgement may have
+      // been lost), and a recorded conflict says the remote moved; both are
+      // verified against the remote before anything is pushed again.
+      // An unreadable error record is treated as a possible conflict.
+      reconcileFirst =
+        resumed ||
+        (await state.readLastError().then(
+          (recorded) => recorded?.conflict != null,
+          () => true,
+        ))
     } catch (error: unknown) {
       return await this.#recorded(failed(null, error))
+    }
+    if (reconcileFirst) {
+      let found: Reconciliation
+      try {
+        found = await this.#reconcile(attempt)
+      } catch (error: unknown) {
+        // Without evidence either way the attempt stays exactly as recorded.
+        return await this.#recorded({ attempt, error: asError(error), status: "indeterminate" })
+      }
+      if (found.kind !== "notApplied") {
+        return await this.#settle(attempt, resumed, found)
+      }
+      // The remote is still at the expected upstream (or still absent for a new
+      // ref): the candidate is not there, and the leased or create-only push
+      // below can only apply on exactly that state.
     }
     try {
       await this.#host.push(attempt)
     } catch (error: unknown) {
       const cause = asError(error)
+      if (error instanceof NativeGitRefConflictError) {
+        // A stale lease only says that the remote is not at the expected
+        // upstream now. An earlier push of this candidate may have landed
+        // before the remote moved on, so the remote is reconciled first.
+        let found: Reconciliation
+        try {
+          found = await this.#reconcile(attempt)
+        } catch {
+          return await this.#recorded({
+            attempt,
+            divergence: null,
+            error: cause,
+            reason: "remoteMoved",
+            status: "rejected",
+          })
+        }
+        if (found.kind === "notApplied") {
+          // The remote returned to the expected state after rejecting the push.
+          return await this.#recorded({
+            attempt,
+            divergence: null,
+            error: cause,
+            reason: "remoteMoved",
+            status: "rejected",
+          })
+        }
+        return await this.#settle(attempt, resumed, found)
+      }
       if (error instanceof NativeGitPublicationRejectedError) {
-        const reason = error instanceof NativeGitRefConflictError ? "remoteMoved" : "refused"
-        return await this.#recorded({ attempt, error: cause, reason, status: "rejected" })
+        return await this.#recorded({
+          attempt,
+          divergence: null,
+          error: cause,
+          reason: "refused",
+          status: "rejected",
+        })
       }
       // Without a definite answer from the remote the attempt stays recorded;
-      // pushing the same candidate on the same lease again is safe.
+      // the next cycle reconciles it before pushing again.
       return await this.#recorded({ attempt, error: cause, status: "indeterminate" })
     }
     try {
@@ -517,13 +681,127 @@ export class NativeGitSynchronizer {
       return await this.#recorded({ attempt, error: asError(error), status: "unrecorded" })
     }
     await state.clearError().catch(() => undefined)
-    return { attempt, resumed, status: "confirmed" }
+    return {
+      attempt,
+      confirmedBy: "acknowledgement",
+      remote: attempt.candidate,
+      resumed,
+      status: "confirmed",
+    }
+  }
+
+  /**
+   * Fetches the remote ref into a private staging ref and classifies it
+   * against the attempt's recorded candidate and expected upstream, while the
+   * fetched revision is pinned. Throws when the remote cannot be read or
+   * compared; nothing local changes either way.
+   */
+  async #reconcile(attempt: NativeGitPublicationAttempt): Promise<Reconciliation> {
+    const host = this.#host
+    const { candidate, expectedUpstream } = attempt
+    return await host.fetchRemote(async (remote): Promise<Reconciliation> => {
+      if (remote !== null && (remote === candidate || (await host.isAncestor(candidate, remote)))) {
+        return { kind: "landed", remote }
+      }
+      if (remote === null) {
+        return expectedUpstream === null
+          ? { kind: "notApplied" }
+          : { kind: "conflict", reason: "remoteBranchMissing", remote }
+      }
+      if (expectedUpstream === null) {
+        return { kind: "conflict", reason: "remoteCreated", remote }
+      }
+      if (remote === expectedUpstream) {
+        return { kind: "notApplied" }
+      }
+      return (await host.isAncestor(expectedUpstream, remote))
+        ? { kind: "conflict", reason: "remoteAdvanced", remote }
+        : { kind: "conflict", reason: "remoteRewritten", remote }
+    })
+  }
+
+  /**
+   * Settles an attempt by what reconciliation found. A candidate in the remote
+   * history is confirmed (only the candidate: the confirmed upstream never
+   * jumps to a remote revision this cache did not inspect for adoption). A
+   * conflict keeps the attempt and every local commit and is recorded durably.
+   */
+  async #settle(
+    attempt: NativeGitPublicationAttempt,
+    resumed: boolean,
+    found: Exclude<Reconciliation, { readonly kind: "notApplied" }>,
+  ): Promise<NativeGitPublication> {
+    const host = this.#host
+    if (found.kind === "conflict") {
+      const divergence: NativeGitSyncConflict = {
+        local: await host.readLocal().catch(() => null),
+        reason: found.reason,
+        remote: found.remote,
+        upstream: await host.readUpstream().catch(() => attempt.expectedUpstream),
+      }
+      const error = new NativeGitRefConflictError(
+        `native Git publication of ${attempt.candidate} to ${attempt.target.branch} needs explicit resolution (${found.reason}): the remote is at ${found.remote ?? "(absent)"}, the attempt expected ${attempt.expectedUpstream ?? "(absent)"}; nothing was pushed over it and local commits are kept`,
+      )
+      return await this.#recorded({
+        attempt,
+        divergence,
+        error,
+        reason: "remoteMoved",
+        status: "rejected",
+      })
+    }
+    try {
+      await host.syncState.confirm(attempt)
+    } catch (error: unknown) {
+      return await this.#recorded({ attempt, error: asError(error), status: "unrecorded" })
+    }
+    const confirmed: NativeGitPublication = {
+      attempt,
+      confirmedBy: found.remote === attempt.candidate ? "remoteTip" : "remoteAncestry",
+      remote: found.remote,
+      resumed,
+      status: "confirmed",
+    }
+    if (found.remote !== attempt.candidate) {
+      let local: string | null
+      try {
+        local = await host.readLocal()
+        const published =
+          local === null ||
+          local === attempt.candidate ||
+          (await host.isAncestor(local, found.remote))
+        if (!published) {
+          const divergence: NativeGitSyncConflict = {
+            local,
+            reason: "remoteAdvanced",
+            remote: found.remote,
+            upstream: attempt.candidate,
+          }
+          const error = new NativeGitRefConflictError(
+            `native Git confirmed ${attempt.candidate} in the history of ${attempt.target.branch}, but the remote advanced to ${found.remote} while local commits up to ${local} are pending; both histories are kept and need explicit resolution`,
+          )
+          return await this.#recorded({
+            attempt: null,
+            divergence,
+            error,
+            settled: attempt,
+            status: "diverged",
+          })
+        }
+      } catch {
+        // The candidate is confirmed either way; the next cycle sees the rest.
+      }
+    }
+    await host.syncState.clearError().catch(() => undefined)
+    return confirmed
   }
 
   /** Records a failed cycle's error durably (best effort) and returns the outcome unchanged. */
   async #recorded<T extends NativeGitPublicationFailure>(outcome: T): Promise<T> {
+    const conflict =
+      outcome.status === "rejected" || outcome.status === "diverged" ? outcome.divergence : null
     await this.#host.syncState
-      .recordError({ attempt: outcome.attempt, message: outcome.error.message })
+      .recordError({ attempt: outcome.attempt, conflict, message: outcome.error.message })
       .catch(() => undefined)
     return outcome
   }
@@ -649,7 +927,7 @@ export class NativeGitSynchronizer {
       if (this.#dirty || more) {
         nextDelayMs = policy.delayMs
       }
-    } else if (publication.status === "rejected") {
+    } else if (publication.status === "rejected" || publication.status === "diverged") {
       this.#blocked = true
     } else {
       this.#failures += 1

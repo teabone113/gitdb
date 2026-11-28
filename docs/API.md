@@ -350,7 +350,7 @@ const status = await store.readSyncStatus()
 //   pending: true, pendingCommits: 3,
 //   inFlight: { id, candidate, expectedUpstream, recordedAt, target } | null,
 //   inFlightCommits: 2, queuedCommits: 1,
-//   lastError: { message, recordedAt, attempt } | null,
+//   lastError: { message, recordedAt, attempt, conflict } | null,
 // }
 ```
 
@@ -459,23 +459,69 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
   journal and snapshot, reaches the remote history. Its outcome
   (`NativeGitPublication`) is one of:
   - `nothingToPublish`: no network operation ran.
-  - `confirmed`: acknowledged; the confirmed upstream is now the candidate.
+  - `confirmed`: the candidate is on the remote and the confirmed upstream is
+    now the candidate. `confirmedBy` says how: `acknowledgement` (this
+    cycle's push), or, by reconciliation without pushing again, `remoteTip`
+    (the remote ref is the candidate) or `remoteAncestry` (the candidate is
+    in the history of a remote that has advanced past it; `remote` is that
+    tip).
   - `indeterminate`: no definite answer from the remote (for example
-    offline). The attempt is kept, and the next cycle pushes the same
-    candidate with the same lease, which cannot overwrite anything: if the
-    earlier push landed, Git reports the ref already up to date and the
-    attempt is confirmed.
+    offline), or the remote could not be read to verify an earlier attempt.
+    The attempt is kept unchanged; the next cycle reconciles it (below)
+    before anything is pushed again.
   - `rejected` (`remoteMoved` or `refused`): nothing was overwritten. The
-    attempt and all local commits are kept for reconciliation; GitDB never
-    forces, rebases or discards. Divergence handling and lost-acknowledgement
-    reconciliation against a remote that moved on are a later Phase 2 addition.
+    attempt and all local commits are kept for explicit resolution; GitDB
+    never forces, rebases, merges, replays SQL or discards. `divergence`
+    classifies a moved remote (see below), `null` when the remote refused the
+    update or could not be read afterwards.
+  - `diverged`: reconciliation found the unresolved attempt's candidate in
+    the remote history and settled just that candidate, but the remote has
+    advanced past it while newer local commits are pending. The newer
+    commits are kept and nothing was pushed; `settled` is the confirmed
+    attempt and `divergence` reports both tips.
   - `unrecorded`: the remote acknowledged the push but the local confirmation
     could not be written. The attempt is kept as evidence; the next cycle
-    re-pushes (already up to date) and confirms it.
+    verifies the candidate on the remote and confirms it without pushing.
   - `failed`: a local error, such as unreadable local state.
 
-  Each failure is also recorded as the durable `lastError`; a confirmation
-  clears it.
+  Each failure is also recorded as the durable `lastError`; a divergence is
+  recorded with it as `lastError.conflict` (`reason`, `local`, `upstream`,
+  `remote`), so `readSyncStatus()` reports it after a restart. A
+  confirmation clears it.
+- **Reconciliation of uncertain publication.** Before an attempt whose push
+  may already have landed is pushed again (it was resumed, for example after
+  a restart or an `indeterminate` or `unrecorded` cycle, or a conflict is
+  recorded), and after any push whose lease is rejected, the remote ref is
+  fetched into a private staging ref and compared, while it is pinned there,
+  with the attempt's recorded candidate and expected upstream. A stale-lease
+  rejection is never taken as proof that an earlier push did not land:
+  - candidate at the remote tip or in its history: the push landed and only
+    lost its acknowledgement. The attempt is confirmed (the confirmed
+    upstream becomes the candidate, never a later remote revision), with no
+    push and no replay, so no logical mutation is applied twice. Later local
+    commits stay pending; if the remote also advanced past the candidate, the
+    cycle reports `diverged` instead of pushing them. With nothing else
+    pending, `sync()` then adopts that advance through the same validation
+    and guarded compare-and-swap as any adoption.
+  - remote still at the expected upstream, or still absent when the attempt
+    expected no ref: the candidate did not land, and the same candidate is
+    pushed with the same lease (create-only for an absent ref), which
+    applies only to exactly that state.
+  - otherwise the attempt is kept and the cycle is `rejected` with a
+    `divergence.reason` of `remoteAdvanced` (the remote is an append-only
+    advance of the expected revision without the candidate: another writer
+    published independently), `remoteBranchMissing` (the ref was deleted),
+    `remoteRewritten` (the ref no longer contains the expected revision) or
+    `remoteCreated` (a new ref the attempt expected to create was created by
+    another writer first). Both histories are preserved. Repeated flushes and
+    syncs re-verify by fetching and push nothing until the remote is back at
+    the expected state.
+  - if the remote cannot be read, the outcome is `indeterminate` and the
+    original attempt is kept exactly as recorded.
+
+  Reconciliation runs inside the serialized cycle and holds no lock on the
+  local committed ref, so local commits and queries keep running offline
+  while it fetches.
 - **Serialization**: cycles of one cache, remote and branch never overlap in
   a process, whether they come from the background loop, `flush()`, `sync()`
   or another store instance on the same cache. The cache is identified
@@ -519,6 +565,12 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
     `remoteAdvanced` when a local commit landed after the clean state was
     inspected): nothing is adopted, overwritten or discarded; the new local
     commit stays pending.
+
+  When pending work could not be published because the remote moved,
+  `sync()` reports the same `conflict` with `reason` (`remoteAdvanced`,
+  `remoteBranchMissing`, `remoteRewritten` or `remoteCreated`) and the
+  `local`, `upstream` and `remote` tips, plus the `rejected` or `diverged`
+  cycle as `publication`.
   - `localAdvanced`: a local commit landed after publication finished; the
     remote was not read. `fetchFailed`: the remote could not be read.
 - **After adoption** the database already open on that store holds older
@@ -550,9 +602,80 @@ await store.stopSynchronization() // automatic mode: stop the background loop cl
 - `synchronization` applies only to `publication: "localFirst"` (`ConfigError`
   otherwise); `flush()`, `sync()` and `stopSynchronization()` of a `sync`
   store reject with `ConfigError`. Phase 1 publication is unchanged.
-- Handover between owners: stop the old writer and `stopSynchronization()`,
-  `flush()` until `confirmed`, then bootstrap the new owner's cache from the
-  remote. Unpublished commits of a stopped owner are visible only in its cache.
+- Handover between owners and manual conflict resolution: see
+  [Single-owner operation, handover and conflict resolution](#local-first-single-owner-operation-handover-and-conflict-resolution).
+
+#### Local-first single-owner operation, handover and conflict resolution
+
+Local-first publication assumes **one active owner per database ref**: one
+process, with one cache, writes the database at a time. Its cache is the
+authoritative copy of everything it acknowledged but has not published.
+GitDB detects a second writer only when histories meet (a rejected
+publication or a divergence) and never resolves it automatically.
+Ownership is an explicit precondition the application keeps; Phase 2 does
+not enforce or acquire it. Distributed ownership enforcement and the
+remote-authoritative mode with an exact-revision check at transaction
+start are later Phase 3 work.
+
+What is and is not visible to other owners:
+
+- A local acknowledgement means durable in the owner's cache, not on the
+  remote. Until it is confirmed upstream, a write is invisible to every
+  other owner and to any fresh cache, which can only bootstrap from what the
+  remote holds.
+- Losing or corrupting the authoritative cache loses every unpublished
+  commit and any unresolved attempt; recovery can only start from the
+  remote's published state. Keep the cache on durable storage and do not
+  delete it while it may hold unpublished work (GitDB has no API that resets
+  or deletes a cache; `cleanNativeGitCache` never removes refs).
+
+Handover to a new owner (another process, machine or cache):
+
+1. Stop the old owner's writes: close or stop issuing transactions on its
+   database, and call `stopSynchronization()` so no background cycle starts.
+2. On the old owner, `flush()` until it returns `status: "confirmed"`. Its
+   `target` is the final local tip. Anything else (`indeterminate`,
+   `rejected`, `diverged`, …) means the handover cannot proceed yet; resolve
+   it first (below).
+3. Verify the final tip upstream independently of the old cache, for example
+   `git ls-remote <remote> refs/heads/<branch>` must print `target`, and
+   `readSyncStatus()` must report `pending: false` and `inFlight: null`.
+4. Start the new owner from that verified revision: open a fresh cache with
+   `bootstrap: "remote"` (or `sync()` an existing clean cache of the new
+   owner, which adopts the advance). Keep the old cache until the new owner
+   has confirmed its own first publication.
+
+Every step can be repeated after a crash: a flush resumes and reconciles the
+recorded attempt, and a bootstrap that finds local state reopens it.
+
+Resolving a reported conflict (`rejected` with a `divergence`, `diverged`, or
+a `sync()` `conflict`) by hand, without losing either history:
+
+1. Stop the owner as in step 1 above. Its queries and writes keep working
+   offline, but do not keep writing to a diverged database.
+2. Preserve the unpublished local history before anything else. The cache
+   itself keeps it (do not delete it); additionally export it, for example
+   `git --git-dir <cache> bundle create unpublished.bundle <store.localCommittedRef>`
+   and/or publish it to a new recovery branch that cannot overwrite
+   anything: `git --git-dir <cache> push --force-with-lease=refs/heads/gitdb-recovery/<name>: <remote> <local tip>:refs/heads/gitdb-recovery/<name>`.
+   The tips to preserve are in `readSyncStatus()` (`local`, and
+   `lastError.conflict`).
+3. Inspect the remote's published state with a fresh cache (or a `sync`
+   reader) and decide which local changes still apply. Read them from the
+   retained old database, which opens offline.
+4. Explicitly create and use a **fresh** cache with `bootstrap: "remote"` for
+   the new owner, re-apply the chosen changes with ordinary application
+   writes (prefer idempotent ones such as `upsert`, so repeating the step
+   after an interruption does not apply anything twice), and `flush()` until
+   confirmed.
+5. Retire the old cache from writing: it still records the conflict and,
+   if flushed again, only re-verifies and reports it, without pushing. Keep
+   it (or the bundle and recovery branch) until the resolution is verified
+   upstream.
+
+GitDB never merges the histories, replays SQL mutations onto the remote, or
+pushes a non-fast-forward update; any combination of the two histories is an
+application decision made in step 3.
 
  Finish
 writing with one store, then open the next one. See

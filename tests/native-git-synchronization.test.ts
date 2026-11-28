@@ -502,9 +502,10 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       const pushes = (await git.pushes()).length
       const retried = await target.flush()
 
-      // Then: the same candidate is pushed again (already there) and confirmed exactly once.
+      // Then: the remote is verified to hold the candidate, which is confirmed
+      // exactly once without being pushed again.
       expect(retried).toEqual({ status: "confirmed", target: before.local, upstream: before.local })
-      expect(await git.pushes()).toHaveLength(pushes + 1)
+      expect(await git.pushes()).toHaveLength(pushes)
       await expect(remote.head()).resolves.toBe(before.local)
       expect(await target.readSyncStatus()).toMatchObject({ inFlight: null, pending: false })
     })

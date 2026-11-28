@@ -788,11 +788,29 @@ describe("NativeGitPlaintextStore durable synchronization state", { timeout: 120
       const { lastError } = await restarted.readSyncStatus()
       expect(lastError).toMatchObject({
         attempt: null,
+        conflict: null,
         message: "push to https://***@example.invalid/db.git failed",
       })
       expect(JSON.stringify(await cacheGit(cache, ["log", "--all", "-p"]))).not.toContain("s3cr3t")
       await restarted.syncState.clearError()
       await expect(restarted.readSyncStatus()).resolves.toMatchObject({ lastError: null })
+    })
+
+    it("persists a recorded divergence with both tips across restart", async () => {
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      await insertTeams(await openDb(store(remote, cache)), "t1")
+      const { local, upstream } = await store(remote, cache).readRevisions()
+      const conflict = {
+        local,
+        reason: "remoteAdvanced" as const,
+        remote: await remote.head(),
+        upstream,
+      }
+      await store(remote, cache).syncState.recordError({ conflict, message: "diverged" })
+
+      const { lastError } = await store(remote, cache).readSyncStatus()
+      expect(lastError).toMatchObject({ attempt: null, conflict, message: "diverged" })
     })
 
     it("refuses sync publication while an attempt is unresolved, even when its candidate landed", async () => {
