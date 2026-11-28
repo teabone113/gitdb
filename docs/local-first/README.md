@@ -405,4 +405,41 @@ Options: `--profiles` (default `p1-small,p2-rows,p3-history` local,
 
 ## Verification
 
-_Filled in from the final tree._
+Final tree: revision `7242acf729a9d15d706a107fe4c1b91417899d87` (tests and
+harness), with docs and evidence committed after it. Apple M1 Pro, macOS
+Darwin 27.2.0, Node v22.12.0, git 2.54.0. Production code (`src/`) is
+unchanged from the reviewed head `63a161f`.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint and type check | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm check` | pass (biome, 163 files; `tsc --noEmit`) |
+| Build | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm build` | pass |
+| Complete suite | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm test` | **48 files, 447 tests, all passed** (the starting tree had 43 files / 407 tests; no existing assertion removed or weakened) |
+| Same suite, recorded per test | `COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm exec vitest run --reporter=json` | 447/447 passed, [`evidence/local-first/test-run-final.json`](../../evidence/local-first/test-run-final.json) |
+| Browser entry point graph in `dist/` | walk relative imports from `dist/src/browser.js` | 28 modules, external imports `zod` and `alasql` only, no `node:` and no `native-git` module |
+
+New suites in this issue: `publication-mode-parity` (8 tests),
+`publication-mode-parity-sql` (16), `local-first-durability` (6),
+`encrypted-adapter-parity` (3) and `local-first-harness` (7). The SQL
+constraint cases were moved unchanged into `tests/sql-constraint-cases.ts`, so
+`sql-constraint-parity` and the mode-parity suite share them (42 tests, as
+before).
+
+During the final verification, two of the new tests failed once under
+full-suite load, because they assumed timing. The burst test assumed eight
+commits land within a 3 s publication delay. The instrumentation test
+assumed no background push overlaps the commit window. They now check the
+precondition explicitly (burst duration below a 10 s delay) and count only
+store-path network processes. Two complete runs on the final revision then
+passed.
+
+Preexisting discrepancies found, not hidden:
+
+- History shape: Phase 1 sync and REST publish a due snapshot as a separate
+  commit, while local-first commits it with the transaction. Files, journal and
+  snapshot are identical. This is asserted explicitly (`foldSnapshotCommits`).
+- The browser plaintext adapter never reads visible snapshots: it always
+  replays the journal. It returns the same state.
+- The encrypted REST and browser adapters had only store-level suites, with no
+  application-level scenario. This issue added `encrypted-adapter-parity`.
+
