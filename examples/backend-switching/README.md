@@ -36,9 +36,13 @@ corepack pnpm example:backend-switching
 ```
 
 - `GITDB_GITHUB_TOKEN` authenticates the REST store.
-- Native Git authenticates through your Git credential helper or SSH
-  configuration. Set `GITDB_NATIVE_REMOTE` to override the default
-  `https://github.com/<owner>/<repo>.git`. Do not embed tokens in that URL.
+- Native Git pushes to `https://github.com/<owner>/<repo>.git`, built from
+  the same owner and repo as the REST store. It authenticates through your Git
+  credential helper.
+- To use SSH instead, set `GITDB_NATIVE_REMOTE` to
+  `git@github.com:<owner>/<repo>.git` or `ssh://git@github.com/<owner>/<repo>.git`.
+  The example rejects any override that names another host or repository, or
+  that embeds credentials, before it makes a network request.
 - `GITDB_GITHUB_PREFIX` defaults to `gitdb/v1`.
 
 The example leaves the branch in place so you can inspect the commits. Delete it
