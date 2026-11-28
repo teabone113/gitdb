@@ -33,6 +33,16 @@ export {
   type NativeGitRevisions,
 } from "./native-git/native-git-plaintext-store.js"
 export {
+  cleanNativeGitCache,
+  type NativeGitCapturedAttempt,
+  type NativeGitPublicationAttempt,
+  type NativeGitSyncError,
+  NativeGitSyncState,
+  NativeGitSyncStateConflictError,
+  type NativeGitSyncStatus,
+  type NativeGitSyncTarget,
+} from "./native-git/native-git-sync-state.js"
+export {
   GitDbEngine,
   type GitDbEngineOptions,
   type GitDbTransaction,

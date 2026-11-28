@@ -58,6 +58,12 @@ import {
   updateRefsAtomically,
   writeCandidateCommit,
 } from "./native-git-publication.js"
+import {
+  type NativeGitSyncRefs,
+  NativeGitSyncState,
+  type NativeGitSyncStatus,
+  nativeGitSyncRefs,
+} from "./native-git-sync-state.js"
 
 export type { NativeGitIdentity } from "./native-git-config.js"
 export {
@@ -223,6 +229,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #remote: string
   readonly #remoteKey: string
   readonly #fetches: NativeGitFetchEvidence[] | null
+  readonly #syncRefs: NativeGitSyncRefs
+  readonly #syncState: NativeGitSyncState
   #cacheReady: Promise<void> | undefined
   #pinned: PinnedTree | null | undefined
   #publications: Promise<unknown> = Promise.resolve()
@@ -235,6 +243,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     this.#prefix = validatePrefix(config.prefix ?? DEFAULT_PREFIX)
     this.#remote = validateRemote(config.remote)
     this.#remoteKey = remoteIdentityKey(this.#remote)
+    this.#syncRefs = nativeGitSyncRefs(this.#remoteKey, this.#branch)
+    this.#syncState = new NativeGitSyncState({
+      branch: this.#branch,
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+      ready: () => this.#ensureCache(),
+      remoteKey: this.#remoteKey,
+    })
     this.#pageSizeBytes = validatePageSize(
       config.visibleSnapshotPageSizeBytes ?? DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES,
     )
@@ -266,7 +282,28 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * credential is stored in the cache.
    */
   get localCommittedRef(): string {
-    return `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/heads/${this.#branch}`
+    return this.#syncRefs.local
+  }
+
+  /**
+   * Durable synchronization state of this local-first remote and branch: the
+   * publication attempt primitives the synchronization layer builds on. Runs
+   * no network operation. Only available with `publication: "localFirst"`.
+   */
+  get syncState(): NativeGitSyncState {
+    if (this.#mode !== "localFirst") {
+      throw new ConfigError('native Git synchronization state requires publication "localFirst"')
+    }
+    return this.#syncState
+  }
+
+  /**
+   * Local revision, last confirmed published revision, pending and in-flight
+   * work and the last synchronization error, read from durable local state
+   * only. Never uses the network. Only available with `publication: "localFirst"`.
+   */
+  async readSyncStatus(): Promise<NativeGitSyncStatus> {
+    return await this.syncState.readStatus()
   }
 
   /** Reads the local committed ref and the confirmed upstream revision. Never uses the network. */
@@ -542,6 +579,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (local !== null && (base === null || !(await this.#isAncestor(local, base.commit)))) {
       throw this.#unpublishedLocalCommits()
     }
+    await this.#assertNoPublicationAttempt()
     let lock: RefLock
     try {
       lock = await lockRefAt(this.#gitRunnerProcess(REF_LOCK_CONFIG), { expected: local, ref })
@@ -566,6 +604,19 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // Releasing only aborts a transaction that changes nothing; it never
       // turns a confirmed push into a failed acknowledgement.
       await lock.release().catch(() => undefined)
+    }
+  }
+
+  /**
+   * An unresolved local-first publication attempt must be settled in
+   * local-first mode, whose reconciliation checks the recorded candidate and
+   * expected upstream; sync publication never clears or bypasses it.
+   */
+  async #assertNoPublicationAttempt(): Promise<void> {
+    if ((await this.#readLocalStateRef(this.#syncRefs.inFlight)) !== null) {
+      throw new NativeGitModeConflictError(
+        `native Git cache ${this.#cacheDir} holds an unresolved local-first publication attempt on ${this.#branch} in ${this.#syncRefs.inFlight}; reopen it with publication "localFirst" to settle it`,
+      )
     }
   }
 
@@ -651,6 +702,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (this.#modeChecked) {
       return upstream
     }
+    await this.#assertNoPublicationAttempt()
     if (local !== null) {
       if (upstream === null || !(await this.#isAncestor(local, upstream))) {
         throw this.#unpublishedLocalCommits()
@@ -1004,9 +1056,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * through a shared cache never changes what this database was seeded from.
    */
   #upstreamRef(): string {
-    return this.#mode === "localFirst"
-      ? `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/upstream/${this.#branch}`
-      : this.#trackingRef()
+    return this.#mode === "localFirst" ? this.#syncRefs.upstream : this.#trackingRef()
   }
 
   #gitRunnerProcess(config: readonly string[]) {
