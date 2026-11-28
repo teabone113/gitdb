@@ -23,7 +23,9 @@ import {
   type SnapshotPolicy,
 } from "../src/index.js"
 import { runGit } from "../src/native-git/git-cli.js"
+import { stringifyPlaintext } from "../src/storage/plaintext-codec.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { jsonSize, phase1VisibleSnapshotFiles } from "./visible-pages-reference.js"
 
 const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
 
@@ -357,6 +359,60 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
         }
       }
       // Then: native Git publishes the same files, commits and snapshot content as REST.
+      expect(results["native"]).toEqual(results["rest"])
+    })
+
+    it("publishes Phase 1 page bytes for multibyte and escaped rows at an exact-fit budget", async () => {
+      // Given: people whose names need multibyte UTF-8, escapes and control characters.
+      const people = [
+        { id: "p1", name: "Zoë 日本 🚀", team_id: "t1" },
+        // Double quotes are left out: the table API already drops them before encoding.
+        { id: "p2", name: "back \\ slash", team_id: "t2" },
+        { id: "p3", name: "line\nbreak\ttab \u0001", team_id: "t1" },
+        { id: "p4", name: "separators \u2028\u2029 👩‍💻", team_id: "t2" },
+        { id: "p5", name: "plain", team_id: "t1" },
+      ]
+      const write = async (store: GitDbStore) => {
+        const db = await GitDb.open({ snapshotPolicy: EVERY_MUTATION, store })
+        await db.createTable(PersonTable)
+        await db.table(PersonTable).insertMany(people)
+      }
+      // Given: a page budget equal to the encoded size of the first three snapshot rows.
+      const probe = await bareRemote()
+      const probeStore = await storeFactory("rest", probe)
+      await write(probeStore())
+      const probeRows = (await probeStore().readVisibleSnapshot?.())?.tables.find(
+        (table) => table.name === "people",
+      )?.rows
+      const budget = jsonSize(probeRows?.slice(0, 3))
+
+      const results: Record<string, unknown> = {}
+      for (const adapter of ADAPTERS) {
+        const remote = await bareRemote()
+        const store = await storeFactory(adapter, remote, { visibleSnapshotPageSizeBytes: budget })
+
+        // When: the same rows are written with the same snapshot settings.
+        await write(store())
+
+        // Then: every published snapshot file has the Phase 1 encoder's path and bytes.
+        const snapshot = await store().readVisibleSnapshot?.()
+        if (snapshot === null || snapshot === undefined) {
+          return fail()
+        }
+        const expected = phase1VisibleSnapshotFiles(snapshot, budget)
+        for (const file of expected) {
+          await expect(remote.fileAt(`gitdb/v1/${file.path}`), file.path).resolves.toBe(
+            stringifyPlaintext(file.value),
+          )
+        }
+        // Then: the first page is an exact fit and reopen returns every row in order.
+        const firstPage = (await remote.fileAt("gitdb/v1/people/pages/000000.json")) ?? fail()
+        expect(Buffer.byteLength(firstPage, "utf8"), adapter).toBe(budget)
+        const reopened = await GitDb.open({ store: store() })
+        expect(await reopened.table(PersonTable).select(), adapter).toEqual(people)
+        results[adapter] = { paths: await remote.paths(), snapshot }
+      }
+      // Then: native Git and REST publish identical snapshot files.
       expect(results["native"]).toEqual(results["rest"])
     })
   })
