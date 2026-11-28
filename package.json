@@ -40,6 +40,7 @@
     "example:api": "corepack pnpm build && node examples/api-plaintext/index.mjs && node examples/api-encrypted/index.mjs",
     "example:api-plaintext": "corepack pnpm build && node examples/api-plaintext/index.mjs",
     "example:api-encrypted": "corepack pnpm build && node examples/api-encrypted/index.mjs",
+    "example:backend-switching": "corepack pnpm build && node examples/backend-switching/index.mjs",
     "format": "biome check --write .",
     "pack:dry-run": "corepack pnpm build && COREPACK_ENABLE_STRICT=0 npm pack --dry-run --json",
     "publish:dry-run": "corepack pnpm build && COREPACK_ENABLE_STRICT=0 npm publish --dry-run --access public",

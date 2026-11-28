@@ -219,6 +219,11 @@ Phase 1 supports **one active writer per database ref**. Conflicting writers are
 detected at publication and rejected, but there is no transaction-start
 revision check or automatic outcome reconciliation yet.
 
+The REST and native stores can take turns on the same database ref. Finish
+writing with one store, then open the next one. See
+[`examples/backend-switching`](../examples/backend-switching/README.md) for a
+REST, native Git, REST round trip.
+
 ## Compaction
 
 ```ts

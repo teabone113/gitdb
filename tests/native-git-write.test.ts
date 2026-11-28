@@ -3,6 +3,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
+import {
+  type Backend,
+  EXPECTED_FINAL,
+  runBackendSwitch,
+} from "../examples/backend-switching/round-trip.mjs"
 import { ConfigError } from "../src/errors.js"
 import type { GitHubConfig } from "../src/github/types.js"
 import {
@@ -281,6 +286,29 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
       expect(results["native"]).toEqual(results["rest"])
     })
 
+    it("returns the same rows, filters, joins and transaction results", async () => {
+      const results: Record<string, unknown> = {}
+      for (const adapter of ADAPTERS) {
+        // Given: one adapter serves every phase of the backend-switching scenario.
+        const remote = await bareRemote()
+        await remote.commitFiles(UNRELATED_FILES, "unrelated content")
+        const store = await storeFactory(adapter, remote)
+
+        // When: inserts, upserts, deletes, transactions and a rollback run and reopen.
+        const result = await runBackendSwitch({
+          gitdb: { defineTable, GitDb },
+          openStore: () => store(),
+          snapshotPolicy: { mode: "interval", mutations: 3 },
+        })
+
+        // Then: operation results and every reopened state match the expected values.
+        expect(result.finalState, adapter).toEqual(EXPECTED_FINAL)
+        results[adapter] = { history: await historyPaths(remote), result }
+      }
+      // Then: both adapters return the same results and publish the same commits.
+      expect(results["native"]).toEqual(results["rest"])
+    })
+
     it.each([
       { expectedSnapshot: 7, name: "every mutation", policy: EVERY_MUTATION },
       // Commits land at sequences 1, 2, 4, 5, 6 and 7; every second sequence snapshots.
@@ -333,56 +361,78 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
     })
   })
 
-  it("interchanges one database between REST and native Git writers", async () => {
-    // Given: GitHubPlaintextStore creates and seeds the database.
-    const remote = await bareRemote()
-    const cache = await cacheDir()
-    await seedWorkload(
-      await GitDb.open({ snapshotPolicy: EVERY_MUTATION, store: restStore(remote) }),
-    )
-
-    // When: native Git reopens it and writes through a row write and a transaction.
-    const native = await GitDb.open({
-      snapshotPolicy: EVERY_MUTATION,
-      store: nativeStore(remote, cache),
+  it.each([
+    { name: "visible snapshot", policy: EVERY_MUTATION, replay: false },
+    { name: "journal replay", policy: NO_SNAPSHOTS, replay: true },
+  ] satisfies readonly {
+    readonly name: string
+    readonly policy: SnapshotPolicy
+    readonly replay: boolean
+  }[])("switches REST, native Git, REST on one ref from a REST $name fixture", async ({
+    policy,
+    replay,
+  }) => {
+    // Given: a REST-only run of the backend-switching scenario as the reference.
+    const reference = await bareRemote()
+    const restOnly = await storeFactory("rest", reference)
+    await runBackendSwitch({
+      gitdb: { defineTable, GitDb },
+      openStore: restOnly,
+      snapshotPolicy: policy,
     })
-    await native.table(PersonTable).insert({ id: "p4", name: "Quill", team_id: "t2" })
-    await native.transaction(async (tx) => {
-      await tx.execute("UPDATE teams SET name = 'Platform' WHERE id = 't2'")
-      await tx.execute("DELETE FROM people WHERE id = 'p3'")
-    })
-
-    // Then: REST reopens the full committed state written by native Git.
     const expected = {
-      join: [
-        { person: "p1", team: "Storage" },
-        { person: "p2", team: "Platform" },
-        { person: "p4", team: "Platform" },
-      ],
-      teams: [
-        { id: "t1", name: "Storage" },
-        { id: "t2", name: "Platform" },
-      ],
+      history: await historyPaths(reference),
+      paths: await reference.paths(),
+      snapshot: await restOnly().readVisibleSnapshot?.(),
     }
-    const viaRest = await committedState(await GitDb.open({ store: restStore(remote) }))
-    expect(viaRest).toMatchObject(expected)
-    expect(viaRest).toEqual(
-      await committedState(await GitDb.open({ store: nativeStore(remote, cache) })),
+
+    // When: the same scenario switches stores on one ref (REST, native, REST) with
+    // REST producing the fixture and one native cache reused across native phases.
+    const remote = await bareRemote()
+    const opened: {
+      readonly backend: Backend
+      readonly readMutations: { mock: { calls: unknown[] } }
+    }[] = []
+    const factories = {
+      native: await storeFactory("native", remote),
+      rest: await storeFactory("rest", remote),
+    }
+    const result = await runBackendSwitch({
+      gitdb: { defineTable, GitDb },
+      openStore: (backend) => {
+        const store = factories[backend]()
+        opened.push({ backend, readMutations: vi.spyOn(store, "readMutations") })
+        return store
+      },
+      snapshotPolicy: policy,
+    })
+
+    // Then: every phase observed the previous writer's state and the final state matches.
+    expect(result.phases.map((phase) => phase.backend)).toEqual(["rest", "native", "rest"])
+    expect(result.finalState).toEqual(EXPECTED_FINAL)
+    // Then: the native reopen of the REST fixture, and the REST reopen of native writes,
+    // read through the snapshot or replay the journal according to the fixture.
+    const [, nativeReopen, restReopen] = opened
+    expect(nativeReopen?.backend).toBe("native")
+    expect(restReopen?.backend).toBe("rest")
+    for (const reopen of [nativeReopen, restReopen]) {
+      expect(reopen?.readMutations.mock.calls.length).toBe(replay ? 1 : 0)
+    }
+    // Then: the journal holds every mutation once, and the snapshot is fresh or absent.
+    const manifest = (await restStore(remote).readManifest()) ?? fail()
+    await expect(restStore(remote).readMutations(manifest.logSegments)).resolves.toHaveLength(
+      manifest.sequence,
     )
-    const restManifest = await restStore(remote).readManifest()
-    expect(restManifest?.sequence).toBe(10)
-    await expect(
-      restStore(remote).readMutations(restManifest?.logSegments ?? []),
-    ).resolves.toHaveLength(10)
-
-    // When: REST writes again, then the warm native cache reopens.
-    const rest = await GitDb.open({ snapshotPolicy: EVERY_MUTATION, store: restStore(remote) })
-    await rest.table(PersonTable).insert({ id: "p5", name: "Rue", team_id: "t1" })
-
-    // Then: native Git observes the REST write.
-    const viaNative = await committedState(await GitDb.open({ store: nativeStore(remote, cache) }))
-    expect(viaNative.join).toContainEqual({ person: "p5", team: "Storage" })
-    expect(viaNative).toEqual(await committedState(await GitDb.open({ store: restStore(remote) })))
+    const checkpoint = await remote.fileAt("gitdb/v1/snapshot.json")
+    expect(checkpoint === null ? null : JSON.parse(checkpoint).sequence).toBe(
+      replay ? null : manifest.sequence,
+    )
+    // Then: switching publishes the same commits, files and snapshot as REST alone.
+    expect({
+      history: await historyPaths(remote),
+      paths: await remote.paths(),
+      snapshot: await restStore(remote).readVisibleSnapshot(),
+    }).toEqual(expected)
   })
 
   it("initializes and reopens a database on an absent ref", async () => {
