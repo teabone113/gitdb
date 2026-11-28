@@ -1,0 +1,2135 @@
+{
+  "command": "COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm exec vitest run --reporter=json",
+  "revision": "7242acf729a9d15d706a107fe4c1b91417899d87",
+  "numTotalTests": 447,
+  "numPassedTests": 447,
+  "numFailedTests": 0,
+  "testFiles": 48,
+  "success": true,
+  "files": [
+    {
+      "file": "tests/backend-switching-target.test.ts",
+      "passed": 20,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "backend-switching example target derives the default HTTPS remote from the REST owner and repo",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target accepts the same-repository override https://github.com/teabone113/gitdb_store.git",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target accepts the same-repository override https://github.com/teabone113/gitdb_store",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target accepts the same-repository override https://github.com/TeaBone113/GitDB_Store.git",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target accepts the same-repository override git@github.com:teabone113/gitdb_store.git",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target accepts the same-repository override ssh://git@github.com/teabone113/gitdb_store.git",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects another repository before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects another owner before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects another host before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a look-alike host before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a local path before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a file URL before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects an HTTP URL before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects an embedded token before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects an embedded user before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a custom port before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a query string before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a nested path before any network request",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects a repository that resolves to another name",
+          "status": "passed"
+        },
+        {
+          "name": "backend-switching example target rejects owner and repo values that cannot form a GitHub remote",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/baseline-harness.test.ts",
+      "passed": 18,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "baseline statistics uses nearest-rank p95 and an interpolated median",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub request classification separates reads, ref plumbing and publication calls",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub request classification labels contents paths relative to the GitDB prefix",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub request classification counts publication calls and successful ref advances",
+          "status": "passed"
+        },
+        {
+          "name": "credential guard rejects evidence containing the live credential or token-shaped values",
+          "status": "passed"
+        },
+        {
+          "name": "scaling profiles produces exactly one mutation per commit with every row inserted",
+          "status": "passed"
+        },
+        {
+          "name": "scaling profiles builds the fixture through GitDb with the expected rows and manifest sequence",
+          "status": "passed"
+        },
+        {
+          "name": "scaling profiles chooses distinct write targets within a batch",
+          "status": "passed"
+        },
+        {
+          "name": "instrumentation traces store calls while preserving private-field access",
+          "status": "passed"
+        },
+        {
+          "name": "instrumentation records fetch calls without reading request headers",
+          "status": "passed"
+        },
+        {
+          "name": "live target guards accepts only a single safe path and ref component as the run id",
+          "status": "passed"
+        },
+        {
+          "name": "live target guards binds the push URL to the configured owner and repo",
+          "status": "passed"
+        },
+        {
+          "name": "fixture publication creates a fresh ref and verifies it through both views",
+          "status": "passed"
+        },
+        {
+          "name": "fixture publication refuses a public repository before pushing",
+          "status": "passed"
+        },
+        {
+          "name": "fixture publication refuses a repository whose canonical identity differs before pushing",
+          "status": "passed"
+        },
+        {
+          "name": "fixture publication refuses an existing ref the candidate would fast-forward",
+          "status": "passed"
+        },
+        {
+          "name": "fixture publication fails when the REST read-back disagrees with the pushed commit",
+          "status": "passed"
+        },
+        {
+          "name": "write workload expected state keeps checking a row's earlier revision after a failed overlapping write",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/benchmark-github-profile.test.ts",
+      "passed": 1,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHub benchmark gate profile accepts website evidence with live GitHub scenarios and operations",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/benchmark-report.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "benchmark report parser builds comparison evidence from Markdown baseline and JSON current results",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark report parser rejects benchmark JSON without a results array",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/benchmark-script.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "benchmark evaluator defines a benchmark evaluator script for JSON evidence output",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark evaluator supports JSON output and evidence file targets in the benchmark runner",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark evaluator defines a benchmark comparison command for the website evidence file",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark evaluator defines a benchmark gate command",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark evaluator rejects benchmark evidence when required scenarios are missing",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark evaluator accepts complete local benchmark evidence with repeat metadata",
+          "status": "passed"
+        },
+        {
+          "name": "benchmark evaluator accepts website benchmark evidence with scenarios array",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/browser-github-store.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "browser GitHub database stores writes and reopens plaintext database state using only browser fetch",
+          "status": "passed"
+        },
+        {
+          "name": "browser GitHub database stores keeps encrypted browser store payloads opaque in the GitHub repository",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/cli.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitDB CLI contract generates base64url 32-byte encryption keys",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB CLI contract runs built keygen check and query commands",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB CLI contract prints human-readable CLI errors with non-zero exit status",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB CLI contract exposes keygen query and check commands from the CLI entrypoint",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/compaction.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "log compaction does not lose committed rows across compaction crash points",
+          "status": "passed"
+        },
+        {
+          "name": "log compaction reopens with fewer log segments after compaction",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/compare-harness.test.ts",
+      "passed": 12,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "git command parsing skips global options and their values",
+          "status": "passed"
+        },
+        {
+          "name": "git command parsing counts publications as pushes and ref advances as successful pushes",
+          "status": "passed"
+        },
+        {
+          "name": "comparison statistics makes no relative-speed claim when one side did not complete",
+          "status": "passed"
+        },
+        {
+          "name": "comparison statistics reports median and paired ratios when both sides completed",
+          "status": "passed"
+        },
+        {
+          "name": "comparison statistics alternates which store goes first",
+          "status": "passed"
+        },
+        {
+          "name": "comparison statistics separates network, local Git, other store and engine time",
+          "status": "passed"
+        },
+        {
+          "name": "comparison statistics flags a remote whose commit count differs from instrumented publications",
+          "status": "passed"
+        },
+        {
+          "name": "native Git environment clears inherited helpers and keeps the credential out of the configuration",
+          "status": "passed"
+        },
+        {
+          "name": "native Git environment answers only credential get requests for github.com with the environment token",
+          "status": "passed"
+        },
+        {
+          "name": "git spawn recorder on the native store counts fetches, pushes and local plumbing without recording arguments",
+          "status": "passed"
+        },
+        {
+          "name": "comparison summary reports actual confirmed publications rather than requested writes",
+          "status": "passed"
+        },
+        {
+          "name": "comparison summary states no relative-speed claim for a workload one store could not complete",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/config-env.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitDB environment parsing allows plaintext local mode without an encryption key",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB environment parsing requires a key when encrypted mode is enabled",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB environment parsing returns null for incomplete GitHub configuration",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB environment parsing applies GitHub branch and prefix defaults when remote config is complete",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB environment parsing selects local plaintext store mode from environment",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/e2e.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitDB first-party runtime writes through tables, joins through the engine, and reopens encrypted state",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB first-party runtime bulk table writes survive encrypted reopen",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/encrypted-adapter-parity.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "encrypted GitHub adapters on real Git history runs the backend-switching scenario on restEncrypted like the plaintext reference",
+          "status": "passed"
+        },
+        {
+          "name": "encrypted GitHub adapters on real Git history runs the backend-switching scenario on browserEncrypted like the plaintext reference",
+          "status": "passed"
+        },
+        {
+          "name": "encrypted GitHub adapters on real Git history lets each encrypted adapter read and extend what the other wrote with the same key",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/gitdb.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitDB table API validates table and secondary index metadata",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB table API inserts, selects, and deletes rows through a GitDB-native table handle",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB table API inserts many rows in one table transaction",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB table API treats empty and invalid bulk inserts as atomic table operations",
+          "status": "passed"
+        },
+        {
+          "name": "GitDB table API upserts many rows in one table transaction",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/github-encrypted-store.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHubEncryptedStore reads encrypted manifest and mutation files from GitHub contents",
+          "status": "passed"
+        },
+        {
+          "name": "GitHubEncryptedStore reads encrypted v2 manifest metadata from GitHub contents",
+          "status": "passed"
+        },
+        {
+          "name": "GitHubEncryptedStore writes encrypted contents without exposing table names or SQL text",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/github-errors.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHub error handling treats GitHub 404 as not found for reads",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub error handling explains GitHub 404 writes as repository or token access failures",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub error handling treats GitHub 409 as a retryable write conflict",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub error handling treats GitHub 502 as a retryable transient failure",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/github-git-database-client.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHub Git Database client updates a branch with one non-force tree commit",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub Git Database client classifies GitHub 409 ref failures as write conflicts",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub Git Database client classifies temporary GitHub failures as transient",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub Git Database client includes retry context for GitHub rate limits",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/github-plaintext-store.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHubPlaintextStore reads visible snapshot checkpoint metadata",
+          "status": "passed"
+        },
+        {
+          "name": "GitHubPlaintextStore writes visible snapshot checkpoint metadata",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/github-tree-store.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHub tree commit stores commits manifest log and snapshot files in one tree commit",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub tree commit stores retries branch conflicts with a fresh base ref and without force",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub tree commit stores writes encrypted batches without exposing SQL text",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub tree commit stores allows the initial encrypted compare-and-swap while GitHub contents catches up",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub tree commit stores rejects stale manifest compare-and-swap before creating a tree",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/github-write-retry.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitHub write retry behavior retries tree commits after a GitHub conflict",
+          "status": "passed"
+        },
+        {
+          "name": "GitHub write retry behavior fails with a storage error after repeated GitHub conflicts",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/index-runtime.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "index runtime uses primary and secondary indexes for equality lookup",
+          "status": "passed"
+        },
+        {
+          "name": "index runtime rebuilds stale indexes on reopen",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/local-atomic-write.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "atomic local writes does not leave torn manifest JSON visible after injected write failure",
+          "status": "passed"
+        },
+        {
+          "name": "atomic local writes leaves the new valid file visible when failure happens after rename",
+          "status": "passed"
+        },
+        {
+          "name": "atomic local writes does not expose partial opaque payloads after injected write failure",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/local-encrypted-store.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "LocalEncryptedStore persists manifest and mutation logs as opaque encrypted files",
+          "status": "passed"
+        },
+        {
+          "name": "LocalEncryptedStore does not expose table or row text after batch commit",
+          "status": "passed"
+        },
+        {
+          "name": "LocalEncryptedStore throws a storage error when a manifest references a missing segment",
+          "status": "passed"
+        },
+        {
+          "name": "LocalEncryptedStore does not expose table or row text in checkpoint files",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/local-first-durability.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "local-first durability and synchronization end to end offline writes, process restart and an interrupted publication loses and duplicates nothing when the publisher dies 'before its push reaches the remote'",
+          "status": "passed"
+        },
+        {
+          "name": "local-first durability and synchronization end to end offline writes, process restart and an interrupted publication loses and duplicates nothing when the publisher dies 'after its push landed, before the ack…'",
+          "status": "passed"
+        },
+        {
+          "name": "local-first durability and synchronization end to end publishes offline work in the background after reconnecting, without a new write",
+          "status": "passed"
+        },
+        {
+          "name": "local-first durability and synchronization end to end batches a burst of local commits into one append-only push that keeps every commit",
+          "status": "passed"
+        },
+        {
+          "name": "local-first durability and synchronization end to end keeps both histories when another writer (legacy REST) advanced the remote",
+          "status": "passed"
+        },
+        {
+          "name": "local-first durability and synchronization end to end interchanges published state with the legacy REST and browser adapters on one ref",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/local-first-harness.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "local-first benchmark helpers attributes a Git process to publication only when the synchronizer spawned it",
+          "status": "passed"
+        },
+        {
+          "name": "local-first benchmark helpers counts any network process outside publication as on the transaction path",
+          "status": "passed"
+        },
+        {
+          "name": "local-first benchmark helpers assigns each linear commit the time its own or a later candidate was confirmed",
+          "status": "passed"
+        },
+        {
+          "name": "local-first benchmark helpers evaluates the Phase 2 targets strictly and leaves unmeasured ones open",
+          "status": "passed"
+        },
+        {
+          "name": "local-first benchmark helpers plans factory transitions round-robin and verifies the handed-over state exactly",
+          "status": "passed"
+        },
+        {
+          "name": "local-first benchmark helpers replaces local paths in evidence",
+          "status": "passed"
+        },
+        {
+          "name": "transaction-path instrumentation records no network process on the local-first commit path, and the background push as publication",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/local-lock.test.ts",
+      "passed": 2,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "local store writer locks rejects concurrent writers to the same root",
+          "status": "passed"
+        },
+        {
+          "name": "local store writer locks records owner metadata and recovers stale writer locks",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/migration.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "storage migration and recovery opens v1 stores and commits next write with v2 metadata",
+          "status": "passed"
+        },
+        {
+          "name": "storage migration and recovery throws storage error with path context for corrupted manifest",
+          "status": "passed"
+        },
+        {
+          "name": "storage migration and recovery ignores orphan unmanifested mutation segments on reopen",
+          "status": "passed"
+        },
+        {
+          "name": "storage migration and recovery replays manifest logs instead of stale visible snapshot checkpoints",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-blob-batch.test.ts",
+      "passed": 22,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "batched Git blob reads returns blobs in request order, including repeated IDs, in one Git process",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads uses one process regardless of request length and passes decode its position",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads starts no process for an empty request",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects an invalid object ID before starting Git",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects a missing object and stops decoding at it",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects an object that is not a blob",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads surfaces a decode error and still reaps Git",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads reports a missing Git binary",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'a body shorter than its declared size'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'fewer responses than requests'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'a header cut off before its newline'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'a body longer than its declared size'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'an unparseable header'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'a response for a different object'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'an endless header line'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects 'more responses than requests'",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads reports Git's exit code and stderr when it exits early",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads reports a Git process killed by a signal",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads kills a Git process that keeps running after malformed output",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects a declared size 'beyond the safe integer range' and reaps Git",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads rejects a declared size 'safe but unallocatable' and reaps Git",
+          "status": "passed"
+        },
+        {
+          "name": "batched Git blob reads kills Git after a decode error while it is still streaming",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-cli.test.ts",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "git subprocess I/O runs commands without input against no stdin pipe",
+          "status": "passed"
+        },
+        {
+          "name": "git subprocess I/O keeps Git's real exit code and stderr when Git closes stdin early",
+          "status": "passed"
+        },
+        {
+          "name": "git subprocess I/O rejects a successful exit that left input unread instead of hiding the incomplete write",
+          "status": "passed"
+        },
+        {
+          "name": "git subprocess I/O still delivers complete input to Git",
+          "status": "passed"
+        },
+        {
+          "name": "git subprocess I/O reports a missing Git binary",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-local-first.test.ts",
+      "passed": 52,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "NativeGitPlaintextStore local-first transactions equivalence with synchronous native Git publication runs the backend-switching scenario with the same results and files ('every mutation')",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions equivalence with synchronous native Git publication runs the backend-switching scenario with the same results and files ('interval 3')",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions equivalence with synchronous native Git publication runs the backend-switching scenario with the same results and files ('interval 1000')",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions atomic local commits commits manifest, journal and the due snapshot of a transaction as one local commit",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions atomic local commits commits only manifest and journal when no snapshot is due",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions atomic local commits initializes a new local database on an absent upstream ref without publishing it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions zero network on the open database's critical path commits and queries with an instrumented transport and the remote disconnected",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'an aborted transaction'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'a failing statement inside a transact…'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'a failing standalone statement'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'a blob write failure'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'a commit write failure'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'a local ref update failure'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state rolls back 'a local ref update failure on a stand…'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state keeps readers on the previous state until 'a transaction' is acknowledged",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions failed local writes keep the previous committed state keeps readers on the previous state until 'standalone mutations' is acknowledged",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions local writer ownership serializes concurrent writes from one handle into a linear local history",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions local writer ownership rejects a stale handle on the same cache without overwriting the other handle's commit",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions local writer ownership refuses synchronous publication from a cache with unpublished local commits",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions local writer ownership lets a cache whose local ref holds no unpublished commits return to sync publication",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions a cache shared by several remotes keeps each remote's unpublished local state apart on the same branch",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions a cache shared by several remotes lets another remote publish synchronously through the cache without touching local state",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions a cache shared by several remotes scopes local state by a credential-free remote identity",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions one cache used by both publication modes rejects a sync handle opened earlier once a local-first handle has unpublished commits",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions one cache used by both publication modes rejects a local-first commit while a sync push on the same cache is in flight",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions one cache used by both publication modes rejects a sync push while a local-first commit holds the local ref",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions local durability boundary across process restart recovers a commit acknowledged by a process killed immediately afterwards",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions local durability boundary across process restart discards a commit whose process is killed before the local ref update",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization bootstraps from a legacy-format remote, then writes and reopens offline with every local commit",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reopens unpublished local commits without the network even when the remote is available and has moved",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization fails clearly on an empty cache offline unless local initialization is requested",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization refuses remote bootstrap from an absent branch and directs to local initialization",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization refuses local initialization when the cache already records an upstream revision",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization keeps an initialized local database and its absent upstream when a held remote bootstrap finishes later",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization keeps the winning bootstrap's upstream when a late competing fetch sees the branch 'moved'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization keeps the winning bootstrap's upstream when a late competing fetch sees the branch 'deleted'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization refuses to create an initialized database once a bootstrap recorded an upstream revision",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports an unreadable local 'manifest' object as corrupt local state",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports an unreadable local 'visible snapshot' object as corrupt local state",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization keeps an absent upstream expectation so a new local database cannot overwrite an existing remote",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reopens an unchanged empty database without moving the local committed ref",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'an unparsable ref' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'a ref to a missing object' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'a ref to a non-commit object' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'a malformed manifest' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'an unsupported manifest format' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'database files without a manifest' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'a manifest listing a missing journal …' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization reports 'a malformed journal segment' as corrupt local state without resetting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions open policy, remote bootstrap and local initialization rejects an unknown bootstrap policy and bootstrap with sync publication",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions configuration and the synchronous path rejects an unknown publication mode",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first transactions configuration and the synchronous path advertises atomic snapshot batches only in local-first mode",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-read.test.ts",
+      "passed": 13,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "NativeGitPlaintextStore read path opens a REST-written database through 'journal replay'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path opens a REST-written database through 'matching visible snapshot'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path opens a REST-written database through 'stale visible snapshot'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path cold opens and warm reopens from a persistent bare cache without a checkout",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path fetches only the missing Git objects after the remote ref advances",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path collects no transfer diagnostics on the default read path",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path replays the pinned journal with one batched read, matching the Phase 1 reader",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path returns repeated and reordered segments in the requested order",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path keeps reading the pinned revision when the ref advances during a batched read",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path keeps Phase 1 errors for missing segments and invalid segment content",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path reports an earlier invalid segment before a later missing one, like Phase 1",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path initializes a new cache inside an existing empty directory",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore read path rejects an existing non-bare repository as cacheDir without modifying it",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-reconciliation.test.ts",
+      "passed": 14,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation lost push acknowledgement after restart confirms the candidate at the remote tip without pushing it or applying it again",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation lost push acknowledgement after restart settles the candidate by ancestry, keeps a newer local commit and reports divergent tips",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation lost push acknowledgement after restart adopts a remote advance past the candidate when no newer local commit is pending",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation lost push acknowledgement after restart retains the attempt and reports an indeterminate outcome while the remote cannot be verified",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation lost push acknowledgement after restart retries a new-ref attempt that did not land only as create-if-absent",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation remote divergence reports an independent remote advance and preserves both histories without forcing",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation remote divergence surfaces deletion and rewrite of the remote ref while local work is pending",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation remote divergence races creation of the same new remote ref without overwriting the winner",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation incomplete evidence and durable conflict status keeps a stale-lease rejection indeterminate until the remote can be verified",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation incomplete evidence and durable conflict status keeps the last verified conflict across unverifiable retries and clears it on verified resolution",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation incomplete evidence and durable conflict status persists a verified remote deletion on a clean cache and clears it when the ref is restored",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation incomplete evidence and durable conflict status persists a verified history rewrite on a clean cache and clears it by a later adoption",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation ownership handover and manual resolution hands a database to a new cache only after the old owner stopped and its tip is verified upstream",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first reconciliation ownership handover and manual resolution resolves a divergence manually without losing either history, safely across restarts",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-sync-state.test.ts",
+      "passed": 22,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state ref-derived pending work recovers a local commit acknowledged by a process killed before any queue bookkeeping",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state ref-derived pending work reports a clean database with nothing to capture",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state captured publication attempts keeps the candidate and expected upstream apart from later local commits across restart",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state captured publication attempts abandons an attempt without losing its commits",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state captured publication attempts records an attempt for a new remote ref with a create-if-absent expectation",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state termination during synchronization-state updates leaves no attempt when killed while recording one, and captures it again after restart",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state termination during synchronization-state updates keeps the attempt when killed while confirming it, then settles it exactly once",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state recovery of an interrupted confirmation finishes a confirmation cut off after the upstream moved, exactly once and offline",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state recovery of an interrupted confirmation lets capture finish an interrupted confirmation and record the queued commits",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state recovery of an interrupted confirmation still refuses to confirm an attempt whose candidate the upstream does not hold",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state retention through Git maintenance and cache cleanup keeps unpublished commits and the captured attempt through gc, prune and repack",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state retention through Git maintenance and cache cleanup pins the candidate and its expected base by the attempt alone",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state retention through Git maintenance and cache cleanup cleans a cache while an already-open handle commits, deleting none of its work",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state retention through Git maintenance and cache cleanup keeps unpublished commits, the attempt and objects not yet referenced through cleanup",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state retention through Git maintenance and cache cleanup leaves unrelated bare repository history intact and refuses non-repository paths",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state retention through Git maintenance and cache cleanup keeps a sync-mode cache disposable: cleaned or deleted while closed, it is rebuilt",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state isolation between database refs keeps attempts, errors and confirmations of each remote and branch apart",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state status and the publication mode boundary refuses to capture against an unreadable confirmed upstream",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state status and the publication mode boundary persists the last synchronization error across restart without credentials",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state status and the publication mode boundary persists a recorded divergence with both tips across restart",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state status and the publication mode boundary refuses sync publication while an attempt is unresolved, even when its candidate landed",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore durable synchronization state status and the publication mode boundary exposes synchronization state only in local-first mode",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-synchronization.test.ts",
+      "passed": 26,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization manual publication runs no background network operation and publishes accumulated commits with one push",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization manual publication keeps writing offline, reports an indeterminate flush and retains its attempt",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization flush boundaries confirms the tip captured at invocation and leaves a write made during the push pending",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization flush boundaries reports a rejected flush when the remote moved, retaining local commits and the attempt",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization flush boundaries keeps the attempt when a confirmed push cannot be recorded, then confirms it on retry",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization automatic publication acknowledges local writes while a push is held, without holding the local ref",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization automatic publication resumes pending work and an unresolved attempt after reopening",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization automatic publication backs off transient failures with bounded delays and stops cleanly",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization automatic publication waits for the cycle in flight on stop and starts no further cycle",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization automatic publication pauses after a rejected publication instead of retrying it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization serialized cycles never overlaps a background cycle with explicit flush and sync calls on the same database",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization serialized cycles does not publish again for a queued flush whose captured tip another cycle confirmed",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization serialized cycles serializes cycles of stores that reach the same cache through a symlink",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption publishes pending work, reports an unchanged remote, and adopts an append-only advance",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption does not adopt a fetched advance when a local commit lands after the clean state was inspected",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption reports a rewritten or deleted remote branch without changing local state",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption does not adopt an append-only advance with 'a malformed manifest'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption does not adopt an append-only advance with 'a deleted manifest'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption does not adopt an append-only advance with 'every database file deleted'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption does not adopt an append-only advance with 'a manifest listing a missing journal …'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption does not adopt an append-only advance with 'a malformed journal segment past its …'",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption adopts an advance whose visible snapshot is stale by replaying its journal",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization sync and remote adoption returns fetchFailed when the remote cannot be read",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization application-level equivalence publishes the backend-switching scenario with the same final state ('manual with flush')",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization application-level equivalence publishes the backend-switching scenario with the same final state ('automatic')",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore local-first synchronization configuration rejects synchronization options outside local-first and invalid retry bounds",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/native-git-write.test.ts",
+      "passed": 42,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore initializes schema on a nonempty ref and round-trips CRUD after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore publishes a multi-statement transaction as one manifest and journal commit",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore returns the same rows, filters, joins and transaction results",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore keeps the 'every mutation' snapshot cadence and layout",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore keeps the 'interval 2' snapshot cadence and layout",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore keeps the 'interval 1000' snapshot cadence and layout",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication shared behavior with GitHubPlaintextStore publishes Phase 1 page bytes for multibyte and escaped rows at an exact-fit budget",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication switches REST, native Git, REST on one ref from a REST 'visible snapshot' fixture",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication switches REST, native Git, REST on one ref from a REST 'journal replay' fixture",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication initializes and reopens a database on an absent ref",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects publication after a real ref advance without overwriting it",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects a stale native writer after another native writer advances the ref",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication compares the expected manifest sequence at the candidate base commit",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication surfaces an uncertain push once and never overwrites the landed commit",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication surfaces an uncertain push that did not land and leaves the ref unchanged",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication surfaces a remote-declined update as a rejection, not a conflict",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication resolves a confirmed write when local tracking-ref bookkeeping fails",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects a sync write without pushing when the local ref guard cannot be prepared",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects publication over 'an existing ancestor blob' and leaves the remote unchanged",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects publication over 'a populated subtree at a target file' and leaves the remote unchanged",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication preserves database blob bytes when the cache has a clean filter",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication publishes to a nested branch with a configured identity",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'option-like branch' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'branch with ..' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'branch with space' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'branch ending .lock' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'branch component starting .' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'branch with @{' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'empty branch' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'option-like remote' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'remote-helper remote' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'remote with newline' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'blank remote' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'prefix with ..' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'absolute prefix' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'prefix with empty component' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'prefix inside .git' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'pathspec magic prefix' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'empty git binary' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'empty cacheDir' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'identity with >' at construction",
+          "status": "passed"
+        },
+        {
+          "name": "NativeGitPlaintextStore publication rejects 'zero page size' at construction",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/no-postgres-facade.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "PostgreSQL facade removal removes obsolete packages and scripts from package metadata",
+          "status": "passed"
+        },
+        {
+          "name": "PostgreSQL facade removal removes the old wire-protocol service and generated adapter example files",
+          "status": "passed"
+        },
+        {
+          "name": "PostgreSQL facade removal keeps the two live examples on the browser-compatible GitHub store",
+          "status": "passed"
+        },
+        {
+          "name": "PostgreSQL facade removal removes stale generated-example paths from tool config",
+          "status": "passed"
+        },
+        {
+          "name": "PostgreSQL facade removal keeps public docs, site evidence, and lockfile free of facade positioning",
+          "status": "passed"
+        },
+        {
+          "name": "PostgreSQL facade removal detects removed facade wording in any new public text file",
+          "status": "passed"
+        },
+        {
+          "name": "PostgreSQL facade removal exports only the first-party runtime, table API, and storage engine",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/package-metadata.test.ts",
+      "passed": 10,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "npm publish metadata declares package root exports, types, and public publish config",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata declares dry-run publish scripts that do not publish to npm",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata defines a local CI workflow for the runtime contract",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata defines a credential-gated release workflow for npm publishing",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata defines a dedicated benchmark gate command",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata keeps public API exports documented by the migration guide",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata documents v1 to v2 storage migration policy",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata keeps the npm package ESM-only and scoped to runtime docs",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata publishes a browser-safe GitHub database entrypoint",
+          "status": "passed"
+        },
+        {
+          "name": "npm publish metadata keeps the native Git store on the Node entrypoint only",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/page-snapshot.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "page-level visible snapshots writes only changed table pages before checkpoint",
+          "status": "passed"
+        },
+        {
+          "name": "page-level visible snapshots ignores page snapshots when the checkpoint is missing or stale",
+          "status": "passed"
+        },
+        {
+          "name": "page-level visible snapshots writes GitHub plaintext pages through one tree commit",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/plaintext-codec.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "plaintext codec round-trips readable manifest and mutation payloads",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext codec parses visible table files and optional snapshot checkpoints",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext codec formats mutation segment ids with fixed-width ordering",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/plaintext-store.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "plaintext store writes readable JSON mutation logs when encryption is disabled",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext store writes table snapshots that can be edited like public GitHub data",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext store replays logs when visible snapshot checkpoint is stale",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext store replays logs when visible snapshot has no checkpoint",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext store writes visible snapshot checkpoint after table files",
+          "status": "passed"
+        },
+        {
+          "name": "plaintext store throttles visible snapshot writes for local plaintext speed",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/publication-mode-parity-sql.test.ts",
+      "passed": 16,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "SQL and index parity across publication modes uses primary and secondary indexes for equality lookups, and rebuilds them on reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes applies bulk table operations as atomic transactions",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes executes joins and aggregates and replays them after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a join after its joined rows change' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a duplicate raw SQL primary key' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'an update onto an existing primary key' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a duplicate composite primary key' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a duplicate unique column' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a duplicate key in a unique index' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a CHECK violation' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a NOT NULL violation' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a foreign key violation' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'column defaults' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'identity counters' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a primary key freed by delete and reu…' like Phase 1 in every mode",
+          "status": "passed"
+        },
+        {
+          "name": "SQL and index parity across publication modes SQL constraints and schema metadata enforces 'a table dropped and recreated with an…' like Phase 1 in every mode",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/publication-mode-parity.test.ts",
+      "passed": 8,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "application parity across publication modes backend-switching round trip (CRUD, upsert, joins, filters, transaction, rollback, reopen) matches across modes with snapshot policy 'every mutation'",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes backend-switching round trip (CRUD, upsert, joins, filters, transaction, rollback, reopen) matches across modes with snapshot policy 'interval 3'",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes backend-switching round trip (CRUD, upsert, joins, filters, transaction, rollback, reopen) matches across modes with snapshot policy 'interval 1000'",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes initializes schema on a nonempty ref and round-trips CRUD after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes commits a multi-statement transaction atomically and rolls back a failed one",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes visible snapshot cadence and paged layout keeps the 'every mutation' cadence across modes",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes visible snapshot cadence and paged layout keeps the 'interval 2' cadence across modes",
+          "status": "passed"
+        },
+        {
+          "name": "application parity across publication modes visible snapshot cadence and paged layout keeps the 'interval 1000' cadence across modes",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/site.test.ts",
+      "passed": 1,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "static website ships a Korean-first product site with benchmark evidence",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/sql-constraint-parity.test.ts",
+      "passed": 42,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a join after its joined rows change' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a duplicate raw SQL primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'an update onto an existing primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a duplicate composite primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a duplicate unique column' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a duplicate key in a unique index' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a CHECK violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a NOT NULL violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a foreign key violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'column defaults' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'identity counters' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a primary key freed by delete and reu…' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'legacy LocalPlaintextStore' enforces 'a table dropped and recreated with an…' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a join after its joined rows change' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a duplicate raw SQL primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'an update onto an existing primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a duplicate composite primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a duplicate unique column' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a duplicate key in a unique index' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a CHECK violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a NOT NULL violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a foreign key violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'column defaults' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'identity counters' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a primary key freed by delete and reu…' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git sync' enforces 'a table dropped and recreated with an…' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a join after its joined rows change' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a duplicate raw SQL primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'an update onto an existing primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a duplicate composite primary key' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a duplicate unique column' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a duplicate key in a unique index' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a CHECK violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a NOT NULL violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a foreign key violation' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'column defaults' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'identity counters' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a primary key freed by delete and reu…' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends 'native Git localFirst' enforces 'a table dropped and recreated with an…' like Phase 1, before and after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends native Git localFirst transactions rejects a duplicate primary key inside a transaction and keeps the committed state",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends native Git localFirst transactions checks keys and foreign keys against rows staged earlier in the same transaction",
+          "status": "passed"
+        },
+        {
+          "name": "SQL constraints and schema metadata across backends native Git localFirst transactions releases every staged and superseded database it creates",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/sql-engine.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitDbEngine executes join and aggregate queries while persisting encrypted GitDB segments",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbEngine replays encrypted mutation logs when a new engine opens",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbEngine commits transactions atomically and rolls back failed statements without log drift",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbEngine persists multi-statement transactions through one store batch commit",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbEngine does not publish orphan segments after a manifest write failure",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbEngine restores committed state when a single-statement manifest write fails",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbEngine keeps committed mutations successful when visible snapshot refresh fails",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/sql-normalize.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "SQL normalization maps common PostgreSQL-style column types to the local engine dialect",
+          "status": "passed"
+        },
+        {
+          "name": "SQL normalization returns command tags for mutation and transaction statements",
+          "status": "passed"
+        },
+        {
+          "name": "SQL normalization classifies mutations and transaction controls separately",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/sql-rows.test.ts",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "SQL row helpers parses engine rows into primitive SQL rows",
+          "status": "passed"
+        },
+        {
+          "name": "SQL row helpers rejects nested row values that cannot be represented as SQL primitives",
+          "status": "passed"
+        },
+        {
+          "name": "SQL row helpers formats wire values and SQL literals without leaking invalid numbers",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/store-contract.test.ts",
+      "passed": 4,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "GitDbStore v2 contract commits a batch atomically through the v2 store contract",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbStore v2 contract exposes capabilities for local and GitHub store implementations",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbStore v2 contract adapts v1 append and manifest methods without requiring store rewrites",
+          "status": "passed"
+        },
+        {
+          "name": "GitDbStore v2 contract local stores commit, reject stale CAS, and recover stale writer locks",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/visible-pages.test.ts",
+      "passed": 7,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "visible snapshot page sizing matches the Phase 1 pages for awkward strings across every small budget",
+          "status": "passed"
+        },
+        {
+          "name": "visible snapshot page sizing splits exactly at a page that fits and one byte over",
+          "status": "passed"
+        },
+        {
+          "name": "visible snapshot page sizing keeps an oversized row on its own page",
+          "status": "passed"
+        },
+        {
+          "name": "visible snapshot page sizing handles empty tables, zero and fractional budgets",
+          "status": "passed"
+        },
+        {
+          "name": "visible snapshot page sizing matches Phase 1 for nested values in rows",
+          "status": "passed"
+        },
+        {
+          "name": "visible snapshot page sizing writes the same snapshot paths and bytes as the Phase 1 encoder",
+          "status": "passed"
+        },
+        {
+          "name": "visible snapshot page sizing matches Phase 1 on a larger table without quadratic work",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

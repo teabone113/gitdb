@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -24,6 +25,88 @@ export class NativeGitRefConflictError extends NativeGitPublicationRejectedError
  */
 export class NativeGitPublicationUncertainError extends GitDbStorageError {
   readonly name: string = "NativeGitPublicationUncertainError"
+}
+
+/**
+ * The local committed ref no longer points at the commit this handle built on:
+ * another handle on the same cache committed first. Nothing was overwritten and
+ * the candidate was not acknowledged; reopen the database to continue.
+ */
+export class NativeGitLocalRefConflictError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalRefConflictError"
+}
+
+/**
+ * This store adopted a newer upstream revision through `sync()`, so the
+ * database opened on it holds state older than the local committed ref. It
+ * refuses further reads and writes; nothing was committed. Open a new store
+ * and database to continue from the adopted revision.
+ */
+export class NativeGitReopenRequiredError extends NativeGitLocalRefConflictError {
+  readonly name: string = "NativeGitReopenRequiredError"
+}
+
+/**
+ * The same cache is being used for both publication modes of one remote and
+ * branch: a synchronous publication was refused because local-first commits
+ * there are not published upstream, or because a local-first handle was
+ * committing at the same moment. Nothing was published.
+ */
+export class NativeGitModeConflictError extends GitDbStorageError {
+  readonly name: string = "NativeGitModeConflictError"
+}
+
+/** Why a local-first open found no usable local database. */
+export type NativeGitLocalStateMissingReason =
+  /** The cache has no local committed ref and the open did not ask to bootstrap or initialize. */
+  | "noLocalState"
+  /** Remote bootstrap was requested but the remote could not be fetched (for example, offline). */
+  | "remoteUnavailable"
+  /** Remote bootstrap was requested but the remote has no such branch to bootstrap from. */
+  | "remoteBranchAbsent"
+  /**
+   * Local initialization was requested but the cache already records a
+   * confirmed upstream revision for this remote and branch, so a new,
+   * unrelated local database would diverge from it.
+   */
+  | "upstreamRecorded"
+
+/**
+ * A local-first open found no local committed state for this remote and
+ * branch, and could not create it as requested. Nothing was written.
+ */
+export class NativeGitLocalStateMissingError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalStateMissingError"
+  readonly reason: NativeGitLocalStateMissingReason
+
+  constructor(
+    message: string,
+    reason: NativeGitLocalStateMissingReason,
+    options?: { readonly cause?: unknown },
+  ) {
+    super(message, options)
+    this.reason = reason
+  }
+}
+
+/**
+ * Local committed state exists but cannot be read: the ref is broken or does
+ * not name a commit in the cache, or the committed tree, manifest or journal is
+ * missing objects or malformed. GitDB never resets or replaces such a ref; it
+ * is left exactly as found for inspection or recovery.
+ */
+export class NativeGitLocalStateCorruptError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalStateCorruptError"
+}
+
+/**
+ * A remote revision fetched by `sync()` is not a usable GitDB revision: its
+ * manifest is missing or malformed, or its visible snapshot or journal could
+ * not hydrate a database as an ordinary reopen would. It was not adopted; the
+ * local committed state and confirmed upstream are unchanged.
+ */
+export class NativeGitRemoteStateInvalidError extends GitDbStorageError {
+  readonly name: string = "NativeGitRemoteStateInvalidError"
 }
 
 export type NativeGitTreeEntry = {
@@ -137,6 +220,188 @@ export async function pushWithLease(
   throw new NativeGitPublicationUncertainError(
     `native Git publication to ${input.branch} has an unknown outcome (exit ${result.exitCode}): ${detail}`,
   )
+}
+
+/**
+ * Advances a local ref to `commit` only if it still equals `expected` (`null` =
+ * the ref must not exist), using Git's locked compare-and-swap ref update.
+ * Success means the ref file was replaced atomically. When the update reports
+ * failure, the ref is re-read: if it already holds `commit` the update landed;
+ * if it moved elsewhere the caller lost a race; otherwise the failure is a
+ * local storage error and the ref still equals `expected`.
+ */
+export async function advanceLocalRef(
+  git: NativeGitRunner,
+  input: {
+    readonly commit: string
+    readonly expected: string | null
+    readonly ref: string
+    /**
+     * A ref that must still be absent when `ref` is created (`expected` is
+     * `null`), verified under the same ref transaction. Its value is never changed.
+     */
+    readonly absent?: string
+  },
+): Promise<void> {
+  const zero = "0".repeat(input.commit.length)
+  const expected = input.expected ?? zero
+  const result =
+    input.absent === undefined || input.expected !== null
+      ? await git(["update-ref", input.ref, input.commit, expected])
+      : await updateRefsAtomically(git, [
+          `update ${input.ref} ${input.commit} ${zero}`,
+          `verify ${input.absent} ${zero}`,
+        ])
+  if (result.exitCode === 0) {
+    return
+  }
+  const current = await git(["rev-parse", "--verify", "--quiet", `${input.ref}^{commit}`])
+  const tip = current.exitCode === 0 ? current.stdout.toString("utf8").trim() : null
+  if (tip === input.commit) {
+    return
+  }
+  if (tip !== input.expected) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because ${input.ref} moved from ${input.expected ?? "(absent)"} to ${tip ?? "(absent)"}; reopen the database`,
+    )
+  }
+  if (isRefLockContention(result.stderr)) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because another writer on this cache holds the lock on ${input.ref} (for example a synchronous publication in progress); nothing was committed`,
+    )
+  }
+  if (input.absent !== undefined && REF_VALUE_MISMATCH.test(result.stderr)) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because ${input.absent} was recorded while ${input.ref} was being created (for example by a remote bootstrap on this cache); nothing was committed, reopen the database`,
+    )
+  }
+  throw new GitDbStorageError(
+    `native Git could not advance ${input.ref}: ${result.stderr.trim() || `exit ${result.exitCode}`}`,
+  )
+}
+
+/**
+ * Applies `git update-ref --stdin` commands as one ref transaction: every
+ * verified ref is locked and checked before any ref is written, and nothing is
+ * written if any check fails. Callers keep each transaction to a single ref
+ * write, because the files backend installs several writes one after another
+ * once they are prepared, so an interrupted multi-write commit is not atomic.
+ */
+export async function updateRefsAtomically(
+  git: NativeGitRunner,
+  commands: readonly string[],
+): Promise<{ readonly exitCode: number; readonly stderr: string }> {
+  return await git(["update-ref", "--stdin"], { input: `${commands.join("\n")}\n` })
+}
+
+/** Git refused a ref transaction because a ref does not hold the verified value. */
+export function isRefValueMismatch(stderr: string): boolean {
+  return REF_VALUE_MISMATCH.test(stderr)
+}
+
+/**
+ * Reads a ref that must either be absent (`null`) or name a commit object
+ * present in the repository. Unlike a plain `rev-parse`, a ref that exists but
+ * is unparsable, points at a missing object or at a non-commit is reported as
+ * `NativeGitLocalStateCorruptError` instead of being mistaken for an absent ref.
+ */
+export async function readCommitRef(git: NativeGitRunner, ref: string): Promise<string | null> {
+  const raw = await git(["rev-parse", "--verify", "--quiet", ref])
+  if (raw.exitCode !== 0) {
+    // With --quiet an absent ref fails silently; anything Git reports (such as
+    // "ignoring broken ref") means the ref exists but cannot be parsed.
+    if (raw.stderr.trim() === "") {
+      return null
+    }
+    throw new NativeGitLocalStateCorruptError(
+      `native Git ref ${ref} is broken: ${raw.stderr.trim()}`,
+    )
+  }
+  const value = raw.stdout.toString("utf8").trim()
+  const commit = await git(["rev-parse", "--verify", "--quiet", `${value}^{commit}`])
+  if (commit.exitCode !== 0 || commit.stdout.toString("utf8").trim() !== value) {
+    throw new NativeGitLocalStateCorruptError(
+      `native Git ref ${ref} points at ${value}, which is not a commit present in the cache${commit.stderr.trim() === "" ? "" : `: ${commit.stderr.trim()}`}`,
+    )
+  }
+  return value
+}
+
+/** Git reported that another process holds the `.lock` file of a ref it had to update. */
+export function isRefLockContention(stderr: string): boolean {
+  return /Unable to create '[^']*\.lock': File exists/.test(stderr)
+}
+
+/** Git refused a ref transaction because the ref does not hold the verified value. */
+const REF_VALUE_MISMATCH = /but expected|reference already exists|unable to resolve reference/
+
+export type RefLock = {
+  /** Aborts the held ref transaction, leaving the ref unchanged and unlocked. */
+  release(): Promise<void>
+}
+
+/**
+ * Locks `ref` without changing it, after verifying it still equals `expected`
+ * (`null` = absent), by holding a prepared `git update-ref --stdin`
+ * transaction open. Other ref updates of `ref` wait for or fail on the lock
+ * until `release`. If this process dies, Git sees stdin close and aborts the
+ * transaction, removing the lock. Throws `NativeGitLocalRefConflictError` when
+ * another writer holds the lock or the ref moved, and `GitDbStorageError` when
+ * Git could not run the transaction at all.
+ */
+export async function lockRefAt(
+  git: { readonly args: readonly string[]; readonly gitBinary: string },
+  input: { readonly expected: string | null; readonly ref: string },
+): Promise<RefLock> {
+  const child = spawn(git.gitBinary, [...git.args, "update-ref", "--stdin"], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+  const stdin = child.stdin
+  let stdout = ""
+  let stderr = ""
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString("utf8")
+  })
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8")
+  })
+  // A closed pipe is reported through the exit status and stderr below.
+  stdin.on("error", () => undefined)
+  const exited = new Promise<number | null>((resolve) => {
+    child.on("error", (error) => {
+      stderr += error.message
+      resolve(null)
+    })
+    child.on("close", (code) => resolve(code))
+  })
+  const prepared = new Promise<boolean>((resolve) => {
+    child.stdout.on("data", () => {
+      if (/^prepare: ok$/m.test(stdout)) {
+        resolve(true)
+      }
+    })
+    void exited.then(() => resolve(false))
+  })
+  const verify =
+    input.expected === null ? `verify ${input.ref}` : `verify ${input.ref} ${input.expected}`
+  stdin.write(`start\n${verify}\nprepare\n`)
+  if (!(await prepared)) {
+    stdin.end()
+    await exited
+    if (isRefLockContention(stderr) || REF_VALUE_MISMATCH.test(stderr)) {
+      throw new NativeGitLocalRefConflictError(
+        `native Git could not lock ${input.ref} at ${input.expected ?? "(absent)"}: ${stderr.trim()}`,
+      )
+    }
+    throw new GitDbStorageError(`native Git could not lock ${input.ref}: ${stderr.trim()}`)
+  }
+  return {
+    release: async () => {
+      stdin.end("abort\n")
+      await exited
+    },
+  }
 }
 
 type RefStatus = { readonly flag: string; readonly summary: string }

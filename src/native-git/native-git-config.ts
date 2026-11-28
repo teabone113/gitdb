@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { isAbsolute, resolve } from "node:path"
 import { ConfigError } from "../errors.js"
 
@@ -129,4 +130,23 @@ export function validatePageSize(bytes: number): number {
 /** Removes `user:password@` credentials from URLs echoed in Git error output. */
 export function redactCredentials(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, "$1***@")
+}
+
+const URL_USERINFO = /^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i
+const SCP_LIKE = /^[^/:]+:/
+const URL_LIKE = /^[a-z][a-z0-9+.-]*:\/\//i
+
+/**
+ * A stable, credential-free key for a remote: URLs lose their `user:password@`
+ * part and local paths are made absolute, then the result is hashed. Two
+ * spellings of one remote may get different keys, which keeps their local
+ * state apart rather than mixing it; credentials never affect or appear in it.
+ */
+export function remoteIdentityKey(remote: string): string {
+  const identity = URL_LIKE.test(remote)
+    ? remote.replace(URL_USERINFO, "$1")
+    : SCP_LIKE.test(remote)
+      ? remote
+      : resolve(remote)
+  return createHash("sha256").update(identity, "utf8").digest("hex").slice(0, 32)
 }

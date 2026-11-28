@@ -60,15 +60,21 @@ export function visibleTablePages(
 ): readonly VisiblePageFile[] {
   const targetSizeBytes = Math.max(1, Math.floor(pageSizeBytes))
   const pages: VisiblePageFile[] = []
-  let currentRows: VisibleTableSnapshot["rows"] = []
+  let currentRows: VisibleTableSnapshot["rows"][number][] = []
+  // Exact UTF-8 size of `stringifyPlaintext(currentRows)` while currentRows is non-empty.
+  let currentBytes = 0
   for (const row of rows) {
-    const candidateRows = [...currentRows, row]
-    if (currentRows.length > 0 && jsonSize(candidateRows) > targetSizeBytes) {
+    const rowBytes = indentedElementBytes(row)
+    if (currentRows.length === 0) {
+      currentBytes = ARRAY_FRAME_BYTES + rowBytes
+    } else if (currentBytes + ARRAY_SEPARATOR_BYTES + rowBytes > targetSizeBytes) {
       pages.push(pageFile(pages.length, currentRows))
-      currentRows = [row]
+      currentRows = []
+      currentBytes = ARRAY_FRAME_BYTES + rowBytes
     } else {
-      currentRows = candidateRows
+      currentBytes += ARRAY_SEPARATOR_BYTES + rowBytes
     }
+    currentRows.push(row)
   }
   if (currentRows.length > 0) {
     pages.push(pageFile(pages.length, currentRows))
@@ -83,6 +89,20 @@ function pageFile(index: number, rows: VisibleTableSnapshot["rows"]): VisiblePag
   }
 }
 
-function jsonSize(value: unknown): number {
-  return Buffer.byteLength(stringifyPlaintext(value), "utf8")
+// `stringifyPlaintext` (two-space pretty print) writes a non-empty array as "[\n",
+// then each element's own encoding with every line indented by two spaces, joined
+// by ",\n", then "\n]". Each row is therefore encoded once and its contribution is
+// independent of its neighbours, so a page's size is a running sum.
+const ARRAY_FRAME_BYTES = 4
+const ARRAY_INDENT_BYTES = 2
+const ARRAY_SEPARATOR_BYTES = 2
+
+function indentedElementBytes(row: unknown): number {
+  // Array elements that JSON cannot represent (undefined, functions) are written as null.
+  const encoded = stringifyPlaintext(row) ?? "null"
+  let lines = 1
+  for (let at = encoded.indexOf("\n"); at !== -1; at = encoded.indexOf("\n", at + 1)) {
+    lines += 1
+  }
+  return Buffer.byteLength(encoded, "utf8") + lines * ARRAY_INDENT_BYTES
 }

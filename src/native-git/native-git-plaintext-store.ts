@@ -1,11 +1,13 @@
+import { randomBytes } from "node:crypto"
 import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { GitDbStorageError } from "../errors.js"
+import { ConfigError, GitDbStorageError } from "../errors.js"
 import {
   githubVisibleSnapshotEntries,
   readGitHubVisibleSnapshot,
 } from "../github/github-visible-snapshot.js"
+import { GitDbEngine } from "../sql/engine.js"
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
@@ -15,6 +17,8 @@ import {
 import {
   type GitDbCommitBatch,
   type GitDbCommitResult,
+  type GitDbStore,
+  type GitDbStoreCapabilities,
   type GitDbStoreV2,
   storeCapabilities,
 } from "../storage/store.js"
@@ -25,10 +29,12 @@ import type {
   SegmentId,
   VisibleDatabaseSnapshot,
 } from "../types.js"
+import { readGitBlobs } from "./git-blob-batch.js"
 import { runGit, runGitAllowFailure } from "./git-cli.js"
 import {
   type NativeGitIdentity,
   redactCredentials,
+  remoteIdentityKey,
   resolveCacheDir,
   validateBranch,
   validateGitBinary,
@@ -38,21 +44,122 @@ import {
   validateRemote,
 } from "./native-git-config.js"
 import {
+  advanceLocalRef,
+  isRefLockContention,
+  isRefValueMismatch,
+  lockRefAt,
+  NativeGitLocalRefConflictError,
+  NativeGitLocalStateCorruptError,
+  NativeGitLocalStateMissingError,
+  type NativeGitLocalStateMissingReason,
+  NativeGitModeConflictError,
+  NativeGitRemoteStateInvalidError,
+  NativeGitReopenRequiredError,
   type NativeGitTreeEntry,
   pushWithLease,
+  type RefLock,
+  readCommitRef,
+  updateRefsAtomically,
   writeCandidateCommit,
 } from "./native-git-publication.js"
+import {
+  type NativeGitSyncRefs,
+  NativeGitSyncState,
+  type NativeGitSyncStatus,
+  nativeGitSyncRefs,
+} from "./native-git-sync-state.js"
+import {
+  type NativeGitAdoption,
+  type NativeGitFlushResult,
+  type NativeGitSynchronizationPolicy,
+  NativeGitSynchronizer,
+  type NativeGitSyncResult,
+  validateSynchronizationPolicy,
+} from "./native-git-synchronizer.js"
 
 export type { NativeGitIdentity } from "./native-git-config.js"
 export {
+  NativeGitLocalRefConflictError,
+  NativeGitLocalStateCorruptError,
+  NativeGitLocalStateMissingError,
+  type NativeGitLocalStateMissingReason,
+  NativeGitModeConflictError,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
+  NativeGitRemoteStateInvalidError,
+  NativeGitReopenRequiredError,
 } from "./native-git-publication.js"
+export type {
+  NativeGitFlushResult,
+  NativeGitPublication,
+  NativeGitPublicationFailure,
+  NativeGitSyncCycleEvent,
+  NativeGitSynchronizationPolicy,
+  NativeGitSyncResult,
+} from "./native-git-synchronizer.js"
 
 const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
 const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
+const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
+/** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
+const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
+/**
+ * Git configuration for every command that writes local-first objects or the
+ * local committed ref: loose objects and the ref are fsynced before Git reports
+ * success (Git 2.36 or later; older Git ignores these keys).
+ */
+const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"]
+/**
+ * How long a synchronous publication waits for a local-first commit's lock on
+ * the local committed ref before it is rejected. Local commits are short ref
+ * updates, so a brief wait lets a sync write proceed once they finish.
+ */
+const REF_LOCK_TIMEOUT_MS = 500
+const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`]
+/**
+ * A local-first ref update never waits for a lock held by another writer on
+ * this cache (another handle's compare-and-swap, or a synchronous publication
+ * guarding the ref for the length of its push): it is rejected immediately.
+ */
+const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, "-c", "core.filesRefLockTimeout=0"]
+
+/**
+ * - `sync` (default, Phase 1): every commit is pushed to the remote with a lease
+ *   before it is acknowledged.
+ * - `localFirst`: every commit is acknowledged once the local committed ref in
+ *   the persistent bare cache has advanced to it. No network operation runs on
+ *   the write or query path of an open database. Commits are not published;
+ *   the remote-tracking ref keeps recording only the confirmed upstream revision.
+ */
+export type NativeGitPublicationMode = "sync" | "localFirst"
+
+/**
+ * What a `localFirst` open does when the cache has no local committed state
+ * for this remote and branch. Whenever local state exists it is opened as is,
+ * with no network operation, whatever this is set to.
+ *
+ * - `none` (default): fail with `NativeGitLocalStateMissingError`; no network.
+ * - `remote`: fetch the branch once and start the local committed ref at that
+ *   confirmed upstream revision. Fails if the remote is unreachable or has no
+ *   such branch.
+ * - `initialize`: start a new, empty local database with no network. Its
+ *   upstream expectation stays absent (unverified), so a later publication may
+ *   only create the remote branch, never replace an existing one.
+ */
+export type NativeGitLocalBootstrap = "none" | "remote" | "initialize"
+
+/** The two revisions a local-first store keeps distinct. */
+export type NativeGitRevisions = {
+  /** Authoritative local committed tip (`localCommittedRef`); `null` before the first commit. */
+  readonly local: string | null
+  /**
+   * Last upstream revision this cache confirmed for this remote and branch: by
+   * fetch or push in `sync` mode, by the seeding fetch in `localFirst` mode.
+   */
+  readonly upstream: string | null
+}
 
 export type NativeGitPlaintextStoreConfig = {
   /** Persistent bare Git cache for this database ref. No working tree is created. */
@@ -78,6 +185,24 @@ export type NativeGitPlaintextStoreConfig = {
    * file; only its header is read and its size is taken from the file system.
    */
   readonly transferDiagnostics?: boolean
+  /**
+   * Publication policy; defaults to `sync`. `localFirst` makes the cache
+   * directory authoritative storage for unpublished commits on this ref; see
+   * `NativeGitPublicationMode`.
+   */
+  readonly publication?: NativeGitPublicationMode
+  /**
+   * `localFirst` only: how to open a cache without local committed state; see
+   * `NativeGitLocalBootstrap`. Defaults to `none`. `sync` publication always
+   * reads the remote and rejects `remote` or `initialize`.
+   */
+  readonly bootstrap?: NativeGitLocalBootstrap
+  /**
+   * `localFirst` only: when local commits are published upstream; see
+   * `NativeGitSynchronizationPolicy`. Defaults to `{ mode: "manual" }`, which
+   * runs no network operation unless `flush()` or `sync()` is called.
+   */
+  readonly synchronization?: NativeGitSynchronizationPolicy
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -95,6 +220,8 @@ export type NativeGitFetchEvidence = {
 type PinnedTree = {
   readonly blobs: ReadonlyMap<string, string>
   readonly commit: string
+  /** A remote revision being validated before adoption, not local committed state. */
+  readonly fetched?: true
 }
 
 /**
@@ -108,13 +235,21 @@ type PinnedTree = {
  * Rejected or uncertain pushes are surfaced, never retried or forced.
  *
  * Phase 1 supports one active writer per database ref.
+ *
+ * With `publication: "localFirst"` the store reads and commits the local
+ * committed ref instead. Manifest, journal segments and any due visible
+ * snapshot are staged into one candidate commit on the pinned local tip, and
+ * the ref is advanced with a compare-and-swap on that tip before the commit is
+ * acknowledged. A handle whose pinned tip is stale (another handle on the same
+ * cache committed first) is rejected with `NativeGitLocalRefConflictError`.
+ * Reopening uses the local committed ref with no network operation; a cache
+ * without one is bootstrapped from the remote or initialized empty only when
+ * `bootstrap` asks for it.
  */
 export class NativeGitPlaintextStore implements GitDbStoreV2 {
-  readonly capabilities = storeCapabilities({
-    remote: true,
-    treeCommits: true,
-    visibleSnapshots: true,
-  })
+  readonly capabilities: GitDbStoreCapabilities
+  readonly #mode: NativeGitPublicationMode
+  readonly #bootstrap: NativeGitLocalBootstrap
   readonly #branch: string
   readonly #cacheDir: string
   readonly #commitEnv: NodeJS.ProcessEnv
@@ -122,10 +257,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #pageSizeBytes: number
   readonly #prefix: string
   readonly #remote: string
+  readonly #remoteKey: string
   readonly #fetches: NativeGitFetchEvidence[] | null
+  readonly #syncRefs: NativeGitSyncRefs
+  readonly #syncState: NativeGitSyncState
+  readonly #synchronizer: NativeGitSynchronizer | null
+  /** Set once `sync()` adopted a remote revision through this store; it then refuses reads and writes. */
+  #retired: { readonly from: string | null; readonly to: string } | undefined
   #cacheReady: Promise<void> | undefined
   #pinned: PinnedTree | null | undefined
   #publications: Promise<unknown> = Promise.resolve()
+  #modeChecked = false
 
   constructor(config: NativeGitPlaintextStoreConfig) {
     this.#branch = validateBranch(config.branch ?? DEFAULT_BRANCH)
@@ -133,11 +275,134 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     this.#gitBinary = validateGitBinary(config.gitBinary ?? "git")
     this.#prefix = validatePrefix(config.prefix ?? DEFAULT_PREFIX)
     this.#remote = validateRemote(config.remote)
+    this.#remoteKey = remoteIdentityKey(this.#remote)
+    this.#syncRefs = nativeGitSyncRefs(this.#remoteKey, this.#branch)
+    this.#syncState = new NativeGitSyncState({
+      branch: this.#branch,
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+      ready: () => this.#ensureCache(),
+      remoteKey: this.#remoteKey,
+    })
     this.#pageSizeBytes = validatePageSize(
       config.visibleSnapshotPageSizeBytes ?? DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES,
     )
     this.#commitEnv = identityEnv(config.identity)
     this.#fetches = config.transferDiagnostics === true ? [] : null
+    this.#mode = validatePublicationMode(config.publication ?? "sync")
+    this.#bootstrap = validateBootstrap(config.bootstrap ?? "none", this.#mode)
+    if (config.synchronization !== undefined && this.#mode !== "localFirst") {
+      throw new ConfigError(
+        'native Git synchronization applies only to publication "localFirst"; sync publication pushes every commit',
+      )
+    }
+    this.#synchronizer =
+      this.#mode === "localFirst"
+        ? new NativeGitSynchronizer(
+            this.#synchronizerHost(),
+            validateSynchronizationPolicy(config.synchronization ?? { mode: "manual" }),
+          )
+        : null
+    this.capabilities =
+      this.#mode === "localFirst"
+        ? storeCapabilities({
+            atomicLocal: true,
+            atomicVisibleSnapshots: true,
+            remote: true,
+            treeCommits: true,
+            visibleSnapshots: true,
+          })
+        : storeCapabilities({ remote: true, treeCommits: true, visibleSnapshots: true })
+  }
+
+  get publication(): NativeGitPublicationMode {
+    return this.#mode
+  }
+
+  /**
+   * The cache ref holding the authoritative local committed state for this
+   * remote and branch: `refs/gitdb/local/<remote key>/heads/<branch>`. The key
+   * is a hash of the remote with any URL credentials removed, so caches shared
+   * by several remotes keep each remote's unpublished commits apart and no
+   * credential is stored in the cache.
+   */
+  get localCommittedRef(): string {
+    return this.#syncRefs.local
+  }
+
+  /**
+   * Durable synchronization state of this local-first remote and branch: the
+   * publication attempt primitives the synchronization layer builds on. Runs
+   * no network operation. Only available with `publication: "localFirst"`.
+   */
+  get syncState(): NativeGitSyncState {
+    if (this.#mode !== "localFirst") {
+      throw new ConfigError('native Git synchronization state requires publication "localFirst"')
+    }
+    return this.#syncState
+  }
+
+  /**
+   * Local revision, last confirmed published revision, pending and in-flight
+   * work and the last synchronization error, read from durable local state
+   * only. Never uses the network. Only available with `publication: "localFirst"`.
+   */
+  async readSyncStatus(): Promise<NativeGitSyncStatus> {
+    return await this.syncState.readStatus()
+  }
+
+  /**
+   * Publishes local commits until the local committed tip read at invocation
+   * is in the confirmed upstream history, and resolves once the remote has
+   * acknowledged it and the confirmation is recorded. Never throws for a
+   * publication outcome: a failed, rejected or indeterminate publication is
+   * returned with its retained attempt. Commits made after invocation are not
+   * covered; they may be published by the same push or stay pending. Only
+   * available with `publication: "localFirst"`.
+   */
+  async flush(): Promise<NativeGitFlushResult> {
+    return await this.#requireSynchronizer().flush()
+  }
+
+  /**
+   * Publishes pending work as `flush()` does; when nothing is pending, fetches
+   * the remote ref into a private staging ref and adopts it if it is an
+   * append-only advance of the confirmed upstream and the inspected clean
+   * local state is still current. After an adoption this store refuses
+   * further reads and writes (`NativeGitReopenRequiredError`): open a new
+   * store and database. Divergence is reported, never resolved. Only
+   * available with `publication: "localFirst"`.
+   */
+  async sync(): Promise<NativeGitSyncResult> {
+    return await this.#requireSynchronizer().sync()
+  }
+
+  /**
+   * Stops automatic background publication of this store and waits for a
+   * cycle in flight to finish. Pending commits and any unresolved attempt
+   * stay recorded; `flush()` and `sync()` keep working. A no-op in manual mode.
+   */
+  async stopSynchronization(): Promise<void> {
+    await this.#requireSynchronizer().stop()
+  }
+
+  #requireSynchronizer(): NativeGitSynchronizer {
+    if (this.#synchronizer === null) {
+      throw new ConfigError('native Git synchronization requires publication "localFirst"')
+    }
+    return this.#synchronizer
+  }
+
+  /** Reads the local committed ref and the confirmed upstream revision. Never uses the network. */
+  async readRevisions(): Promise<NativeGitRevisions> {
+    await this.#ensureCache()
+    return {
+      local: await this.#readLocalStateRef(this.#localRef()),
+      upstream:
+        this.#mode === "localFirst"
+          ? await this.#readLocalStateRef(this.#upstreamRef())
+          : await this.#resolveRef(this.#upstreamRef()),
+    }
   }
 
   /**
@@ -148,28 +413,95 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return this.#fetches === null ? [] : [...this.#fetches]
   }
 
-  /** Fetches the database ref and pins its commit for subsequent reads. */
+  /**
+   * Pins the commit later reads use and returns its manifest. In `sync` mode
+   * this fetches the database ref. In `localFirst` mode it pins the local
+   * committed ref without network access; a cache with no local ref yet is
+   * bootstrapped or initialized only as `bootstrap` requests.
+   */
   async readManifest(): Promise<GitDbManifest | null> {
-    const tree = await this.#sync()
+    return await this.#manifestAt(await this.#load())
+  }
+
+  async #manifestAt(tree: PinnedTree | null): Promise<GitDbManifest | null> {
     const payload = await this.#readNullable(tree, `${this.#prefix}/manifest.json`)
-    return payload === null ? null : parsePlaintextManifest(payload)
+    if (this.#mode !== "localFirst") {
+      return payload === null ? null : parsePlaintextManifest(payload)
+    }
+    if (payload === null) {
+      // A local tip with database files but no manifest cannot be opened as an
+      // empty database: that would write a new manifest over its journal.
+      if (tree !== null && tree.blobs.size > 0) {
+        throw this.#corrupt(tree, `it has files under ${this.#prefix}/ but no manifest.json`)
+      }
+      return null
+    }
+    try {
+      return parsePlaintextManifest(payload)
+    } catch (error: unknown) {
+      throw this.#corrupt(tree, "its manifest.json is malformed", error)
+    }
   }
 
   async readMutations(segments: readonly SegmentId[]): Promise<readonly PersistedMutation[]> {
-    const tree = await this.#pinnedTree()
-    const mutations: PersistedMutation[] = []
+    return await this.#mutationsAt(await this.#pinnedTree(), segments)
+  }
+
+  async #mutationsAt(
+    tree: PinnedTree | null,
+    segments: readonly SegmentId[],
+  ): Promise<readonly PersistedMutation[]> {
+    // Segments resolve to blob IDs in the pinned tree, so a concurrent ref update
+    // cannot change which objects replay reads. As in the per-segment reader, the
+    // first failure in request order wins: the available prefix up to the first
+    // missing entry is read and decoded, and the missing segment is reported only
+    // if that prefix succeeded. A missing first segment starts no Git process.
+    const blobs: string[] = []
+    let missing: SegmentId | undefined
     for (const segment of segments) {
-      const payload = await this.#readNullable(tree, `${this.#prefix}/log/${segment}.json`)
-      if (payload === null) {
-        throw new GitDbStorageError(`missing native Git plaintext mutation segment ${segment}`)
+      const blob = tree?.blobs.get(`${this.#prefix}/log/${segment}.json`)
+      if (blob === undefined) {
+        missing = segment
+        break
       }
-      mutations.push(parsePlaintextMutation(payload))
+      blobs.push(blob)
+    }
+    const localFirst = this.#mode === "localFirst"
+    let mutations: PersistedMutation[]
+    try {
+      mutations = await readGitBlobs(
+        blobs,
+        (content, id) => {
+          try {
+            return parsePlaintextMutation(content.toString("utf8"))
+          } catch (error: unknown) {
+            throw localFirst
+              ? this.#corrupt(tree, `its journal blob ${id} is malformed`, error)
+              : error
+          }
+        },
+        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
+      )
+    } catch (error: unknown) {
+      if (localFirst && isMissingObject(error)) {
+        throw this.#corrupt(tree, "a journal object is missing from the cache", error)
+      }
+      throw error
+    }
+    if (missing !== undefined) {
+      if (localFirst) {
+        throw this.#corrupt(tree, `its manifest lists missing journal segment ${missing}`)
+      }
+      throw new GitDbStorageError(`missing native Git plaintext mutation segment ${missing}`)
     }
     return mutations
   }
 
   async readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null> {
-    const tree = await this.#pinnedTree()
+    return await this.#visibleSnapshotAt(await this.#pinnedTree())
+  }
+
+  async #visibleSnapshotAt(tree: PinnedTree | null): Promise<VisibleDatabaseSnapshot | null> {
     return await readGitHubVisibleSnapshot({
       prefix: this.#prefix,
       readNullable: (path) => this.#readNullable(tree, path),
@@ -177,41 +509,53 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     })
   }
 
+  /**
+   * In `localFirst` mode a manifest identical to the committed one is not
+   * committed again, so reopening an unchanged database (which rewrites an
+   * empty manifest) leaves the local committed ref where it was.
+   */
   async writeManifest(manifest: GitDbManifest): Promise<void> {
-    await this.#publish(async () => ({
-      entries: [this.#entry("manifest.json", manifest)],
-      message: "gitdb sync plaintext manifest",
-    }))
+    await this.#publish(async (base) => {
+      const entry = this.#entry("manifest.json", manifest)
+      if (this.#mode === "localFirst") {
+        const committed = await this.#readNullable(base, entry.path)
+        if (committed !== null && sameManifest(committed, entry.content)) {
+          return { entries: [], message: "" }
+        }
+      }
+      return { entries: [entry], message: `gitdb ${this.#messageMode()} plaintext manifest` }
+    })
   }
 
   async appendMutation(mutation: PersistedMutation): Promise<SegmentId> {
     const id = segmentIdForSequence(mutation.sequence)
     await this.#publish(async () => ({
       entries: [this.#entry(`log/${id}.json`, mutation)],
-      message: "gitdb sync plaintext segment",
+      message: `gitdb ${this.#messageMode()} plaintext segment`,
     }))
     return id
   }
 
   /**
-   * Publishes the batch's journal segments and manifest in one commit. With
-   * `compareAndSwap`, the manifest sequence is compared at the same ref commit
-   * the candidate is built on, and the push is conditioned on that commit.
+   * Commits the batch's journal segments and manifest (and, in `localFirst`
+   * mode, its due visible snapshot) in one commit. With `compareAndSwap`, the
+   * manifest sequence is compared at the same commit the candidate is built
+   * on, and the ref update is conditioned on that commit.
    */
   async commitBatch(batch: GitDbCommitBatch): Promise<GitDbCommitResult> {
+    if (batch.visibleSnapshot !== undefined && this.#mode !== "localFirst") {
+      throw new GitDbStorageError(
+        "native Git sync publication writes visible snapshots in a separate commit",
+      )
+    }
     const segments = batch.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
     await this.#publish(async (base) => {
       if (batch.compareAndSwap !== undefined) {
         await this.#assertManifestSequence(base, batch.compareAndSwap.expectedSequence)
       }
       return {
-        entries: [
-          ...batch.mutations.map((mutation, index) =>
-            this.#entry(`log/${segments[index]}.json`, mutation),
-          ),
-          this.#entry("manifest.json", batch.manifest),
-        ],
-        message: `gitdb sync plaintext batch ${batch.manifest.sequence}`,
+        entries: this.#batchEntries(batch, segments),
+        message: `gitdb ${this.#messageMode()} plaintext batch ${batch.manifest.sequence}`,
       }
     })
     return { manifest: batch.manifest, segments }
@@ -220,8 +564,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   async writeVisibleSnapshot(snapshot: VisibleDatabaseSnapshot): Promise<void> {
     await this.#publish(async () => ({
       entries: githubVisibleSnapshotEntries(this.#prefix, snapshot, this.#pageSizeBytes),
-      message: `gitdb sync plaintext snapshot ${snapshot.sequence ?? "latest"}`,
+      message: `gitdb ${this.#messageMode()} plaintext snapshot ${snapshot.sequence ?? "latest"}`,
     }))
+  }
+
+  /**
+   * Candidate tree entries for a batch: journal segments, the manifest, and
+   * the visible snapshot when one is due. Independent of how the candidate is
+   * then published, so every publication mode stages the same layout.
+   */
+  #batchEntries(
+    batch: GitDbCommitBatch,
+    segments: readonly SegmentId[],
+  ): readonly NativeGitTreeEntry[] {
+    return [
+      ...batch.mutations.map((mutation, index) =>
+        this.#entry(`log/${segments[index]}.json`, mutation),
+      ),
+      this.#entry("manifest.json", batch.manifest),
+      ...(batch.visibleSnapshot === undefined
+        ? []
+        : githubVisibleSnapshotEntries(this.#prefix, batch.visibleSnapshot, this.#pageSizeBytes)),
+    ]
+  }
+
+  #messageMode(): string {
+    return this.#mode === "localFirst" ? "local" : "sync"
   }
 
   #entry(path: string, value: unknown): NativeGitTreeEntry {
@@ -230,11 +598,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   /**
    * Serializes publications from this store instance. The base is the pinned
-   * commit (fetched only if this store has not read the ref yet). Once the push
-   * is confirmed the pinned tree advances to the published commit, and local
-   * tracking-ref bookkeeping afterwards cannot fail the publication. On any
-   * failure before or during the push it stays on the base, so later
+   * commit (loaded only if this store has not read the ref yet). Once the ref
+   * update is confirmed the pinned tree advances to the new commit; on any
+   * failure before or during it the pinned tree stays on the base, so later
    * publications remain conditioned on that ref state.
+   *
+   * `sync` confirms by a leased push to the remote; tracking-ref bookkeeping
+   * afterwards cannot fail the publication. `localFirst` confirms by a durable
+   * compare-and-swap of the local committed ref and never touches the network.
    */
   async #publish(
     prepare: (base: PinnedTree | null) => Promise<{
@@ -243,25 +614,51 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }>,
   ): Promise<void> {
     const run = async () => {
+      this.#assertNotRetired()
       const base = await this.#pinnedTree()
       const { entries, message } = await prepare(base)
       if (entries.length === 0) {
         return
       }
-      const commit = await writeCandidateCommit(this.#gitRunner(), {
+      const git =
+        this.#mode === "localFirst" ? this.#gitRunner(LOCAL_WRITE_CONFIG) : this.#gitRunner()
+      const commit = await writeCandidateCommit(git, {
         base: base?.commit ?? null,
         entries,
         env: this.#commitEnv,
         message,
       })
-      // The next readable tree is prepared before the push, so a confirmed push
-      // can advance in-memory state without any further fallible step.
+      // The next readable tree is prepared before the ref update, so a confirmed
+      // update can advance in-memory state without any further fallible step.
       const next = await this.#listTree(commit)
-      await pushWithLease(this.#gitRunner(), {
-        branch: this.#branch,
-        commit,
-        expected: base?.commit ?? null,
-        remote: this.#remote,
+      if (this.#mode === "localFirst") {
+        // A new local database (initialized, never bootstrapped) is created only
+        // while no upstream revision is recorded, so it can never pair with a
+        // revision another handle fetched from the remote meanwhile.
+        try {
+          await advanceLocalRef(git, {
+            absent: this.#upstreamRef(),
+            commit,
+            expected: base?.commit ?? null,
+            ref: this.#localRef(),
+          })
+        } catch (error: unknown) {
+          // An adoption by this store moved the ref between the check above and here.
+          this.#assertNotRetired(error)
+          throw error
+        }
+        this.#pinned = next
+        // Acknowledged. Background publication is only signalled, never awaited.
+        this.#synchronizer?.committed()
+        return
+      }
+      await this.#whileLocalRefPublished(base, async () => {
+        await pushWithLease(git, {
+          branch: this.#branch,
+          commit,
+          expected: base?.commit ?? null,
+          remote: this.#remote,
+        })
       })
       this.#pinned = next
       await this.#recordPublished(commit)
@@ -269,6 +666,72 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const queued = this.#publications.then(run, run)
     this.#publications = queued.catch(() => undefined)
     await queued
+  }
+
+  /**
+   * The same-cache mode boundary for synchronous publication. A push is only
+   * allowed while every local-first commit on this remote and branch is in the
+   * history it builds on, and the local committed ref stays locked (verified,
+   * never changed) until the push has finished. A local-first handle therefore
+   * cannot commit on the same cache between this check and the push: its ref
+   * update finds the lock held and is rejected immediately. The push runs only
+   * under a successfully prepared ref transaction; any failure to prepare one
+   * rejects the publication before anything is pushed.
+   */
+  async #whileLocalRefPublished(
+    base: PinnedTree | null,
+    publish: () => Promise<void>,
+  ): Promise<void> {
+    const ref = this.#localRef()
+    const local = await this.#readLocalStateRef(ref)
+    if (local !== null && (base === null || !(await this.#isAncestor(local, base.commit)))) {
+      throw this.#unpublishedLocalCommits()
+    }
+    await this.#assertNoPublicationAttempt()
+    let lock: RefLock
+    try {
+      lock = await lockRefAt(this.#gitRunnerProcess(REF_LOCK_CONFIG), { expected: local, ref })
+    } catch (error: unknown) {
+      if (error instanceof NativeGitLocalRefConflictError) {
+        throw new NativeGitModeConflictError(
+          `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
+          { cause: error },
+        )
+      }
+      // Without a prepared ref transaction nothing stops a local-first commit
+      // between the check above and the push, so the publication fails closed.
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new GitDbStorageError(
+        `native Git sync publication was rejected because ${ref} could not be locked on cache ${this.#cacheDir}; nothing was published: ${detail}`,
+        { cause: error },
+      )
+    }
+    try {
+      await publish()
+    } finally {
+      // Releasing only aborts a transaction that changes nothing; it never
+      // turns a confirmed push into a failed acknowledgement.
+      await lock.release().catch(() => undefined)
+    }
+  }
+
+  /**
+   * An unresolved local-first publication attempt must be settled in
+   * local-first mode, whose reconciliation checks the recorded candidate and
+   * expected upstream; sync publication never clears or bypasses it.
+   */
+  async #assertNoPublicationAttempt(): Promise<void> {
+    if ((await this.#readLocalStateRef(this.#syncRefs.inFlight)) !== null) {
+      throw new NativeGitModeConflictError(
+        `native Git cache ${this.#cacheDir} holds an unresolved local-first publication attempt on ${this.#branch} in ${this.#syncRefs.inFlight}; reopen it with publication "localFirst" to settle it`,
+      )
+    }
+  }
+
+  #unpublishedLocalCommits(): NativeGitModeConflictError {
+    return new NativeGitModeConflictError(
+      `native Git cache ${this.#cacheDir} holds local-first commits on ${this.#branch} that are not published upstream; reopen it with publication "localFirst"`,
+    )
   }
 
   /**
@@ -300,14 +763,428 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async #pinnedTree(): Promise<PinnedTree | null> {
-    return this.#pinned === undefined ? await this.#sync() : this.#pinned
+    return this.#pinned === undefined ? await this.#load() : this.#pinned
   }
 
-  async #sync(): Promise<PinnedTree | null> {
+  async #load(): Promise<PinnedTree | null> {
     await this.#ensureCache()
-    const commit = await this.#fetch()
-    this.#pinned = commit === null ? null : await this.#listTree(commit)
-    return this.#pinned
+    if (this.#mode !== "localFirst") {
+      const commit = await this.#syncTip()
+      this.#pinned = commit === null ? null : await this.#listTree(commit)
+      return this.#pinned
+    }
+    this.#assertNotRetired()
+    const commit = await this.#localTip()
+    let tree: PinnedTree | null = null
+    if (commit !== null) {
+      try {
+        tree = await this.#listTree(commit)
+      } catch (error: unknown) {
+        throw new NativeGitLocalStateCorruptError(
+          `native Git local committed state ${this.#localRef()} at ${commit} is unreadable: its tree cannot be listed`,
+          { cause: error },
+        )
+      }
+    }
+    this.#pinned = tree
+    this.#synchronizer?.resume()
+    return tree
+  }
+
+  #assertNotRetired(cause?: unknown): void {
+    if (this.#retired === undefined) {
+      return
+    }
+    throw new NativeGitReopenRequiredError(
+      `native Git store for ${this.#branch} adopted upstream revision ${this.#retired.to} (local tip was ${this.#retired.from ?? "(none)"}) through sync(); open a new store and database to continue from it`,
+      cause === undefined ? undefined : { cause },
+    )
+  }
+
+  /** Local and network operations of the synchronizer, bound to this cache, remote and branch. */
+  #synchronizerHost() {
+    return {
+      adopt: async (input: {
+        readonly local: string | null
+        readonly remote: string
+        readonly upstream: string | null
+      }) => await this.#adopt(input),
+      adopted: (from: string | null, to: string) => {
+        this.#retired = { from, to }
+        // Nothing remains to publish from this store; no further background work.
+        this.#synchronizer?.halt()
+      },
+      fetchRemote: async <T>(inspect: (remote: string | null) => Promise<T>) =>
+        await this.#fetchPrivately(inspect),
+      isAncestor: async (commit: string, descendant: string) =>
+        await this.#isAncestor(commit, descendant),
+      key: async () => `${await this.#cacheIdentity()}\0${this.#remoteKey}\0${this.#branch}`,
+      push: async (attempt: {
+        readonly candidate: string
+        readonly expectedUpstream: string | null
+      }) => {
+        await this.#ensureCache()
+        await pushWithLease(this.#gitRunner(), {
+          branch: this.#branch,
+          commit: attempt.candidate,
+          expected: attempt.expectedUpstream,
+          remote: this.#remote,
+        })
+      },
+      readLocal: async () => {
+        await this.#ensureCache()
+        return await this.#readLocalStateRef(this.#localRef())
+      },
+      readUpstream: async () => {
+        await this.#ensureCache()
+        return await this.#readLocalStateRef(this.#upstreamRef())
+      },
+      syncState: this.#syncState,
+      validate: async (remote: string, upstream: string | null) =>
+        await this.#validateFetched(remote, upstream),
+    }
+  }
+
+  /**
+   * The physical identity of the cache directory (device and inode), so
+   * handles that reach one cache through different paths (symlinks, case or
+   * `..` variants) share one cycle lock while separate caches never do.
+   */
+  async #cacheIdentity(): Promise<string> {
+    await this.#ensureCache()
+    const info = await stat(this.#cacheDir, { bigint: true })
+    return `${info.dev}:${info.ino}`
+  }
+
+  /**
+   * Checks, without writing anything, that the fetched remote revision is a
+   * GitDB revision an ordinary reopen can use: its tree lists, its manifest
+   * parses (and is present when the confirmed upstream had one), and the
+   * engine hydrates it exactly as `GitDb.open` would, from its current
+   * visible snapshot or, when that is stale or absent, by replaying its
+   * journal. The hydration runs on a read-only view of that commit; any write
+   * it would attempt is refused.
+   */
+  async #validateFetched(remote: string, upstream: string | null): Promise<Error | null> {
+    try {
+      let tree: PinnedTree
+      try {
+        tree = { ...(await this.#listTree(remote)), fetched: true }
+      } catch (error: unknown) {
+        return this.#invalidRemote(remote, "its tree cannot be listed", error)
+      }
+      const manifest = await this.#manifestAt(tree)
+      if (manifest === null) {
+        const established =
+          upstream !== null &&
+          (await this.#listTree(upstream)).blobs.has(`${this.#prefix}/manifest.json`)
+        if (established) {
+          return this.#invalidRemote(
+            remote,
+            `it has no ${this.#prefix}/manifest.json, but the confirmed upstream ${upstream} has one`,
+          )
+        }
+        return null
+      }
+      const refuse = async (): Promise<never> => {
+        throw new GitDbStorageError("validation of a fetched revision never writes")
+      }
+      const view: GitDbStore = {
+        appendMutation: refuse,
+        readManifest: async () => manifest,
+        readMutations: async (segments) => await this.#mutationsAt(tree, segments),
+        readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
+        writeManifest: refuse,
+      }
+      await GitDbEngine.validateCommittedState(view, manifest)
+      return null
+    } catch (error: unknown) {
+      return error instanceof NativeGitRemoteStateInvalidError
+        ? error
+        : this.#invalidRemote(remote, "it cannot be opened as a database", error)
+    }
+  }
+
+  #invalidRemote(
+    commit: string,
+    reason: string,
+    cause?: unknown,
+  ): NativeGitRemoteStateInvalidError {
+    const detail =
+      cause instanceof Error && !(cause instanceof NativeGitRemoteStateInvalidError)
+        ? ` (${cause.message})`
+        : ""
+    return new NativeGitRemoteStateInvalidError(
+      `native Git fetched remote revision ${commit} of ${this.#branch} is not a usable GitDB revision: ${reason}${detail}`,
+      cause === undefined ? undefined : { cause },
+    )
+  }
+
+  /**
+   * Fetches the remote branch into a staging ref private to this call (never
+   * into the confirmed upstream ref), hands the fetched revision to `inspect`
+   * while the staging ref keeps it reachable, and deletes the staging ref.
+   */
+  async #fetchPrivately<T>(inspect: (remote: string | null) => Promise<T>): Promise<T> {
+    await this.#ensureCache()
+    const staging = await this.#stagingRef("fetch")
+    try {
+      return await inspect(await this.#fetch(staging))
+    } finally {
+      await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", staging], {
+        gitBinary: this.#gitBinary,
+      }).catch(() => undefined)
+    }
+  }
+
+  /**
+   * Installs a fetched remote revision in two compare-and-swap ref
+   * transactions that each write one ref:
+   *
+   * 1. Move the local committed ref from the inspected tip to `remote`, only
+   *    while the confirmed upstream still holds the inspected value and no
+   *    publication attempt is recorded. A local commit that landed since the
+   *    inspection makes this fail, and nothing is changed.
+   * 2. Record `remote` as the confirmed upstream.
+   *
+   * Between the two the local tip contains the confirmed upstream, as after
+   * any local commit: the adopted commits are then reported as pending, and
+   * publishing them finds the remote already at `remote` and confirms.
+   */
+  async #adopt(input: {
+    readonly local: string | null
+    readonly remote: string
+    readonly upstream: string | null
+  }): Promise<NativeGitAdoption> {
+    const zero = "0".repeat(input.remote.length)
+    const git = this.#gitRunner(LOCAL_WRITE_CONFIG)
+    const moved = await updateRefsAtomically(git, [
+      `update ${this.#localRef()} ${input.remote} ${input.local ?? zero}`,
+      `verify ${this.#upstreamRef()} ${input.upstream ?? zero}`,
+      `verify ${this.#syncRefs.inFlight} ${zero}`,
+    ])
+    if (moved.exitCode !== 0) {
+      const local = await this.#readLocalStateRef(this.#localRef())
+      if (local !== input.local || isRefLockContention(moved.stderr)) {
+        return { status: "localMoved" }
+      }
+      if (isRefValueMismatch(moved.stderr)) {
+        return { status: "stateMoved" }
+      }
+      throw new GitDbStorageError(
+        `native Git could not adopt ${input.remote} into ${this.#localRef()}: ${moved.stderr.trim()}`,
+      )
+    }
+    const recorded = await updateRefsAtomically(git, [
+      `update ${this.#upstreamRef()} ${input.remote} ${input.upstream ?? zero}`,
+    ])
+    return { status: "adopted", upstreamRecorded: recorded.exitCode === 0 }
+  }
+
+  #corrupt(tree: PinnedTree | null, reason: string, cause?: unknown): Error {
+    if (tree?.fetched === true) {
+      return this.#invalidRemote(tree.commit, reason, cause)
+    }
+    return new NativeGitLocalStateCorruptError(
+      `native Git local committed state ${this.#localRef()} at ${tree?.commit ?? "(none)"} is unreadable: ${reason}`,
+      cause === undefined ? undefined : { cause },
+    )
+  }
+
+  /**
+   * Fetches the remote ref. Before the first sync read of an instance, refuses
+   * a cache whose local committed ref holds commits that are not in the
+   * confirmed upstream history, and retires a local ref that holds none, so
+   * switching a cache back to sync publication never strands local work.
+   */
+  async #syncTip(): Promise<string | null> {
+    // A broken local committed ref is reported before any fetch, which Git may
+    // refuse in a repository with a broken ref.
+    const local = this.#modeChecked ? null : await this.#readLocalStateRef(this.#localRef())
+    const upstream = await this.#fetch()
+    if (this.#modeChecked) {
+      return upstream
+    }
+    await this.#assertNoPublicationAttempt()
+    if (local !== null) {
+      if (upstream === null || !(await this.#isAncestor(local, upstream))) {
+        throw this.#unpublishedLocalCommits()
+      }
+      await this.#git(["update-ref", "-d", this.#localRef(), local])
+    }
+    this.#modeChecked = true
+    return upstream
+  }
+
+  /**
+   * The local committed tip, read without network access whenever it exists,
+   * so unpublished local commits always win over the upstream revision. A
+   * broken or dangling local ref is reported as corrupt and never replaced.
+   * Without a local tip, `bootstrap` decides: `none` fails, `initialize` starts
+   * an empty database offline, and `remote` fetches once and creates the local
+   * ref at the confirmed upstream revision only if it is still absent, so a
+   * concurrent handle's first commit is never replaced.
+   */
+  async #localTip(): Promise<string | null> {
+    const local = await this.#readLocalStateRef(this.#localRef())
+    if (local !== null) {
+      return local
+    }
+    switch (this.#bootstrap) {
+      case "none":
+        throw this.#missing(
+          "noLocalState",
+          'open it with bootstrap: "remote" to start from the remote branch, or bootstrap: "initialize" to start a new local database',
+        )
+      case "initialize": {
+        const recorded = await this.#readLocalStateRef(this.#upstreamRef())
+        if (recorded !== null) {
+          throw this.#missing(
+            "upstreamRecorded",
+            `the cache records upstream revision ${recorded} for this remote and branch, so a new local database would diverge from it; open it with bootstrap: "remote" instead`,
+          )
+        }
+        return null
+      }
+      case "remote":
+        return await this.#bootstrapFromRemote()
+      default:
+        return assertNever(this.#bootstrap)
+    }
+  }
+
+  /**
+   * Fetches the remote branch into a staging ref private to this attempt, then
+   * installs it in two compare-and-swap ref transactions that each write one
+   * ref, so no interruption or race leaves an inconsistent authority:
+   *
+   * 1. Record the upstream revision, only while the local committed ref is
+   *    still absent and the upstream ref still holds the value read before.
+   * 2. Create the local committed ref at the same revision, only while it is
+   *    still absent and the upstream ref still holds that revision.
+   *
+   * Between the two, the cache records an upstream revision without local
+   * state: reopening with `bootstrap: "remote"` completes the bootstrap, and
+   * local initialization is refused. A handle that loses either step (another
+   * bootstrap or a local initialization on this cache won) writes nothing more
+   * and opens the winner's local state; neither the fetch nor an absent remote
+   * branch ever changes the confirmed upstream revision of a winning handle.
+   */
+  async #bootstrapFromRemote(): Promise<string> {
+    const staging = await this.#stagingRef("bootstrap")
+    try {
+      let fetched: string | null
+      try {
+        fetched = await this.#fetch(staging)
+      } catch (error: unknown) {
+        throw this.#missing(
+          "remoteUnavailable",
+          `bootstrapping from the remote failed: ${error instanceof Error ? error.message : String(error)}`,
+          error,
+        )
+      }
+      if (fetched === null) {
+        const winner = await this.#readLocalStateRef(this.#localRef())
+        if (winner !== null) {
+          return winner
+        }
+        throw this.#missing(
+          "remoteBranchAbsent",
+          `the remote has no branch ${this.#branch} to bootstrap from; open it with bootstrap: "initialize" to start a new local database`,
+        )
+      }
+      return await this.#installBootstrap(fetched)
+    } finally {
+      await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", staging], {
+        gitBinary: this.#gitBinary,
+      }).catch(() => undefined)
+    }
+  }
+
+  async #installBootstrap(commit: string): Promise<string> {
+    const local = this.#localRef()
+    const upstreamRef = this.#upstreamRef()
+    const zero = "0".repeat(commit.length)
+    const git = this.#gitRunner(LOCAL_WRITE_CONFIG)
+    const recorded = await this.#readLocalStateRef(upstreamRef)
+    const steps = [
+      [`update ${upstreamRef} ${commit} ${recorded ?? zero}`, `verify ${local} ${zero}`],
+      [`update ${local} ${commit} ${zero}`, `verify ${upstreamRef} ${commit}`],
+    ]
+    for (const step of steps) {
+      const result = await updateRefsAtomically(git, step)
+      if (result.exitCode === 0) {
+        continue
+      }
+      const winner = await this.#readLocalStateRef(local)
+      if (winner !== null) {
+        return winner
+      }
+      if (isRefLockContention(result.stderr) || isRefValueMismatch(result.stderr)) {
+        throw new NativeGitLocalRefConflictError(
+          `native Git could not create ${local} because another writer on this cache is updating it or its upstream revision (for example a concurrent bootstrap or a synchronous publication in progress); reopen the database: ${result.stderr.trim()}`,
+        )
+      }
+      throw new GitDbStorageError(
+        `native Git could not create the local committed ref for ${this.#branch}: ${result.stderr.trim()}`,
+      )
+    }
+    return commit
+  }
+
+  /**
+   * A new staging ref for one bootstrap or synchronization fetch, beside the
+   * local committed ref: `refs/gitdb/local/<remote key>/<kind>/<time>-<nonce>/<branch>`.
+   * Each attempt deletes its own; staging refs older than a day, left by an
+   * interrupted process, are removed first (compare-and-swap, best effort).
+   */
+  async #stagingRef(kind: "bootstrap" | "fetch"): Promise<string> {
+    const namespace = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/${kind}/`
+    const listed = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "for-each-ref", "--format=%(objectname) %(refname)", namespace],
+      { gitBinary: this.#gitBinary },
+    )
+    const now = Date.now()
+    for (const line of listed.exitCode === 0 ? listed.stdout.toString("utf8").split("\n") : []) {
+      const [oid, ref] = line.split(" ")
+      const created = Number.parseInt(ref?.slice(namespace.length) ?? "", 10)
+      if (oid !== undefined && ref !== undefined && now - created > STAGING_REF_STALE_MS) {
+        await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", ref, oid], {
+          gitBinary: this.#gitBinary,
+        }).catch(() => undefined)
+      }
+    }
+    return `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#branch}`
+  }
+
+  #missing(
+    reason: NativeGitLocalStateMissingReason,
+    detail: string,
+    cause?: unknown,
+  ): NativeGitLocalStateMissingError {
+    return new NativeGitLocalStateMissingError(
+      `native Git cache ${this.#cacheDir} has no local committed state ${this.#localRef()}: ${detail}`,
+      reason,
+      cause === undefined ? undefined : { cause },
+    )
+  }
+
+  /** Reads a local-first ref strictly: absent is `null`, broken or dangling is corrupt. */
+  async #readLocalStateRef(ref: string): Promise<string | null> {
+    return await readCommitRef(this.#gitRunner(), ref)
+  }
+
+  async #isAncestor(commit: string, descendant: string): Promise<boolean> {
+    const result = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "merge-base", "--is-ancestor", commit, descendant],
+      { gitBinary: this.#gitBinary },
+    )
+    if (result.exitCode > 1) {
+      throw new GitDbStorageError(
+        `native Git could not compare ${commit} with ${descendant}: ${result.stderr.trim()}`,
+      )
+    }
+    return result.exitCode === 0
   }
 
   async #ensureCache(): Promise<void> {
@@ -333,24 +1210,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
   }
 
-  async #fetch(): Promise<string | null> {
+  /**
+   * Fetches the remote branch into `destination` (by default the upstream ref,
+   * as in Phase 1 sync reads) and returns the fetched commit, or `null` when
+   * the remote has no such branch.
+   */
+  async #fetch(destination: string = this.#upstreamRef()): Promise<string | null> {
     if (this.#fetches === null) {
-      await this.#fetchRef()
-      return await this.#resolveTrackingRef()
+      await this.#fetchRef(destination)
+      return await this.#resolveRef(destination)
     }
-    return await this.#fetchWithDiagnostics(this.#fetches)
+    return await this.#fetchWithDiagnostics(this.#fetches, destination)
   }
 
-  async #fetchWithDiagnostics(fetches: NativeGitFetchEvidence[]): Promise<string | null> {
-    const previousCommit = await this.#resolveTrackingRef()
+  async #fetchWithDiagnostics(
+    fetches: NativeGitFetchEvidence[],
+    destination: string,
+  ): Promise<string | null> {
+    const previousCommit = await this.#resolveRef(this.#upstreamRef())
     const cachedObjectsBefore = await this.#countCachedObjects()
     const traceDir = await mkdtemp(join(tmpdir(), "gitdb-native-fetch-"))
     const packTrace = join(traceDir, "received.pack")
     try {
       // Git copies the pack exactly as received from the transport into this file.
-      await this.#fetchRef({ GIT_TRACE_PACKFILE: packTrace })
+      await this.#fetchRef(destination, { GIT_TRACE_PACKFILE: packTrace })
       const received = await receivedPackStats(packTrace)
-      const commit = await this.#resolveTrackingRef()
+      const commit = await this.#resolveRef(destination)
       fetches.push({
         cachedObjectsAfter: await this.#countCachedObjects(),
         cachedObjectsBefore,
@@ -365,7 +1250,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
   }
 
-  async #fetchRef(env: NodeJS.ProcessEnv = {}): Promise<void> {
+  async #fetchRef(destination: string, env: NodeJS.ProcessEnv = {}): Promise<void> {
     const result = await runGitAllowFailure(
       [
         "--git-dir",
@@ -373,10 +1258,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         "fetch",
         "--no-tags",
         "--no-write-fetch-head",
+        // A local-first cache is authoritative storage: Git's detached auto
+        // maintenance would keep repacking it (and taking ref locks a local
+        // commit never waits for) after the fetch returned. Its maintenance is
+        // explicit (`cleanNativeGitCache`). Sync caches keep Phase 1 behavior.
+        ...(this.#mode === "localFirst" ? ["--no-auto-maintenance"] : []),
         "--quiet",
         "--",
         this.#remote,
-        `+refs/heads/${this.#branch}:${this.#trackingRef()}`,
+        `+refs/heads/${this.#branch}:${destination}`,
       ],
       { env, gitBinary: this.#gitBinary },
     )
@@ -386,7 +1276,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
         )
       }
-      await this.#git(["update-ref", "-d", this.#trackingRef()])
+      await this.#git(["update-ref", "-d", destination])
     }
   }
 
@@ -410,17 +1300,38 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return { blobs, commit }
   }
 
+  /**
+   * Reads a file of the pinned tree. In `localFirst` mode a file the tree lists
+   * whose object cannot be read from the cache (missing, or not a blob) is
+   * reported as corrupt local committed state; sync reads are unchanged.
+   */
   async #readNullable(tree: PinnedTree | null, path: string): Promise<string | null> {
     const blob = tree?.blobs.get(path)
     if (blob === undefined) {
       return null
     }
-    return (await this.#git(["cat-file", "blob", blob])).stdout.toString("utf8")
+    if (this.#mode !== "localFirst") {
+      return (await this.#git(["cat-file", "blob", blob])).stdout.toString("utf8")
+    }
+    const result = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "cat-file", "blob", blob],
+      { gitBinary: this.#gitBinary },
+    )
+    if (result.exitCode !== 0) {
+      throw this.#corrupt(
+        tree,
+        `its ${path} object ${blob} cannot be read from the cache`,
+        new GitDbStorageError(
+          `git cat-file failed with exit code ${result.exitCode}: ${result.stderr.trim()}`,
+        ),
+      )
+    }
+    return result.stdout.toString("utf8")
   }
 
-  async #resolveTrackingRef(): Promise<string | null> {
+  async #resolveRef(ref: string): Promise<string | null> {
     const result = await runGitAllowFailure(
-      ["--git-dir", this.#cacheDir, "rev-parse", "--verify", "--quiet", this.#trackingRef()],
+      ["--git-dir", this.#cacheDir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`],
       { gitBinary: this.#gitBinary },
     )
     return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
@@ -442,12 +1353,30 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return `${TRACKING_REF_NAMESPACE}/${this.#branch}`
   }
 
-  #gitRunner() {
+  #localRef(): string {
+    return this.localCommittedRef
+  }
+
+  /**
+   * Where fetches record the confirmed upstream revision. Sync publication
+   * keeps the Phase 1 tracking ref. Local-first keeps it beside the local
+   * committed ref, scoped to the same remote, so a fetch of another remote
+   * through a shared cache never changes what this database was seeded from.
+   */
+  #upstreamRef(): string {
+    return this.#mode === "localFirst" ? this.#syncRefs.upstream : this.#trackingRef()
+  }
+
+  #gitRunnerProcess(config: readonly string[]) {
+    return { args: [...config, "--git-dir", this.#cacheDir], gitBinary: this.#gitBinary }
+  }
+
+  #gitRunner(config: readonly string[] = []) {
     return async (
       args: readonly string[],
       options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
     ) =>
-      await runGitAllowFailure(["--git-dir", this.#cacheDir, ...args], {
+      await runGitAllowFailure([...config, "--git-dir", this.#cacheDir, ...args], {
         ...options,
         gitBinary: this.#gitBinary,
       })
@@ -515,6 +1444,55 @@ async function receivedPackStats(
   } finally {
     await file.close()
   }
+}
+
+function validateBootstrap(
+  bootstrap: string,
+  mode: NativeGitPublicationMode,
+): NativeGitLocalBootstrap {
+  if (bootstrap !== "none" && bootstrap !== "remote" && bootstrap !== "initialize") {
+    throw new ConfigError(
+      `native Git bootstrap must be "none", "remote" or "initialize", got ${JSON.stringify(bootstrap)}`,
+    )
+  }
+  if (mode === "sync" && bootstrap !== "none") {
+    throw new ConfigError(
+      `native Git bootstrap ${JSON.stringify(bootstrap)} applies only to publication "localFirst"; sync publication always reads the remote`,
+    )
+  }
+  return bootstrap
+}
+
+function sameManifest(a: string, b: string): boolean {
+  try {
+    return (
+      stringifyPlaintext(parsePlaintextManifest(a)) ===
+      stringifyPlaintext(parsePlaintextManifest(b))
+    )
+  } catch {
+    return false
+  }
+}
+
+function isMissingObject(error: unknown): boolean {
+  return (
+    error instanceof GitDbStorageError &&
+    !(error instanceof NativeGitLocalStateCorruptError) &&
+    /^Git object \S+ is (missing|ambiguous|a \w+, not a blob)/.test(error.message)
+  )
+}
+
+function assertNever(value: never): never {
+  throw new GitDbStorageError(`unexpected native Git bootstrap ${String(value)}`)
+}
+
+function validatePublicationMode(mode: string): NativeGitPublicationMode {
+  if (mode !== "sync" && mode !== "localFirst") {
+    throw new ConfigError(
+      `native Git publication must be "sync" or "localFirst", got ${JSON.stringify(mode)}`,
+    )
+  }
+  return mode
 }
 
 function identityEnv(identity: NativeGitIdentity | undefined): NodeJS.ProcessEnv {

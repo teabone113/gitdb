@@ -28,6 +28,11 @@ export interface GitDbStoreV2 extends GitDbStore {
 
 export type GitDbStoreCapabilities = {
   readonly atomicLocal: boolean
+  /**
+   * The store commits `GitDbCommitBatch.visibleSnapshot` in the same atomic
+   * revision as the batch's journal segments and manifest. Absent means false.
+   */
+  readonly atomicVisibleSnapshots?: boolean
   readonly compaction: boolean
   readonly encrypted: boolean
   readonly locks: boolean
@@ -45,6 +50,12 @@ export type GitDbCommitBatch = {
   readonly compareAndSwap?: Pick<ManifestCompareAndSwap, "expectedSequence">
   readonly manifest: GitDbManifest
   readonly mutations: readonly PersistedMutation[]
+  /**
+   * A due visible snapshot of the state after `mutations`, at the batch
+   * manifest's sequence. Only passed to stores advertising
+   * `capabilities.atomicVisibleSnapshots`.
+   */
+  readonly visibleSnapshot?: VisibleDatabaseSnapshot
 }
 
 export type GitDbCommitResult = {
@@ -135,6 +146,9 @@ export async function commitBatchWithV1Store(
   store: GitDbStore,
   batch: GitDbCommitBatch,
 ): Promise<GitDbCommitResult> {
+  if (batch.visibleSnapshot !== undefined) {
+    throw new GitDbStorageError("store cannot commit a visible snapshot atomically with a batch")
+  }
   await assertManifestCompareAndSwap(store, batch.compareAndSwap)
   const segments: SegmentId[] = []
   for (const mutation of batch.mutations) {
