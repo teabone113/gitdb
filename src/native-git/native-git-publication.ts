@@ -361,22 +361,106 @@ export type RefLock = {
 }
 
 /**
+ * How many times `lockRefAt` prepares the lock of an absent ref when every
+ * failure is the recognized transient parent-directory race
+ * (`isAbsentRefDirectoryRace`). Each retry is spent from the same single wait.
+ */
+export const ABSENT_REF_LOCK_ATTEMPTS = 8
+
+/**
+ * Git's files backend creates the parent directories of a loose ref before it
+ * creates `<ref>.lock`, and an aborting transaction on another ref of the same
+ * directory removes those directories again once they are empty. Two lockers
+ * of the same ABSENT ref on one cache can therefore interleave so that one
+ * fails with `Unable to create '<cache>/<ref>.lock': No such file or
+ * directory` or `unable to create directory for <cache>/<ref>`: the lock was
+ * not held by anyone and nothing changed. Only these two messages, for exactly
+ * this ref, are recognized; any other failure is not.
+ */
+export function isAbsentRefDirectoryRace(stderr: string, ref: string): boolean {
+  const lines = stderr
+    .trim()
+    .split("\n")
+    .filter((line) => line !== "")
+  if (lines.length !== 1) {
+    return false
+  }
+  const prefix = `fatal: prepare: cannot lock ref '${ref}': `
+  const line = lines[0] ?? ""
+  if (!line.startsWith(prefix)) {
+    return false
+  }
+  const reason = line.slice(prefix.length)
+  return (
+    (reason.startsWith("Unable to create '") &&
+      reason.endsWith(`/${ref}.lock': No such file or directory`)) ||
+    (reason.startsWith("unable to create directory for ") && reason.endsWith(`/${ref}`))
+  )
+}
+
+/**
  * Locks `ref` without changing it, after verifying it still equals `expected`
  * (`null` = absent), by holding a prepared `git update-ref --stdin`
  * transaction open. Other ref updates of `ref` wait for or fail on the lock
  * until `release`. If this process dies, Git sees stdin close and aborts the
- * transaction, removing the lock. Throws `NativeGitLocalRefConflictError` when
- * another writer holds the lock or the ref moved, and `GitDbStorageError` when
- * Git could not run the transaction at all.
+ * transaction, removing the lock.
+ *
+ * Waits at most `timeoutMs` in total for another holder of the lock (Git's
+ * `core.filesRefLockTimeout`). When an absent ref's prepare fails only because
+ * of the transient parent-directory race (`isAbsentRefDirectoryRace`), the
+ * lock is prepared again, verifying the same `expected` value, at most
+ * `ABSENT_REF_LOCK_ATTEMPTS` times and only within what remains of that one
+ * wait. Throws `NativeGitLocalRefConflictError` when another writer holds the
+ * lock or the ref moved, and `GitDbStorageError` when Git could not run the
+ * transaction at all (including a race that persists past those bounds).
  */
 export async function lockRefAt(
   git: { readonly args: readonly string[]; readonly gitBinary: string },
-  input: { readonly expected: string | null; readonly ref: string },
+  input: { readonly expected: string | null; readonly ref: string; readonly timeoutMs: number },
 ): Promise<RefLock> {
-  const child = spawn(git.gitBinary, [...git.args, "update-ref", "--stdin"], {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    stdio: ["pipe", "pipe", "pipe"],
-  })
+  const deadline = Date.now() + input.timeoutMs
+  for (let attempt = 1; ; attempt += 1) {
+    const remaining = Math.max(0, deadline - Date.now())
+    const result = await prepareRefLock(git, input, remaining)
+    if ("lock" in result) {
+      return result.lock
+    }
+    const { stderr } = result
+    if (isRefLockContention(stderr) || REF_VALUE_MISMATCH.test(stderr)) {
+      throw new NativeGitLocalRefConflictError(
+        `native Git could not lock ${input.ref} at ${input.expected ?? "(absent)"}: ${stderr.trim()}`,
+      )
+    }
+    const transient = input.expected === null && isAbsentRefDirectoryRace(stderr, input.ref)
+    if (transient && attempt < ABSENT_REF_LOCK_ATTEMPTS && Date.now() < deadline) {
+      // A short randomized pause lets the racing transaction finish creating
+      // or removing the directories; it is spent from the same wait.
+      const pause = Math.min(5 * 2 ** (attempt - 1) * (0.5 + Math.random()), 200)
+      await new Promise((resolve) => setTimeout(resolve, Math.min(pause, deadline - Date.now())))
+      continue
+    }
+    throw new GitDbStorageError(
+      transient
+        ? `native Git could not lock ${input.ref}: the transient absent-ref directory race persisted after ${attempt} attempt(s) within ${input.timeoutMs} ms: ${stderr.trim()}`
+        : `native Git could not lock ${input.ref}: ${stderr.trim()}`,
+    )
+  }
+}
+
+/** One prepared `git update-ref --stdin` transaction holding the lock, or Git's refusal. */
+async function prepareRefLock(
+  git: { readonly args: readonly string[]; readonly gitBinary: string },
+  input: { readonly expected: string | null; readonly ref: string },
+  timeoutMs: number,
+): Promise<{ readonly lock: RefLock } | { readonly stderr: string }> {
+  const child = spawn(
+    git.gitBinary,
+    ["-c", `core.filesRefLockTimeout=${timeoutMs}`, ...git.args, "update-ref", "--stdin"],
+    {
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  )
   const stdin = child.stdin
   let stdout = ""
   let stderr = ""
@@ -409,17 +493,14 @@ export async function lockRefAt(
   if (!(await prepared)) {
     stdin.end()
     await exited
-    if (isRefLockContention(stderr) || REF_VALUE_MISMATCH.test(stderr)) {
-      throw new NativeGitLocalRefConflictError(
-        `native Git could not lock ${input.ref} at ${input.expected ?? "(absent)"}: ${stderr.trim()}`,
-      )
-    }
-    throw new GitDbStorageError(`native Git could not lock ${input.ref}: ${stderr.trim()}`)
+    return { stderr }
   }
   return {
-    release: async () => {
-      stdin.end("abort\n")
-      await exited
+    lock: {
+      release: async () => {
+        stdin.end("abort\n")
+        await exited
+      },
     },
   }
 }

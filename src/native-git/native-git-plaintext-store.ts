@@ -177,7 +177,6 @@ const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMet
  * updates, so a brief wait lets a sync write proceed once they finish.
  */
 const REF_LOCK_TIMEOUT_MS = 500
-const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`]
 /**
  * How long a remote-authoritative publication waits for the same lock. Other
  * remote-authoritative publishers sharing the cache hold it for the length of
@@ -185,10 +184,6 @@ const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`
  * remote's typed conflict instead of a local lock failure.
  */
 const AUTHORITATIVE_REF_LOCK_TIMEOUT_MS = 60_000
-const AUTHORITATIVE_REF_LOCK_CONFIG = [
-  "-c",
-  `core.filesRefLockTimeout=${AUTHORITATIVE_REF_LOCK_TIMEOUT_MS}`,
-]
 /**
  * A local-first ref update never waits for a lock held by another writer on
  * this cache (another handle's compare-and-swap, or a synchronous publication
@@ -1939,10 +1934,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const kind = authoritative ? "remoteAuthoritative" : "sync"
     let lock: RefLock
     try {
-      lock = await lockRefAt(
-        this.#gitRunnerProcess(authoritative ? AUTHORITATIVE_REF_LOCK_CONFIG : REF_LOCK_CONFIG),
-        { expected: local, ref },
-      )
+      // One bounded wait covers both another holder of the lock and the
+      // re-acquisitions after a transient absent-ref directory race.
+      lock = await lockRefAt(this.#gitRunnerProcess([]), {
+        expected: local,
+        ref,
+        timeoutMs: authoritative ? AUTHORITATIVE_REF_LOCK_TIMEOUT_MS : REF_LOCK_TIMEOUT_MS,
+      })
     } catch (error: unknown) {
       if (error instanceof NativeGitLocalRefConflictError) {
         throw new NativeGitModeConflictError(
