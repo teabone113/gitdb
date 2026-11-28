@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises"
 import { z } from "zod"
 import { GitDbStorageError } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
@@ -116,11 +115,6 @@ export type NativeGitCapturedAttempt = {
   readonly created: boolean
 }
 
-/** Unpublished local-first work exists, so the requested destructive operation was refused. */
-export class NativeGitUnpublishedWorkError extends GitDbStorageError {
-  readonly name: string = "NativeGitUnpublishedWorkError"
-}
-
 /** A sync-state ref no longer holds the value an operation was conditioned on. Nothing changed. */
 export class NativeGitSyncStateConflictError extends GitDbStorageError {
   readonly name: string = "NativeGitSyncStateConflictError"
@@ -160,8 +154,12 @@ const ErrorRecord = z.object({
  * 3. Settle by outcome:
  *    - confirmed upstream (push acknowledged, or after restart the remote ref
  *      equals or contains the candidate): `confirm(attempt)` advances the
- *      confirmed upstream to the candidate and clears the attempt in one
- *      atomic ref transaction;
+ *      confirmed upstream to the candidate and clears the attempt in one ref
+ *      transaction. The transaction is all-or-nothing up to its commit, but
+ *      Git's files backend commits ref updates before it deletes refs
+ *      (`files_transaction_finish`), so an interruption or I/O failure can
+ *      leave the upstream at the candidate with the attempt still recorded.
+ *      `confirm()` and `capture()` recognize that state and finish it;
  *    - definitely not applied (lease rejected, nothing sent):
  *      `abandon(attempt)` clears only the attempt; its commits stay pending;
  *    - unknown: leave the attempt recorded and reconcile it later by its
@@ -169,6 +167,8 @@ const ErrorRecord = z.object({
  *
  * Every settle is conditioned on the attempt record id and is idempotent when
  * repeated after a crash, so no logical mutation is lost or published twice.
+ * The confirmed upstream is never moved backwards and an attempt other than
+ * the one being settled is never cleared.
  */
 export class NativeGitSyncState {
   readonly refs: NativeGitSyncRefs
@@ -247,12 +247,14 @@ export class NativeGitSyncState {
    * Durably records the local tip as the next publication candidate and the
    * confirmed upstream as its expected base, before any push. Returns `null`
    * when every local commit is already confirmed upstream. Returns the
-   * existing attempt (`created: false`) while one is unresolved.
+   * existing attempt (`created: false`) while one is unresolved. An attempt
+   * whose confirmation was interrupted after the confirmed upstream reached its
+   * candidate is settled first, so later local commits can be captured.
    */
   async capture(): Promise<NativeGitCapturedAttempt | null> {
     await this.#ready()
     const existing = await this.readAttempt()
-    if (existing !== null) {
+    if (existing !== null && !(await this.#finishInterruptedConfirm(existing))) {
       return { attempt: existing, created: false }
     }
     const candidate = await this.#resolve(this.refs.local)
@@ -310,9 +312,12 @@ export class NativeGitSyncState {
   }
 
   /**
-   * Settles a publication confirmed upstream: in one atomic ref transaction
-   * the confirmed upstream moves from `expectedUpstream` to `candidate` and
-   * the attempt is cleared. Repeating it after it landed is a no-op.
+   * Settles a publication confirmed upstream: in one ref transaction the
+   * confirmed upstream moves from `expectedUpstream` to `candidate` and the
+   * attempt is cleared. Repeating it after it landed is a no-op. If an earlier
+   * confirmation was interrupted after the upstream moved but before the
+   * attempt was deleted, only the attempt is cleared (compare-and-swap on its
+   * id); the upstream is left where it is.
    */
   async confirm(attempt: NativeGitPublicationAttempt): Promise<void> {
     await this.#ready()
@@ -326,16 +331,32 @@ export class NativeGitSyncState {
     if (result.exitCode === 0) {
       return
     }
-    const inFlight = await this.#resolve(this.refs.inFlight)
-    const upstream = await this.#resolve(this.refs.upstream)
-    if (
-      inFlight === null &&
-      upstream !== null &&
-      (await this.#isAncestor(attempt.candidate, upstream))
-    ) {
+    if (await this.#finishInterruptedConfirm(attempt)) {
       return
     }
+    const inFlight = await this.#resolve(this.refs.inFlight)
     throw this.#settleFailure("confirm", attempt, result.stderr, inFlight)
+  }
+
+  /**
+   * True once `attempt` is settled as confirmed: the confirmed upstream holds
+   * its candidate and the attempt is no longer recorded. When the upstream
+   * already holds the candidate but the attempt is still recorded (a confirm
+   * transaction whose ref update was committed before its deletion), the
+   * attempt is cleared by compare-and-swap on its id. The upstream ref is
+   * only read, never rolled back, and a different recorded attempt is left
+   * untouched.
+   */
+  async #finishInterruptedConfirm(attempt: NativeGitPublicationAttempt): Promise<boolean> {
+    const upstream = await this.#resolve(this.refs.upstream)
+    if (upstream === null || !(await this.#isAncestor(attempt.candidate, upstream))) {
+      return false
+    }
+    if ((await this.#resolve(this.refs.inFlight)) !== attempt.id) {
+      return true
+    }
+    await this.#git([...DURABLE_REF_CONFIG, "update-ref", "-d", this.refs.inFlight, attempt.id])
+    return (await this.#resolve(this.refs.inFlight)) !== attempt.id
   }
 
   /**
@@ -534,75 +555,29 @@ export class NativeGitSyncState {
 }
 
 /**
- * Lists the local-first refs of `cacheDir` that hold work not confirmed
- * upstream: local tips with commits outside their confirmed upstream, and
- * unresolved publication attempts. Covers every remote and branch in the cache.
+ * Prune expiry for `cleanNativeGitCache`: unreachable objects younger than this
+ * are kept, so objects a concurrent writer has written but not yet referenced
+ * (between writing a commit and its ref compare-and-swap) are never removed.
  */
-export async function findUnpublishedWork(input: {
-  readonly cacheDir: string
-  readonly gitBinary?: string
-}): Promise<readonly string[]> {
-  const gitBinary = input.gitBinary ?? "git"
-  const listed = await gitInCache(gitBinary, input.cacheDir, [
-    "for-each-ref",
-    "--format=%(refname) %(objectname)",
-    `${LOCAL_NAMESPACE}/`,
-  ])
-  if (listed.exitCode !== 0) {
-    throw new GitDbStorageError(
-      `native Git could not list local-first state in ${input.cacheDir}: ${listed.stderr.trim()}`,
-    )
-  }
-  const refs = new Map<string, string>()
-  for (const line of listed.stdout.toString("utf8").split("\n")) {
-    const [ref, oid] = line.split(" ")
-    if (ref !== undefined && oid !== undefined && ref !== "") {
-      refs.set(ref, oid)
-    }
-  }
-  const unpublished: string[] = []
-  const pattern = new RegExp(`^${LOCAL_NAMESPACE}/([^/]+)/(heads|inflight)/(.+)$`)
-  for (const [ref, oid] of refs) {
-    const match = pattern.exec(ref)
-    if (match === null) {
-      continue
-    }
-    if (match[2] === "inflight") {
-      unpublished.push(ref)
-      continue
-    }
-    const upstream = refs.get(`${LOCAL_NAMESPACE}/${match[1]}/upstream/${match[3]}`)
-    if (upstream === undefined) {
-      unpublished.push(ref)
-      continue
-    }
-    const contained = await gitInCache(gitBinary, input.cacheDir, [
-      "merge-base",
-      "--is-ancestor",
-      oid,
-      upstream,
-    ])
-    if (contained.exitCode > 1) {
-      throw new GitDbStorageError(
-        `native Git could not compare ${ref} with its upstream: ${contained.stderr.trim()}`,
-      )
-    }
-    if (contained.exitCode !== 0) {
-      unpublished.push(ref)
-    }
-  }
-  return unpublished.sort()
-}
+const CLEANUP_PRUNE_EXPIRE = "2.weeks.ago"
 
 /**
- * Deletes a native Git cache directory, the only supported cache reset. A
- * `sync`-mode cache is disposable and can be rebuilt from the remote. A cache
- * holding local-first work is authoritative storage: while any local tip has
- * unpublished commits or any publication attempt is unresolved, the reset is
- * refused with `NativeGitUnpublishedWorkError` and nothing is deleted. A path
- * that is not a bare Git repository is never deleted.
+ * The supported application cleanup of a native Git cache: Git garbage
+ * collection that reclaims space from unreachable objects older than two
+ * weeks. It deletes no ref and no directory, so it never removes local-first
+ * work (local tips, publication attempts and their pinned commits are refs),
+ * an open store's state, or any history reachable from a ref, and it is safe
+ * to run while stores on the cache are open and writing. The prune expiry and
+ * ref packing are fixed here, overriding repository or user Git configuration
+ * such as `gc.pruneExpire=now`. A path that is not a bare Git repository is
+ * refused without change.
+ *
+ * GitDB has no API that deletes a cache directory. A `sync`-mode cache is a
+ * disposable copy of the remote that the application may delete while no
+ * store has it open; it is rebuilt by the next open. A cache that has held
+ * `localFirst` work is authoritative storage and must not be deleted.
  */
-export async function resetNativeGitCache(input: {
+export async function cleanNativeGitCache(input: {
   readonly cacheDir: string
   readonly gitBinary?: string
 }): Promise<void> {
@@ -610,16 +585,23 @@ export async function resetNativeGitCache(input: {
   const bare = await gitInCache(gitBinary, input.cacheDir, ["rev-parse", "--is-bare-repository"])
   if (bare.exitCode !== 0 || bare.stdout.toString("utf8").trim() !== "true") {
     throw new GitDbStorageError(
-      `native Git cache reset refused: ${input.cacheDir} is not a bare Git repository`,
+      `native Git cache cleanup refused: ${input.cacheDir} is not a bare Git repository`,
     )
   }
-  const unpublished = await findUnpublishedWork({ cacheDir: input.cacheDir, gitBinary })
-  if (unpublished.length > 0) {
-    throw new NativeGitUnpublishedWorkError(
-      `native Git cache reset refused: ${input.cacheDir} holds unpublished local-first work in ${unpublished.join(", ")}`,
+  const result = await gitInCache(gitBinary, input.cacheDir, [
+    "-c",
+    `gc.pruneExpire=${CLEANUP_PRUNE_EXPIRE}`,
+    "-c",
+    "gc.packRefs=false",
+    "gc",
+    "--quiet",
+    `--prune=${CLEANUP_PRUNE_EXPIRE}`,
+  ])
+  if (result.exitCode !== 0) {
+    throw new GitDbStorageError(
+      `native Git cache cleanup of ${input.cacheDir} failed: ${result.stderr.trim()}`,
     )
   }
-  await rm(input.cacheDir, { force: true, recursive: true })
 }
 
 export async function resolveRef(

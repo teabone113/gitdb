@@ -7,14 +7,14 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { z } from "zod"
 import { ConfigError, GitDbStorageError } from "../src/errors.js"
 import {
+  cleanNativeGitCache,
   defineTable,
   GitDb,
   NativeGitModeConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
+  type NativeGitPublicationAttempt,
   NativeGitSyncStateConflictError,
-  NativeGitUnpublishedWorkError,
-  resetNativeGitCache,
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
@@ -142,6 +142,74 @@ describe("NativeGitPlaintextStore durable synchronization state", { timeout: 120
             NETWORK_COMMANDS.some((command) => ` ${line} `.includes(` ${command} `)),
           ),
     }
+  }
+
+  /**
+   * A git wrapper that, while `<binary>.armed` exists, pauses commands
+   * matching `pattern` (after touching `<binary>.entered`) until `release()`.
+   */
+  async function pausingGit(pattern: string): Promise<{
+    readonly binary: string
+    arm(): Promise<void>
+    entered(): Promise<void>
+    release(): Promise<void>
+  }> {
+    const root = await scratch("git-pause")
+    const realGit = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+    const binary = join(root, "git")
+    await writeFile(
+      binary,
+      [
+        "#!/bin/sh",
+        `if [ -e '${binary}.armed' ]; then case " $* " in ${pattern}) touch '${binary}.entered'; while [ ! -e '${binary}.release' ]; do sleep 0.02; done ;; esac; fi`,
+        `exec '${realGit}' "$@"`,
+        "",
+      ].join("\n"),
+    )
+    await chmod(binary, 0o755)
+    cleanup.unshift(async () => await writeFile(`${binary}.release`, ""))
+    return {
+      arm: async () => await writeFile(`${binary}.armed`, ""),
+      binary,
+      entered: async () => await waitForFile(`${binary}.entered`),
+      release: async () => await writeFile(`${binary}.release`, ""),
+    }
+  }
+
+  /** Pushes exactly the attempt's candidate with a lease on its expected upstream. */
+  async function publish(
+    cache: string,
+    remote: BareGitHubRemote,
+    attempt: NativeGitPublicationAttempt,
+  ): Promise<void> {
+    await runGit([
+      "--git-dir",
+      cache,
+      "push",
+      "--quiet",
+      `--force-with-lease=refs/heads/main:${attempt.expectedUpstream ?? ""}`,
+      remote.url,
+      `${attempt.candidate}:refs/heads/main`,
+    ])
+    expect(await remote.head()).toBe(attempt.candidate)
+  }
+
+  /**
+   * The state Git's files backend leaves when a confirm transaction is cut off
+   * after committing its ref update and before its deletion: the confirmed
+   * upstream is at the candidate while the attempt is still recorded.
+   */
+  async function interruptConfirm(
+    cache: string,
+    target: NativeGitPlaintextStore,
+    attempt: NativeGitPublicationAttempt,
+  ): Promise<void> {
+    await cacheGit(cache, [
+      "update-ref",
+      target.syncState.refs.upstream,
+      attempt.candidate,
+      attempt.expectedUpstream ?? "0".repeat(attempt.candidate.length),
+    ])
   }
 
   describe("ref-derived pending work", () => {
@@ -381,6 +449,114 @@ describe("NativeGitPlaintextStore durable synchronization state", { timeout: 120
     })
   })
 
+  describe("recovery of an interrupted confirmation", () => {
+    it("finishes a confirmation cut off after the upstream moved, exactly once and offline", async () => {
+      // Given: a captured candidate that really reached the remote, and a newer local commit.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const db = await openDb(store(remote, cache))
+      await insertTeams(db, "t1")
+      const captured = (await store(remote, cache).syncState.capture()) ?? fail()
+      const attempt = captured.attempt
+      await publish(cache, remote, attempt)
+      await insertTeams(db, "t2")
+      const local = (await store(remote, cache).readRevisions()).local ?? fail()
+
+      // Given: the confirm transaction committed the upstream update but not the attempt deletion.
+      await interruptConfirm(cache, store(remote, cache), attempt)
+      await expect(store(remote, cache).readSyncStatus()).resolves.toMatchObject({
+        inFlight: attempt,
+        upstream: attempt.candidate,
+      })
+
+      // When: a restarted, offline handle confirms the recorded attempt.
+      await disconnect(remote)
+      const restarted = store(remote, cache)
+      const recorded = (await restarted.syncState.readAttempt()) ?? fail()
+      await restarted.syncState.confirm(recorded)
+
+      // Then: the attempt is settled; the upstream stays at the candidate and the newer commit is queued.
+      const settled = await restarted.readSyncStatus()
+      expect(settled).toMatchObject({
+        inFlight: null,
+        inFlightCommits: 0,
+        local,
+        pending: true,
+        pendingCommits: 1,
+        queuedCommits: 1,
+        upstream: attempt.candidate,
+      })
+      // Then: repeating the confirmation changes nothing.
+      await restarted.syncState.confirm(attempt)
+      await expect(restarted.readSyncStatus()).resolves.toEqual(settled)
+      // Then: the next attempt carries exactly the newer commit on the confirmed candidate.
+      const next = (await restarted.syncState.capture()) ?? fail()
+      expect(next).toMatchObject({
+        attempt: { candidate: local, expectedUpstream: attempt.candidate },
+        created: true,
+      })
+      // Then: settling the old attempt again never clears the newer attempt or rolls the upstream back.
+      await restarted.syncState.confirm(attempt)
+      await expect(restarted.syncState.readAttempt()).resolves.toEqual(next.attempt)
+      await expect(restarted.readSyncStatus()).resolves.toMatchObject({
+        inFlightCommits: 1,
+        upstream: attempt.candidate,
+      })
+      await expect(teamIds(restarted)).resolves.toEqual(["t1", "t2"])
+    })
+
+    it("lets capture finish an interrupted confirmation and record the queued commits", async () => {
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const db = await openDb(store(remote, cache))
+      await insertTeams(db, "t1")
+      const attempt = ((await store(remote, cache).syncState.capture()) ?? fail()).attempt
+      await publish(cache, remote, attempt)
+      await insertTeams(db, "t2")
+      await interruptConfirm(cache, store(remote, cache), attempt)
+
+      // When: the synchronization layer captures after a restart instead of confirming.
+      const restarted = store(remote, cache)
+      const next = (await restarted.syncState.capture()) ?? fail()
+
+      // Then: the interrupted attempt is cleared and a new attempt holds only the newer commit.
+      expect(next.created).toBe(true)
+      expect(next.attempt.id).not.toBe(attempt.id)
+      expect(next.attempt.expectedUpstream).toBe(attempt.candidate)
+      await expect(restarted.readSyncStatus()).resolves.toMatchObject({
+        inFlightCommits: 1,
+        queuedCommits: 0,
+        upstream: attempt.candidate,
+      })
+      // Then: the original attempt settles as a no-op.
+      await restarted.syncState.confirm(attempt)
+      await expect(restarted.syncState.readAttempt()).resolves.toEqual(next.attempt)
+    })
+
+    it("still refuses to confirm an attempt whose candidate the upstream does not hold", async () => {
+      // Given: an attempt whose expected upstream was replaced by an unrelated revision.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      await insertTeams(await openDb(store(remote, cache)), "t1")
+      const target = store(remote, cache)
+      const attempt = ((await target.syncState.capture()) ?? fail()).attempt
+      const unrelated = await cacheGit(cache, [
+        "commit-tree",
+        await cacheGit(cache, ["mktree"]),
+        "-m",
+        "unrelated",
+      ])
+      await cacheGit(cache, ["update-ref", target.syncState.refs.upstream, unrelated])
+
+      // Then: confirmation is a conflict and changes nothing.
+      await expect(target.syncState.confirm(attempt)).rejects.toBeInstanceOf(
+        NativeGitSyncStateConflictError,
+      )
+      await expect(target.syncState.readAttempt()).resolves.toEqual(attempt)
+      await expect(target.readRevisions()).resolves.toMatchObject({ upstream: unrelated })
+    })
+  })
+
   describe("retention through Git maintenance and cache cleanup", () => {
     it("keeps unpublished commits and the captured attempt through gc, prune and repack", async () => {
       // Given: pending commits, a captured attempt and a later local commit.
@@ -434,53 +610,106 @@ describe("NativeGitPlaintextStore durable synchronization state", { timeout: 120
       await expect(target.syncState.readAttempt()).resolves.toEqual(attempt)
     })
 
-    it("refuses a cache reset while unpublished work or an attempt exists", async () => {
-      // Given: a local-first cache with pending commits.
+    it("cleans a cache while an already-open handle commits, deleting none of its work", async () => {
+      // Given: a fully published local-first cache with an open database handle.
       const remote = await bareRemote()
       const cache = await cacheDir()
-      await insertTeams(await openDb(store(remote, cache)), "t1")
       const target = store(remote, cache)
+      const db = await openDb(target)
+      await insertTeams(db, "t1")
+      const attempt = ((await target.syncState.capture()) ?? fail()).attempt
+      await publish(cache, remote, attempt)
+      await target.syncState.confirm(attempt)
+      await expect(target.readSyncStatus()).resolves.toMatchObject({ pending: false })
 
-      // Then: reset is refused and nothing is deleted.
-      await expect(resetNativeGitCache({ cacheDir: cache })).rejects.toBeInstanceOf(
-        NativeGitUnpublishedWorkError,
-      )
-      // Then: an unresolved attempt alone also blocks the reset.
-      const captured = (await target.syncState.capture()) ?? fail()
-      await cacheGit(cache, [
-        "update-ref",
-        target.syncState.refs.upstream,
-        captured.attempt.candidate,
-      ])
-      await expect(resetNativeGitCache({ cacheDir: cache })).rejects.toThrow(/inflight\/main/)
-      await expect(teamIds(store(remote, cache))).resolves.toEqual(["t1"])
+      // When: cleanup is held inside its Git run while the open handle acknowledges a commit.
+      const git = await pausingGit(`*' gc '*`)
+      await git.arm()
+      const cleaning = cleanNativeGitCache({ cacheDir: cache, gitBinary: git.binary })
+      await git.entered()
+      await expect(db.table(TeamTable).insert({ id: "t2", name: "Team t2" })).resolves.toEqual({
+        inserted: 1,
+      })
+      const pending = await store(remote, cache).readSyncStatus()
+      expect(pending).toMatchObject({ pending: true, queuedCommits: 1 })
+      await git.release()
+      await cleaning
 
-      // When: the attempt is settled and nothing is pending any more.
-      await cacheGit(cache, [
-        "update-ref",
-        target.syncState.refs.upstream,
-        captured.attempt.expectedUpstream ?? fail(),
-      ])
-      await target.syncState.confirm(captured.attempt)
-
-      // Then: the authoritative state is fully published and the cache may be reset.
-      await resetNativeGitCache({ cacheDir: cache })
-      await expect(stat(cache)).rejects.toMatchObject({ code: "ENOENT" })
+      // Then: the acknowledged commit and the cache survive, and the database reopens with it offline.
+      await disconnect(remote)
+      const restarted = store(remote, cache)
+      await expect(restarted.readSyncStatus()).resolves.toEqual(pending)
+      await expect(teamIds(restarted)).resolves.toEqual(["t1", "t2"])
+      await cacheGit(cache, ["fsck", "--no-progress", "--connectivity-only"])
     })
 
-    it("resets a disposable sync cache and never deletes a non-repository path", async () => {
+    it("keeps unpublished commits, the attempt and objects not yet referenced through cleanup", async () => {
+      // Given: pending commits, a captured attempt, a later commit, and repository
+      // configuration asking Git to prune unreachable objects immediately.
       const remote = await bareRemote()
       const cache = await cacheDir()
-      await insertTeams(await openDb(store(remote, cache, { publication: "sync" })), "t1")
-      await resetNativeGitCache({ cacheDir: cache })
-      await expect(stat(cache)).rejects.toMatchObject({ code: "ENOENT" })
+      const db = await openDb(store(remote, cache))
+      await insertTeams(db, "t1")
+      const captured = (await store(remote, cache).syncState.capture()) ?? fail()
+      await insertTeams(db, "t2")
+      const status = await store(remote, cache).readSyncStatus()
+      await cacheGit(cache, ["config", "gc.pruneExpire", "now"])
+      // A writer's object written just before its ref compare-and-swap.
+      const unreferenced = await cacheGit(cache, [
+        "commit-tree",
+        await cacheGit(cache, ["mktree"]),
+        "-p",
+        status.local ?? fail(),
+        "-m",
+        "being written",
+      ])
 
+      await cleanNativeGitCache({ cacheDir: cache })
+
+      // Then: nothing authoritative or in progress was removed.
+      await expect(objectExists(cache, unreferenced)).resolves.toBe(true)
+      await disconnect(remote)
+      const restarted = store(remote, cache)
+      await expect(restarted.readSyncStatus()).resolves.toEqual(status)
+      await expect(restarted.syncState.readAttempt()).resolves.toEqual(captured.attempt)
+      await expect(teamIds(restarted)).resolves.toEqual(["t1", "t2"])
+    })
+
+    it("leaves unrelated bare repository history intact and refuses non-repository paths", async () => {
+      // Given: an unrelated bare repository with history and no GitDB state.
+      const other = await bareRemote()
+      const refsBefore = await cacheGit(other.gitDir, ["for-each-ref"])
+      const objectsBefore = await cacheGit(other.gitDir, ["rev-list", "--objects", "--all"])
+
+      await cleanNativeGitCache({ cacheDir: other.gitDir })
+
+      // Then: every ref and every reachable object is unchanged.
+      await expect(cacheGit(other.gitDir, ["for-each-ref"])).resolves.toBe(refsBefore)
+      await expect(cacheGit(other.gitDir, ["rev-list", "--objects", "--all"])).resolves.toBe(
+        objectsBefore,
+      )
+      await cacheGit(other.gitDir, ["fsck", "--no-progress"])
+
+      // Then: a plain directory is refused and left as it was.
       const plain = await scratch("plain")
       await writeFile(join(plain, "keep.txt"), "keep\n")
-      await expect(resetNativeGitCache({ cacheDir: plain })).rejects.toBeInstanceOf(
+      await expect(cleanNativeGitCache({ cacheDir: plain })).rejects.toBeInstanceOf(
         GitDbStorageError,
       )
       await expect(readFile(join(plain, "keep.txt"), "utf8")).resolves.toBe("keep\n")
+    })
+
+    it("keeps a sync-mode cache disposable: cleaned or deleted while closed, it is rebuilt", async () => {
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      await insertTeams(await openDb(store(remote, cache, { publication: "sync" })), "t1")
+
+      await cleanNativeGitCache({ cacheDir: cache })
+      await expect(teamIds(store(remote, cache, { publication: "sync" }))).resolves.toEqual(["t1"])
+
+      await rm(cache, { force: true, recursive: true })
+      await expect(teamIds(store(remote, cache, { publication: "sync" }))).resolves.toEqual(["t1"])
+      await expect(stat(cache)).resolves.toBeDefined()
     })
   })
 

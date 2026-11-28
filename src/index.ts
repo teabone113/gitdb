@@ -29,7 +29,7 @@ export {
   type NativeGitRevisions,
 } from "./native-git/native-git-plaintext-store.js"
 export {
-  findUnpublishedWork,
+  cleanNativeGitCache,
   type NativeGitCapturedAttempt,
   type NativeGitPublicationAttempt,
   type NativeGitSyncError,
@@ -37,8 +37,6 @@ export {
   NativeGitSyncStateConflictError,
   type NativeGitSyncStatus,
   type NativeGitSyncTarget,
-  NativeGitUnpublishedWorkError,
-  resetNativeGitCache,
 } from "./native-git/native-git-sync-state.js"
 export {
   GitDbEngine,

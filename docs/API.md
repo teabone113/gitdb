@@ -328,7 +328,7 @@ const status = await store.readSyncStatus()
   - when the push is acknowledged, or after a restart the remote ref is the
     candidate or contains it in its history: `syncState.confirm(attempt)`
     moves the confirmed upstream from the expected revision to the candidate
-    and clears the attempt in one atomic ref transaction;
+    and clears the attempt in one `git update-ref --stdin` transaction;
   - when the push definitely did not update the remote (the lease was
     rejected): `syncState.abandon(attempt)` clears the attempt only, and its
     commits stay pending;
@@ -337,19 +337,40 @@ const status = await store.readSyncStatus()
     expected base. Never record a new candidate over it.
 
   Both settles are conditioned on the attempt record and are no-ops when
-  repeated after a crash, so no commit is published twice or dropped. A
-  termination while recording or settling leaves either the previous or the
-  new state, never a partial one.
+  repeated after a crash, so no commit is published twice or dropped.
+  Recording an attempt is a single create-if-absent ref update, so a
+  termination leaves either no attempt or the whole attempt. The confirm
+  transaction is **not** crash-atomic across its two refs: it fails as a
+  whole if it cannot lock and verify both, but Git's files ref backend then
+  commits ref updates before it performs deletions
+  ([`files_transaction_finish`](https://github.com/git/git/blob/v2.54.0/refs/files-backend.c#L3279)),
+  so a termination or I/O failure between the two can leave the confirmed
+  upstream at the candidate while the attempt is still recorded. That state
+  is recoverable: `confirm(attempt)` repeated after a restart, and
+  `capture()`, see that the confirmed upstream already holds the candidate
+  and clear only the attempt, by compare-and-swap on its record id. The
+  confirmed upstream is never rolled back, later local commits stay queued
+  for the next attempt, and an attempt other than the one being settled is
+  never cleared. `readSyncStatus()` reports the attempt until one of them
+  runs.
 - A cache with an unresolved attempt is also refused by `publication: "sync"`,
   even if the candidate already reached the remote, so the attempt is always
   settled by local-first reconciliation.
-- Cache reset: a `sync`-mode cache is a disposable copy of the remote. A cache
-  holding local-first work is the **only** copy of unpublished commits.
-  `resetNativeGitCache({ cacheDir })` deletes a cache only if no local tip of
-  any remote or branch in it has unpublished commits and no attempt is
-  unresolved; otherwise it throws `NativeGitUnpublishedWorkError` and deletes
-  nothing. `findUnpublishedWork({ cacheDir })` lists the blocking refs. Never
-  delete a local-first cache directory by other means while work is pending.
+- Cache cleanup: a `sync`-mode cache is a disposable copy of the remote; the
+  application may delete its directory while no store has it open, and the
+  next open rebuilds it. A cache that has held local-first work is
+  authoritative storage and the **only** copy of unpublished commits, so
+  GitDB offers no API that deletes a cache directory: a check for pending
+  work followed by a delete cannot be made safe against a store that is
+  already open and commits in between. The supported cleanup is
+  `cleanNativeGitCache({ cacheDir })`. It runs `git gc` with a fixed
+  two-week prune expiry and no ref packing, overriding repository or user
+  configuration such as `gc.pruneExpire=now`. It deletes no ref and no
+  directory, so local tips, attempts, their pinned commits and any other
+  history reachable from a ref survive. It is safe while stores on the
+  cache are open and writing, including objects a writer has written but not
+  yet referenced. A path that is not a bare Git repository is refused
+  unchanged.
 - Each remote and branch keeps its own state under its own remote key, so
   attempts, errors and confirmations of one database never affect another
   sharing the cache; a record found under another database's refs is
