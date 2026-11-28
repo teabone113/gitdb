@@ -19,6 +19,7 @@ export {
   type NativeGitFetchEvidence,
   type NativeGitIdentity,
   NativeGitLocalRefConflictError,
+  NativeGitModeConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
   type NativeGitPublicationMode,

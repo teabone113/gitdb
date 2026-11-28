@@ -128,9 +128,8 @@ await db.transaction(async (tx) => {
 })
 ```
 
-Transactions, and standalone mutations, run on an isolated database copy and
-persist only after the callback succeeds. Queries keep seeing the previous
-committed state until the store acknowledges the commit. Persisted transactions advance the manifest boundary and
+Transactions run on an isolated database copy and persist only after the
+callback succeeds. Persisted transactions advance the manifest boundary and
 write GitHub commits when a GitHub store is configured.
 
 ## Node Stores
@@ -236,9 +235,14 @@ await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed ups
 ```
 
 - Every standalone mutation and transaction is staged on an isolated copy of
-  the committed state. Its journal segments, manifest and, when the snapshot
-  policy makes one due, the visible snapshot are written as **one** commit on
-  the local committed tip `refs/gitdb/local/<branch>`, preserving every other
+  the committed state that keeps its SQL schema: primary keys, unique
+  constraints and indexes, checks, `NOT NULL`, foreign keys, defaults and
+  identity counters behave as on the committed database, also against rows
+  staged earlier in the same transaction. Queries keep seeing the previous
+  committed state until the commit is acknowledged. Its journal segments,
+  manifest and, when the snapshot policy makes one due, the visible snapshot
+  are written as **one** commit on the local committed tip
+  (`store.localCommittedRef`), preserving every other
   file in the tree and the existing storage layout. The commit is acknowledged
   (and becomes visible to queries) only after that ref advances with a
   compare-and-swap on the tip it was built on. Aborted or failed transactions,
@@ -248,10 +252,18 @@ await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed ups
   no network operation. Only the first open of a cache without a local tip
   fetches once to start from the confirmed upstream revision (or starts empty
   when the remote has no such branch).
-- Local commits are **not published** yet. `refs/gitdb/remotes/<branch>` keeps
-  recording only the last confirmed upstream revision, separately from the
-  local tip. Upstream synchronization, bootstrap options and pending-work
-  status are later Phase 2 additions.
+- Local state is bound to the remote and branch:
+  `refs/gitdb/local/<remote key>/heads/<branch>` holds the local tip and
+  `refs/gitdb/local/<remote key>/upstream/<branch>` the confirmed upstream
+  revision it started from. The remote key is a hash of the remote with any
+  URL credentials removed (local paths made absolute), so one cache can serve
+  several remotes without one remote's unpublished rows appearing in another,
+  and no credential is stored. Spell a remote the same way each time you open
+  it; another spelling gets its own, separate local state.
+- Local commits are **not published** yet. The upstream ref records only the
+  last confirmed upstream revision, separately from the local tip. Upstream
+  synchronization, bootstrap options and pending-work status are later Phase 2
+  additions.
 - Durability boundary: once a write resolves, its commit objects and ref
   update have been written with `core.fsync=committed` and survive process
   termination, including `SIGKILL`. A process that dies before the ref update
@@ -264,9 +276,18 @@ await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed ups
   same cache are not coordinated: a handle whose tip is stale because another
   handle committed first is rejected with `NativeGitLocalRefConflictError`
   without overwriting anything; reopen it to continue.
-- A cache with unpublished local commits is refused by `publication: "sync"`.
-  A cache whose local tip is already in the upstream history returns to sync
-  publication and its local tip is retired.
+- One cache serves one publication mode per remote and branch at a time. A
+  cache with unpublished local commits is refused by `publication: "sync"`,
+  both when it is opened and at every later sync publication, so a sync handle
+  opened earlier cannot publish over local-first work committed since. Each
+  sync push holds the lock on the local committed ref until it finishes, so a
+  local-first commit attempted during the push is rejected with
+  `NativeGitLocalRefConflictError`, and a sync push attempted while a
+  local-first commit holds that lock is rejected with
+  `NativeGitModeConflictError`; neither overwrites the other. Local-first
+  commits and queries still run no network operation. A cache whose local tip
+  is already in the upstream history returns to sync publication and its
+  local tip is retired.
 
 The REST and native stores can take turns on the same database ref. Finish
 writing with one store, then open the next one. See

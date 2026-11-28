@@ -30,6 +30,7 @@ import { runGit, runGitAllowFailure } from "./git-cli.js"
 import {
   type NativeGitIdentity,
   redactCredentials,
+  remoteIdentityKey,
   resolveCacheDir,
   validateBranch,
   validateGitBinary,
@@ -40,14 +41,20 @@ import {
 } from "./native-git-config.js"
 import {
   advanceLocalRef,
+  isRefLockContention,
+  lockRefAt,
+  NativeGitLocalRefConflictError,
+  NativeGitModeConflictError,
   type NativeGitTreeEntry,
   pushWithLease,
+  type RefLock,
   writeCandidateCommit,
 } from "./native-git-publication.js"
 
 export type { NativeGitIdentity } from "./native-git-config.js"
 export {
   NativeGitLocalRefConflictError,
+  NativeGitModeConflictError,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
@@ -63,6 +70,14 @@ const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
  * success (Git 2.36 or later; older Git ignores these keys).
  */
 const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"]
+/**
+ * How long a local ref update waits for another writer's lock on the same ref
+ * (another handle's compare-and-swap, or a synchronous publication guarding
+ * the ref while it pushes) before it is rejected.
+ */
+const REF_LOCK_TIMEOUT_MS = 500
+const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`]
+const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, ...REF_LOCK_CONFIG]
 
 /**
  * - `sync` (default, Phase 1): every commit is pushed to the remote with a lease
@@ -76,9 +91,12 @@ export type NativeGitPublicationMode = "sync" | "localFirst"
 
 /** The two revisions a local-first store keeps distinct. */
 export type NativeGitRevisions = {
-  /** Authoritative local committed tip (`refs/gitdb/local/<branch>`); `null` before the first commit. */
+  /** Authoritative local committed tip (`localCommittedRef`); `null` before the first commit. */
   readonly local: string | null
-  /** Last upstream revision this cache confirmed by fetch or push (`refs/gitdb/remotes/<branch>`). */
+  /**
+   * Last upstream revision this cache confirmed for this remote and branch: by
+   * fetch or push in `sync` mode, by the seeding fetch in `localFirst` mode.
+   */
   readonly upstream: string | null
 }
 
@@ -160,6 +178,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #pageSizeBytes: number
   readonly #prefix: string
   readonly #remote: string
+  readonly #remoteKey: string
   readonly #fetches: NativeGitFetchEvidence[] | null
   #cacheReady: Promise<void> | undefined
   #pinned: PinnedTree | null | undefined
@@ -172,6 +191,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     this.#gitBinary = validateGitBinary(config.gitBinary ?? "git")
     this.#prefix = validatePrefix(config.prefix ?? DEFAULT_PREFIX)
     this.#remote = validateRemote(config.remote)
+    this.#remoteKey = remoteIdentityKey(this.#remote)
     this.#pageSizeBytes = validatePageSize(
       config.visibleSnapshotPageSizeBytes ?? DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES,
     )
@@ -194,12 +214,23 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return this.#mode
   }
 
+  /**
+   * The cache ref holding the authoritative local committed state for this
+   * remote and branch: `refs/gitdb/local/<remote key>/heads/<branch>`. The key
+   * is a hash of the remote with any URL credentials removed, so caches shared
+   * by several remotes keep each remote's unpublished commits apart and no
+   * credential is stored in the cache.
+   */
+  get localCommittedRef(): string {
+    return `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/heads/${this.#branch}`
+  }
+
   /** Reads the local committed ref and the confirmed upstream revision. Never uses the network. */
   async readRevisions(): Promise<NativeGitRevisions> {
     await this.#ensureCache()
     return {
       local: await this.#resolveRef(this.#localRef()),
-      upstream: await this.#resolveRef(this.#trackingRef()),
+      upstream: await this.#resolveRef(this.#upstreamRef()),
     }
   }
 
@@ -345,7 +376,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         return
       }
       const git =
-        this.#mode === "localFirst" ? this.#gitRunner(DURABLE_WRITE_CONFIG) : this.#gitRunner()
+        this.#mode === "localFirst" ? this.#gitRunner(LOCAL_WRITE_CONFIG) : this.#gitRunner()
       const commit = await writeCandidateCommit(git, {
         base: base?.commit ?? null,
         entries,
@@ -364,11 +395,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         this.#pinned = next
         return
       }
-      await pushWithLease(git, {
-        branch: this.#branch,
-        commit,
-        expected: base?.commit ?? null,
-        remote: this.#remote,
+      await this.#whileLocalRefPublished(base, async () => {
+        await pushWithLease(git, {
+          branch: this.#branch,
+          commit,
+          expected: base?.commit ?? null,
+          remote: this.#remote,
+        })
       })
       this.#pinned = next
       await this.#recordPublished(commit)
@@ -376,6 +409,54 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const queued = this.#publications.then(run, run)
     this.#publications = queued.catch(() => undefined)
     await queued
+  }
+
+  /**
+   * The same-cache mode boundary for synchronous publication. A push is only
+   * allowed while every local-first commit on this remote and branch is in the
+   * history it builds on, and the local committed ref stays locked (verified,
+   * never changed) until the push has finished. A local-first handle therefore
+   * cannot commit on the same cache between this check and the push: its ref
+   * update waits for the lock and is rejected if the push holds it too long.
+   */
+  async #whileLocalRefPublished(
+    base: PinnedTree | null,
+    publish: () => Promise<void>,
+  ): Promise<void> {
+    const ref = this.#localRef()
+    const local = await this.#resolveRef(ref)
+    if (local !== null && (base === null || !(await this.#isAncestor(local, base.commit)))) {
+      throw this.#unpublishedLocalCommits()
+    }
+    let lock: RefLock | null
+    try {
+      lock = await lockRefAt(this.#gitRunnerProcess(REF_LOCK_CONFIG), { expected: local, ref })
+    } catch (error: unknown) {
+      if (error instanceof NativeGitLocalRefConflictError) {
+        throw new NativeGitModeConflictError(
+          `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
+        )
+      }
+      // Git could not run a ref transaction in this cache at all (as opposed to
+      // finding the ref locked or moved). A local-first commit needs the same
+      // kind of ref update, so the boundary is kept by the check alone: it is
+      // repeated here and the push goes ahead only if it still holds.
+      if ((await this.#resolveRef(ref)) !== local) {
+        throw this.#unpublishedLocalCommits()
+      }
+      lock = null
+    }
+    try {
+      await publish()
+    } finally {
+      await lock?.release()
+    }
+  }
+
+  #unpublishedLocalCommits(): NativeGitModeConflictError {
+    return new NativeGitModeConflictError(
+      `native Git cache ${this.#cacheDir} holds local-first commits on ${this.#branch} that are not published upstream; reopen it with publication "localFirst"`,
+    )
   }
 
   /**
@@ -431,9 +512,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const local = await this.#resolveRef(this.#localRef())
     if (local !== null) {
       if (upstream === null || !(await this.#isAncestor(local, upstream))) {
-        throw new GitDbStorageError(
-          `native Git cache ${this.#cacheDir} holds local-first commits on ${this.#branch} that are not published upstream; reopen it with publication "localFirst"`,
-        )
+        throw this.#unpublishedLocalCommits()
       }
       await this.#git(["update-ref", "-d", this.#localRef(), local])
     }
@@ -457,7 +536,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     const seeded = await runGitAllowFailure(
       [
-        ...DURABLE_WRITE_CONFIG,
+        ...LOCAL_WRITE_CONFIG,
         "--git-dir",
         this.#cacheDir,
         "update-ref",
@@ -472,6 +551,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     const winner = await this.#resolveRef(this.#localRef())
     if (winner === null) {
+      if (isRefLockContention(seeded.stderr)) {
+        throw new NativeGitLocalRefConflictError(
+          `native Git could not create ${this.#localRef()} because another writer on this cache holds its lock (for example a synchronous publication in progress); reopen the database`,
+        )
+      }
       throw new GitDbStorageError(
         `native Git could not create the local committed ref for ${this.#branch}: ${seeded.stderr.trim()}`,
       )
@@ -518,13 +602,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   async #fetch(): Promise<string | null> {
     if (this.#fetches === null) {
       await this.#fetchRef()
-      return await this.#resolveRef(this.#trackingRef())
+      return await this.#resolveRef(this.#upstreamRef())
     }
     return await this.#fetchWithDiagnostics(this.#fetches)
   }
 
   async #fetchWithDiagnostics(fetches: NativeGitFetchEvidence[]): Promise<string | null> {
-    const previousCommit = await this.#resolveRef(this.#trackingRef())
+    const previousCommit = await this.#resolveRef(this.#upstreamRef())
     const cachedObjectsBefore = await this.#countCachedObjects()
     const traceDir = await mkdtemp(join(tmpdir(), "gitdb-native-fetch-"))
     const packTrace = join(traceDir, "received.pack")
@@ -532,7 +616,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // Git copies the pack exactly as received from the transport into this file.
       await this.#fetchRef({ GIT_TRACE_PACKFILE: packTrace })
       const received = await receivedPackStats(packTrace)
-      const commit = await this.#resolveRef(this.#trackingRef())
+      const commit = await this.#resolveRef(this.#upstreamRef())
       fetches.push({
         cachedObjectsAfter: await this.#countCachedObjects(),
         cachedObjectsBefore,
@@ -558,7 +642,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         "--quiet",
         "--",
         this.#remote,
-        `+refs/heads/${this.#branch}:${this.#trackingRef()}`,
+        `+refs/heads/${this.#branch}:${this.#upstreamRef()}`,
       ],
       { env, gitBinary: this.#gitBinary },
     )
@@ -568,7 +652,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
         )
       }
-      await this.#git(["update-ref", "-d", this.#trackingRef()])
+      await this.#git(["update-ref", "-d", this.#upstreamRef()])
     }
   }
 
@@ -625,7 +709,23 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   #localRef(): string {
-    return `${LOCAL_REF_NAMESPACE}/${this.#branch}`
+    return this.localCommittedRef
+  }
+
+  /**
+   * Where fetches record the confirmed upstream revision. Sync publication
+   * keeps the Phase 1 tracking ref. Local-first keeps it beside the local
+   * committed ref, scoped to the same remote, so a fetch of another remote
+   * through a shared cache never changes what this database was seeded from.
+   */
+  #upstreamRef(): string {
+    return this.#mode === "localFirst"
+      ? `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/upstream/${this.#branch}`
+      : this.#trackingRef()
+  }
+
+  #gitRunnerProcess(config: readonly string[]) {
+    return { args: [...config, "--git-dir", this.#cacheDir], gitBinary: this.#gitBinary }
   }
 
   #gitRunner(config: readonly string[] = []) {

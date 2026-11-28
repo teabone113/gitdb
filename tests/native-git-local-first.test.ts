@@ -13,11 +13,14 @@ import {
   GitDb,
   GitHubPlaintextStore,
   NativeGitLocalRefConflictError,
+  NativeGitModeConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
   type SnapshotPolicy,
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
+import { remoteIdentityKey } from "../src/native-git/native-git-config.js"
+import { lockRefAt } from "../src/native-git/native-git-publication.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 
 const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
@@ -54,7 +57,9 @@ const UNRELATED_FILES = {
   "docs/notes.md": "# Shared notes\n",
   "gitdb/NOTICE": "owned by another tool\n",
 } as const
-const LOCAL_REF = "refs/gitdb/local/main"
+const LOCAL_NAMESPACE = "refs/gitdb/local/"
+/** Matches a git invocation that updates any local committed or seeded ref directly. */
+const LOCAL_REF_UPDATE = `*' update-ref ${LOCAL_NAMESPACE}'*`
 const NETWORK_COMMANDS = ["fetch", "push", "ls-remote", "clone"]
 const SUPPORT = fileURLToPath(new URL("./support/", import.meta.url))
 
@@ -170,16 +175,17 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
     return (await runGit(["--git-dir", cache, ...args])).stdout.toString("utf8").trim()
   }
 
+  /** The single local committed ref of branch main in `cache`, whichever remote it is scoped to. */
+  async function localRef(cache: string): Promise<string | null> {
+    const listed = await cacheGit(cache, ["for-each-ref", "--format=%(refname)", LOCAL_NAMESPACE])
+    const heads = listed.split("\n").filter((ref) => ref.endsWith("/heads/main"))
+    expect(heads.length).toBeLessThanOrEqual(1)
+    return heads[0] ?? null
+  }
+
   async function localTip(cache: string): Promise<string | null> {
-    const result = await runGitAllowFailure([
-      "--git-dir",
-      cache,
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      LOCAL_REF,
-    ])
-    return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
+    const ref = await localRef(cache)
+    return ref === null ? null : await cacheGit(cache, ["rev-parse", "--verify", ref])
   }
 
   async function changedPaths(cache: string, commit: string): Promise<readonly string[]> {
@@ -200,7 +206,7 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       cache,
       "cat-file",
       "blob",
-      `${LOCAL_REF}:${path}`,
+      `${(await localRef(cache)) ?? fail()}:${path}`,
     ])
     return result.exitCode === 0 ? result.stdout.toString("utf8") : null
   }
@@ -214,7 +220,7 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       "push",
       "--quiet",
       target.gitDir,
-      `${LOCAL_REF}:refs/heads/main`,
+      `${(await localRef(cache)) ?? fail()}:refs/heads/main`,
     ])
     return target
   }
@@ -465,8 +471,8 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
         script: 'echo "fatal: unable to write" >&2; exit 128',
       },
       "update-ref": {
-        pattern: `*' update-ref ${LOCAL_REF} '*`,
-        script: `echo "fatal: cannot lock ref '${LOCAL_REF}'" >&2; exit 128`,
+        pattern: LOCAL_REF_UPDATE,
+        script: `echo "fatal: cannot lock ref 'refs/gitdb/local/main'" >&2; exit 128`,
       },
     }
 
@@ -578,7 +584,7 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       const cache = await cacheDir()
       const git = await gitWrapper({
         hold: {
-          pattern: `*' update-ref ${LOCAL_REF} '*`,
+          pattern: LOCAL_REF_UPDATE,
           script: 'touch "$0.entered"; while [ -e "$0.hold" ]; do sleep 0.05; done',
         },
       })
@@ -721,6 +727,220 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
     })
   })
 
+  describe("a cache shared by several remotes", () => {
+    it("keeps each remote's unpublished local state apart on the same branch", async () => {
+      // Given: remote A with an unpublished local-first commit in a shared cache.
+      const remoteA = await bareRemote()
+      const remoteB = await emptyRemote()
+      const upstreamA = await remoteA.head()
+      const cache = await cacheDir()
+      const a = await GitDb.open({ store: store(remoteA, cache), syncSchema: true, tables: TABLES })
+      await seedSchema(a)
+      const stateA = await committedState(a)
+
+      // When: a different, empty remote B is opened local-first on the same cache and branch.
+      const b = await GitDb.open({ store: store(remoteB, cache), syncSchema: true, tables: TABLES })
+
+      // Then: B sees none of A's unpublished rows.
+      expect(await committedState(b)).toEqual({ join: [], people: [], teams: [] })
+
+      // When: B commits its own row.
+      await b.table(TeamTable).insert({ id: "b1", name: "Only B" })
+
+      // Then: each remote's local state, local ref and upstream revision stay its own.
+      const reopenA = await GitDb.open({ store: store(remoteA, cache) })
+      expect(await committedState(reopenA)).toEqual(stateA)
+      const reopenB = await GitDb.open({ store: store(remoteB, cache) })
+      expect((await committedState(reopenB)).teams).toEqual([{ id: "b1", name: "Only B" }])
+      const revisionsA = await store(remoteA, cache).readRevisions()
+      const revisionsB = await store(remoteB, cache).readRevisions()
+      expect(revisionsA.upstream).toBe(upstreamA)
+      expect(revisionsB.upstream).toBeNull()
+      expect(revisionsA.local).not.toBe(revisionsB.local)
+      expect(store(remoteA, cache).localCommittedRef).not.toBe(
+        store(remoteB, cache).localCommittedRef,
+      )
+      // Then: neither remote was published to.
+      await expect(remoteA.head()).resolves.toBe(upstreamA)
+      const headB = await runGitAllowFailure([
+        "--git-dir",
+        remoteB.gitDir,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/main",
+      ])
+      expect(headB.exitCode).not.toBe(0)
+    })
+
+    it("lets another remote publish synchronously through the cache without touching local state", async () => {
+      // Given: remote A with unpublished local-first commits in a shared cache.
+      const remoteA = await bareRemote()
+      const remoteB = await bareRemote()
+      const cache = await cacheDir()
+      const a = await GitDb.open({ store: store(remoteA, cache), syncSchema: true, tables: TABLES })
+      await seedSchema(a)
+      const stateA = await committedState(a)
+      const revisionsA = await store(remoteA, cache).readRevisions()
+
+      // When: remote B is opened and written in sync mode through the same cache.
+      const b = await GitDb.open({
+        store: store(remoteB, cache, { publication: "sync" }),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await b.table(TeamTable).insert({ id: "b1", name: "Published" })
+
+      // Then: B's write is published, and A's local and upstream revisions are unchanged.
+      const freshB = await GitDb.open({
+        store: store(remoteB, await cacheDir(), { publication: "sync" }),
+      })
+      expect((await committedState(freshB)).teams).toEqual([{ id: "b1", name: "Published" }])
+      await expect(store(remoteA, cache).readRevisions()).resolves.toEqual(revisionsA)
+      expect(await committedState(await GitDb.open({ store: store(remoteA, cache) }))).toEqual(
+        stateA,
+      )
+    })
+
+    it("scopes local state by a credential-free remote identity", async () => {
+      // Given: two spellings of one remote with different credentials, and another repository.
+      const withToken = "https://reader:secret-token@example.invalid/owner/repo.git"
+      const withOther = "https://writer:other-token@example.invalid/owner/repo.git"
+      const otherRepo = "https://example.invalid/owner/other.git"
+      const cache = await cacheDir()
+
+      // Then: credentials neither change the identity nor appear in the cache ref.
+      expect(remoteIdentityKey(withToken)).toBe(remoteIdentityKey(withOther))
+      expect(remoteIdentityKey(withToken)).toBe(
+        remoteIdentityKey("https://example.invalid/owner/repo.git"),
+      )
+      expect(remoteIdentityKey(otherRepo)).not.toBe(remoteIdentityKey(withToken))
+      const ref = new NativeGitPlaintextStore({
+        cacheDir: cache,
+        publication: "localFirst",
+        remote: withToken,
+      }).localCommittedRef
+      expect(ref).toMatch(/^refs\/gitdb\/local\/[0-9a-f]{32}\/heads\/main$/)
+      expect(ref).not.toContain("secret")
+      // Then: a relative local path names the same remote as its absolute path.
+      expect(remoteIdentityKey("relative/remote.git")).toBe(
+        remoteIdentityKey(join(process.cwd(), "relative/remote.git")),
+      )
+    })
+  })
+
+  describe("one cache used by both publication modes", () => {
+    it("rejects a sync handle opened earlier once a local-first handle has unpublished commits", async () => {
+      // Given: a sync handle opened and written before any local-first use of its cache.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const sync = await GitDb.open({
+        store: store(remote, cache, { publication: "sync" }),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await seedSchema(sync)
+      const published = await remote.head()
+
+      // When: a local-first handle on the same cache commits, then the sync handle writes again.
+      const local = await GitDb.open({ store: store(remote, cache) })
+      await local.table(TeamTable).insert({ id: "t3", name: "Local only" })
+      const tip = await localTip(cache)
+      const attempt = sync.table(TeamTable).insert({ id: "t4", name: "Sync" })
+
+      // Then: the sync write is rejected and neither revision moves.
+      await expect(attempt).rejects.toBeInstanceOf(NativeGitModeConflictError)
+      await expect(attempt).rejects.toThrow('reopen it with publication "localFirst"')
+      await expect(remote.head()).resolves.toBe(published)
+      await expect(localTip(cache)).resolves.toBe(tip)
+      const teams = (await committedState(await GitDb.open({ store: store(remote, cache) }))).teams
+      expect(teams).toContainEqual({ id: "t3", name: "Local only" })
+      expect(teams).not.toContainEqual({ id: "t4", name: "Sync" })
+    })
+
+    it("rejects a local-first commit while a sync push on the same cache is in flight", async () => {
+      // Given: a sync handle whose pushes can be held, and a local-first handle on its cache.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const git = await gitWrapper({
+        hold: {
+          pattern: "*' push '*",
+          script: 'touch "$0.entered"; while [ -e "$0.hold" ]; do sleep 0.05; done',
+        },
+      })
+      const sync = await GitDb.open({
+        store: store(remote, cache, { gitBinary: git.binary, publication: "sync" }),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await seedSchema(sync)
+      const local = await GitDb.open({ store: store(remote, cache) })
+      const committed = await committedState(local)
+      const seeded = await localTip(cache)
+
+      // When: a sync push is in flight and the local-first handle commits.
+      await git.arm("hold")
+      await writeFile(`${git.binary}.hold`, "")
+      const pushing = sync.table(TeamTable).insert({ id: "t3", name: "Pushed" })
+      await waitForFile(`${git.binary}.entered`)
+      const attempt = local.table(TeamTable).insert({ id: "t4", name: "Local" })
+
+      // Then: the local-first commit is rejected without changing its committed state.
+      await expect(attempt).rejects.toBeInstanceOf(NativeGitLocalRefConflictError)
+      await expect(attempt).rejects.toThrow("holds the lock")
+      expect(await committedState(local)).toEqual(committed)
+      await expect(localTip(cache)).resolves.toBe(seeded)
+
+      // When: the push completes and the local-first handle retries.
+      await git.disarm("hold")
+      await rm(`${git.binary}.hold`)
+      await pushing
+      const published = await remote.head()
+      await local.table(TeamTable).insert({ id: "t4", name: "Local" })
+
+      // Then: the retry commits locally, and the next sync write is refused.
+      await expect(localTip(cache)).resolves.not.toBe(seeded)
+      const next = sync.table(TeamTable).insert({ id: "t5", name: "Sync" })
+      await expect(next).rejects.toBeInstanceOf(NativeGitModeConflictError)
+      await expect(remote.head()).resolves.toBe(published)
+    })
+
+    it("rejects a sync push while a local-first commit holds the local ref", async () => {
+      // Given: a sync handle and a local-first handle on one cache.
+      const remote = await bareRemote()
+      const cache = await cacheDir()
+      const sync = await GitDb.open({
+        store: store(remote, cache, { publication: "sync" }),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await seedSchema(sync)
+      const local = store(remote, cache)
+      await GitDb.open({ store: local })
+      const published = await remote.head()
+
+      // When: the local committed ref is locked by an in-flight local commit and sync writes.
+      const lock = await lockRefAt(
+        { args: ["--git-dir", cache], gitBinary: "git" },
+        { expected: await localTip(cache), ref: local.localCommittedRef },
+      )
+      const attempt = sync.table(TeamTable).insert({ id: "t3", name: "Sync" })
+
+      // Then: the sync write is rejected and nothing is published.
+      try {
+        await expect(attempt).rejects.toBeInstanceOf(NativeGitModeConflictError)
+        await expect(attempt).rejects.toThrow("is committing")
+        await expect(remote.head()).resolves.toBe(published)
+      } finally {
+        await lock.release()
+      }
+
+      // Then: once the local ref is free and holds no unpublished commits, sync publishes again.
+      await sync.table(TeamTable).insert({ id: "t3", name: "Sync" })
+      await expect(remote.head()).resolves.not.toBe(published)
+    })
+  })
+
   describe("local durability boundary across process restart", () => {
     it("recovers a commit acknowledged by a process killed immediately afterwards", async () => {
       // Given: a local-first database with a committed schema.
@@ -753,7 +973,7 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       const cache = await cacheDir()
       const git = await gitWrapper({
         hang: {
-          pattern: `*' update-ref ${LOCAL_REF} '*`,
+          pattern: LOCAL_REF_UPDATE,
           // Hangs until the parent node process dies, then fails without running Git.
           script:
             'touch "$0.entered"; while kill -0 "$PPID" 2>/dev/null; do sleep 0.05; done; exit 1',
