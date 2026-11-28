@@ -48,6 +48,7 @@ type LfStats = {
     readonly reopen: number | null
     readonly write1: number | null
   }) => readonly { readonly met: boolean | null; readonly metric: string }[]
+  readonly isNetwork: (event: Partial<GitEvent>) => boolean
   readonly networkSplit: (events: readonly Partial<GitEvent>[]) => Split
   readonly redactPaths: <T>(value: T, roots: readonly (readonly [string, string])[]) => T
   readonly spawnOrigin: (stack: string) => string
@@ -215,16 +216,12 @@ describe("transaction-path instrumentation", { timeout: 60_000 }, () => {
       const mark = recorder.mark()
       await db.execute("CREATE TABLE items (id STRING, revision INT)")
       const commit = recorder.since(mark)
-      // Then: the commit ran local Git only, attributed to the store.
-      // A background push may already overlap the window under load; it must be publication.
+      // Then: the commit path ran local Git only. Background publication (even a push)
+      // may overlap the window under load; it is told apart by origin and never counted.
       expect(lf.networkSplit(commit)).toMatchObject({ transactionPath: 0 })
-      expect(commit.length).toBeGreaterThan(0)
-      // Background publication work may overlap the commit; it is told apart by origin.
       expect(commit.some((event) => event.origin === "store")).toBe(true)
       expect(
-        commit
-          .filter((event) => event.origin !== "store")
-          .every((event) => event.command !== "push"),
+        commit.filter((event) => event.origin === "store").every((event) => !lf.isNetwork(event)),
       ).toBe(true)
       // Then: the background cycle pushed, attributed to publication.
       const deadline = Date.now() + 30_000
