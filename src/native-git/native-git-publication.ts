@@ -65,7 +65,9 @@ export async function writeCandidateCommit(
       }),
     )
     const blobs = lines(
-      await checked(git, ["hash-object", "-w", "--stdin-paths"], { input: files.join("\n") }),
+      await checked(git, ["hash-object", "-w", "--no-filters", "--stdin-paths"], {
+        input: files.join("\n"),
+      }),
     )
     if (blobs.length !== input.entries.length) {
       throw new GitDbStorageError("native Git hash-object returned an unexpected blob count")

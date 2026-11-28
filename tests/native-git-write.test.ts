@@ -697,6 +697,34 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
     }
   })
 
+  it("preserves database blob bytes when the cache has a clean filter", async () => {
+    const remote = await bareRemote()
+    const cache = await cacheDir()
+    await runGit(["init", "--bare", "--quiet", cache])
+    await runGit([
+      "--git-dir",
+      cache,
+      "config",
+      "filter.gitdb-test.clean",
+      "sed s/Storage/Filtered/g",
+    ])
+    await writeFile(join(cache, "info", "attributes"), "blob-* filter=gitdb-test\n")
+
+    const db = await GitDb.open({
+      store: nativeStore(remote, cache),
+      syncSchema: true,
+      tables: TABLES,
+    })
+    await db.table(TeamTable).insert({ id: "t1", name: "Storage" })
+
+    const expected = [{ id: "t1", name: "Storage" }]
+    const viaRest = await GitDb.open({ store: restStore(remote) })
+    const viaNative = await GitDb.open({ store: nativeStore(remote, cache) })
+    await expect(viaRest.table(TeamTable).select()).resolves.toEqual(expected)
+    await expect(viaNative.table(TeamTable).select()).resolves.toEqual(expected)
+    expect(await remote.fileAt("gitdb/v1/teams/pages/000000.json")).toContain('"Storage"')
+  })
+
   it("publishes to a nested branch with a configured identity", async () => {
     // Given: a database branch with slashes and an explicit commit identity.
     const remote = await BareGitHubRemote.createEmpty("db/prod")
