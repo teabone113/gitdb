@@ -262,8 +262,8 @@ await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed ups
   it; another spelling gets its own, separate local state.
 - Local commits are **not published** yet. The upstream ref records only the
   last confirmed upstream revision, separately from the local tip. Upstream
-  synchronization, bootstrap options and pending-work status are later Phase 2
-  additions.
+  synchronization and bootstrap options are later Phase 2 additions; durable
+  pending-work state and status are described below.
 - Durability boundary: once a write resolves, its commit objects and ref
   update have been written with `core.fsync=committed` and survive process
   termination, including `SIGKILL`. A process that dies before the ref update
@@ -289,7 +289,78 @@ await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed ups
   is already in the upstream history returns to sync publication and its
   local tip is retired.
 
-The REST and native stores can take turns on the same database ref. Finish
+#### Local-first synchronization state
+
+`store.readSyncStatus()` reports, from durable local state only and without
+any network operation:
+
+```ts
+const status = await store.readSyncStatus()
+// {
+//   target: { remoteKey, branch: "main", remoteRef: "refs/heads/main" },
+//   local: "<local tip>", upstream: "<last confirmed published revision>",
+//   pending: true, pendingCommits: 3,
+//   inFlight: { id, candidate, expectedUpstream, recordedAt, target } | null,
+//   inFlightCommits: 2, queuedCommits: 1,
+//   lastError: { message, recordedAt, attempt } | null,
+// }
+```
+
+- Pending work is **derived from refs**, not kept in a queue: the unpublished
+  commits are exactly `upstream..local`. A process killed immediately after
+  a local commit advanced the local ref therefore loses nothing and needs no
+  further bookkeeping; the commit is pending on restart.
+- A publication attempt is recorded durably before anything is sent.
+  `store.syncState.capture()` writes one attempt record holding the remote
+  identity key, branch, remote ref, the exact candidate (the local tip at
+  capture) and the expected upstream revision (`null` = the remote ref must
+  not exist), and points `refs/gitdb/local/<remote key>/inflight/<branch>` at
+  it with a create-if-absent ref update. The record is a commit whose parents
+  are the candidate and the expected upstream, so both stay reachable through
+  `git gc`, `git prune`, repacking and `git maintenance`, even after the local
+  tip moves ahead. While an attempt is unresolved, `capture()` returns it
+  unchanged (`created: false`) instead of recording a new candidate, and the
+  status counts its commits (`inFlightCommits`) apart from later local commits
+  (`queuedCommits`). The last synchronization error is a separate durable
+  record with URL credentials removed.
+- Settling an attempt (for the synchronization layer): push exactly
+  `attempt.candidate` with a lease on `attempt.expectedUpstream`, then
+  - when the push is acknowledged, or after a restart the remote ref is the
+    candidate or contains it in its history: `syncState.confirm(attempt)`
+    moves the confirmed upstream from the expected revision to the candidate
+    and clears the attempt in one atomic ref transaction;
+  - when the push definitely did not update the remote (the lease was
+    rejected): `syncState.abandon(attempt)` clears the attempt only, and its
+    commits stay pending;
+  - when the outcome is unknown: keep the attempt and reconcile it later by
+    the recorded candidate identity and ancestry against its original
+    expected base. Never record a new candidate over it.
+
+  Both settles are conditioned on the attempt record and are no-ops when
+  repeated after a crash, so no commit is published twice or dropped. A
+  termination while recording or settling leaves either the previous or the
+  new state, never a partial one.
+- A cache with an unresolved attempt is also refused by `publication: "sync"`,
+  even if the candidate already reached the remote, so the attempt is always
+  settled by local-first reconciliation.
+- Cache reset: a `sync`-mode cache is a disposable copy of the remote. A cache
+  holding local-first work is the **only** copy of unpublished commits.
+  `resetNativeGitCache({ cacheDir })` deletes a cache only if no local tip of
+  any remote or branch in it has unpublished commits and no attempt is
+  unresolved; otherwise it throws `NativeGitUnpublishedWorkError` and deletes
+  nothing. `findUnpublishedWork({ cacheDir })` lists the blocking refs. Never
+  delete a local-first cache directory by other means while work is pending.
+- Each remote and branch keeps its own state under its own remote key, so
+  attempts, errors and confirmations of one database never affect another
+  sharing the cache; a record found under another database's refs is
+  rejected.
+- Ownership and loss limits: one process (one open store) owns a local-first
+  database at a time; separate handles on the same cache are detected and
+  rejected at commit, not coordinated. Losing or corrupting the cache
+  directory loses every unpublished commit and any unresolved attempt; other
+  owners and fresh caches can see only what was confirmed upstream.
+
+ Finish
 writing with one store, then open the next one. See
 [`examples/backend-switching`](../examples/backend-switching/README.md) for a
 REST, native Git, REST round trip.

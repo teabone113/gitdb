@@ -1,0 +1,666 @@
+import { rm } from "node:fs/promises"
+import { z } from "zod"
+import { GitDbStorageError } from "../errors.js"
+import { runGitAllowFailure } from "./git-cli.js"
+import { redactCredentials } from "./native-git-config.js"
+
+/**
+ * Durable, ref-derived synchronization state of one local-first database
+ * (one remote identity and branch in one persistent bare cache).
+ *
+ * Everything is stored as Git refs under `refs/gitdb/local/<remote key>/`, so
+ * it is written with Git's locked, fsynced ref updates, survives restart and
+ * is a Git maintenance root (objects reachable from it are never pruned):
+ *
+ * - `heads/<branch>`: the authoritative local committed tip (#15).
+ * - `upstream/<branch>`: the last upstream revision this cache confirmed.
+ * - `inflight/<branch>`: the unresolved publication attempt, if any. It points
+ *   at an attempt record commit whose first parent is the captured candidate
+ *   and whose second parent (when present) is the expected upstream revision,
+ *   with the attempt metadata in its tree. Both revisions therefore stay
+ *   reachable until the attempt is settled, wherever the local tip moves.
+ * - `error/<branch>`: the last synchronization error, as a parentless record.
+ *
+ * There is no queue to enqueue into. Pending work is derived from the refs:
+ * the unpublished commits are exactly `upstream..heads`, so a process killed
+ * immediately after a local commit advanced `heads` loses nothing and needs no
+ * secondary bookkeeping on restart.
+ */
+const LOCAL_NAMESPACE = "refs/gitdb/local"
+const ATTEMPT_FILE = "attempt.json"
+const ERROR_FILE = "error.json"
+/** Same durability as local commits: objects and refs are fsynced, ref locks are never waited for. */
+const DURABLE_REF_CONFIG = [
+  "-c",
+  "core.fsync=committed",
+  "-c",
+  "core.fsyncMethod=fsync",
+  "-c",
+  "core.filesRefLockTimeout=0",
+]
+/** Records are internal metadata; their identity never depends on user Git configuration. */
+const RECORD_IDENTITY = {
+  GIT_AUTHOR_EMAIL: "gitdb@localhost",
+  GIT_AUTHOR_NAME: "GitDB",
+  GIT_COMMITTER_EMAIL: "gitdb@localhost",
+  GIT_COMMITTER_NAME: "GitDB",
+}
+
+/** The refs holding the local-first state of one remote identity and branch. */
+export type NativeGitSyncRefs = {
+  readonly error: string
+  readonly inFlight: string
+  readonly local: string
+  readonly upstream: string
+}
+
+export function nativeGitSyncRefs(remoteKey: string, branch: string): NativeGitSyncRefs {
+  const root = `${LOCAL_NAMESPACE}/${remoteKey}`
+  return {
+    error: `${root}/error/${branch}`,
+    inFlight: `${root}/inflight/${branch}`,
+    local: `${root}/heads/${branch}`,
+    upstream: `${root}/upstream/${branch}`,
+  }
+}
+
+/** Which remote ref the state belongs to. `remoteKey` is credential-free (see `remoteIdentityKey`). */
+export type NativeGitSyncTarget = {
+  readonly branch: string
+  readonly remoteKey: string
+  readonly remoteRef: string
+}
+
+/** A durably recorded publication attempt that has not been settled yet. */
+export type NativeGitPublicationAttempt = {
+  /** The attempt record commit; unique per attempt and the compare-and-swap token to settle it. */
+  readonly id: string
+  /** The exact local commit to publish. */
+  readonly candidate: string
+  /** The upstream revision the push must replace (`null`: the remote ref must not exist). */
+  readonly expectedUpstream: string | null
+  readonly recordedAt: string
+  readonly target: NativeGitSyncTarget
+}
+
+export type NativeGitSyncError = {
+  /** The attempt that failed, if the error belongs to one. */
+  readonly attempt: string | null
+  /** Error text with URL credentials removed. */
+  readonly message: string
+  readonly recordedAt: string
+}
+
+export type NativeGitSyncStatus = {
+  readonly target: NativeGitSyncTarget
+  /** Local committed tip; `null` before the database has any local revision. */
+  readonly local: string | null
+  /** Last confirmed published revision; `null` when none was confirmed. */
+  readonly upstream: string | null
+  /** True while unpublished local commits or an unresolved attempt exist. */
+  readonly pending: boolean
+  /** Local commits not in the confirmed upstream history (`upstream..local`). */
+  readonly pendingCommits: number
+  /** The unresolved publication attempt, kept apart from later local commits. */
+  readonly inFlight: NativeGitPublicationAttempt | null
+  /** Commits the in-flight attempt would publish (`expectedUpstream..candidate`); 0 without one. */
+  readonly inFlightCommits: number
+  /** Unpublished local commits not covered by the in-flight attempt; all of them without one. */
+  readonly queuedCommits: number
+  readonly lastError: NativeGitSyncError | null
+}
+
+export type NativeGitCapturedAttempt = {
+  readonly attempt: NativeGitPublicationAttempt
+  /** False when an unresolved attempt already existed and is returned unchanged. */
+  readonly created: boolean
+}
+
+/** Unpublished local-first work exists, so the requested destructive operation was refused. */
+export class NativeGitUnpublishedWorkError extends GitDbStorageError {
+  readonly name: string = "NativeGitUnpublishedWorkError"
+}
+
+/** A sync-state ref no longer holds the value an operation was conditioned on. Nothing changed. */
+export class NativeGitSyncStateConflictError extends GitDbStorageError {
+  readonly name: string = "NativeGitSyncStateConflictError"
+}
+
+const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
+const AttemptRecord = z.object({
+  branch: z.string(),
+  candidate: OID,
+  expectedUpstream: OID.nullable(),
+  kind: z.literal("gitdb.publicationAttempt"),
+  recordedAt: z.string(),
+  remoteKey: z.string(),
+  remoteRef: z.string(),
+  version: z.literal(1),
+})
+const ErrorRecord = z.object({
+  attempt: OID.nullable(),
+  branch: z.string(),
+  kind: z.literal("gitdb.syncError"),
+  message: z.string(),
+  recordedAt: z.string(),
+  remoteKey: z.string(),
+  version: z.literal(1),
+})
+
+/**
+ * Durable synchronization state and its restart-safe primitives. It never runs
+ * a network operation; the scheduler and transport (#18) and reconciliation
+ * (#19) build on it:
+ *
+ * 1. `capture()` records the current local tip as the candidate together with
+ *    the confirmed upstream it must replace, before anything is sent. If an
+ *    attempt is already unresolved (for example after a restart), that attempt
+ *    is returned instead, so a new candidate is never recorded over it.
+ * 2. Push exactly `attempt.candidate` with a lease on `attempt.expectedUpstream`.
+ * 3. Settle by outcome:
+ *    - confirmed upstream (push acknowledged, or after restart the remote ref
+ *      equals or contains the candidate): `confirm(attempt)` advances the
+ *      confirmed upstream to the candidate and clears the attempt in one
+ *      atomic ref transaction;
+ *    - definitely not applied (lease rejected, nothing sent):
+ *      `abandon(attempt)` clears only the attempt; its commits stay pending;
+ *    - unknown: leave the attempt recorded and reconcile it later by its
+ *      candidate identity and ancestry against the original expected base.
+ *
+ * Every settle is conditioned on the attempt record id and is idempotent when
+ * repeated after a crash, so no logical mutation is lost or published twice.
+ */
+export class NativeGitSyncState {
+  readonly refs: NativeGitSyncRefs
+  readonly target: NativeGitSyncTarget
+  readonly #cacheDir: string
+  readonly #gitBinary: string
+  readonly #ready: () => Promise<void>
+
+  constructor(input: {
+    readonly branch: string
+    readonly cacheDir: string
+    readonly gitBinary: string
+    /** Prepares the cache before the first operation. */
+    readonly ready: () => Promise<void>
+    readonly remoteKey: string
+  }) {
+    this.refs = nativeGitSyncRefs(input.remoteKey, input.branch)
+    this.target = {
+      branch: input.branch,
+      remoteKey: input.remoteKey,
+      remoteRef: `refs/heads/${input.branch}`,
+    }
+    this.#cacheDir = input.cacheDir
+    this.#gitBinary = input.gitBinary
+    this.#ready = input.ready
+  }
+
+  /** Reads the programmatic synchronization status from durable state only. */
+  async readStatus(): Promise<NativeGitSyncStatus> {
+    await this.#ready()
+    const local = await this.#resolve(this.refs.local)
+    const upstream = await this.#resolve(this.refs.upstream)
+    const inFlight = await this.readAttempt()
+    const lastError = await this.readLastError()
+    const pendingCommits = local === null ? 0 : await this.#count(local, [upstream])
+    const inFlightCommits =
+      inFlight === null ? 0 : await this.#count(inFlight.candidate, [inFlight.expectedUpstream])
+    const queuedCommits =
+      local === null
+        ? 0
+        : inFlight === null
+          ? pendingCommits
+          : await this.#count(local, [upstream, inFlight.candidate])
+    return {
+      inFlight,
+      inFlightCommits,
+      lastError,
+      local,
+      pending: pendingCommits > 0 || inFlight !== null,
+      pendingCommits,
+      queuedCommits,
+      target: this.target,
+      upstream,
+    }
+  }
+
+  /** The unresolved publication attempt, verified against its record commit. */
+  async readAttempt(): Promise<NativeGitPublicationAttempt | null> {
+    await this.#ready()
+    const id = await this.#resolve(this.refs.inFlight)
+    return id === null ? null : await this.#readAttemptRecord(id)
+  }
+
+  async readLastError(): Promise<NativeGitSyncError | null> {
+    await this.#ready()
+    const id = await this.#resolve(this.refs.error)
+    if (id === null) {
+      return null
+    }
+    const record = this.#parse(ErrorRecord, await this.#blob(id, ERROR_FILE), id)
+    this.#assertTarget(record, id)
+    return { attempt: record.attempt, message: record.message, recordedAt: record.recordedAt }
+  }
+
+  /**
+   * Durably records the local tip as the next publication candidate and the
+   * confirmed upstream as its expected base, before any push. Returns `null`
+   * when every local commit is already confirmed upstream. Returns the
+   * existing attempt (`created: false`) while one is unresolved.
+   */
+  async capture(): Promise<NativeGitCapturedAttempt | null> {
+    await this.#ready()
+    const existing = await this.readAttempt()
+    if (existing !== null) {
+      return { attempt: existing, created: false }
+    }
+    const candidate = await this.#resolve(this.refs.local)
+    if (candidate === null) {
+      return null
+    }
+    const expectedUpstream = await this.#resolve(this.refs.upstream)
+    if (expectedUpstream !== null) {
+      if (await this.#isAncestor(candidate, expectedUpstream)) {
+        return null
+      }
+      if (!(await this.#isAncestor(expectedUpstream, candidate))) {
+        throw new GitDbStorageError(
+          `native Git local tip ${candidate} of ${this.refs.local} does not contain the confirmed upstream revision ${expectedUpstream}; it cannot be published append-only`,
+        )
+      }
+    }
+    const recordedAt = new Date().toISOString()
+    const id = await this.#writeRecord(
+      ATTEMPT_FILE,
+      {
+        branch: this.target.branch,
+        candidate,
+        expectedUpstream,
+        kind: "gitdb.publicationAttempt",
+        recordedAt,
+        remoteKey: this.target.remoteKey,
+        remoteRef: this.target.remoteRef,
+        version: 1,
+      } satisfies z.infer<typeof AttemptRecord>,
+      expectedUpstream === null ? [candidate] : [candidate, expectedUpstream],
+      `gitdb publication attempt ${candidate}`,
+    )
+    const created = await this.#git([
+      ...DURABLE_REF_CONFIG,
+      "update-ref",
+      this.refs.inFlight,
+      id,
+      zeroOid(id),
+    ])
+    if (created.exitCode !== 0) {
+      // Another process recorded an attempt first; that one stands.
+      const winner = await this.readAttempt()
+      if (winner !== null) {
+        return { attempt: winner, created: false }
+      }
+      throw new GitDbStorageError(
+        `native Git could not record the publication attempt in ${this.refs.inFlight}: ${created.stderr.trim()}`,
+      )
+    }
+    return {
+      attempt: { candidate, expectedUpstream, id, recordedAt, target: this.target },
+      created: true,
+    }
+  }
+
+  /**
+   * Settles a publication confirmed upstream: in one atomic ref transaction
+   * the confirmed upstream moves from `expectedUpstream` to `candidate` and
+   * the attempt is cleared. Repeating it after it landed is a no-op.
+   */
+  async confirm(attempt: NativeGitPublicationAttempt): Promise<void> {
+    await this.#ready()
+    const result = await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
+      input: [
+        `update ${this.refs.upstream} ${attempt.candidate} ${attempt.expectedUpstream ?? zeroOid(attempt.candidate)}`,
+        `delete ${this.refs.inFlight} ${attempt.id}`,
+        "",
+      ].join("\n"),
+    })
+    if (result.exitCode === 0) {
+      return
+    }
+    const inFlight = await this.#resolve(this.refs.inFlight)
+    const upstream = await this.#resolve(this.refs.upstream)
+    if (
+      inFlight === null &&
+      upstream !== null &&
+      (await this.#isAncestor(attempt.candidate, upstream))
+    ) {
+      return
+    }
+    throw this.#settleFailure("confirm", attempt, result.stderr, inFlight)
+  }
+
+  /**
+   * Clears an attempt that definitely did not update the remote ref. Its
+   * commits stay pending in the local history for a later attempt. Repeating
+   * it after it landed is a no-op.
+   */
+  async abandon(attempt: NativeGitPublicationAttempt): Promise<void> {
+    await this.#ready()
+    const result = await this.#git([
+      ...DURABLE_REF_CONFIG,
+      "update-ref",
+      "-d",
+      this.refs.inFlight,
+      attempt.id,
+    ])
+    if (result.exitCode === 0) {
+      return
+    }
+    const inFlight = await this.#resolve(this.refs.inFlight)
+    if (inFlight === null) {
+      return
+    }
+    throw this.#settleFailure("abandon", attempt, result.stderr, inFlight)
+  }
+
+  /** Durably records the last synchronization error, replacing the previous one. */
+  async recordError(input: {
+    readonly attempt?: NativeGitPublicationAttempt | null
+    readonly message: string
+  }): Promise<NativeGitSyncError> {
+    await this.#ready()
+    const error: NativeGitSyncError = {
+      attempt: input.attempt?.id ?? null,
+      message: redactCredentials(input.message),
+      recordedAt: new Date().toISOString(),
+    }
+    const id = await this.#writeRecord(
+      ERROR_FILE,
+      {
+        ...error,
+        branch: this.target.branch,
+        kind: "gitdb.syncError",
+        remoteKey: this.target.remoteKey,
+        version: 1,
+      } satisfies z.infer<typeof ErrorRecord>,
+      [],
+      "gitdb synchronization error",
+    )
+    await this.#checked([...DURABLE_REF_CONFIG, "update-ref", this.refs.error, id])
+    return error
+  }
+
+  async clearError(): Promise<void> {
+    await this.#ready()
+    const id = await this.#resolve(this.refs.error)
+    if (id !== null) {
+      await this.#git([...DURABLE_REF_CONFIG, "update-ref", "-d", this.refs.error, id])
+    }
+  }
+
+  #settleFailure(
+    operation: string,
+    attempt: NativeGitPublicationAttempt,
+    stderr: string,
+    inFlight: string | null,
+  ): GitDbStorageError {
+    const message = `native Git could not ${operation} publication attempt ${attempt.id} (recorded attempt: ${inFlight ?? "(none)"}): ${stderr.trim()}`
+    return inFlight !== attempt.id || /but expected|already exists|lock/i.test(stderr)
+      ? new NativeGitSyncStateConflictError(message)
+      : new GitDbStorageError(message)
+  }
+
+  async #readAttemptRecord(id: string): Promise<NativeGitPublicationAttempt> {
+    const record = this.#parse(AttemptRecord, await this.#blob(id, ATTEMPT_FILE), id)
+    this.#assertTarget(record, id)
+    if (record.remoteRef !== this.target.remoteRef) {
+      throw corrupt(id, `it targets ${record.remoteRef}`)
+    }
+    const parents = (await this.#checked(["rev-list", "--parents", "-n", "1", id]))
+      .trim()
+      .split(" ")
+      .slice(1)
+    const expectedParents =
+      record.expectedUpstream === null
+        ? [record.candidate]
+        : [record.candidate, record.expectedUpstream]
+    if (parents.join(" ") !== expectedParents.join(" ")) {
+      throw corrupt(id, "its parents do not pin the recorded candidate and expected upstream")
+    }
+    return {
+      candidate: record.candidate,
+      expectedUpstream: record.expectedUpstream,
+      id,
+      recordedAt: record.recordedAt,
+      target: this.target,
+    }
+  }
+
+  #assertTarget(record: { readonly branch: string; readonly remoteKey: string }, id: string): void {
+    if (record.branch !== this.target.branch || record.remoteKey !== this.target.remoteKey) {
+      throw corrupt(id, `it belongs to remote ${record.remoteKey} branch ${record.branch}`)
+    }
+  }
+
+  #parse<T>(schema: z.ZodType<T>, payload: string, id: string): T {
+    let value: unknown
+    try {
+      value = JSON.parse(payload)
+    } catch {
+      throw corrupt(id, "its record is not JSON")
+    }
+    const parsed = schema.safeParse(value)
+    if (!parsed.success) {
+      throw corrupt(id, "its record has an unexpected shape")
+    }
+    return parsed.data
+  }
+
+  async #writeRecord(
+    file: string,
+    record: unknown,
+    parents: readonly string[],
+    message: string,
+  ): Promise<string> {
+    const blob = (
+      await this.#checked([...DURABLE_REF_CONFIG, "hash-object", "-w", "--stdin"], {
+        input: `${JSON.stringify(record, null, 2)}\n`,
+      })
+    ).trim()
+    const tree = (
+      await this.#checked([...DURABLE_REF_CONFIG, "mktree"], {
+        input: `100644 blob ${blob}\t${file}\n`,
+      })
+    ).trim()
+    return (
+      await this.#checked(
+        [
+          ...DURABLE_REF_CONFIG,
+          "commit-tree",
+          tree,
+          ...parents.flatMap((parent) => ["-p", parent]),
+          "-m",
+          message,
+        ],
+        { env: RECORD_IDENTITY },
+      )
+    ).trim()
+  }
+
+  async #blob(commit: string, file: string): Promise<string> {
+    return await this.#checked(["cat-file", "blob", `${commit}:${file}`])
+  }
+
+  async #count(tip: string, exclude: readonly (string | null)[]): Promise<number> {
+    const excluded = exclude.filter((oid): oid is string => oid !== null).map((oid) => `^${oid}`)
+    return Number.parseInt(
+      (await this.#checked(["rev-list", "--count", tip, ...excluded, "--"])).trim(),
+      10,
+    )
+  }
+
+  async #isAncestor(commit: string, descendant: string): Promise<boolean> {
+    const result = await this.#git(["merge-base", "--is-ancestor", commit, descendant])
+    if (result.exitCode > 1) {
+      throw new GitDbStorageError(
+        `native Git could not compare ${commit} with ${descendant}: ${result.stderr.trim()}`,
+      )
+    }
+    return result.exitCode === 0
+  }
+
+  async #resolve(ref: string): Promise<string | null> {
+    return await resolveRef(this.#gitBinary, this.#cacheDir, ref)
+  }
+
+  async #checked(
+    args: readonly string[],
+    options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+  ): Promise<string> {
+    const result = await this.#git(args, options)
+    if (result.exitCode !== 0) {
+      throw new GitDbStorageError(
+        `git ${args.find((arg) => !arg.startsWith("-") && !arg.includes("=")) ?? ""} failed with exit code ${result.exitCode}: ${result.stderr.trim()}`,
+      )
+    }
+    return result.stdout.toString("utf8")
+  }
+
+  async #git(
+    args: readonly string[],
+    options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+  ) {
+    return await gitInCache(this.#gitBinary, this.#cacheDir, args, options)
+  }
+}
+
+/**
+ * Lists the local-first refs of `cacheDir` that hold work not confirmed
+ * upstream: local tips with commits outside their confirmed upstream, and
+ * unresolved publication attempts. Covers every remote and branch in the cache.
+ */
+export async function findUnpublishedWork(input: {
+  readonly cacheDir: string
+  readonly gitBinary?: string
+}): Promise<readonly string[]> {
+  const gitBinary = input.gitBinary ?? "git"
+  const listed = await gitInCache(gitBinary, input.cacheDir, [
+    "for-each-ref",
+    "--format=%(refname) %(objectname)",
+    `${LOCAL_NAMESPACE}/`,
+  ])
+  if (listed.exitCode !== 0) {
+    throw new GitDbStorageError(
+      `native Git could not list local-first state in ${input.cacheDir}: ${listed.stderr.trim()}`,
+    )
+  }
+  const refs = new Map<string, string>()
+  for (const line of listed.stdout.toString("utf8").split("\n")) {
+    const [ref, oid] = line.split(" ")
+    if (ref !== undefined && oid !== undefined && ref !== "") {
+      refs.set(ref, oid)
+    }
+  }
+  const unpublished: string[] = []
+  const pattern = new RegExp(`^${LOCAL_NAMESPACE}/([^/]+)/(heads|inflight)/(.+)$`)
+  for (const [ref, oid] of refs) {
+    const match = pattern.exec(ref)
+    if (match === null) {
+      continue
+    }
+    if (match[2] === "inflight") {
+      unpublished.push(ref)
+      continue
+    }
+    const upstream = refs.get(`${LOCAL_NAMESPACE}/${match[1]}/upstream/${match[3]}`)
+    if (upstream === undefined) {
+      unpublished.push(ref)
+      continue
+    }
+    const contained = await gitInCache(gitBinary, input.cacheDir, [
+      "merge-base",
+      "--is-ancestor",
+      oid,
+      upstream,
+    ])
+    if (contained.exitCode > 1) {
+      throw new GitDbStorageError(
+        `native Git could not compare ${ref} with its upstream: ${contained.stderr.trim()}`,
+      )
+    }
+    if (contained.exitCode !== 0) {
+      unpublished.push(ref)
+    }
+  }
+  return unpublished.sort()
+}
+
+/**
+ * Deletes a native Git cache directory, the only supported cache reset. A
+ * `sync`-mode cache is disposable and can be rebuilt from the remote. A cache
+ * holding local-first work is authoritative storage: while any local tip has
+ * unpublished commits or any publication attempt is unresolved, the reset is
+ * refused with `NativeGitUnpublishedWorkError` and nothing is deleted. A path
+ * that is not a bare Git repository is never deleted.
+ */
+export async function resetNativeGitCache(input: {
+  readonly cacheDir: string
+  readonly gitBinary?: string
+}): Promise<void> {
+  const gitBinary = input.gitBinary ?? "git"
+  const bare = await gitInCache(gitBinary, input.cacheDir, ["rev-parse", "--is-bare-repository"])
+  if (bare.exitCode !== 0 || bare.stdout.toString("utf8").trim() !== "true") {
+    throw new GitDbStorageError(
+      `native Git cache reset refused: ${input.cacheDir} is not a bare Git repository`,
+    )
+  }
+  const unpublished = await findUnpublishedWork({ cacheDir: input.cacheDir, gitBinary })
+  if (unpublished.length > 0) {
+    throw new NativeGitUnpublishedWorkError(
+      `native Git cache reset refused: ${input.cacheDir} holds unpublished local-first work in ${unpublished.join(", ")}`,
+    )
+  }
+  await rm(input.cacheDir, { force: true, recursive: true })
+}
+
+export async function resolveRef(
+  gitBinary: string,
+  cacheDir: string,
+  ref: string,
+): Promise<string | null> {
+  const result = await gitInCache(gitBinary, cacheDir, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${ref}^{commit}`,
+  ])
+  return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
+}
+
+async function gitInCache(
+  gitBinary: string,
+  cacheDir: string,
+  args: readonly string[],
+  options: { readonly env?: NodeJS.ProcessEnv; readonly input?: string } = {},
+) {
+  // Leading `-c` options must precede `--git-dir` and the subcommand.
+  const config: string[] = []
+  let index = 0
+  while (args[index] === "-c" && args[index + 1] !== undefined) {
+    config.push("-c", args[index + 1] as string)
+    index += 2
+  }
+  return await runGitAllowFailure([...config, "--git-dir", cacheDir, ...args.slice(index)], {
+    ...options,
+    gitBinary,
+  })
+}
+
+function zeroOid(like: string): string {
+  return "0".repeat(like.length)
+}
+
+function corrupt(id: string, reason: string): GitDbStorageError {
+  return new GitDbStorageError(
+    `native Git synchronization record ${id} is not valid for this database: ${reason}`,
+  )
+}
