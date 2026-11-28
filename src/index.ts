@@ -1,6 +1,12 @@
 export { generateKey } from "./cli/keygen.js"
 export { createAesGcmCipher } from "./crypto/aes-gcm.js"
 export {
+  GitDbRevisionCacheMissError,
+  GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
+  GitDbRevisionWriteUnavailableError,
+} from "./errors.js"
+export {
   defineTable,
   GitDb,
   type GitDbColumnType,
@@ -54,6 +60,10 @@ export {
 export {
   GitDbEngine,
   type GitDbEngineOptions,
+  type GitDbRefreshOptions,
+  type GitDbRefreshResult,
+  type GitDbRevisionMaterialization,
+  type GitDbRevisionState,
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "./sql/engine.js"
@@ -69,6 +79,9 @@ export {
   type GitDbCompactionResult,
   type GitDbLock,
   type GitDbLockInput,
+  type GitDbPinnedRevision,
+  type GitDbPinRevisionInput,
+  type GitDbRevisionFreshness,
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,

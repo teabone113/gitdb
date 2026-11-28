@@ -1,6 +1,8 @@
+import { ConfigError, GitDbRevisionWriteUnavailableError } from "../errors.js"
 import {
   commitBatchThroughStore,
   type GitDbCompactionResult,
+  type GitDbPinnedRevision,
   type GitDbStore,
 } from "../storage/store.js"
 import {
@@ -26,12 +28,31 @@ import type { GitDbEngineOptions } from "./engine-options.js"
 import { EqualityIndexRuntime, type EqualityIndexStats } from "./equality-index.js"
 import { nextManifestMetadata } from "./manifest-metadata.js"
 import { commandTag, isMutation, isTransactionControl, normalizeGitDbSql } from "./normalize.js"
+import {
+  assertDatabaseAppendOnly,
+  type GitDbRefreshOptions,
+  type GitDbRefreshResult,
+  type GitDbRevisionState,
+  type InstalledRevision,
+  materializeFull,
+  materializeIncremental,
+  type RevisionAwareStore,
+  revisionAwareStore,
+  type StagedRevision,
+  validateFreshness,
+} from "./revision-materialization.js"
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
 import { EngineTransaction, type GitDbTransaction } from "./transaction.js"
 
 export type { GitDbDurabilityMode } from "../types.js"
 export type { GitDbEngineOptions } from "./engine-options.js"
+export type {
+  GitDbRefreshOptions,
+  GitDbRefreshResult,
+  GitDbRevisionMaterialization,
+  GitDbRevisionState,
+} from "./revision-materialization.js"
 export type { SnapshotPolicy } from "./snapshot-policy.js"
 export type { GitDbTransaction } from "./transaction.js"
 
@@ -44,6 +65,8 @@ export class GitDbEngine {
   readonly #indexes = new EqualityIndexRuntime()
   #mutationQueue = Promise.resolve()
   #lastVisibleSnapshotError: unknown = undefined
+  /** The pinned revision of a revision-aware store; `null` on the legacy store path. */
+  #installed: InstalledRevision | null = null
 
   private constructor(
     store: GitDbStore,
@@ -59,6 +82,15 @@ export class GitDbEngine {
   }
 
   static async open(options: GitDbEngineOptions): Promise<GitDbEngine> {
+    const revisions = revisionAwareStore(options.store)
+    if (revisions !== null) {
+      return await GitDbEngine.#openPinned(options, revisions)
+    }
+    if (options.freshness !== undefined) {
+      throw new ConfigError(
+        "open freshness applies only to stores with revision-aware reads (capabilities.pinnedRevisions)",
+      )
+    }
     const now = new Date().toISOString()
     const manifest =
       (await options.store.readManifest()) ??
@@ -81,6 +113,145 @@ export class GitDbEngine {
     }
     engine.#rebuildIndexes()
     return engine
+  }
+
+  /**
+   * Revision-aware open: pins one verified immutable revision, builds its
+   * state and indexes off to the side, records it as confirmed, and only then
+   * creates the engine around it. Nothing is written to the store.
+   */
+  static async #openPinned(
+    options: GitDbEngineOptions,
+    store: RevisionAwareStore,
+  ): Promise<GitDbEngine> {
+    const freshness = validateFreshness(options.freshness ?? "validate")
+    const pinned = await store.pinRevision({ freshness })
+    let staged: StagedRevision | undefined
+    try {
+      staged = await materializeFull(pinned)
+      await pinned.confirm()
+    } catch (error: unknown) {
+      if (staged !== undefined) {
+        disposeDatabase(staged.db)
+      }
+      await pinned.release().catch(() => undefined)
+      throw error
+    }
+    const engine = new GitDbEngine(
+      store,
+      staged.manifest,
+      options.snapshotPolicy ?? { mode: "everyMutation" },
+      options.durability ?? "sync",
+    )
+    engine.#install(pinned, staged)
+    return engine
+  }
+
+  /**
+   * The revision this database serves, or `undefined` on the legacy store
+   * path. It changes only when `refresh()` installs another revision.
+   */
+  getRevision(): GitDbRevisionState | undefined {
+    return this.#installed?.state
+  }
+
+  /**
+   * Revision-aware stores only: pins a verified revision of the database ref
+   * (see `GitDbRefreshOptions`) and installs it on this handle. The new state
+   * and indexes are built off to the side, by incremental journal replay when
+   * the revision is a proven append-only continuation of the installed one
+   * and by full materialization otherwise; queries keep the previous state
+   * until the new one is complete and confirmed, and any failure leaves the
+   * previous revision, rows and indexes installed. Serialized with writes and
+   * other refreshes on this handle.
+   */
+  async refresh(options: GitDbRefreshOptions = {}): Promise<GitDbRefreshResult> {
+    const store = this.#revisionStore()
+    const freshness = validateFreshness(options.freshness ?? "validate")
+    const target = options.target
+    return await this.#enqueueMutation(async () => {
+      const installed = this.#installed as InstalledRevision
+      const pinned = await store.pinRevision({
+        freshness,
+        installed: installed.revision,
+        ...(target === undefined ? {} : { target }),
+      })
+      const result = (state: GitDbRevisionState): GitDbRefreshResult => ({
+        ...state,
+        newerThanRequested: target !== undefined && state.revision !== target,
+        previousRevision: installed.revision,
+        requestedRevision: target ?? null,
+      })
+      let staged: StagedRevision | undefined
+      try {
+        if (pinned.revision === installed.revision) {
+          await pinned.release()
+          return result({
+            materialization: { kind: "unchanged", replayedMutations: 0 },
+            revision: installed.revision,
+            sequence: this.#manifest.sequence,
+          })
+        }
+        assertDatabaseAppendOnly(installed, this.#manifest, pinned)
+        const incremental = await materializeIncremental(
+          installed,
+          this.#manifest,
+          this.#db,
+          pinned,
+        )
+        staged =
+          typeof incremental === "string" ? await materializeFull(pinned, incremental) : incremental
+        await pinned.confirm()
+      } catch (error: unknown) {
+        if (staged !== undefined) {
+          disposeDatabase(staged.db)
+        }
+        await pinned.release().catch(() => undefined)
+        throw error
+      }
+      return result(this.#install(pinned, staged))
+    })
+  }
+
+  #revisionStore(): RevisionAwareStore {
+    const store = this.#installed === null ? null : revisionAwareStore(this.#store)
+    if (store === null) {
+      throw new ConfigError(
+        "refresh requires a store with revision-aware reads (capabilities.pinnedRevisions)",
+      )
+    }
+    return store
+  }
+
+  /** Makes a staged revision visible in one synchronous step; it cannot fail. */
+  #install(pinned: GitDbPinnedRevision, staged: StagedRevision): GitDbRevisionState {
+    const state: GitDbRevisionState = {
+      materialization: staged.materialization,
+      revision: pinned.revision,
+      sequence: staged.manifest.sequence,
+    }
+    const previous = this.#db
+    this.#db = staged.db
+    this.#manifest = staged.manifest
+    this.#indexes.install(staged.indexes)
+    this.#installed = {
+      manifestPresent: pinned.manifest !== null,
+      revision: pinned.revision,
+      segmentIdentities: new Map(
+        staged.manifest.logSegments.map((segment) => [segment, pinned.segmentIdentity(segment)]),
+      ),
+      state,
+    }
+    if (previous !== staged.db) {
+      disposeDatabase(previous)
+    }
+    return state
+  }
+
+  #writeUnavailable(): GitDbRevisionWriteUnavailableError {
+    return new GitDbRevisionWriteUnavailableError(
+      `writes through a revision-aware database are not available yet: they require exact-base publication against the pinned revision ${this.#installed?.revision ?? "(absent)"}; nothing was staged or published`,
+    )
   }
 
   /** Checks a pinned revision using the normal hydration path without writing to its store. */
@@ -123,6 +294,9 @@ export class GitDbEngine {
   }
 
   async transaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
+    if (this.#installed !== null) {
+      return await this.#readOnlyTransaction(work)
+    }
     if (this.#stagesInIsolation) {
       return await this.#stagedTransaction(work)
     }
@@ -145,7 +319,31 @@ export class GitDbEngine {
     })
   }
 
+  /**
+   * Revision-aware stores, until exact-base publication exists: the callback
+   * runs on a staged copy, so its own reads see its changes, but a
+   * transaction that mutates is refused and its changes are discarded.
+   */
+  async #readOnlyTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
+    return await this.#enqueueMutation(async () => {
+      const staged = stageDatabase(this.#db)
+      try {
+        const transaction = new EngineTransaction(staged)
+        const value = await work(transaction)
+        if (transaction.mutations().length > 0) {
+          throw this.#writeUnavailable()
+        }
+        return value
+      } finally {
+        disposeDatabase(staged)
+      }
+    })
+  }
+
   async #executeSingleMutation(normalizedSql: string, originalSql: string): Promise<SqlResult> {
+    if (this.#installed !== null) {
+      throw this.#writeUnavailable()
+    }
     if (this.#stagesInIsolation) {
       return await this.#executeStagedMutation(normalizedSql, originalSql)
     }
@@ -246,6 +444,9 @@ export class GitDbEngine {
   }
 
   async compact(): Promise<GitDbCompactionResult> {
+    if (this.#installed !== null) {
+      throw this.#writeUnavailable()
+    }
     return await this.#enqueueMutation(async () => {
       const result = await compactEngineState({
         manifest: this.#manifest,

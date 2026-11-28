@@ -1,0 +1,682 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { z } from "zod"
+import { logicalState } from "../examples/backend-switching/round-trip.mjs"
+import { ConfigError } from "../src/errors.js"
+import {
+  cleanNativeGitCache,
+  defineTable,
+  GitDb,
+  type GitDbPinnedRevision,
+  GitDbRevisionCacheMissError,
+  GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
+  GitDbRevisionWriteUnavailableError,
+  type GitDbStore,
+  LocalPlaintextStore,
+  NativeGitPlaintextStore,
+  type SnapshotPolicy,
+} from "../src/index.js"
+import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
+import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { disconnect, gitControl } from "./support/git-control.js"
+import { PUBLICATION_MODES, PublicationModeLab } from "./support/publication-modes.js"
+
+/**
+ * Revision-aware reads (#8): `publication: "remoteAuthoritative"` pins one
+ * verified immutable remote revision through the ordinary `GitDb.open` and
+ * query paths, and `refresh()` installs a later verified revision on the same
+ * handle. Every scenario runs on real temporary bare remotes written by the
+ * existing backends, with the existing backend-switching schema and queries.
+ */
+
+const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
+
+vi.mock("@octokit/rest", () => ({
+  Octokit: vi.fn(function MockOctokit() {
+    if (github.remote === undefined) {
+      throw new Error("no bare GitHub remote configured for this test")
+    }
+    return github.remote.octokit()
+  }),
+}))
+
+const Team = defineTable({
+  columns: { id: "STRING", name: "STRING" },
+  name: "teams",
+  primaryKey: "id",
+  row: z.object({ id: z.string(), name: z.string() }),
+})
+
+const Person = defineTable({
+  columns: { id: "STRING", name: "STRING", team_id: "STRING" },
+  name: "people",
+  primaryKey: "id",
+  row: z.object({ id: z.string(), name: z.string(), team_id: z.string() }),
+})
+
+const TABLES = [Team, Person]
+const EVERY_MUTATION: SnapshotPolicy = { mode: "everyMutation" }
+const NO_SNAPSHOTS: SnapshotPolicy = { mode: "interval", mutations: 1_000 }
+const PERSON_P1 = "SELECT * FROM people WHERE id = 'p1'"
+
+const state = async (db: GitDb) => await logicalState(db, Team, Person)
+
+describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () => {
+  const lab = new PublicationModeLab((remote) => {
+    github.remote = remote
+  })
+
+  beforeAll(() => {
+    hermeticGitEnvironment()
+  })
+
+  afterEach(async () => {
+    await lab.dispose()
+    github.remote = undefined
+  })
+
+  function reader(
+    remote: BareGitHubRemote,
+    cacheDir: string,
+    options: { readonly gitBinary?: string; readonly prefix?: string } = {},
+  ): NativeGitPlaintextStore {
+    return lab.native({
+      cacheDir,
+      publication: "remoteAuthoritative",
+      remote: remote.url,
+      ...options,
+    })
+  }
+
+  /** A Phase 1 synchronous writer on its own cache, with the shared schema. */
+  async function writer(remote: BareGitHubRemote, snapshotPolicy = EVERY_MUTATION) {
+    const store = lab.native({ cacheDir: await lab.cacheDir(), remote: remote.url })
+    return await GitDb.open({ snapshotPolicy, store, syncSchema: true, tables: TABLES })
+  }
+
+  async function seeded(snapshotPolicy = EVERY_MUTATION) {
+    const remote = await lab.remote()
+    const db = await writer(remote, snapshotPolicy)
+    await db.table(Team).insertMany([
+      { id: "t1", name: "Storage" },
+      { id: "t2", name: "Runtime" },
+    ])
+    await db.table(Person).insert({ id: "p1", name: "Lin", team_id: "t1" })
+    return { remote, writer: db }
+  }
+
+  /** A cold open of the current remote on a fresh cache, through the revision-aware path. */
+  async function coldOpen(remote: BareGitHubRemote): Promise<GitDb> {
+    return await GitDb.open({ store: reader(remote, await lab.cacheDir()) })
+  }
+
+  async function remoteGit(remote: BareGitHubRemote, args: readonly string[]): Promise<string> {
+    return (await runGit(["--git-dir", remote.gitDir, ...args])).stdout.toString("utf8").trim()
+  }
+
+  async function confirmedRevision(store: NativeGitPlaintextStore, cacheDir: string) {
+    const result = await runGitAllowFailure([
+      "--git-dir",
+      cacheDir,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      store.confirmedRevisionRef,
+    ])
+    return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
+  }
+
+  /** Delegates to `store`, with hooks around the reads of every pinned revision. */
+  function intercepted(
+    store: NativeGitPlaintextStore,
+    hooks: { beforeRead?: (pinned: GitDbPinnedRevision) => Promise<void> },
+  ): GitDbStore {
+    return {
+      appendMutation: async (mutation) => await store.appendMutation(mutation),
+      capabilities: store.capabilities,
+      pinRevision: async (input) => {
+        const pinned = await store.pinRevision(input)
+        const hook = async () => await hooks.beforeRead?.(pinned)
+        return {
+          ...pinned,
+          readMutations: async (segments) => {
+            await hook()
+            return await pinned.readMutations(segments)
+          },
+          readVisibleSnapshot: async () => {
+            await hook()
+            return await pinned.readVisibleSnapshot()
+          },
+        }
+      },
+      readManifest: async () => await store.readManifest(),
+      readMutations: async (segments) => await store.readMutations(segments),
+      writeManifest: async (manifest) => await store.writeManifest(manifest),
+    }
+  }
+
+  describe("incremental refresh matches a cold reopen for every writer mode", () => {
+    it.each(
+      PUBLICATION_MODES.flatMap((mode) =>
+        [
+          { name: "every mutation", policy: EVERY_MUTATION },
+          { name: "no snapshots", policy: NO_SNAPSHOTS },
+        ].map((policy) => ({ mode, policy })),
+      ),
+    )("$mode.label, snapshot policy $policy.name", async ({ mode, policy }) => {
+      const run = await lab.run(mode)
+      const write = await GitDb.open({
+        snapshotPolicy: policy.policy,
+        store: run.openStore(),
+        syncSchema: true,
+        tables: TABLES,
+      })
+      await write.table(Team).insertMany([
+        { id: "t1", name: "Storage" },
+        { id: "t2", name: "Runtime" },
+      ])
+      await write.table(Person).insertMany([
+        { id: "p1", name: "Lin", team_id: "t1" },
+        { id: "p2", name: "Mara", team_id: "t2" },
+      ])
+      await run.publish()
+      const cache = await lab.cacheDir()
+      const db = await GitDb.open({ store: reader(run.remote, cache) })
+      const opened = db.getRevision()
+      expect(opened?.revision).toBe(await run.remote.head())
+      expect(opened?.materialization.kind).toBe("full")
+      expect(await state(db)).toEqual(await state(write))
+
+      const replayed: number[] = []
+      const batches: ((w: GitDb) => Promise<unknown>)[] = [
+        async (w) => {
+          await w.table(Person).insert({ id: "p3", name: "Oskar", team_id: "t1" })
+          await w.execute("UPDATE people SET name = 'Lin Q' WHERE id = 'p1'")
+          await w.table(Person).upsert({ id: "p2", name: "Mara", team_id: "t1" })
+          await w.transaction(async (tx) => {
+            await tx.execute("INSERT INTO teams VALUES ('t3', 'Platform')")
+            await tx.execute("INSERT INTO people VALUES ('p4', 'Quill', 't3')")
+          })
+        },
+        async (w) => await w.table(Person).deleteWhere({ id: "p3" }),
+        async (w) => {
+          await w.table(Person).insertMany([
+            { id: "p5", name: "Rhea", team_id: "t2" },
+            { id: "p6", name: "Sol", team_id: "t3" },
+          ])
+          await w.execute("UPDATE teams SET name = 'Runtime 2' WHERE id = 't2'")
+        },
+      ]
+      for (const batch of batches) {
+        const before = db.getRevision()?.sequence ?? 0
+        await batch(write)
+        await run.publish()
+        const refreshed = await db.refresh()
+        const head = await run.remote.head()
+        expect(refreshed.revision).toBe(head)
+        expect(refreshed.previousRevision).not.toBe(head)
+        expect(refreshed.materialization.kind).toBe("incremental")
+        expect(refreshed.materialization.replayedMutations).toBe(refreshed.sequence - before)
+        replayed.push(refreshed.materialization.replayedMutations)
+        const cold = await coldOpen(run.remote)
+        expect(cold.getRevision()?.revision).toBe(head)
+        expect(cold.getRevision()?.sequence).toBe(refreshed.sequence)
+        expect(await state(db)).toEqual(await state(cold))
+        expect(await state(db)).toEqual(await state(write))
+        expect(await db.query(PERSON_P1)).toEqual(await cold.query(PERSON_P1))
+
+        const unchanged = await db.refresh()
+        expect(unchanged).toMatchObject({
+          materialization: { kind: "unchanged", replayedMutations: 0 },
+          previousRevision: head,
+          revision: head,
+        })
+      }
+      // Each refresh replays only the mutations appended since the last one.
+      expect(replayed).toHaveLength(batches.length)
+      expect(replayed.every((count) => count > 0)).toBe(true)
+    })
+  })
+
+  it("opens from the cache alone with zero network operations and misses clearly", async () => {
+    const { remote, writer: write } = await seeded()
+    const control = await gitControl(await lab.scratch("git"))
+    const cache = await lab.cacheDir()
+    const store = () => reader(remote, cache, { gitBinary: control.binary })
+
+    const miss = await GitDb.open({ freshness: "cached", store: store() }).catch((e) => e)
+    expect(miss).toBeInstanceOf(GitDbRevisionCacheMissError)
+    expect(miss.reason).toBe("none")
+    expect(await control.networkCalls()).toEqual([])
+
+    const validated = await GitDb.open({ store: store() })
+    const r1 = await remote.head()
+    expect(validated.getRevision()?.revision).toBe(r1)
+    expect(await control.networkCalls()).toHaveLength(1)
+
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    const networkBefore = (await control.networkCalls()).length
+    const cached = await GitDb.open({ freshness: "cached", store: store() })
+    expect(cached.getRevision()).toMatchObject({ materialization: { kind: "full" }, revision: r1 })
+    expect(await state(cached)).toEqual(await state(validated))
+    await expect(cached.refresh({ freshness: "cached" })).resolves.toMatchObject({
+      materialization: { kind: "unchanged" },
+      revision: r1,
+    })
+    await expect(cached.execute(PERSON_P1)).resolves.toMatchObject({ rowCount: 1 })
+    expect(await control.networkCalls()).toHaveLength(networkBefore)
+
+    // Offline: the cached open still works; a validating open fails and changes nothing.
+    const reconnect = await disconnect(remote)
+    try {
+      await expect(GitDb.open({ store: store() })).rejects.toThrow(/fetch/)
+      const offline = await GitDb.open({ freshness: "cached", store: store() })
+      expect(offline.getRevision()?.revision).toBe(r1)
+      await expect(cached.refresh()).rejects.toThrow(/fetch/)
+      expect(cached.getRevision()?.revision).toBe(r1)
+    } finally {
+      await reconnect()
+    }
+    const refreshed = await cached.refresh()
+    expect(refreshed).toMatchObject({
+      materialization: { kind: "incremental" },
+      revision: await remote.head(),
+    })
+  })
+
+  it("never labels data with a revision the remote moved to during hydration", async () => {
+    const { remote, writer: write } = await seeded(NO_SNAPSHOTS)
+    const r1 = await remote.head()
+    let move: (() => Promise<void>) | undefined = async () => {
+      await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    }
+    const store = intercepted(reader(remote, await lab.cacheDir()), {
+      beforeRead: async () => {
+        const once = move
+        move = undefined
+        await once?.()
+      },
+    })
+    const db = await GitDb.open({ store })
+    const r2 = await remote.head()
+    expect(r2).not.toBe(r1)
+    expect(db.getRevision()?.revision).toBe(r1)
+    expect((await state(db)).people).toEqual([{ id: "p1", name: "Lin", team_id: "t1" }])
+
+    move = async () => {
+      await write.table(Person).insert({ id: "p3", name: "Oskar", team_id: "t1" })
+    }
+    const refreshed = await db.refresh()
+    const r3 = await remote.head()
+    expect(refreshed.revision).toBe(r2)
+    expect((await state(db)).people.map((row) => row["id"])).toEqual(["p1", "p2"])
+    await expect(db.refresh()).resolves.toMatchObject({ revision: r3 })
+    expect((await state(db)).people.map((row) => row["id"])).toEqual(["p1", "p2", "p3"])
+  })
+
+  it("builds a refresh off to the side and keeps the previous state on failure", async () => {
+    const { remote, writer: write } = await seeded()
+    const r1 = await remote.head()
+    const control = await gitControl(await lab.scratch("git"), {
+      catFile: { pattern: '*" cat-file "*', script: "exit 1" },
+    })
+    const cache = await lab.cacheDir()
+    let fail: Error | undefined
+    let gate: Promise<void> | undefined
+    const base = reader(remote, cache, { gitBinary: control.binary })
+    const db = await GitDb.open({
+      store: intercepted(base, {
+        beforeRead: async () => {
+          await gate
+          if (fail !== undefined) throw fail
+        },
+      }),
+    })
+    const before = await state(db)
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    await write.execute("UPDATE people SET name = 'Lin Q' WHERE id = 'p1'")
+    const r2 = await remote.head()
+
+    const expectPrevious = async () => {
+      expect(db.getRevision()?.revision).toBe(r1)
+      expect(await state(db)).toEqual(before)
+      expect(await db.query(PERSON_P1)).toEqual([{ id: "p1", name: "Lin", team_id: "t1" }])
+      expect(await confirmedRevision(base, cache)).toBe(r1)
+      const cached = await GitDb.open({ freshness: "cached", store: reader(remote, cache) })
+      expect(cached.getRevision()?.revision).toBe(r1)
+    }
+
+    fail = new Error("injected hydration failure")
+    await expect(db.refresh()).rejects.toThrow("injected hydration failure")
+    await expectPrevious()
+    fail = undefined
+
+    await control.arm("catFile")
+    await expect(db.refresh()).rejects.toThrow()
+    await control.disarm("catFile")
+    await expectPrevious()
+
+    // While a refresh is building, queries keep serving the installed revision.
+    let open: () => void = () => undefined
+    gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    const pending = db.refresh()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expectPrevious()
+    open()
+    gate = undefined
+    await expect(pending).resolves.toMatchObject({ revision: r2 })
+    expect(await db.query(PERSON_P1)).toEqual([{ id: "p1", name: "Lin Q", team_id: "t1" }])
+    expect(await confirmedRevision(base, cache)).toBe(r2)
+
+    // A failed open confirms nothing either.
+    const fresh = await lab.cacheDir()
+    const failing = intercepted(reader(remote, fresh), {
+      beforeRead: async () => {
+        throw new Error("injected open failure")
+      },
+    })
+    await expect(GitDb.open({ store: failing })).rejects.toThrow("injected open failure")
+    await expect(
+      GitDb.open({ freshness: "cached", store: reader(remote, fresh) }),
+    ).rejects.toBeInstanceOf(GitDbRevisionCacheMissError)
+  })
+
+  it("surfaces a deleted ref and keeps the last usable cached revision", async () => {
+    const { remote } = await seeded()
+    const r1 = await remote.head()
+    const cache = await lab.cacheDir()
+    const db = await GitDb.open({ store: reader(remote, cache) })
+    const before = await state(db)
+    await remoteGit(remote, ["update-ref", "-d", `refs/heads/${remote.branch}`])
+
+    const deleted = await db.refresh().catch((e) => e)
+    expect(deleted).toBeInstanceOf(GitDbRevisionHistoryError)
+    expect(deleted).toMatchObject({ base: r1, kind: "deleted", observed: null })
+    expect(db.getRevision()?.revision).toBe(r1)
+    expect(await state(db)).toEqual(before)
+
+    await expect(GitDb.open({ store: reader(remote, cache) })).rejects.toMatchObject({
+      kind: "deleted",
+    })
+    const cached = await GitDb.open({ freshness: "cached", store: reader(remote, cache) })
+    expect(cached.getRevision()?.revision).toBe(r1)
+    expect(await state(cached)).toEqual(before)
+  })
+
+  it("surfaces rewritten commit and database history without moving the visible state", async () => {
+    const { remote, writer: write } = await seeded()
+    const r1 = await remote.head()
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    const r2 = await remote.head()
+    const cache = await lab.cacheDir()
+    const db = await GitDb.open({ store: reader(remote, cache) })
+    const before = await state(db)
+    const expectUnchanged = async () => {
+      expect(db.getRevision()?.revision).toBe(r2)
+      expect(await state(db)).toEqual(before)
+    }
+
+    // The ref moved back to an ancestor.
+    await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r1])
+    await expect(db.refresh()).rejects.toMatchObject({ base: r2, kind: "rewritten", observed: r1 })
+    await expectUnchanged()
+    // The ref moved to a commit that does not descend from the installed one.
+    const divergent = await remote.commitFiles({ "docs/other.md": "x\n" }, "divergent")
+    await expect(db.refresh()).rejects.toMatchObject({ kind: "rewritten", observed: divergent })
+    await expectUnchanged()
+    await expect(GitDb.open({ store: reader(remote, cache) })).rejects.toBeInstanceOf(
+      GitDbRevisionHistoryError,
+    )
+
+    // Descendant commits whose database history is not append-only.
+    await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r2])
+    const segment = "gitdb/v1/log/00000000000000000001.json"
+    const original = (await remote.fileAt(segment)) as string
+    const rewrittenSql = JSON.stringify({
+      ...JSON.parse(original),
+      sql: "CREATE TABLE other (id STRING)",
+    })
+    await remote.commitFiles({ [segment]: rewrittenSql }, "rewrite a committed segment")
+    await expect(db.refresh()).rejects.toThrow(/segment 00000000000000000001 was rewritten/)
+    await expectUnchanged()
+
+    await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r2])
+    const manifest = JSON.parse((await remote.fileAt("gitdb/v1/manifest.json")) as string)
+    await remote.commitFiles(
+      {
+        "gitdb/v1/manifest.json": JSON.stringify({
+          ...manifest,
+          logSegments: manifest.logSegments.slice(0, -1),
+          sequence: manifest.sequence - 1,
+        }),
+      },
+      "roll the manifest back",
+    )
+    await expect(db.refresh()).rejects.toThrow(/manifest sequence .* is behind/)
+    await expectUnchanged()
+    expect(await confirmedRevision(reader(remote, cache), cache)).toBe(r2)
+  })
+
+  it("installs a conflict-observed revision or reports the newer one installed", async () => {
+    const { remote, writer: write } = await seeded()
+    const db = await GitDb.open({ store: reader(remote, await lab.cacheDir()) })
+    const r1 = await remote.head()
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    const r2 = await remote.head()
+    await write.table(Person).insert({ id: "p3", name: "Oskar", team_id: "t1" })
+    const r3 = await remote.head()
+
+    const newer = await db.refresh({ target: r2 })
+    expect(newer).toMatchObject({
+      materialization: { kind: "incremental", replayedMutations: 2 },
+      newerThanRequested: true,
+      previousRevision: r1,
+      requestedRevision: r2,
+      revision: r3,
+    })
+    expect(db.getRevision()?.revision).toBe(r3)
+
+    await write.table(Person).insert({ id: "p4", name: "Quill", team_id: "t2" })
+    const r4 = await remote.head()
+    await expect(db.refresh({ target: r4 })).resolves.toMatchObject({
+      materialization: { kind: "incremental", replayedMutations: 1 },
+      newerThanRequested: false,
+      requestedRevision: r4,
+      revision: r4,
+    })
+    // Already installed: nothing is replayed.
+    await expect(db.refresh({ target: r4 })).resolves.toMatchObject({
+      materialization: { kind: "unchanged", replayedMutations: 0 },
+      newerThanRequested: false,
+      revision: r4,
+    })
+
+    const before = await state(db)
+    const unknown = "0123456789abcdef0123456789abcdef01234567"
+    const missing = await db.refresh({ target: unknown }).catch((e) => e)
+    expect(missing).toBeInstanceOf(GitDbRevisionTargetError)
+    expect(missing).toMatchObject({ observed: r4, target: unknown })
+    // A commit the cache holds (fetched while the ref was rewritten) that is
+    // not in the observed history.
+    await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r3])
+    const sideline = await remote.commitFiles({ "docs/side.md": "x\n" }, "side")
+    await expect(db.refresh()).rejects.toBeInstanceOf(GitDbRevisionHistoryError)
+    await remoteGit(remote, ["update-ref", `refs/heads/${remote.branch}`, r4])
+    await expect(db.refresh({ target: sideline })).rejects.toBeInstanceOf(GitDbRevisionTargetError)
+    expect(db.getRevision()?.revision).toBe(r4)
+    expect(await state(db)).toEqual(before)
+  })
+
+  it("falls back to full materialization when incremental replay is unsafe", async () => {
+    const { remote, writer: write } = await seeded()
+    const db = await GitDb.open({ store: reader(remote, await lab.cacheDir()) })
+    await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    // A compaction-style manifest: same sequence, journal folded into the snapshot.
+    const manifest = JSON.parse((await remote.fileAt("gitdb/v1/manifest.json")) as string)
+    await remote.commitFiles(
+      { "gitdb/v1/manifest.json": JSON.stringify({ ...manifest, logSegments: [] }) },
+      "compact",
+    )
+    const refreshed = await db.refresh()
+    expect(refreshed.materialization).toMatchObject({
+      kind: "full",
+      replayedMutations: 0,
+      source: "visibleSnapshot",
+    })
+    expect(refreshed.materialization.fallbackReason).toMatch(/compacted/)
+    expect(await state(db)).toEqual(await state(await coldOpen(remote)))
+    expect((await state(db)).people.map((row) => row["id"])).toEqual(["p1", "p2"])
+
+    // Unrelated commits move the revision without new journal: zero replay.
+    await remote.commitFiles({ "docs/notes.md": "changed\n" }, "unrelated")
+    const moved = await db.refresh()
+    expect(moved.materialization).toMatchObject({ kind: "incremental", replayedMutations: 0 })
+    expect(moved.revision).toBe(await remote.head())
+  })
+
+  it("replays nothing for an unrelated commit on an uncompacted journal", async () => {
+    const { remote } = await seeded()
+    const db = await GitDb.open({ store: reader(remote, await lab.cacheDir()) })
+    await remote.commitFiles({ "docs/notes.md": "changed\n" }, "unrelated")
+    await expect(db.refresh()).resolves.toMatchObject({
+      materialization: { kind: "incremental", replayedMutations: 0 },
+      revision: await remote.head(),
+    })
+  })
+
+  it("keeps revision-aware writes fail-closed", async () => {
+    const { remote } = await seeded()
+    const control = await gitControl(await lab.scratch("git"))
+    const store = reader(remote, await lab.cacheDir(), { gitBinary: control.binary })
+    const db = await GitDb.open({ store })
+    const head = await remote.head()
+    const before = await state(db)
+
+    await expect(
+      db.execute("INSERT INTO people VALUES ('p9', 'Zed', 't1')"),
+    ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    await expect(
+      db.table(Person).insert({ id: "p9", name: "Zed", team_id: "t1" }),
+    ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    const staged = await db
+      .transaction(async (tx) => {
+        await tx.execute("INSERT INTO people VALUES ('p9', 'Zed', 't1')")
+        return await tx.execute("SELECT id FROM people WHERE id = 'p9'")
+      })
+      .catch((e) => e)
+    expect(staged).toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    await expect(
+      db.transaction(async (tx) => (await tx.execute("SELECT COUNT(*) AS n FROM people")).rows),
+    ).resolves.toEqual([{ n: 1 }])
+    await expect(db.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    await expect(
+      GitDb.open({ store: reader(remote, await lab.cacheDir()), syncSchema: true, tables: TABLES }),
+    ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    // The legacy store methods are not a way around the pinned revision.
+    await expect(store.readManifest()).rejects.toBeInstanceOf(ConfigError)
+    await expect(
+      store.commitBatch({
+        manifest: { createdAt: "", logSegments: [], sequence: 9, updatedAt: "", version: 2 },
+        mutations: [],
+      }),
+    ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+
+    expect(await state(db)).toEqual(before)
+    expect(await remote.head()).toBe(head)
+    expect(await control.pushes()).toEqual([])
+  })
+
+  it("opens an absent ref as an empty revision and refreshes once it exists", async () => {
+    const remote = await lab.remote()
+    const cache = await lab.cacheDir()
+    await remoteGit(remote, ["update-ref", "-d", `refs/heads/${remote.branch}`])
+    const db = await GitDb.open({ store: reader(remote, cache) })
+    expect(db.getRevision()).toMatchObject({ revision: null, sequence: 0 })
+    await expect(db.query("SELECT * FROM people")).rejects.toThrow()
+    await expect(db.refresh()).resolves.toMatchObject({
+      materialization: { kind: "unchanged" },
+      revision: null,
+    })
+
+    const write = await writer(remote)
+    await write.table(Person).insert({ id: "p1", name: "Lin", team_id: "t1" })
+    const refreshed = await db.refresh()
+    expect(refreshed).toMatchObject({
+      materialization: { kind: "full" },
+      previousRevision: null,
+      revision: await remote.head(),
+    })
+    expect(await db.query("SELECT id FROM people")).toEqual([{ id: "p1" }])
+  })
+
+  it("keeps a shared bare cache independent per remote, prefix and publication mode", async () => {
+    const { remote: a, writer: writeA } = await seeded()
+    const { remote: b } = await seeded()
+    const cache = await lab.cacheDir()
+    const first = await GitDb.open({ store: reader(a, cache) })
+    const ra1 = await a.head()
+
+    await expect(
+      GitDb.open({ freshness: "cached", store: reader(b, cache) }),
+    ).rejects.toBeInstanceOf(GitDbRevisionCacheMissError)
+    await expect(
+      GitDb.open({ freshness: "cached", store: reader(a, cache, { prefix: "gitdb/v2" }) }),
+    ).rejects.toBeInstanceOf(GitDbRevisionCacheMissError)
+    const onB = await GitDb.open({ store: reader(b, cache) })
+    expect(onB.getRevision()?.revision).toBe(await b.head())
+
+    // A Phase 1 sync store on the same cache neither reads nor moves the confirmed revision.
+    const tracking = `refs/gitdb/remotes/${a.branch}`
+    const phase1 = lab.native({ cacheDir: cache, remote: a.url })
+    expect(
+      (await (await GitDb.open({ store: phase1 })).query("SELECT id FROM people")).length,
+    ).toBe(1)
+    expect(
+      (await runGit(["--git-dir", cache, "rev-parse", tracking])).stdout.toString("utf8").trim(),
+    ).toBe(ra1)
+
+    // Another handle advances the shared confirmed revision; the first keeps its pinned state.
+    await writeA.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
+    const second = await GitDb.open({ store: reader(a, cache) })
+    const ra2 = await a.head()
+    expect(second.getRevision()?.revision).toBe(ra2)
+    expect(await confirmedRevision(reader(a, cache), cache)).toBe(ra2)
+    await cleanNativeGitCache({ cacheDir: cache })
+    expect(first.getRevision()?.revision).toBe(ra1)
+    expect((await first.query("SELECT id FROM people")).length).toBe(1)
+    // Cache-only refresh picks up what the other handle confirmed, with incremental replay.
+    await expect(first.refresh({ freshness: "cached" })).resolves.toMatchObject({
+      materialization: { kind: "incremental", replayedMutations: 1 },
+      revision: ra2,
+    })
+    expect(await state(first)).toEqual(await state(second))
+  })
+
+  it("preserves the legacy store path", async () => {
+    const root = await lab.scratch("local")
+    const db = await GitDb.open({ store: new LocalPlaintextStore({ root }) })
+    expect(db.getRevision()).toBeUndefined()
+    await expect(db.refresh()).rejects.toBeInstanceOf(ConfigError)
+    await expect(
+      GitDb.open({ freshness: "cached", store: new LocalPlaintextStore({ root }) }),
+    ).rejects.toBeInstanceOf(ConfigError)
+    const remote = await lab.remote()
+    const sync = lab.native({ cacheDir: await lab.cacheDir(), remote: remote.url })
+    expect(sync.capabilities.pinnedRevisions).toBeUndefined()
+    await expect(sync.pinRevision({ freshness: "validate" })).rejects.toBeInstanceOf(ConfigError)
+    await expect(GitDb.open({ freshness: "validate", store: sync })).rejects.toBeInstanceOf(
+      ConfigError,
+    )
+    expect(
+      () =>
+        new NativeGitPlaintextStore({
+          bootstrap: "remote",
+          cacheDir: "/tmp/unused-cache",
+          publication: "remoteAuthoritative",
+          remote: remote.url,
+        }),
+    ).toThrow(ConfigError)
+  })
+})

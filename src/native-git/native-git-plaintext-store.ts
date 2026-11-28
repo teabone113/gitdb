@@ -1,8 +1,15 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { ConfigError, GitDbStorageError } from "../errors.js"
+import {
+  ConfigError,
+  GitDbRevisionCacheMissError,
+  GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
+  GitDbRevisionWriteUnavailableError,
+  GitDbStorageError,
+} from "../errors.js"
 import {
   githubVisibleSnapshotEntries,
   readGitHubVisibleSnapshot,
@@ -17,6 +24,8 @@ import {
 import {
   type GitDbCommitBatch,
   type GitDbCommitResult,
+  type GitDbPinnedRevision,
+  type GitDbPinRevisionInput,
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,
@@ -103,6 +112,9 @@ const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
 const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
+const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
+/** Attempts to record a confirmed revision while other handles on the cache record theirs. */
+const CONFIRM_ATTEMPTS = 20
 /** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
 const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
 /**
@@ -132,8 +144,13 @@ const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, "-c", "core.filesRefLockTim
  *   the persistent bare cache has advanced to it. No network operation runs on
  *   the write or query path of an open database. Commits are not published;
  *   the remote-tracking ref keeps recording only the confirmed upstream revision.
+ * - `remoteAuthoritative` (Phase 3, reads only so far): the remote is the only
+ *   authority. `GitDb.open` pins one verified immutable remote revision and the
+ *   handle serves exactly that revision until `refresh()`; see `pinRevision`.
+ *   Writes are refused with `GitDbRevisionWriteUnavailableError` until
+ *   exact-base publication is available.
  */
-export type NativeGitPublicationMode = "sync" | "localFirst"
+export type NativeGitPublicationMode = "sync" | "localFirst" | "remoteAuthoritative"
 
 /**
  * What a `localFirst` open does when the cache has no local committed state
@@ -260,6 +277,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #remoteKey: string
   readonly #fetches: NativeGitFetchEvidence[] | null
   readonly #syncRefs: NativeGitSyncRefs
+  readonly #revisionRefs: NativeGitRevisionRefs
   readonly #syncState: NativeGitSyncState
   readonly #synchronizer: NativeGitSynchronizer | null
   /** Set once `sync()` adopted a remote revision through this store; it then refuses reads and writes. */
@@ -303,6 +321,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             validateSynchronizationPolicy(config.synchronization ?? { mode: "manual" }),
           )
         : null
+    this.#revisionRefs = nativeGitRevisionRefs(this.#remoteKey, this.#prefix, this.#branch)
     this.capabilities =
       this.#mode === "localFirst"
         ? storeCapabilities({
@@ -312,7 +331,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             treeCommits: true,
             visibleSnapshots: true,
           })
-        : storeCapabilities({ remote: true, treeCommits: true, visibleSnapshots: true })
+        : this.#mode === "remoteAuthoritative"
+          ? storeCapabilities({
+              pinnedRevisions: true,
+              remote: true,
+              treeCommits: true,
+              visibleSnapshots: true,
+            })
+          : storeCapabilities({ remote: true, treeCommits: true, visibleSnapshots: true })
   }
 
   get publication(): NativeGitPublicationMode {
@@ -399,9 +425,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return {
       local: await this.#readLocalStateRef(this.#localRef()),
       upstream:
-        this.#mode === "localFirst"
-          ? await this.#readLocalStateRef(this.#upstreamRef())
-          : await this.#resolveRef(this.#upstreamRef()),
+        this.#mode === "sync"
+          ? await this.#resolveRef(this.#upstreamRef())
+          : await this.#readLocalStateRef(this.#upstreamRef()),
     }
   }
 
@@ -411,6 +437,209 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    */
   fetchEvidence(): readonly NativeGitFetchEvidence[] {
     return this.#fetches === null ? [] : [...this.#fetches]
+  }
+
+  /**
+   * The cache ref recording the last revision a remote-authoritative handle
+   * verified and installed for this remote, branch and prefix:
+   * `refs/gitdb/revisions/<remote key>/<prefix key>/confirmed/<branch>`. It
+   * only ever moves to a descendant (compare-and-swap), so every revision an
+   * open handle has installed stays reachable in a shared cache, and other
+   * remotes, prefixes and publication modes on the cache never touch it.
+   */
+  get confirmedRevisionRef(): string {
+    return this.#revisionRefs.confirmed
+  }
+
+  /**
+   * Remote-authoritative reads. Resolves one immutable commit and returns a
+   * view whose manifest, journal and visible snapshot are all read from that
+   * commit's tree by object ID, so a later movement of the remote ref can
+   * never change what the view reads.
+   *
+   * - `validate` fetches the branch into a staging ref private to this call;
+   *   the fetched commit stays reachable through it until `confirm()` or
+   *   `release()`.
+   * - `cached` uses `confirmedRevisionRef` and runs no network operation; it
+   *   fails with `GitDbRevisionCacheMissError` when there is none or its
+   *   objects cannot be read.
+   *
+   * The observed revision must be an append-only continuation of the cache's
+   * confirmed revision and of `installed`: a vanished ref or a commit that
+   * does not descend from them fails with `GitDbRevisionHistoryError`. A
+   * `target` must be the observed revision or one of its ancestors, otherwise
+   * `GitDbRevisionTargetError`. `confirm()` advances the confirmed ref to the
+   * revision (never backwards, never across a rewrite); `release()` only drops
+   * the staging ref. Neither changes any other ref.
+   */
+  async pinRevision(input: GitDbPinRevisionInput): Promise<GitDbPinnedRevision> {
+    if (this.#mode !== "remoteAuthoritative") {
+      throw new ConfigError('native Git pinRevision requires publication "remoteAuthoritative"')
+    }
+    await this.#ensureCache()
+    const confirmedRef = this.#revisionRefs.confirmed
+    const confirmed = await this.#readLocalStateRef(confirmedRef)
+    let staging: string | null = null
+    let revision: string | null
+    if (input.freshness === "cached") {
+      if (confirmed === null) {
+        throw new GitDbRevisionCacheMissError(
+          `native Git cache ${this.#cacheDir} has no confirmed revision of ${this.#branch} (prefix ${this.#prefix}) for this remote; open it with freshness "validate" first`,
+          "none",
+        )
+      }
+      revision = confirmed
+    } else {
+      staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
+      try {
+        revision = await this.#fetch(staging)
+      } catch (error: unknown) {
+        await this.#dropRef(staging)
+        throw error
+      }
+    }
+    const release = async () => {
+      if (staging !== null) {
+        await this.#dropRef(staging)
+        staging = null
+      }
+    }
+    try {
+      await this.#assertRevisionHistory(revision, confirmed, input)
+      let tree: PinnedTree | null = null
+      if (revision !== null) {
+        try {
+          tree = await this.#listTree(revision)
+        } catch (error: unknown) {
+          if (input.freshness === "cached") {
+            throw new GitDbRevisionCacheMissError(
+              `native Git cache ${this.#cacheDir} confirmed revision ${revision} of ${this.#branch} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+              "unreadable",
+              { cause: error },
+            )
+          }
+          throw error
+        }
+      }
+      const manifest = await this.#manifestAt(tree)
+      const pinnedRevision = revision
+      return {
+        confirm: async () => {
+          await this.#confirmRevision(pinnedRevision)
+          await release()
+        },
+        manifest,
+        readMutations: async (segments) => await this.#mutationsAt(tree, segments),
+        readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
+        release,
+        revision: pinnedRevision,
+        segmentIdentity: (segment) => tree?.blobs.get(`${this.#prefix}/log/${segment}.json`),
+      }
+    } catch (error: unknown) {
+      await release().catch(() => undefined)
+      throw error
+    }
+  }
+
+  /** Refuses an observed revision that is not an append-only continuation of verified history. */
+  async #assertRevisionHistory(
+    observed: string | null,
+    confirmed: string | null,
+    input: GitDbPinRevisionInput,
+  ): Promise<void> {
+    const bases = new Set<string>()
+    if (confirmed !== null) bases.add(confirmed)
+    if (input.installed !== undefined && input.installed !== null) bases.add(input.installed)
+    for (const base of bases) {
+      if (observed === null) {
+        throw new GitDbRevisionHistoryError(
+          `native Git observed that ${this.#branch} was deleted from the remote after revision ${base} was verified; the installed state is unchanged`,
+          "deleted",
+          base,
+          null,
+        )
+      }
+      if (base !== observed && !(await this.#isKnownAncestor(base, observed))) {
+        throw new GitDbRevisionHistoryError(
+          `native Git observed revision ${observed} of ${this.#branch}, which does not descend from verified revision ${base} (the remote history was rewritten); the installed state is unchanged`,
+          "rewritten",
+          base,
+          observed,
+        )
+      }
+    }
+    const target = input.target
+    if (target !== undefined && target !== observed) {
+      const valid = /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(target)
+      if (!valid || observed === null || !(await this.#isKnownAncestor(target, observed))) {
+        throw new GitDbRevisionTargetError(
+          `native Git refresh target ${target} is not in the verified history of ${this.#branch} at ${observed ?? "(absent)"}; nothing was installed`,
+          target,
+          observed,
+        )
+      }
+    }
+  }
+
+  /** `merge-base --is-ancestor`, treating a commit absent from the cache as not an ancestor. */
+  async #isKnownAncestor(commit: string, descendant: string): Promise<boolean> {
+    if ((await this.#resolveRef(commit)) !== commit) {
+      return false
+    }
+    return await this.#isAncestor(commit, descendant)
+  }
+
+  /**
+   * Advances the confirmed-revision ref to `revision` by compare-and-swap. A
+   * confirmed revision that already contains it is kept; one that `revision`
+   * does not descend from (a rewrite observed by another handle) refuses it.
+   */
+  async #confirmRevision(revision: string | null): Promise<void> {
+    const ref = this.#revisionRefs.confirmed
+    const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
+    for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
+      const current = await this.#readLocalStateRef(ref)
+      if (revision === null) {
+        if (current === null) return
+        throw new GitDbRevisionHistoryError(
+          `native Git could not confirm the absent ${this.#branch}: revision ${current} was confirmed meanwhile`,
+          "deleted",
+          current,
+          null,
+        )
+      }
+      if (current === revision) return
+      if (current !== null) {
+        if (await this.#isAncestor(revision, current)) return
+        if (!(await this.#isAncestor(current, revision))) {
+          throw new GitDbRevisionHistoryError(
+            `native Git could not confirm revision ${revision} of ${this.#branch}: it does not descend from confirmed revision ${current}`,
+            "rewritten",
+            current,
+            revision,
+          )
+        }
+      }
+      const result = await updateRefsAtomically(git, [
+        `update ${ref} ${revision} ${current ?? "0".repeat(revision.length)}`,
+      ])
+      if (result.exitCode === 0) return
+      if (!isRefValueMismatch(result.stderr) && !isRefLockContention(result.stderr)) {
+        throw new GitDbStorageError(
+          `native Git could not record confirmed revision ${revision} in ${ref}: ${result.stderr.trim()}`,
+        )
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5 + attempt * 5))
+    }
+    throw new GitDbStorageError(
+      `native Git could not record confirmed revision ${revision} in ${ref}: other handles kept updating it`,
+    )
+  }
+
+  async #dropRef(ref: string): Promise<void> {
+    await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", ref], {
+      gitBinary: this.#gitBinary,
+    }).catch(() => undefined)
   }
 
   /**
@@ -614,6 +843,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }>,
   ): Promise<void> {
     const run = async () => {
+      if (this.#mode === "remoteAuthoritative") {
+        throw new GitDbRevisionWriteUnavailableError(
+          `native Git remoteAuthoritative publication of ${this.#branch} is not available yet: it requires exact-base publication; nothing was published`,
+        )
+      }
       this.#assertNotRetired()
       const base = await this.#pinnedTree()
       const { entries, message } = await prepare(base)
@@ -767,6 +1001,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async #load(): Promise<PinnedTree | null> {
+    if (this.#mode === "remoteAuthoritative") {
+      throw new ConfigError(
+        'native Git publication "remoteAuthoritative" reads only pinned revisions: open it with GitDb.open, or call pinRevision',
+      )
+    }
     await this.#ensureCache()
     if (this.#mode !== "localFirst") {
       const commit = await this.#syncTip()
@@ -1138,8 +1377,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * Each attempt deletes its own; staging refs older than a day, left by an
    * interrupted process, are removed first (compare-and-swap, best effort).
    */
-  async #stagingRef(kind: "bootstrap" | "fetch"): Promise<string> {
-    const namespace = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/${kind}/`
+  async #stagingRef(
+    kind: "bootstrap" | "fetch",
+    root = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}`,
+  ): Promise<string> {
+    const namespace = `${root}/${kind}/`
     const listed = await runGitAllowFailure(
       ["--git-dir", this.#cacheDir, "for-each-ref", "--format=%(objectname) %(refname)", namespace],
       { gitBinary: this.#gitBinary },
@@ -1262,7 +1504,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         // maintenance would keep repacking it (and taking ref locks a local
         // commit never waits for) after the fetch returned. Its maintenance is
         // explicit (`cleanNativeGitCache`). Sync caches keep Phase 1 behavior.
-        ...(this.#mode === "localFirst" ? ["--no-auto-maintenance"] : []),
+        // Remote-authoritative caches skip it too: their confirmed-revision ref
+        // is updated by compare-and-swap from every handle sharing the cache.
+        ...(this.#mode === "sync" ? [] : ["--no-auto-maintenance"]),
         "--quiet",
         "--",
         this.#remote,
@@ -1364,7 +1608,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * through a shared cache never changes what this database was seeded from.
    */
   #upstreamRef(): string {
-    return this.#mode === "localFirst" ? this.#syncRefs.upstream : this.#trackingRef()
+    switch (this.#mode) {
+      case "localFirst":
+        return this.#syncRefs.upstream
+      case "remoteAuthoritative":
+        return this.#revisionRefs.confirmed
+      default:
+        return this.#trackingRef()
+    }
   }
 
   #gitRunnerProcess(config: readonly string[]) {
@@ -1387,6 +1638,21 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       gitBinary: this.#gitBinary,
     })
   }
+}
+
+type NativeGitRevisionRefs = {
+  readonly confirmed: string
+  readonly root: string
+}
+
+function nativeGitRevisionRefs(
+  remoteKey: string,
+  prefix: string,
+  branch: string,
+): NativeGitRevisionRefs {
+  const prefixKey = createHash("sha256").update(prefix, "utf8").digest("hex").slice(0, 16)
+  const root = `${REVISION_REF_NAMESPACE}/${remoteKey}/${prefixKey}`
+  return { confirmed: `${root}/confirmed/${branch}`, root }
 }
 
 function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] {
@@ -1455,9 +1721,9 @@ function validateBootstrap(
       `native Git bootstrap must be "none", "remote" or "initialize", got ${JSON.stringify(bootstrap)}`,
     )
   }
-  if (mode === "sync" && bootstrap !== "none") {
+  if (mode !== "localFirst" && bootstrap !== "none") {
     throw new ConfigError(
-      `native Git bootstrap ${JSON.stringify(bootstrap)} applies only to publication "localFirst"; sync publication always reads the remote`,
+      `native Git bootstrap ${JSON.stringify(bootstrap)} applies only to publication "localFirst"; ${mode} publication always reads the remote`,
     )
   }
   return bootstrap
@@ -1487,9 +1753,9 @@ function assertNever(value: never): never {
 }
 
 function validatePublicationMode(mode: string): NativeGitPublicationMode {
-  if (mode !== "sync" && mode !== "localFirst") {
+  if (mode !== "sync" && mode !== "localFirst" && mode !== "remoteAuthoritative") {
     throw new ConfigError(
-      `native Git publication must be "sync" or "localFirst", got ${JSON.stringify(mode)}`,
+      `native Git publication must be "sync", "localFirst" or "remoteAuthoritative", got ${JSON.stringify(mode)}`,
     )
   }
   return mode

@@ -694,6 +694,75 @@ GitDB never merges the histories, replays SQL mutations onto the remote, or
 pushes a non-fast-forward update; any combination of the two histories is an
 application decision made in step 3.
 
+#### Remote-authoritative reads at a pinned revision (opt-in, Phase 3)
+
+`publication: "remoteAuthoritative"` opts a native store into revision-aware
+reads through the ordinary `GitDb.open` and query paths. The handle serves one
+verified, immutable remote commit (its manifest, journal and visible snapshot
+are all read from that commit's tree by object ID) until `refresh()` installs
+another one. Phase 1 `sync`, Phase 2 `localFirst`, the REST, local and browser
+stores are unchanged; `freshness` and `refresh()` are refused on them with
+`ConfigError`, and `getRevision()` returns `undefined`.
+
+```ts
+const store = new NativeGitPlaintextStore({
+  cacheDir: ".gitdb/cache.git",
+  publication: "remoteAuthoritative",
+  remote: "https://github.com/owner/repo.git",
+})
+const db = await GitDb.open({ store }) // freshness: "validate" (default)
+db.getRevision() // { revision, sequence, materialization: { kind: "full", ... } }
+
+const offline = await GitDb.open({ freshness: "cached", store: otherStore })
+const result = await db.refresh() // or { freshness: "cached" } / { target: observedRevision }
+result.revision // the revision actually installed
+```
+
+- **Open.** `validate` (default) fetches the branch into a private staging
+  ref, verifies the commit is an append-only continuation of the cache's last
+  confirmed revision, and hydrates it exactly as a cold open would (visible
+  snapshot at the manifest sequence, otherwise full journal replay). Only
+  after that succeeds is it recorded as the cache's confirmed revision
+  (`store.confirmedRevisionRef`). `cached` opens that confirmed revision with
+  zero network operations, and fails with `GitDbRevisionCacheMissError`
+  (`reason: "none"` or `"unreadable"`) when there is none. An absent remote
+  branch opens as revision `null` with an empty database.
+- **Refresh.** `db.refresh()` pins a new revision with the same freshness
+  choices and installs it on the same handle. Its state and indexes are built
+  off to the side; queries keep the previous revision until the new one is
+  complete and confirmed, and then the revision, rows and indexes switch in
+  one step. Any error (fetch, hydration, injected or Git failure) leaves the
+  previous revision, rows and indexes installed and the cache's confirmed
+  revision unchanged. Refreshes are serialized per handle.
+- **Materialization.** An unchanged revision replays nothing (`kind:
+  "unchanged"`). A descendant whose manifest keeps every installed journal
+  segment byte-identical and appends segments with contiguous sequences is
+  applied incrementally on a staged copy (`kind: "incremental"`,
+  `replayedMutations` = new mutations only). Otherwise (for example a
+  compacted journal) the revision is materialized in full and
+  `fallbackReason` says why.
+- **History checks.** A deleted ref (`kind: "deleted"`), a commit that does
+  not descend from the installed or confirmed revision, a removed manifest,
+  a manifest sequence that went back, or a rewritten committed journal
+  segment (`kind: "rewritten"`) fail with `GitDbRevisionHistoryError` and
+  install nothing. A cached open of the last confirmed revision still works.
+- **Conflict-directed refresh.** `refresh({ target })` installs `target` when
+  it is the observed revision, or the newer verified revision that contains
+  it, and reports `requestedRevision`, `newerThanRequested` and the installed
+  `revision`. A target outside the verified history fails with
+  `GitDbRevisionTargetError`.
+- **Shared caches.** The confirmed revision is kept per remote, branch and
+  prefix under `refs/gitdb/revisions/`, moves only forward by
+  compare-and-swap, and is untouched by other publication modes, so every
+  revision a live handle installed stays reachable (`cleanNativeGitCache` is
+  safe). Handles in several processes may share one cache.
+- **Writes are not available yet.** Until exact-base publication lands, every
+  mutation, mutating transaction, `compact()` and `syncSchema` open on a
+  remote-authoritative database fails with
+  `GitDbRevisionWriteUnavailableError` before anything is staged or pushed.
+  Read-only transactions work. The store's legacy `readManifest`-style reads
+  are refused (`ConfigError`); use `GitDb.open`.
+
  Finish
 writing with one store, then open the next one. See
 [`examples/backend-switching`](../examples/backend-switching/README.md) for a

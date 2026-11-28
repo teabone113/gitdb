@@ -19,6 +19,12 @@ export interface GitDbStore {
   acquireLock?(input?: GitDbLockInput): Promise<GitDbLock>
   writeCheckpoint?(checkpoint: GitDbCheckpoint): Promise<void>
   compact?(input: GitDbCompactionInput): Promise<GitDbCompactionResult>
+  /**
+   * Revision-aware reads (`capabilities.pinnedRevisions`): resolves one
+   * immutable revision of the database ref and returns a view whose manifest,
+   * journal and visible snapshot all belong to it. See `GitDbPinnedRevision`.
+   */
+  pinRevision?(input: GitDbPinRevisionInput): Promise<GitDbPinnedRevision>
 }
 
 export interface GitDbStoreV2 extends GitDbStore {
@@ -39,6 +45,54 @@ export type GitDbStoreCapabilities = {
   readonly remote: boolean
   readonly treeCommits: boolean
   readonly visibleSnapshots: boolean
+  /**
+   * The store implements `pinRevision`, and `GitDb.open` uses it instead of the
+   * legacy reads: the database is pinned to one verified immutable revision
+   * and changes only through `refresh()`. Absent means false.
+   */
+  readonly pinnedRevisions?: boolean
+}
+
+/**
+ * - `validate` (default): observe the current remote revision and verify it
+ *   before it is installed.
+ * - `cached`: use the last revision confirmed in the local cache, with no
+ *   network operation; fails with `GitDbRevisionCacheMissError` without one.
+ */
+export type GitDbRevisionFreshness = "validate" | "cached"
+
+export type GitDbPinRevisionInput = {
+  readonly freshness: GitDbRevisionFreshness
+  /**
+   * The revision the caller has installed (`null`: the absent ref), when
+   * refreshing a handle. The pinned revision must be an append-only
+   * continuation of it, or `pinRevision` fails with `GitDbRevisionHistoryError`.
+   */
+  readonly installed?: string | null
+  /**
+   * A revision that must be the pinned revision or one of its ancestors (for
+   * example the observed revision of a transaction conflict); otherwise
+   * `pinRevision` fails with `GitDbRevisionTargetError`.
+   */
+  readonly target?: string
+}
+
+/**
+ * One immutable revision held for reading. Its reads never observe a later
+ * movement of the database ref. The caller materializes it, then either
+ * `confirm()`s it (records it as the last usable revision for cached opens)
+ * or `release()`s it; exactly one of the two must be called.
+ */
+export interface GitDbPinnedRevision {
+  /** Immutable revision identifier; `null` when the database ref is absent. */
+  readonly revision: string | null
+  readonly manifest: GitDbManifest | null
+  readMutations(segments: readonly SegmentId[]): Promise<readonly PersistedMutation[]>
+  readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null>
+  /** A content identity of a journal segment at this revision, `undefined` when absent. */
+  segmentIdentity(segment: SegmentId): string | undefined
+  confirm(): Promise<void>
+  release(): Promise<void>
 }
 
 export type ManifestCompareAndSwap = {
