@@ -18,7 +18,11 @@ export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
   type NativeGitFetchEvidence,
   type NativeGitIdentity,
+  type NativeGitLocalBootstrap,
   NativeGitLocalRefConflictError,
+  NativeGitLocalStateCorruptError,
+  NativeGitLocalStateMissingError,
+  type NativeGitLocalStateMissingReason,
   NativeGitModeConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,

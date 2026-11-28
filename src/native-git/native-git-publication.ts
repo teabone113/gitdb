@@ -46,6 +46,49 @@ export class NativeGitModeConflictError extends GitDbStorageError {
   readonly name: string = "NativeGitModeConflictError"
 }
 
+/** Why a local-first open found no usable local database. */
+export type NativeGitLocalStateMissingReason =
+  /** The cache has no local committed ref and the open did not ask to bootstrap or initialize. */
+  | "noLocalState"
+  /** Remote bootstrap was requested but the remote could not be fetched (for example, offline). */
+  | "remoteUnavailable"
+  /** Remote bootstrap was requested but the remote has no such branch to bootstrap from. */
+  | "remoteBranchAbsent"
+  /**
+   * Local initialization was requested but the cache already records a
+   * confirmed upstream revision for this remote and branch, so a new,
+   * unrelated local database would diverge from it.
+   */
+  | "upstreamRecorded"
+
+/**
+ * A local-first open found no local committed state for this remote and
+ * branch, and could not create it as requested. Nothing was written.
+ */
+export class NativeGitLocalStateMissingError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalStateMissingError"
+  readonly reason: NativeGitLocalStateMissingReason
+
+  constructor(
+    message: string,
+    reason: NativeGitLocalStateMissingReason,
+    options?: { readonly cause?: unknown },
+  ) {
+    super(message, options)
+    this.reason = reason
+  }
+}
+
+/**
+ * Local committed state exists but cannot be read: the ref is broken or does
+ * not name a commit in the cache, or the committed tree, manifest or journal is
+ * missing objects or malformed. GitDB never resets or replaces such a ref; it
+ * is left exactly as found for inspection or recovery.
+ */
+export class NativeGitLocalStateCorruptError extends GitDbStorageError {
+  readonly name: string = "NativeGitLocalStateCorruptError"
+}
+
 export type NativeGitTreeEntry = {
   readonly content: string
   readonly path: string
@@ -194,6 +237,34 @@ export async function advanceLocalRef(
   throw new GitDbStorageError(
     `native Git could not advance ${input.ref}: ${result.stderr.trim() || `exit ${result.exitCode}`}`,
   )
+}
+
+/**
+ * Reads a ref that must either be absent (`null`) or name a commit object
+ * present in the repository. Unlike a plain `rev-parse`, a ref that exists but
+ * is unparsable, points at a missing object or at a non-commit is reported as
+ * `NativeGitLocalStateCorruptError` instead of being mistaken for an absent ref.
+ */
+export async function readCommitRef(git: NativeGitRunner, ref: string): Promise<string | null> {
+  const raw = await git(["rev-parse", "--verify", "--quiet", ref])
+  if (raw.exitCode !== 0) {
+    // With --quiet an absent ref fails silently; anything Git reports (such as
+    // "ignoring broken ref") means the ref exists but cannot be parsed.
+    if (raw.stderr.trim() === "") {
+      return null
+    }
+    throw new NativeGitLocalStateCorruptError(
+      `native Git ref ${ref} is broken: ${raw.stderr.trim()}`,
+    )
+  }
+  const value = raw.stdout.toString("utf8").trim()
+  const commit = await git(["rev-parse", "--verify", "--quiet", `${value}^{commit}`])
+  if (commit.exitCode !== 0 || commit.stdout.toString("utf8").trim() !== value) {
+    throw new NativeGitLocalStateCorruptError(
+      `native Git ref ${ref} points at ${value}, which is not a commit present in the cache${commit.stderr.trim() === "" ? "" : `: ${commit.stderr.trim()}`}`,
+    )
+  }
+  return value
 }
 
 /** Git reported that another process holds the `.lock` file of a ref it had to update. */

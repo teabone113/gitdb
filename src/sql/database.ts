@@ -42,6 +42,12 @@ const SCHEMA_STATEMENT = /^\s*(create|alter|drop)\b/i
 type AlaSqlTableState = {
   columns: { readonly columnid: string }[]
   data: unknown[]
+  /**
+   * Set by alasql once the table's rows change. While it is unset, a join
+   * reuses the cached equality index in `indices`, so it must carry over with
+   * those copied indices or a staged copy would join against stale rows.
+   */
+  dirty?: boolean
   identities: Record<string, object>
   indexColumns(): void
   indices: Record<string, Record<string, unknown[]>>
@@ -120,6 +126,11 @@ function copyTableState(source: AlaSqlTableState, target: AlaSqlTableState): voi
     mapValues(buckets, (rows) => rows.map(copyOf)),
   )
   target.identities = mapValues(source.identities, (identity) => ({ ...identity }))
+  if (source.dirty === undefined) {
+    delete target.dirty
+  } else {
+    target.dirty = source.dirty
+  }
 }
 
 function mapValues<T, U>(

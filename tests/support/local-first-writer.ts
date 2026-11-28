@@ -19,6 +19,7 @@ if (
   throw new Error("usage: local-first-writer <cacheDir> <remote> <gitBinary> <id> <name>")
 }
 const store = new NativeGitPlaintextStore({
+  bootstrap: "remote",
   cacheDir,
   gitBinary,
   publication: "localFirst",

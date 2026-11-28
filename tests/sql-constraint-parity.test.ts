@@ -40,7 +40,23 @@ type ConstraintCase = {
 
 const NO_SNAPSHOTS: SnapshotPolicy = { mode: "interval", mutations: 1_000 }
 
+const JOIN_SQL =
+  "SELECT p.id AS person, t.name AS team FROM people p JOIN teams t ON p.team_id = t.id ORDER BY p.id"
+
 const CASES: readonly ConstraintCase[] = [
+  {
+    afterReopen: [{ rows: [{ person: "p1", team: "Renamed" }], sql: JOIN_SQL }],
+    name: "a join after its joined rows change",
+    steps: [
+      { sql: "CREATE TABLE teams (id STRING PRIMARY KEY, name STRING)" },
+      { sql: "CREATE TABLE people (id STRING PRIMARY KEY, team_id STRING)" },
+      { sql: "INSERT INTO teams VALUES ('t1', 'Storage')" },
+      { sql: "INSERT INTO people VALUES ('p1', 't1')" },
+      { rows: [{ person: "p1", team: "Storage" }], sql: JOIN_SQL },
+      { sql: "UPDATE teams SET name = 'Renamed' WHERE id = 't1'" },
+      { rows: [{ person: "p1", team: "Renamed" }], sql: JOIN_SQL },
+    ],
+  },
   {
     afterReopen: [
       { rejects: "primary key", sql: "INSERT INTO items VALUES ('same')" },
@@ -220,7 +236,13 @@ describe("SQL constraints and schema metadata across backends", { timeout: 120_0
     const remote = await BareGitHubRemote.create()
     cleanup.push(() => remote.dispose())
     const cacheDir = join(await scratch("cache"), "cache.git")
-    return () => new NativeGitPlaintextStore({ cacheDir, publication, remote: remote.url })
+    return () =>
+      new NativeGitPlaintextStore({
+        ...(publication === "localFirst" ? { bootstrap: "remote" as const } : {}),
+        cacheDir,
+        publication,
+        remote: remote.url,
+      })
   }
 
   const BACKENDS: readonly Backend[] = [

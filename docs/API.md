@@ -226,6 +226,8 @@ remote. The default, `publication: "sync"`, is the Phase 1 behavior above.
 
 ```ts
 const store = new NativeGitPlaintextStore({
+  // First open of this cache only: start from the remote branch.
+  bootstrap: "remote",
   cacheDir: ".gitdb/native-cache.git",
   publication: "localFirst",
   remote: "https://github.com/3x-haust/my-project-db.git",
@@ -233,6 +235,40 @@ const store = new NativeGitPlaintextStore({
 const db = await GitDb.open({ store })
 await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed upstream>" }
 ```
+
+Opening and bootstrapping:
+
+- Whenever the cache already has local committed state for this remote and
+  branch, every open uses it as is: the local committed ref and the manifest,
+  journal and snapshot it points at, including commits not yet published.
+  Opening, querying and writing then run **no network operation**, even if the
+  remote is reachable or has moved, and the upstream revision is never used in
+  its place. `bootstrap` has no effect in that case.
+- Without local state, `bootstrap` decides, so starting from the remote and
+  starting empty are both explicit:
+  - `"none"` (default): the open fails with `NativeGitLocalStateMissingError`
+    (`reason: "noLocalState"`) without any network operation.
+  - `"remote"`: fetch the branch once and start the local committed ref at that
+    confirmed upstream revision, keeping every unrelated file of the branch.
+    Fails with `NativeGitLocalStateMissingError` when the remote cannot be
+    fetched (`"remoteUnavailable"`, for example offline) or has no such branch
+    (`"remoteBranchAbsent"`); nothing is written.
+  - `"initialize"`: start a new, empty local database with no network
+    operation, for example offline or for a branch that does not exist yet.
+    No upstream revision is recorded, so the database's upstream expectation
+    stays *absent and unverified*: a later publication may only create the
+    remote branch, and is rejected rather than replace a branch that exists.
+    Refused (`"upstreamRecorded"`) when the cache already records an upstream
+    revision for this remote and branch; bootstrap from the remote instead.
+- `NativeGitLocalStateCorruptError` means local state exists but cannot be
+  read: the local ref is unparsable, points at a missing or non-commit object,
+  or its committed manifest or journal is missing or malformed (including
+  database files without a manifest). It is never treated as missing: no
+  bootstrap policy fetches, initializes or moves the ref, and a `sync` open of
+  the same cache is refused as well. The ref is left as found for inspection.
+- `bootstrap` applies only to `publication: "localFirst"`; `"remote"` or
+  `"initialize"` with `sync` publication is a `ConfigError`. The synchronous
+  default is unchanged: it reads the remote on every open.
 
 - Every standalone mutation and transaction is staged on an isolated copy of
   the committed state that keeps its SQL schema: primary keys, unique
@@ -249,21 +285,19 @@ await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed ups
   failed statements, object-write failures and ref-update failures leave
   readers, the ref and later reopens on the previous committed state.
 - Committing, querying and reopening a cache that already has a local tip run
-  no network operation. Only the first open of a cache without a local tip
-  fetches once to start from the confirmed upstream revision (or starts empty
-  when the remote has no such branch).
+  no network operation. Only an explicit `bootstrap: "remote"` of a cache
+  without a local tip fetches, once.
 - Local state is bound to the remote and branch:
   `refs/gitdb/local/<remote key>/heads/<branch>` holds the local tip and
   `refs/gitdb/local/<remote key>/upstream/<branch>` the confirmed upstream
-  revision it started from. The remote key is a hash of the remote with any
+  revision it was bootstrapped from (absent for an initialized database). The remote key is a hash of the remote with any
   URL credentials removed (local paths made absolute), so one cache can serve
   several remotes without one remote's unpublished rows appearing in another,
   and no credential is stored. Spell a remote the same way each time you open
   it; another spelling gets its own, separate local state.
 - Local commits are **not published** yet. The upstream ref records only the
   last confirmed upstream revision, separately from the local tip. Upstream
-  synchronization, bootstrap options and pending-work status are later Phase 2
-  additions.
+  synchronization and pending-work status are later Phase 2 additions.
 - Durability boundary: once a write resolves, its commit objects and ref
   update have been written with `core.fsync=committed` and survive process
   termination, including `SIGKILL`. A process that dies before the ref update
