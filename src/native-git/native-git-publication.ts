@@ -240,7 +240,7 @@ export async function pushWithLease(
       `native Git publication to ${input.branch} was rejected: ${detail}`,
     )
   }
-  if (status !== null && result.exitCode === 0) {
+  if (status !== null && " *+=".includes(status.flag) && result.exitCode === 0) {
     return
   }
   throw new NativeGitPublicationUncertainError(

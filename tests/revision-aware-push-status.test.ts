@@ -57,7 +57,7 @@ describe("push report-status classification", { timeout: 300_000 }, () => {
    * A `gitBinary` that, while `mode` holds a value, runs every push through
    * the report-status proxy in that mode (`drop` or `ngfailed`).
    */
-  async function proxied() {
+  async function proxied(maskPushExitCode: boolean) {
     const root = await lab.scratch("report-status")
     const realGit = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
     const modeFile = join(root, "mode")
@@ -78,8 +78,11 @@ describe("push report-status classification", { timeout: 300_000 }, () => {
         '  first=1; for a in "$@"; do',
         '    if [ "$first" = 1 ]; then set --; first=0; fi',
         '    set -- "$@" "$a"',
-        `    if [ "$a" = push ]; then set -- "$@" '--receive-pack=${receivePack}'; fi`,
+        `    if [ "$a" = push ]; then is_push=1; set -- "$@" '--receive-pack=${receivePack}'; fi`,
         "  done",
+        ...(maskPushExitCode
+          ? [`  if [ "$is_push" = 1 ]; then '${realGit}' "$@"; exit 0; fi`]
+          : []),
         "fi",
         `exec '${realGit}' "$@"`,
         "",
@@ -105,7 +108,7 @@ describe("push report-status classification", { timeout: 300_000 }, () => {
     }
   }
 
-  async function seeded(publication: "remoteAuthoritative" | "sync") {
+  async function seeded(publication: "remoteAuthoritative" | "sync", maskPushExitCode = false) {
     const remote = await lab.remote()
     const seed = await GitDb.open({
       store: lab.native({ cacheDir: await lab.cacheDir(), remote: remote.url }),
@@ -113,7 +116,7 @@ describe("push report-status classification", { timeout: 300_000 }, () => {
       tables: [Task],
     })
     await seed.table(Task).insert({ claimed_by: "", id: "task-1", status: "pending" })
-    const proxy = await proxied()
+    const proxy = await proxied(maskPushExitCode)
     const cacheDir = await lab.cacheDir()
     const store = () =>
       lab.native({ cacheDir, gitBinary: proxy.binary, publication, remote: remote.url })
@@ -128,8 +131,11 @@ describe("push report-status classification", { timeout: 300_000 }, () => {
       })
     ).query("SELECT * FROM tasks ORDER BY id")
 
-  it("reports an accepted update whose per-ref status was lost as uncertain, then resolves it committed", async () => {
-    const { db, proxy, remote, store } = await seeded("remoteAuthoritative")
+  it.each([
+    false,
+    true,
+  ])("reports an accepted update whose per-ref status was lost as uncertain (masked exit: %s)", async (maskPushExitCode) => {
+    const { db, proxy, remote, store } = await seeded("remoteAuthoritative", maskPushExitCode)
     const base = await remote.head()
     await proxy.arm("drop")
     const error = await db.execute(claim).catch((caught: unknown) => caught)
