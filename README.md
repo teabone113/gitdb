@@ -204,9 +204,9 @@ GITDB_GITHUB_TOKEN=github_token_with_contents_write_access
 
 ## Examples
 
-The repository keeps exactly two live GitHub-backed examples. Both configure the
-browser-compatible GitHub store adapter, then use only the GitDB table API so the
-same shape applies to extensions and static apps:
+Two live GitHub-backed examples configure the browser-compatible GitHub store
+adapter, then use only the GitDB table API so the same shape applies to
+extensions and static apps:
 
 - `examples/api-plaintext`
 - `examples/api-encrypted`
@@ -220,6 +220,12 @@ corepack pnpm example
 Set `GITDB_GITHUB_OWNER`, `GITDB_GITHUB_TOKEN`, and `GITDB_KEY` first.
 `GITDB_GITHUB_REPO` defaults to `gitdb-example-db`. The examples create the repo
 when it is missing, write real Git commits, then read the data back from GitHub.
+
+`examples/backend-switching` is a Node-only example that opens one database ref
+with `GitHubPlaintextStore`, then `NativeGitPlaintextStore`, then
+`GitHubPlaintextStore` again. Only the store passed to `GitDb.open` changes. It
+supports one active writer per database ref, so the backends take turns. See
+[its README](examples/backend-switching/README.md) for configuration.
 
 ## Benchmarks
 

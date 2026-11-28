@@ -1,0 +1,2083 @@
+{
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpuCount": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitHead": "c2dc801d54aa8902181257fe9228a04b171cbcce",
+    "node": "v22.12.0",
+    "octokitRest": "22.0.1",
+    "platform": "darwin",
+    "productionCodeMatchesIntegrated": true,
+    "release": "27.2.0",
+    "totalMemoryGiB": 16
+  },
+  "equality": {
+    "fixtureCommit": "9f283846955267b3801301eeaf87908f141a84c7",
+    "freshness": "Every open reads the current remote ref. REST: Contents API reads at the branch on a new store instance. Native: one git fetch of the ref into the bare object cache on a new store instance; the cache keeps Git objects only, never decoded database state.",
+    "history": {
+      "commits": 10,
+      "manifestSequence": 10
+    },
+    "pageSizeBytes": "store default (4 MiB) on both",
+    "prefix": "gitdb/v1",
+    "refsStartAtFixture": true,
+    "snapshotPolicy": {
+      "mode": "everyMutation"
+    },
+    "writeStatements": "identical UPDATE statements and revisions on both refs, per paired sample"
+  },
+  "fixture": {
+    "baselineEvidence": "evidence/baseline/20261128T012313Z-github-p4-large-probe.json",
+    "baselineRef": "gitdb-baseline/20261128T012313Z/p4-large-probe",
+    "commitCount": 10,
+    "commitSha": "9f283846955267b3801301eeaf87908f141a84c7",
+    "manifestSequence": 10,
+    "rowCount": 100000,
+    "source": "#3 baseline fixture commit",
+    "id": "p4-large-probe",
+    "commits": 10,
+    "description": "100,000 rows, 10 commits: probes the REST store's large-snapshot limit (pages exceed 1 MB).",
+    "probe": true,
+    "rows": 100000
+  },
+  "hotQueryDefinitions": [
+    {
+      "key": "point-lookup",
+      "sql": "SELECT * FROM items WHERE id = 'p50000'"
+    },
+    {
+      "key": "indexed-filter",
+      "sql": "SELECT * FROM items WHERE team_id = 't3'"
+    },
+    {
+      "key": "group-count",
+      "sql": "SELECT team_id, COUNT(*) AS n FROM items GROUP BY team_id"
+    }
+  ],
+  "remote": {
+    "branches": {
+      "native": "gitdb-compare/20261128T022454Z/p4-large-probe/native",
+      "rest": "gitdb-compare/20261128T022454Z/p4-large-probe/rest"
+    },
+    "owner": "teabone113",
+    "refs": {
+      "rest": {
+        "branch": "gitdb-compare/20261128T022454Z/p4-large-probe/rest",
+        "fullName": "teabone113/gitdb_store",
+        "private": true,
+        "refSha": "9f283846955267b3801301eeaf87908f141a84c7",
+        "refStatus": 200,
+        "push": {
+          "lsRemote": "9f283846955267b3801301eeaf87908f141a84c7",
+          "pushMs": 1943.0829589997884
+        }
+      },
+      "native": {
+        "branch": "gitdb-compare/20261128T022454Z/p4-large-probe/native",
+        "fullName": "teabone113/gitdb_store",
+        "private": true,
+        "refSha": "9f283846955267b3801301eeaf87908f141a84c7",
+        "refStatus": 200,
+        "push": {
+          "lsRemote": "9f283846955267b3801301eeaf87908f141a84c7",
+          "pushMs": 1803.0084580001421
+        }
+      }
+    },
+    "repo": "gitdb_store"
+  },
+  "run": {
+    "credentialSource": "gh auth token (in-process)",
+    "fixtureSource": "baseline",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "integratedSha": "55302734273d3dfdef12c89993adfcad139b36a2",
+    "nativeTransport": "https (credential helper scoped to https://github.com)",
+    "prefix": "gitdb/v1",
+    "runId": "20261128T022454Z",
+    "samplePlan": {
+      "advance": 5,
+      "cold": 7,
+      "hot": 200,
+      "hotWarmup": 20,
+      "paceMs": 5000,
+      "probeCold": 3,
+      "probeWarm": 3,
+      "replay": 3,
+      "replayLongHistory": 1,
+      "warm": 10,
+      "writes": {
+        "1": 7,
+        "10": 5,
+        "100": 3
+      }
+    },
+    "startedAt": "2026-11-28T02:55:56.901Z",
+    "finishedAt": "2026-11-28T02:57:52.194Z",
+    "lastRateLimit": {
+      "x-ratelimit-remaining": "2420",
+      "x-ratelimit-resource": "core",
+      "x-ratelimit-used": "2580"
+    }
+  },
+  "sides": {
+    "native": {
+      "coldOpen": {
+        "samples": [
+          {
+            "ok": true,
+            "processMs": 13397.981000000145,
+            "git": {
+              "byCommand": {
+                "init": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 22.10412500000001,
+                  "stdoutBytes": 0
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 1468.169209,
+                  "stdoutBytes": 0
+                },
+                "rev-parse": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 14.502541000000065,
+                  "stdoutBytes": 41
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 14.63458300000002,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 119.33320799999956,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 170.57445699999965,
+              "networkCommands": 1,
+              "networkMs": 1468.169209,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380122
+            },
+            "gitCommands": [
+              {
+                "command": "init",
+                "exitCode": 0,
+                "ms": 22.10412500000001,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 1468.169209,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 14.502541000000065,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 14.63458300000002,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.909749999999804,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.978166000000101,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.95204200000012,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.498082999999951,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 24.32787499999995,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 22.38145799999984,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 17.285833999999795,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 13129.453582999999,
+            "openMs": 13122.681332999999,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 1543.32025
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 224.49170800000002
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 1543.32025
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 224.49170800000002
+              }
+            },
+            "childUptimeMs": 13254.80125
+          },
+          {
+            "ok": true,
+            "processMs": 13603.330209000036,
+            "git": {
+              "byCommand": {
+                "init": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 22.081249999999983,
+                  "stdoutBytes": 0
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 1465.374709,
+                  "stdoutBytes": 0
+                },
+                "rev-parse": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.078125,
+                  "stdoutBytes": 41
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.50083399999994,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 122.95375100000001,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 171.61395999999993,
+              "networkCommands": 1,
+              "networkMs": 1465.374709,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380122
+            },
+            "gitCommands": [
+              {
+                "command": "init",
+                "exitCode": 0,
+                "ms": 22.081249999999983,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 1465.374709,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 13.078125,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 13.50083399999994,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.445459000000028,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.561290999999983,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.27712500000007,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 17.50237500000003,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 24.029874999999947,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 23.007084000000077,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 18.130541999999878,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 13412.740208,
+            "openMs": 13406.311124999998,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 1536.418292
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 229.13804099999993
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 1536.418292
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 229.13804099999993
+              }
+            },
+            "childUptimeMs": 13545.243333
+          },
+          {
+            "ok": true,
+            "processMs": 13340.132500000065,
+            "git": {
+              "byCommand": {
+                "init": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 22.86250000000001,
+                  "stdoutBytes": 0
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 1448.364875,
+                  "stdoutBytes": 0
+                },
+                "rev-parse": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.476916999999958,
+                  "stdoutBytes": 41
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 14.238958000000139,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 122.82200000000012,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 173.40037500000022,
+              "networkCommands": 1,
+              "networkMs": 1448.364875,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380122
+            },
+            "gitCommands": [
+              {
+                "command": "init",
+                "exitCode": 0,
+                "ms": 22.86250000000001,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 1448.364875,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 13.476916999999958,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 14.238958000000139,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 15.055000000000064,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 15.366999999999962,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.164375000000064,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.37087500000007,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 24.05574999999999,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 22.62350000000015,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 18.18549999999982,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 13151.131374999999,
+            "openMs": 13144.53025,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 1523.323833
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 227.46395900000016
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 1523.323833
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 227.46395900000016
+              }
+            },
+            "childUptimeMs": 13283.77175
+          }
+        ]
+      },
+      "readerCacheFill": {
+        "samples": [
+          {
+            "git": {
+              "byCommand": {
+                "init": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 23.3722500000149,
+                  "stdoutBytes": 0
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 1459.3627080000006,
+                  "stdoutBytes": 0
+                },
+                "rev-parse": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.020708999829367,
+                  "stdoutBytes": 41
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.664833000162616,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 115.8373329997994,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 165.89512499980628,
+              "networkCommands": 1,
+              "networkMs": 1459.3627080000006,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380122
+            },
+            "gitCommands": [
+              {
+                "command": "init",
+                "exitCode": 0,
+                "ms": 23.3722500000149,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 1459.3627080000006,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 13.020708999829367,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 13.664833000162616,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.60370899992995,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.71779099991545,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.466500000096858,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.38158299983479,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 22.88216600008309,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 22.521541999885812,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 16.26404200005345,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 14362.375833000056,
+            "openMs": 14331.079207999865,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 1528.6960839999374
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 283.16079199989326
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 1528.6960839999374
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 283.16079199989326
+              }
+            }
+          }
+        ]
+      },
+      "warmReopen": {
+        "samples": [
+          {
+            "git": {
+              "byCommand": {
+                "rev-parse": {
+                  "count": 2,
+                  "failures": 0,
+                  "ms": 38.883374999742955,
+                  "stdoutBytes": 46
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 834.482209000038,
+                  "stdoutBytes": 0
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 17.565999999875203,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 117.71962599991821,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 174.16900099953637,
+              "networkCommands": 1,
+              "networkMs": 834.482209000038,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380127
+            },
+            "gitCommands": [
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 15.651124999858439,
+                "stdoutBytes": 5,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 834.482209000038,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 23.232249999884516,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 17.565999999875203,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 16.14441700000316,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.238499999977648,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.508875000057742,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.293125000083819,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 22.07012499985285,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 20.137499999953434,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 16.327083999989554,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 13291.352375000017,
+            "openMs": 13281.370582999894,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 915.3973750001751
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 255.01029100012966
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 915.3973750001751
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 255.01029100012966
+              }
+            }
+          },
+          {
+            "git": {
+              "byCommand": {
+                "rev-parse": {
+                  "count": 2,
+                  "failures": 0,
+                  "ms": 36.515332999872044,
+                  "stdoutBytes": 46
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 823.9654159999918,
+                  "stdoutBytes": 0
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 17.918916000053287,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 115.76212400035001,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 170.19637300027534,
+              "networkCommands": 1,
+              "networkMs": 823.9654159999918,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380127
+            },
+            "gitCommands": [
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 14.293624999932945,
+                "stdoutBytes": 5,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 823.9654159999918,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 22.2217079999391,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 17.918916000053287,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 16.224874999839813,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.382209000177681,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.564166999887675,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.272166000213474,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 21.763833000091836,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 20.623291000025347,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 15.931583000114188,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 12954.73912500008,
+            "openMs": 12950.880125000142,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 901.0813329999801
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 238.05887499987148
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 901.0813329999801
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 238.05887499987148
+              }
+            }
+          },
+          {
+            "git": {
+              "byCommand": {
+                "rev-parse": {
+                  "count": 2,
+                  "failures": 0,
+                  "ms": 38.078624999849126,
+                  "stdoutBytes": 46
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 872.080083000008,
+                  "stdoutBytes": 0
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 15.843792000086978,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 116.47337399981916,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 170.39579099975526,
+              "networkCommands": 1,
+              "networkMs": 872.080083000008,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380127
+            },
+            "gitCommands": [
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 15.9152499998454,
+                "stdoutBytes": 5,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 872.080083000008,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 22.163375000003725,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 15.843792000086978,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.379582999972627,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.296666000038385,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.231291000032797,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.285625000018626,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 21.70179200009443,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 21.711457999888808,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 18.866958999773487,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 13240.91724999994,
+            "openMs": 13230.409166000085,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 951.1885420000181
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 249.9871249999851
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 951.1885420000181
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 249.9871249999851
+              }
+            }
+          }
+        ]
+      },
+      "writerOpen": {
+        "samples": [
+          {
+            "git": {
+              "byCommand": {
+                "init": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 26.572167000034824,
+                  "stdoutBytes": 0
+                },
+                "fetch": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 1555.5152920000255,
+                  "stdoutBytes": 0
+                },
+                "rev-parse": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.119625000050291,
+                  "stdoutBytes": 41
+                },
+                "ls-tree": {
+                  "count": 1,
+                  "failures": 0,
+                  "ms": 13.53545799991116,
+                  "stdoutBytes": 1570
+                },
+                "cat-file": {
+                  "count": 7,
+                  "failures": 0,
+                  "ms": 114.06008199998178,
+                  "stdoutBytes": 9378511
+                }
+              },
+              "commands": 11,
+              "failedNetworkCommands": 0,
+              "fetches": 1,
+              "localMs": 167.28733199997805,
+              "networkCommands": 1,
+              "networkMs": 1555.5152920000255,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 9380122
+            },
+            "gitCommands": [
+              {
+                "command": "init",
+                "exitCode": 0,
+                "ms": 26.572167000034824,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "fetch",
+                "exitCode": 0,
+                "ms": 1555.5152920000255,
+                "stdoutBytes": 0,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "rev-parse",
+                "exitCode": 0,
+                "ms": 13.119625000050291,
+                "stdoutBytes": 41,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "ls-tree",
+                "exitCode": 0,
+                "ms": 13.53545799991116,
+                "stdoutBytes": 1570,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.249874999979511,
+                "stdoutBytes": 498,
+                "storeMethod": "readManifest"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 13.253415999934077,
+                "stdoutBytes": 20,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.389624999836087,
+                "stdoutBytes": 93,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 14.483708000043407,
+                "stdoutBytes": 114,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 21.966999999945983,
+                "stdoutBytes": 4194246,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 20.704875000054017,
+                "stdoutBytes": 4194282,
+                "storeMethod": "readVisibleSnapshot"
+              },
+              {
+                "command": "cat-file",
+                "exitCode": 0,
+                "ms": 16.011583000188693,
+                "stdoutBytes": 989258,
+                "storeMethod": "readVisibleSnapshot"
+              }
+            ],
+            "ms": 14760.083249999909,
+            "openMs": 14755.25870799995,
+            "rowCount": 100000,
+            "storeCalls": [
+              {
+                "method": "readManifest",
+                "ms": 1629.3009579998907
+              },
+              {
+                "method": "readVisibleSnapshot",
+                "ms": 247.36249999981374
+              }
+            ],
+            "storeSummary": {
+              "readManifest": {
+                "count": 1,
+                "ms": 1629.3009579998907
+              },
+              "readVisibleSnapshot": {
+                "count": 1,
+                "ms": 247.36249999981374
+              }
+            }
+          }
+        ]
+      },
+      "hotQueries": {
+        "queries": {
+          "point-lookup": {
+            "git": {
+              "byCommand": {},
+              "commands": 0,
+              "failedNetworkCommands": 0,
+              "fetches": 0,
+              "localMs": 0,
+              "networkCommands": 0,
+              "networkMs": 0,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 0
+            },
+            "resultRows": 1,
+            "sql": "SELECT * FROM items WHERE id = 'p50000'",
+            "timingsMs": [
+              0.0024999999441206455,
+              0.0020840000361204147,
+              0.0019580000080168247,
+              0.005582999903708696,
+              0.0019160001538693905,
+              0.0019580000080168247,
+              0.0019169999286532402,
+              0.00912499986588955,
+              0.002208000048995018,
+              0.0020000000949949026,
+              0.001999999862164259,
+              0.007333999965339899,
+              0.0024170000106096268,
+              0.0019580000080168247,
+              0.0020409999415278435,
+              0.001999999862164259,
+              0.00620800000615418,
+              0.001959000015631318,
+              0.001999999862164259,
+              0.0019169999286532402,
+              0.005249999929219484,
+              0.002041999949142337,
+              0.001999999862164259,
+              0.0019580000080168247,
+              0.008042000001296401,
+              0.002208000048995018,
+              0.0020000000949949026,
+              0.0020000000949949026,
+              0.004874999867752194,
+              0.00229199999012053,
+              0.001959000015631318,
+              0.001959000015631318,
+              0.0019169999286532402,
+              0.0052079998422414064,
+              0.0020840000361204147,
+              0.001875000074505806,
+              0.0019580000080168247,
+              0.004249999998137355,
+              0.0020409999415278435,
+              0.0019580000080168247,
+              0.0019169999286532402,
+              0.006291999947279692,
+              0.0024999999441206455,
+              0.001999999862164259,
+              0.0020420001819729805,
+              0.0019580000080168247,
+              0.004291000077500939,
+              0.001875000074505806,
+              0.0020000000949949026,
+              0.0018749998416751623,
+              0.002749999985098839,
+              0.001999999862164259,
+              0.001875000074505806,
+              0.006042000139132142,
+              0.0020840000361204147,
+              0.0020409999415278435,
+              0.001875000074505806,
+              0.004291000077500939,
+              0.002332999836653471,
+              0.0019580000080168247,
+              0.001999999862164259,
+              0.001999999862164259,
+              0.007208999944850802,
+              0.0019169999286532402,
+              0.0019159999210387468,
+              0.0019169999286532402,
+              0.004666999913752079,
+              0.0022499999031424522,
+              0.0019169999286532402,
+              0.0019580000080168247,
+              0.0050830000545829535,
+              0.0022090000566095114,
+              0.002041999949142337,
+              0.0020409999415278435,
+              0.0019169999286532402,
+              0.009208999807015061,
+              0.001959000015631318,
+              0.001999999862164259,
+              0.0020840000361204147,
+              0.004458999959751964,
+              0.002041999949142337,
+              0.002041000174358487,
+              0.001875000074505806,
+              0.00483300001360476,
+              0.0020409999415278435,
+              0.0019169999286532402,
+              0.0019169999286532402,
+              0.004625000059604645,
+              0.00229199999012053,
+              0.001875000074505806,
+              0.002041999949142337,
+              0.001875000074505806,
+              0.008792000124230981,
+              0.0020409999415278435,
+              0.001875000074505806,
+              0.0019580000080168247,
+              0.004291000077500939,
+              0.0021249998826533556,
+              0.0019580000080168247,
+              0.001875000074505806,
+              0.003917000023648143,
+              0.0022909999825060368,
+              0.0019580000080168247,
+              0.0019170001614838839,
+              0.0020000000949949026,
+              0.006082999985665083,
+              0.001875000074505806,
+              0.0020409999415278435,
+              0.0019159999210387468,
+              0.005458000116050243,
+              0.002250000135973096,
+              0.0019160001538693905,
+              0.0020000000949949026,
+              0.005625000223517418,
+              0.0022499999031424522,
+              0.0019580000080168247,
+              0.0020000000949949026,
+              0.0020409999415278435,
+              0.002749999985098839,
+              0.0020829997956752777,
+              0.0019159999210387468,
+              0.005917000118643045,
+              0.0019580000080168247,
+              0.001999999862164259,
+              0.0019169999286532402,
+              0.004292000085115433,
+              0.0020409999415278435,
+              0.0019169999286532402,
+              0.0020000000949949026,
+              0.006416999967768788,
+              0.002374999923631549,
+              0.001832999987527728,
+              0.0019169999286532402,
+              0.0019169999286532402,
+              0.004165999824181199,
+              0.0019169999286532402,
+              0.001875000074505806,
+              0.0019580000080168247,
+              0.01116700004786253,
+              0.0023330000694841146,
+              0.0019580000080168247,
+              0.0019169999286532402,
+              0.0039160000160336494,
+              0.0020000000949949026,
+              0.001959000015631318,
+              0.001959000015631318,
+              0.005249999929219484,
+              0.0021250001154839993,
+              0.0020420001819729805,
+              0.0019580000080168247,
+              0.004332999931648374,
+              0.002250000135973096,
+              0.0020000000949949026,
+              0.0019580000080168247,
+              0.0020000000949949026,
+              0.006750000175088644,
+              0.0020000000949949026,
+              0.0019170001614838839,
+              0.0019159999210387468,
+              0.004292000085115433,
+              0.0020840000361204147,
+              0.001959000015631318,
+              0.0018749998416751623,
+              0.006041999906301498,
+              0.002416999777778983,
+              0.001959000015631318,
+              0.0018749998416751623,
+              0.0019580000080168247,
+              0.005124999908730388,
+              0.0021249998826533556,
+              0.001999999862164259,
+              0.001875000074505806,
+              0.006415999960154295,
+              0.0021669999696314335,
+              0.001999999862164259,
+              0.0019170001614838839,
+              0.004083999898284674,
+              0.002332999836653471,
+              0.0020000000949949026,
+              0.0020000000949949026,
+              0.0019169999286532402,
+              0.0019580000080168247,
+              0.001875000074505806,
+              0.0020840000361204147,
+              0.001959000015631318,
+              0.0027500002179294825,
+              0.0019169999286532402,
+              0.002041000174358487,
+              0.00595800019800663,
+              0.002250000135973096,
+              0.001832999987527728,
+              0.0019580000080168247,
+              0.005541000049561262,
+              0.0023330000694841146,
+              0.002041999949142337,
+              0.0019169999286532402,
+              0.001875000074505806,
+              0.004334000172093511,
+              0.002041999949142337,
+              0.0019170001614838839
+            ]
+          },
+          "indexed-filter": {
+            "git": {
+              "byCommand": {},
+              "commands": 0,
+              "failedNetworkCommands": 0,
+              "fetches": 0,
+              "localMs": 0,
+              "networkCommands": 0,
+              "networkMs": 0,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 0
+            },
+            "resultRows": 10000,
+            "sql": "SELECT * FROM items WHERE team_id = 't3'",
+            "timingsMs": [
+              0.321457999991253,
+              0.3124160000588745,
+              0.30975000001490116,
+              0.3285410001408309,
+              0.766958000138402,
+              0.3732499999459833,
+              0.33145900000818074,
+              0.3204169999808073,
+              0.3200829999987036,
+              0.30816600006073713,
+              0.3277080000843853,
+              3.604291999945417,
+              0.3562500001862645,
+              0.3675830001011491,
+              0.3603750001639128,
+              0.35012500011362135,
+              0.36299999989569187,
+              0.38599999994039536,
+              0.37229200010187924,
+              0.32295800000429153,
+              0.3123749999795109,
+              0.3195839999243617,
+              0.3308750002179295,
+              2.1763750000391155,
+              0.49754100013524294,
+              0.3635000002104789,
+              0.3506249999627471,
+              0.3438339999411255,
+              0.3439170001074672,
+              0.3447920000180602,
+              0.34812500001862645,
+              0.34825000003911555,
+              0.3386250000912696,
+              0.35416599991731346,
+              0.35750000015832484,
+              0.3469580002129078,
+              2.809707999927923,
+              0.4289579999167472,
+              0.34016599995084107,
+              0.3369160001166165,
+              0.3513329999987036,
+              0.33929200004786253,
+              0.3346669999882579,
+              0.3342079999856651,
+              0.33866699994541705,
+              0.33237499999813735,
+              0.32862499984912574,
+              0.3233340000733733,
+              0.3353329999372363,
+              2.538333000149578,
+              0.4195419999305159,
+              0.341707999818027,
+              0.3191249999217689,
+              0.3193749999627471,
+              0.32095799990929663,
+              0.32304199994541705,
+              0.3195839999243617,
+              0.3174169999547303,
+              0.31449999986216426,
+              0.325916999951005,
+              0.33037499990314245,
+              2.6253339999821037,
+              0.4156669999938458,
+              0.3461670000106096,
+              0.33158400002866983,
+              0.32058399985544384,
+              0.31837500003166497,
+              0.3246249998919666,
+              0.3292910000309348,
+              0.31908300006762147,
+              0.3248749999329448,
+              0.31958300014957786,
+              0.3240410001017153,
+              0.3273749998770654,
+              2.4117499999701977,
+              0.379541999893263,
+              0.32991599990054965,
+              0.33320800005458295,
+              0.31795800011605024,
+              0.3369579999707639,
+              0.3320840001106262,
+              0.3134169999975711,
+              0.3202090000268072,
+              0.3117499998770654,
+              0.3315000000875443,
+              0.3240410001017153,
+              0.3134169999975711,
+              2.2941670001018792,
+              0.3523339999374002,
+              0.3279170000459999,
+              0.3130409999284893,
+              0.3188330000266433,
+              0.3127079999540001,
+              0.32308300002478063,
+              0.3134580000769347,
+              0.31187500013038516,
+              0.32062500016763806,
+              0.32570899999700487,
+              0.321375000057742,
+              2.1089170000050217,
+              0.379333000164479,
+              0.3377080000936985,
+              0.32708300021477044,
+              0.3168329999316484,
+              0.32037500012665987,
+              0.318457999965176,
+              0.31395799992606044,
+              0.309582999907434,
+              0.3130830000154674,
+              0.3126660000998527,
+              0.32725000008940697,
+              0.31033300003036857,
+              2.1927499999292195,
+              0.36362499999813735,
+              0.328125,
+              0.31591699994169176,
+              0.30795899988152087,
+              0.31499999994412065,
+              0.3150420000310987,
+              0.31033400003798306,
+              0.31395899993367493,
+              0.3189589998219162,
+              0.3196250000037253,
+              0.32058299984782934,
+              0.3111250000074506,
+              2.360124999890104,
+              0.34791700006462634,
+              0.3228750000707805,
+              0.3201669999398291,
+              0.30704199988394976,
+              0.31566599989309907,
+              0.30554199987091124,
+              0.3107499999459833,
+              0.31441699992865324,
+              0.31745900004170835,
+              0.31700000003911555,
+              0.32024999987334013,
+              2.1657080000732094,
+              0.38458399986848235,
+              0.3230840000323951,
+              0.31804100004956126,
+              0.30887500010430813,
+              0.3125,
+              0.31154200015589595,
+              0.3220000001601875,
+              0.31783300009556115,
+              0.3120830000843853,
+              0.30949999997392297,
+              0.32762500015087426,
+              0.31866700015962124,
+              2.188583000097424,
+              0.3599159999284893,
+              0.3215830000117421,
+              0.31583400000818074,
+              0.30637499992735684,
+              0.31641700002364814,
+              0.31437499984167516,
+              0.31641700002364814,
+              0.30791700002737343,
+              0.3130409999284893,
+              0.3134580000769347,
+              0.3141250000335276,
+              0.3108329998794943,
+              2.4420000000391155,
+              0.33841699990443885,
+              0.3187499998603016,
+              0.30787499994039536,
+              0.31012500007636845,
+              0.3160000001080334,
+              0.3122499999590218,
+              0.31708299997262657,
+              0.31012500007636845,
+              0.33279100013896823,
+              0.31324999989010394,
+              0.3134590000845492,
+              2.3128340002149343,
+              0.3682920001447201,
+              0.3841250000987202,
+              0.3277080000843853,
+              0.3167080001439899,
+              0.3093329998664558,
+              0.3085409998893738,
+              0.32220799988135695,
+              0.3297500000335276,
+              0.3138749999925494,
+              0.30987500003539026,
+              0.3156249998137355,
+              0.311708000022918,
+              2.40520799998194,
+              0.34416599990800023,
+              0.3180829999037087,
+              0.3114159998949617,
+              0.3092079998459667,
+              0.30933300009928644,
+              0.305667000124231,
+              0.31079200003296137,
+              0.3114579999819398,
+              0.30779099999926984,
+              0.312417000066489,
+              0.32199999992735684
+            ]
+          },
+          "group-count": {
+            "git": {
+              "byCommand": {},
+              "commands": 0,
+              "failedNetworkCommands": 0,
+              "fetches": 0,
+              "localMs": 0,
+              "networkCommands": 0,
+              "networkMs": 0,
+              "publicationCalls": 0,
+              "refAdvances": 0,
+              "stdoutBytes": 0
+            },
+            "resultRows": 10,
+            "sql": "SELECT team_id, COUNT(*) AS n FROM items GROUP BY team_id",
+            "timingsMs": [
+              5.999624999938533,
+              4.225833000149578,
+              4.078416999895126,
+              6.451083000050858,
+              4.174583000130951,
+              6.180292000062764,
+              4.044708000030369,
+              3.9523749998770654,
+              6.163332999916747,
+              3.9553749999031425,
+              6.051082999911159,
+              4.071165999863297,
+              3.9554999999236315,
+              6.13274999987334,
+              4.095833000028506,
+              4.086165999993682,
+              6.104583000065759,
+              4.068582999985665,
+              6.102417000103742,
+              4.009834000142291,
+              4.003750000149012,
+              6.0149169999640435,
+              4.067207999993116,
+              6.219125000061467,
+              4.182541999965906,
+              4.249625000171363,
+              6.910832999972627,
+              4.2075000000186265,
+              7.130459000123665,
+              4.160582999931648,
+              4.263416999951005,
+              6.175374999875203,
+              4.042416000040248,
+              4.089042000006884,
+              6.420125000178814,
+              3.9511659999843687,
+              6.079792000120506,
+              4.120416000019759,
+              4.056166999973357,
+              6.2119169998914,
+              3.9512080000713468,
+              6.117541000014171,
+              4.061416999902576,
+              4.09887499990873,
+              6.137083000037819,
+              4.085125000216067,
+              6.162459000013769,
+              4.0632080000359565,
+              4.154499999945983,
+              6.211957999970764,
+              4.200790999922901,
+              4.148584000067785,
+              5.828791999956593,
+              4.042791999876499,
+              5.962874999968335,
+              3.9781249999068677,
+              3.9708749998826534,
+              6.061332999961451,
+              3.9936669999733567,
+              6.099707999965176,
+              4.06795799988322,
+              4.048833000008017,
+              6.171333000063896,
+              4.006875000195578,
+              6.100915999850258,
+              4.00345900002867,
+              3.9729589999187738,
+              6.137417000019923,
+              3.966916000004858,
+              4.079541999846697,
+              6.135208999970928,
+              3.955333000048995,
+              6.313457999844104,
+              4.062957999994978,
+              3.9806660001631826,
+              5.9827920000534505,
+              4.189999999944121,
+              7.099832999985665,
+              4.145291999913752,
+              4.409207999939099,
+              6.903334000147879,
+              4.074082999955863,
+              6.742957999929786,
+              4.335833000019193,
+              4.185249999864027,
+              6.510042000096291,
+              4.3013750000391155,
+              4.450124999973923,
+              5.912000000011176,
+              4.107291999971494,
+              6.595292000100017,
+              4.218292000005022,
+              4.258333999896422,
+              6.862667000154033,
+              4.1399169999640435,
+              6.243749999906868,
+              4.140499999979511,
+              4.006125000072643,
+              6.200582999968901,
+              4.1070830000098795,
+              6.20229099993594,
+              4.1221669998485595,
+              4.137750000227243,
+              6.299666000064462,
+              4.099583999952301,
+              6.192041999893263,
+              4.09658299991861,
+              4.026790999807417,
+              6.447249999968335,
+              4.082791999913752,
+              4.027042000088841,
+              6.20920899999328,
+              4.053125000093132,
+              6.175999999977648,
+              3.9903339999727905,
+              4.073084000032395,
+              6.099249999970198,
+              4.051874999888241,
+              5.981791999889538,
+              4.1399169999640435,
+              4.10791700007394,
+              6.6256250001024455,
+              4.1429169999901205,
+              6.450332999927923,
+              4.165499999886379,
+              4.266624999931082,
+              6.221208999864757,
+              4.062707999954,
+              3.9805419999174774,
+              6.056041999952868,
+              3.9581249998882413,
+              6.032708999933675,
+              3.9644170000683516,
+              3.9834590000100434,
+              6.03733399999328,
+              3.956834000069648,
+              6.026166999945417,
+              3.9816669998690486,
+              3.9637500001117587,
+              6.090499999932945,
+              4.185874999966472,
+              6.211333000101149,
+              4.073333000065759,
+              3.9831250000279397,
+              6.231499999994412,
+              3.97649999987334,
+              3.9487079998943955,
+              6.130208999849856,
+              4.061958000063896,
+              6.01687499997206,
+              3.9717089999467134,
+              3.9490000000223517,
+              6.0370830001775175,
+              3.9801250000018626,
+              6.148375000106171,
+              3.98154200008139,
+              4.0091249998658895,
+              6.304666999960318,
+              3.9622090000193566,
+              6.092041000025347,
+              3.9681669999845326,
+              3.953125,
+              6.50954100000672,
+              4.4827920000534505,
+              4.1005839998833835,
+              7.293416000204161,
+              4.065417000092566,
+              6.734542000107467,
+              4.078250000020489,
+              4.110333000076935,
+              6.2709579998627305,
+              4.014625000068918,
+              6.36179200001061,
+              4.139417000114918,
+              4.251124999951571,
+              6.382415999891236,
+              3.9614170000422746,
+              6.514959000051022,
+              4.421041999943554,
+              4.2306669999379665,
+              6.933999999891967,
+              4.066292000003159,
+              4.052374999970198,
+              6.069249999942258,
+              3.993874999927357,
+              6.389540999894962,
+              4.113917000126094,
+              3.9725000001490116,
+              6.399124999996275,
+              4.218458000104874,
+              6.828999999910593,
+              4.3928749999031425,
+              4.186750000109896,
+              6.805832999991253,
+              4.125999999931082,
+              6.096542000072077,
+              4.013416999951005,
+              3.98037499981001,
+              6.151375000132248,
+              3.9942910000681877
+            ]
+          }
+        }
+      }
+    },
+    "rest": {
+      "coldOpen": {
+        "samples": [
+          {
+            "error": "SyntaxError: Unexpected end of JSON input",
+            "ok": false,
+            "requests": [
+              {
+                "ms": 396.450458,
+                "operation": "contents.read",
+                "requestBytes": 0,
+                "responseBytes": 1833,
+                "status": 200,
+                "storeMethod": "readManifest",
+                "wireContentLength": 1833,
+                "contentsKind": "manifest"
+              },
+              {
+                "ms": 340.53875000000005,
+                "operation": "contents.read",
+                "requestBytes": 0,
+                "responseBytes": 1174,
+                "status": 200,
+                "storeMethod": "readVisibleSnapshot",
+                "wireContentLength": 1174,
+                "contentsKind": "snapshot-checkpoint"
+              },
+              {
+                "ms": 666.2328339999999,
+                "operation": "contents.read",
+                "requestBytes": 0,
+                "responseBytes": 4006,
+                "status": 200,
+                "storeMethod": "readVisibleSnapshot",
+                "wireContentLength": 4006,
+                "contentsKind": "prefix-listing"
+              },
+              {
+                "ms": 328.338084,
+                "operation": "contents.read",
+                "requestBytes": 0,
+                "responseBytes": 1296,
+                "status": 200,
+                "storeMethod": "readVisibleSnapshot",
+                "wireContentLength": 1296,
+                "contentsKind": "table-schema"
+              },
+              {
+                "ms": 265.6462919999999,
+                "operation": "contents.read",
+                "requestBytes": 0,
+                "responseBytes": 1318,
+                "status": 200,
+                "storeMethod": "readVisibleSnapshot",
+                "wireContentLength": 1318,
+                "contentsKind": "table-page-index"
+              },
+              {
+                "ms": 298.30300000000034,
+                "operation": "contents.read",
+                "requestBytes": 0,
+                "responseBytes": 1205,
+                "status": 200,
+                "storeMethod": "readVisibleSnapshot",
+                "wireContentLength": 1205,
+                "contentsKind": "table-page"
+              }
+            ],
+            "processMs": 2514.0852920000907
+          }
+        ]
+      },
+      "warmReopen": {
+        "samples": []
+      }
+    }
+  },
+  "audit": {
+    "rest": {
+      "instrumentedRefAdvances": 0,
+      "matches": true,
+      "remoteCommits": 0,
+      "descendsFromFixture": true,
+      "head": "9f283846955267b3801301eeaf87908f141a84c7",
+      "merges": 0,
+      "restViewMatches": true,
+      "writeTransactions": 0,
+      "writeTransactionsFailed": 0
+    },
+    "native": {
+      "instrumentedRefAdvances": 0,
+      "matches": true,
+      "remoteCommits": 0,
+      "descendsFromFixture": true,
+      "head": "9f283846955267b3801301eeaf87908f141a84c7",
+      "merges": 0,
+      "restViewMatches": true,
+      "writeTransactions": 0,
+      "writeTransactionsFailed": 0
+    }
+  }
+}

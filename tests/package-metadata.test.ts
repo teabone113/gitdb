@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import { dirname, join, normalize } from "node:path"
 import { describe, expect, it } from "vitest"
 import packageJson from "../package.json" with { type: "json" }
 
@@ -173,4 +174,37 @@ describe("npm publish metadata", () => {
     expect(browserEntry).toContain("createWebAesGcmCipher")
     expect(browserEntry).not.toMatch(/node:|LocalPlaintextStore|LocalEncryptedStore|Octokit/)
   })
+
+  it("keeps the native Git store on the Node entrypoint only", async () => {
+    // Given: the Node entrypoint and every module reachable from the browser entrypoint.
+    const nodeEntry = await readFile("src/index.ts", "utf8")
+    const browserModules = await relativeImportGraph("src/browser.ts")
+
+    // When/Then: the Node entrypoint exports the native store and its publication errors.
+    expect(nodeEntry).toContain("NativeGitPlaintextStore")
+    expect(nodeEntry).toContain("NativeGitRefConflictError")
+    // Then: no browser-reachable module imports native Git or Node built-ins.
+    expect(browserModules.size).toBeGreaterThan(1)
+    for (const [path, source] of browserModules) {
+      expect(path).not.toMatch(/native-git/)
+      expect(source, path).not.toMatch(/from "node:|native-git/)
+    }
+  })
 })
+
+async function relativeImportGraph(entry: string): Promise<Map<string, string>> {
+  const seen = new Map<string, string>()
+  const pending = [normalize(entry)]
+  while (pending.length > 0) {
+    const path = pending.pop()
+    if (path === undefined || seen.has(path)) {
+      continue
+    }
+    const source = await readFile(path, "utf8")
+    seen.set(path, source)
+    for (const match of source.matchAll(/from "(\.{1,2}\/[^"]+)\.js"/g)) {
+      pending.push(normalize(join(dirname(path), `${match[1]}.ts`)))
+    }
+  }
+  return seen
+}

@@ -1,0 +1,42 @@
+{
+  "files": [
+    {
+      "bytes": 93,
+      "path": "gitdb/v1/items/schema.json"
+    },
+    {
+      "bytes": 8782,
+      "path": "gitdb/v1/items/pages/000000.json"
+    },
+    {
+      "bytes": 73,
+      "path": "gitdb/v1/items/pages.json"
+    },
+    {
+      "bytes": 11599,
+      "path": "gitdb/v1/items/indexes.json"
+    },
+    {
+      "bytes": 20,
+      "path": "gitdb/v1/snapshot.json"
+    }
+  ],
+  "generatedAt": "2026-11-28T02:05:05.109Z",
+  "node": "v22.12.0",
+  "rows": 100,
+  "stats": {
+    "max": 1.2051250000000024,
+    "mean": 1.0398414000000002,
+    "median": 0.976582999999998,
+    "min": 0.9093749999999972,
+    "n": 5,
+    "p95": 1.2051250000000024
+  },
+  "timingsMs": [
+    1.1898330000000001,
+    0.976582999999998,
+    0.9182910000000035,
+    1.2051250000000024,
+    0.9093749999999972
+  ]
+}

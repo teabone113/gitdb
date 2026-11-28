@@ -171,6 +171,59 @@ new GitHubPlaintextStore({
 })
 ```
 
+### Native Git store (Node only)
+
+`NativeGitPlaintextStore` reads and writes the same plaintext manifest, journal
+and visible snapshot layout as `GitHubPlaintextStore`, using the local `git`
+executable against any remote `git fetch`/`git push` accept. It keeps a
+persistent bare cache (no working tree) and is exported only from the Node
+entrypoint; `@3xhaust/gitdb/browser` does not import it.
+
+```ts
+import { GitDb, NativeGitPlaintextStore } from "@3xhaust/gitdb"
+
+const db = await GitDb.open({
+  store: new NativeGitPlaintextStore({
+    branch: "main",
+    cacheDir: ".gitdb/native-cache.git",
+    prefix: "gitdb/v1",
+    remote: "https://github.com/3x-haust/my-project-db.git",
+    // Optional: identity for published commits; defaults to Git configuration.
+    identity: { email: "gitdb@example.invalid", name: "GitDB" },
+  }),
+})
+```
+
+Authenticate with Git credential helpers or SSH configuration; do not embed
+tokens in `remote`. `branch`, `remote`, `prefix`, `cacheDir` and `gitBinary`
+are validated when the store is constructed: option-like values, invalid ref
+names, `..`/`.git` path components and remote-helper `<transport>::<address>`
+URLs are rejected with `ConfigError`.
+
+Each publication (batch, manifest, segment or visible snapshot) is one commit
+built on the exact ref commit this store last read or published, keeping every
+other file in that tree. When a batch carries an expected manifest sequence it
+is compared at that same commit. The push uses a lease on that commit, so the
+remote updates the ref only if it has not moved:
+
+- `NativeGitRefConflictError`: another publication moved the ref first. Nothing
+  was overwritten. Reopen the database to continue from the new state.
+- `NativeGitPublicationRejectedError`: the remote declined the update (for
+  example, a server hook). The ref did not change.
+- `NativeGitPublicationUncertainError`: the push did not report an outcome. The
+  commit may or may not have landed. GitDB does not retry; reopen to observe it.
+  Further writes from the same open database stay conditioned on the old base,
+  so they are rejected rather than overwrite a landed commit.
+
+Phase 1 supports **one active writer per database ref**. Conflicting writers are
+detected at publication and rejected, but there is no transaction-start
+revision check or automatic outcome reconciliation yet.
+
+The REST and native stores can take turns on the same database ref. Finish
+writing with one store, then open the next one. See
+[`examples/backend-switching`](../examples/backend-switching/README.md) for a
+REST, native Git, REST round trip.
+
 ## Compaction
 
 ```ts
