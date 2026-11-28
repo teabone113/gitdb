@@ -345,3 +345,72 @@ describe("git spawn recorder on the native store", () => {
     expect(recorder.mark()).toBe(after)
   })
 })
+
+type SummaryModule = {
+  readonly overviewMarkdown: (all: readonly object[]) => string
+  readonly sampleStats: (samples: readonly object[]) => {
+    readonly error: string | null
+    readonly median: number | null
+    readonly n: number
+    readonly publicationCalls: string | null
+    readonly refAdvances: string | null
+  }
+}
+
+const summary = await load<SummaryModule>("../scripts/compare/summarize-compare.mjs")
+
+describe("comparison summary", () => {
+  const gitWrite = (ms: number, refAdvances: number) => ({
+    error: null,
+    git: {
+      commands: 19,
+      localMs: 1,
+      networkCommands: 2,
+      networkMs: 2,
+      publicationCalls: 2,
+      refAdvances,
+    },
+    gitCommands: [],
+    ms,
+    mutations: 1,
+    snapshotError: null,
+    storeCalls: [],
+    storeSummary: { writeVisibleSnapshot: { count: 1 } },
+  })
+
+  it("reports actual confirmed publications rather than requested writes", () => {
+    const stats = summary.sampleStats([
+      gitWrite(10, 2),
+      gitWrite(30, 1),
+      { ...gitWrite(5, 0), error: "Error: rejected" },
+    ])
+
+    expect(stats).toMatchObject({ error: "Error: rejected", median: 20, n: 2, refAdvances: "1–2" })
+  })
+
+  it("states no relative-speed claim for a workload one store could not complete", () => {
+    const open = (ms: number) => ({
+      git: { commands: 5, localMs: 1, networkCommands: 1, networkMs: 1 },
+      gitCommands: [],
+      ms,
+      ok: true,
+      storeCalls: [],
+    })
+    const evidence = {
+      fixture: { id: "p4-large-probe" },
+      sides: {
+        native: { coldOpen: { samples: [open(100), open(120)] } },
+        rest: {
+          coldOpen: {
+            samples: [{ error: "SyntaxError: Unexpected end of JSON input", ok: false }],
+          },
+        },
+      },
+    }
+
+    const table = summary.overviewMarkdown([evidence])
+
+    expect(table).toContain("no claim: REST store did not complete this workload")
+    expect(table).toContain("fails (SyntaxError")
+  })
+})
