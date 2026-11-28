@@ -732,6 +732,17 @@ result.revision // the revision actually installed
   `GitDbRevisionCacheMissError` (`reason: "unreadable"`) before any network
   operation, and the confirmed ref is left as found. An absent remote branch
   opens as revision `null` with an empty database.
+- **Mode entry.** An open (not a refresh) refuses a cache that holds
+  unpublished or unresolved local-first work for the same remote and branch:
+  local commits its confirmed upstream does not contain, or a local-first
+  publication attempt that is not settled. It fails with
+  `NativeGitModeConflictError` after reading local refs only: no network
+  operation, no ref, cache or local-first state is changed, and local-first
+  and `sync` stores on the cache keep working. Flush (or settle) the work
+  with `publication: "localFirst"`, then open again. Local-first work for
+  another remote or branch on the same cache does not count. The per-write
+  boundary below stays as the backstop for local-first commits made after
+  the open. Across machines this cannot be checked; see the handoff above.
 - **Refresh.** `db.refresh()` pins a new revision with the same freshness
   choices and installs it on the same handle. Its state and indexes are built
   off to the side; queries keep the previous revision until the new one is
@@ -828,14 +839,42 @@ result.revision // the revision actually installed
      read. A call that writes anywhere (also after a read or behind a
      comment, `SELECT ... INTO` a table) is a write only when its journal
      entry alone reproduces it: every statement is DML, DDL or a query, it
-     reads only database tables, it holds no `?` parameters, `@` variables,
-     embedded JavaScript or time/random functions (`NOW()`, `RANDOM()`,
-     `NEWID()`, ...), and a schema change is the only statement of its call.
+     reads only database tables, it holds no `?` parameters, `@` variables or
+     embedded JavaScript, and a schema change is the only statement of its
+     call. Functions follow a fail-closed policy in writes (values,
+     predicates, subqueries, defaults and checks alike): only known
+     deterministic AlaSQL built-ins are allowed (`UPPER`, `LOWER`, `TRIM`,
+     `LENGTH`, `SUBSTRING`, `CONCAT`, `COALESCE`, `REPLACE`, `ROUND`, `ABS`,
+     ... and the `COUNT`/`SUM`/`MIN`/`MAX`/`AVG` aggregates), and only while
+     AlaSQL still resolves them to their original implementation. Functions
+     registered or overridden by the application (`alasql.fn`, including a
+     lower-case `upper` that shadows the built-in), user aggregates, clock,
+     random and UUID functions (`NOW()`, `RANDOM()`, `NEWID()`, ...), date
+     functions and casts to date types (time-zone dependent), and `->`/`!`
+     JavaScript access are refused. The check runs at every call, so a
+     function registered later is caught; reads may still call any function.
+     A write is also refused when the schema it runs on was built with such
+     an effect (for example a legacy-created trigger or a default calling an
+     application function), because the write would run it.
      Everything else (several reads, `SHOW`, `SET`, triggers, `CSV(...)` and
      other external sources or sinks, unparseable SQL) fails with
      `SqlExecutionError` before it runs. Single `BEGIN`/`COMMIT`/`ROLLBACK`
      commands are no-ops, as on the legacy path.
-  2. Writes run on a staged copy of the installed state. Reads inside the
+  2. Writes run on a staged copy of a schema-faithful state: one built
+     through AlaSQL by the revision's journal, with its column types, keys,
+     unique, check and foreign-key constraints, defaults, identities and
+     indexes. A state restored from a visible snapshot (for example a
+     database written by Phase 1 with the default `everyMutation` policy)
+     keeps only column names and rows, so the first write on such a revision
+     rebuilds the state from the revision's whole journal, checks that it
+     holds exactly the rows the snapshot served, and installs it for the same
+     revision; later writes, and revisions it publishes or refreshes onto
+     incrementally, reuse it with no replay. Opens and reads are unchanged:
+     only that first write pays for one journal replay. When no faithful
+     state can be rebuilt (the journal was compacted, does not replay, or
+     rebuilds different rows) every write fails with
+     `GitDbRevisionWriteUnavailableError` before anything is staged. Reads
+     inside the
      transaction see the staged changes; ordinary queries (including
      equality-index lookups) keep serving the installed revision without
      waiting, for the whole publication.
@@ -917,7 +956,8 @@ result.revision // the revision actually installed
   reliable POSIX file locks and atomic renames; copying or syncing a cache
   between machines (another machine's unpublished local-first work cannot be
   seen; use the explicit handoff above); writing through a remote-authoritative
-  handle while local-first work on the same cache is unpublished (refused);
+  handle, or opening one, while local-first work on the same cache is
+  unpublished or unresolved (refused);
   running `git gc`, `git prune` or other maintenance other than
   `cleanNativeGitCache` on the cache while handles publish. Retention of
   candidates of unknown outcome and recovery records across restarts and

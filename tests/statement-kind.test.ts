@@ -1,6 +1,7 @@
+import alasql from "alasql"
 import { describe, expect, it } from "vitest"
 import { normalizeGitDbSql } from "../src/sql/normalize.js"
-import { classifyStatement } from "../src/sql/statement-kind.js"
+import { classifyStatement, schemaWriteRefusal } from "../src/sql/statement-kind.js"
 
 /** The SQL classification revision-aware databases apply before executing anything (#8). */
 describe("classifyStatement", () => {
@@ -76,5 +77,73 @@ describe("classifyStatement", () => {
       kind: "write",
       schema: false,
     })
+  })
+})
+
+/** The fail-closed reproducibility policy for writes (#10 review). */
+describe("the write function policy", () => {
+  const fn = alasql.fn as Record<string, unknown>
+  const of = (sql: string) => classifyStatement(normalizeGitDbSql(sql))
+
+  it("allows deterministic built-ins in writes, anywhere", () => {
+    for (const sql of [
+      "INSERT INTO teams VALUES (UPPER('a'), CONCAT('x', LOWER('Y')))",
+      "UPDATE teams SET name = COALESCE(name, 'x') WHERE LENGTH(id) > 1",
+      "INSERT INTO teams SELECT id, TRIM(name) FROM teams WHERE ABS(1) = 1",
+      "CREATE TABLE other (id STRING DEFAULT UPPER('x'), n INT CHECK (ROUND(n) > 0))",
+      "UPDATE teams SET name = CAST(LENGTH(id) AS STRING)",
+      "INSERT INTO counts SELECT team_id, COUNT(*) FROM people GROUP BY team_id",
+    ]) {
+      expect(of(sql).kind, sql).toBe("write")
+    }
+  })
+
+  it.each([
+    "INSERT INTO teams VALUES ('t1', Date())",
+    "INSERT INTO teams SELECT id, GITDB_USER_AGGR(name) FROM teams GROUP BY id",
+    "UPDATE teams SET name = YEAR('2024-01-01')",
+    "UPDATE teams SET name = CURRENT_TIMESTAMP",
+    "UPDATE teams SET name = CAST('2024-01-01' AS DATE)",
+    "UPDATE teams SET name = name->toUpperCase()",
+    "CREATE TABLE other (id STRING DEFAULT NOW())",
+    "UPDATE teams SET name = 'x' WHERE RANDOM() > 0.5",
+    "INSERT INTO teams VALUES ('t1', constructor())",
+  ])("refuses an unreproducible function or effect in a write: %s", (sql) => {
+    expect(of(sql).kind).toBe("unsupported")
+  })
+
+  it("refuses application functions in writes but not in reads, checked at every call", () => {
+    const write = "INSERT INTO teams VALUES (GITDB_POLICY_FN(), 'x')"
+    const read = "SELECT GITDB_POLICY_FN() AS n FROM teams"
+    expect(of(write).kind).toBe("unsupported")
+    fn["GITDB_POLICY_FN"] = () => "1"
+    try {
+      expect(of(write)).toMatchObject({
+        kind: "unsupported",
+        reason: expect.stringMatching(/registered with AlaSQL/),
+      })
+      expect(of(read).kind).toBe("read")
+      // An override of a built-in by the name AlaSQL resolves first is an application function.
+      expect(of("INSERT INTO teams VALUES (upper('a'), 'x')").kind).toBe("write")
+      fn["upper"] = (value: unknown) => value
+      expect(of("INSERT INTO teams VALUES (upper('a'), 'x')").kind).toBe("unsupported")
+    } finally {
+      delete fn["GITDB_POLICY_FN"]
+      delete fn["upper"]
+    }
+    expect(of("INSERT INTO teams VALUES (upper('a'), 'x')").kind).toBe("write")
+  })
+
+  it("refuses writes to a schema built with an unreproducible effect", () => {
+    expect(
+      schemaWriteRefusal(["CREATE TABLE teams (id STRING PRIMARY KEY, name STRING)"]),
+    ).toBeNull()
+    expect(schemaWriteRefusal(["CREATE TABLE t (id STRING DEFAULT NOW())"])).toMatch(/NOW\(\)/)
+    expect(
+      schemaWriteRefusal([
+        "CREATE TABLE teams (id STRING)",
+        "CREATE TRIGGER audit BEFORE INSERT ON teams audit_fn",
+      ]),
+    ).toMatch(/CreateTrigger/)
   })
 })

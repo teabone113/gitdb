@@ -515,6 +515,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       throw new ConfigError('native Git pinRevision requires publication "remoteAuthoritative"')
     }
     await this.#ensureCache()
+    if (input.installed === undefined) {
+      await this.#assertNoUnpublishedLocalFirstWork()
+    }
     // The confirmed revision and its database are read before any network
     // operation: an unreadable cache fails here, offline, and the confirmed
     // ref is never replaced by a revision that could not be checked against it.
@@ -1344,6 +1347,29 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if ((await this.#readLocalStateRef(this.#syncRefs.inFlight)) !== null) {
       throw new NativeGitModeConflictError(
         `native Git cache ${this.#cacheDir} holds an unresolved local-first publication attempt on ${this.#branch} in ${this.#syncRefs.inFlight}; reopen it with publication "localFirst" to settle it`,
+      )
+    }
+  }
+
+  /**
+   * Mode entry (#2): a remote-authoritative open refuses a cache whose
+   * local-first state for this remote and branch is unpublished or
+   * unresolved — local commits the confirmed upstream does not contain, or a
+   * publication attempt whose outcome is not settled. Reads only durable
+   * local state: no network operation, no ref or cache change. The guarded
+   * push of every write (`#whileLocalRefPublished`) remains the backstop for
+   * local-first work committed after the open.
+   */
+  async #assertNoUnpublishedLocalFirstWork(): Promise<void> {
+    const status = await this.#syncState.readUnsettledWork()
+    if (status.inFlight) {
+      throw new NativeGitModeConflictError(
+        `native Git cache ${this.#cacheDir} holds an unresolved local-first publication attempt on ${this.#branch} in ${this.#syncRefs.inFlight}; it cannot be opened with publication "remoteAuthoritative" until that attempt is settled with publication "localFirst"`,
+      )
+    }
+    if (status.pendingCommits > 0) {
+      throw new NativeGitModeConflictError(
+        `native Git cache ${this.#cacheDir} holds ${status.pendingCommits} local-first commit(s) on ${this.#branch} that are not published upstream; it cannot be opened with publication "remoteAuthoritative" until they are flushed with publication "localFirst"`,
       )
     }
   }

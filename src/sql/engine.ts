@@ -39,6 +39,7 @@ import {
   materializeIncremental,
   publishWrites,
   type RevisionAwareStore,
+  rebuildWriteBasis,
   revisionAwareStore,
   type StagedRevision,
   validateFreshness,
@@ -283,6 +284,7 @@ export class GitDbEngine {
     this.#manifest = staged.manifest
     this.#indexes.install(staged.indexes)
     this.#installed = {
+      faithful: staged.faithful,
       manifestPresent: pinned.manifest !== null,
       pinned,
       revision: pinned.revision,
@@ -425,12 +427,10 @@ export class GitDbEngine {
    */
   async #pinnedTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     return await this.#enqueueMutation(async () => {
-      const installed = this.#installed as InstalledRevision
-      const committed = this.#db
       const transaction = new PinnedTransaction({
-        committed,
+        committed: () => this.#db,
         refuseWrite: this.publishesExactBase ? null : () => this.#writeUnavailable(),
-        stage: () => stageDatabase(committed),
+        stage: async () => stageDatabase(await this.#writeBasis()),
       })
       let staged: AlaSqlDatabase | null = null
       try {
@@ -440,7 +440,7 @@ export class GitDbEngine {
         if (staged === null || finished.writes.length === 0) {
           return value
         }
-        await this.#publishPinned(installed, staged, finished.writes)
+        await this.#publishPinned(this.#installed as InstalledRevision, staged, finished.writes)
         return value
       } finally {
         staged ??= transaction.abandon()
@@ -449,6 +449,33 @@ export class GitDbEngine {
         }
       }
     })
+  }
+
+  /**
+   * The installed state, as a faithful write basis (see
+   * `StagedRevision.faithful`). A state restored from a visible snapshot
+   * holds only column names and rows, so writes staged on it would skip the
+   * journal's keys, constraints, defaults and identities and publish a
+   * journal that a cold replay rejects or reads differently. The first write
+   * on such a revision rebuilds the state from the revision's journal (see
+   * `rebuildWriteBasis`) and, once it proves to hold the same rows, installs
+   * it for the same revision in one synchronous step, so later writes reuse
+   * it and only that first write pays for the replay. Fails closed with
+   * `GitDbRevisionWriteUnavailableError` when no faithful basis can be built.
+   * Runs inside the write queue, so no refresh or other write interleaves.
+   */
+  async #writeBasis(): Promise<AlaSqlDatabase> {
+    const installed = this.#installed as InstalledRevision
+    if (installed.faithful) {
+      return this.#db
+    }
+    const basis = await rebuildWriteBasis(installed, this.#manifest, this.#db)
+    const previous = this.#db
+    this.#db = basis.db
+    this.#indexes.install(basis.indexes)
+    this.#installed = { ...installed, faithful: true }
+    disposeDatabase(previous)
+    return basis.db
   }
 
   /** Publishes staged writes on exactly the installed revision and installs them once acknowledged. */

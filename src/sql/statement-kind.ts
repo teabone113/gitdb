@@ -11,7 +11,13 @@ import alasql from "alasql"
  *   determined by its SQL text and the database it runs on: every statement
  *   is a supported write or a query, it reads only database tables and
  *   subqueries, and it holds no parameters, variables or embedded JavaScript.
- *   Replaying its journal entry on the same state therefore yields the same
+ *   The policy is fail-closed: every function it calls, anywhere (values,
+ *   predicates, subqueries, column defaults and checks), must be a known
+ *   deterministic AlaSQL built-in that AlaSQL still resolves to its original
+ *   implementation, so application-registered or overridden functions,
+ *   user aggregates, clock, random, UUID and date functions, date casts and
+ *   JavaScript property access (`->`, `!`) are refused. This is checked at
+ *   every call against AlaSQL's current function tables. Replaying its journal entry on the same state therefore yields the same
  *   state. `schema` is set when it changes the schema; such a call is always
  *   a single statement.
  * - `unsupported`: anything else (several reads, procedural or session
@@ -117,54 +123,191 @@ const SCHEMA_WRITES = classes([
 /** Nodes whose value comes from outside the SQL text, so a journal cannot reproduce them. */
 const EXTERNAL_VALUES = classes(["ParamValue", "VarValue", "JavaScript", "FromData"])
 
-/** Functions whose result depends on when or where they run, so a replay would differ. */
-const NONDETERMINISTIC_FUNCTIONS = new Set([
-  "CURRENT_DATE",
-  "CURRENT_TIME",
-  "CURRENT_TIMESTAMP",
-  "GEN_RANDOM_UUID",
-  "GETDATE",
-  "NEWID",
-  "NOW",
-  "RAND",
-  "RANDOM",
-  "UUID",
+/**
+ * Built-in functions a write may call: AlaSQL's own compiled (`stdlib`) or
+ * runtime (`stdfn`) implementations whose result depends only on their
+ * arguments, on every machine. Everything else is refused in a write
+ * (fail-closed): functions registered or overridden by the application
+ * (`alasql.fn`, which AlaSQL consults first), user aggregates, and built-ins
+ * whose result depends on when, where or in which time zone they run (clock,
+ * random, UUID, session, date parsing and date arithmetic).
+ */
+const DETERMINISTIC_STDLIB = [
+  "ABS",
+  "CEIL",
+  "CEILING",
+  "EXP",
+  "FLOOR",
+  "GREATEST",
+  "IFNULL",
+  "IIF",
+  "INSTR",
+  "ISNULL",
+  "LCASE",
+  "LEAST",
+  "LEN",
+  "LENGTH",
+  "LOWER",
+  "LTRIM",
+  "MAX",
+  "MID",
+  "MIN",
+  "NULLIF",
+  "POWER",
+  "ROUND",
+  "RTRIM",
+  "SQRT",
+  "SUBSTR",
+  "SUBSTRING",
+  "TRIM",
+  "UCASE",
+  "UPPER",
+] as const
+const DETERMINISTIC_STDFN = [
+  "ASCII",
+  "CHAR",
+  "COALESCE",
+  "CONCAT",
+  "CONCAT_WS",
+  "REGEXP_LIKE",
+  "REPLACE",
+] as const
+
+type BuiltinLibrary = Record<string, unknown>
+const alasqlLibraries = alasql as unknown as {
+  readonly fn: BuiltinLibrary
+  readonly stdfn: BuiltinLibrary
+  readonly stdlib: BuiltinLibrary
+}
+
+/**
+ * The implementations captured when this module loaded. A write may call a
+ * built-in only while AlaSQL still resolves it to exactly this implementation.
+ */
+type Builtin = { readonly impl: unknown; readonly library: "stdfn" | "stdlib" }
+const BUILTINS: ReadonlyMap<string, Builtin> = new Map<string, Builtin>([
+  ...DETERMINISTIC_STDLIB.map((name): [string, Builtin] => [
+    name,
+    { impl: alasqlLibraries.stdlib[name], library: "stdlib" },
+  ]),
+  ...DETERMINISTIC_STDFN.map((name): [string, Builtin] => [
+    name,
+    { impl: alasqlLibraries.stdfn[name], library: "stdfn" },
+  ]),
 ])
 
-const [FUNC_VALUE] = classes(["FuncValue"]) as [AstClass]
+/** Casts whose result depends on date parsing (time zone) or a formatting style. */
+const DATE_TYPES = new Set(["DATE", "DATETIME", "DATETIME2", "SMALLDATETIME", "TIME", "TIMESTAMP"])
+
+/**
+ * Why a write calling `funcid` is not reproducible from its journal entry, or
+ * `null` when AlaSQL resolves the call to a deterministic built-in. Decided
+ * from AlaSQL's current function tables at every call, so a function
+ * registered or overridden after a statement was first classified is refused.
+ */
+function functionRefusal(funcid: string): string | null {
+  const name = funcid.toUpperCase()
+  if (funcid in alasqlLibraries.fn) {
+    return `it calls ${funcid}(), a function registered with AlaSQL by the application rather than a known deterministic built-in`
+  }
+  const builtin = BUILTINS.get(name)
+  if (builtin === undefined) {
+    return `its ${name}() is not a known deterministic built-in, so its result could differ when the journal is replayed`
+  }
+  const current =
+    builtin.library === "stdlib" ? alasqlLibraries.stdlib[name] : alasqlLibraries.stdfn[name]
+  if (builtin.impl === undefined || current !== builtin.impl) {
+    return `its built-in ${name}() has been replaced, so its result could differ when the journal is replayed`
+  }
+  return null
+}
+
+const [FUNC_VALUE, OP, CONVERT] = classes(["FuncValue", "Op", "Convert"]) as [
+  AstClass,
+  AstClass,
+  AstClass,
+]
 
 const EXTERNAL_SOURCE = "it reads from a source other than database tables and subqueries"
 
 const CACHE_LIMIT = 512
-const cache = new Map<string, GitDbStatementKind>()
+const cache = new Map<string, Classified>()
 
 /** Classifies a (normalized) SQL call without executing it; see `GitDbStatementKind`. */
 export function classifyStatement(sql: string): GitDbStatementKind {
-  const cached = cache.get(sql)
-  if (cached !== undefined) {
-    return cached
+  let classified = cache.get(sql)
+  if (classified === undefined) {
+    classified = classify(sql)
+    if (cache.size >= CACHE_LIMIT) {
+      cache.clear()
+    }
+    cache.set(sql, classified)
   }
-  const kind = classify(sql)
-  if (cache.size >= CACHE_LIMIT) {
-    cache.clear()
+  const { functions, kind } = classified
+  if (kind.kind !== "write") {
+    return kind
   }
-  cache.set(sql, kind)
+  // Decided at every call, not cached: the application may register or
+  // override an AlaSQL function at any time.
+  for (const funcid of functions) {
+    const refusal = functionRefusal(funcid)
+    if (refusal !== null) {
+      return refuseWrite(refusal)
+    }
+  }
   return kind
 }
 
-function classify(sql: string): GitDbStatementKind {
+/**
+ * Why a database whose schema was built by `schemaStatements` (in order)
+ * cannot take reproducible writes, or `null` when every statement is itself
+ * a reproducible write under the current function policy. A write that is
+ * reproducible on its own still runs the defaults, checks, triggers and views
+ * of the schema it writes to, so a schema holding an unreproducible effect
+ * (for example a trigger, or a default calling an application function,
+ * created before this policy applied) refuses every write.
+ */
+export function schemaWriteRefusal(schemaStatements: readonly string[]): string | null {
+  for (const statement of schemaStatements) {
+    const kind = classifyStatement(statement)
+    if (kind.kind !== "write") {
+      return `its schema was built by ${JSON.stringify(statement)}, which ${kind.kind === "unsupported" ? kind.reason.replace(/^a revision-aware write must be reproducible from its journal entry, and /, "") : "is not a write"}`
+    }
+  }
+  return null
+}
+
+type Classified = {
+  /** The classification from the parse alone. */
+  readonly kind: GitDbStatementKind
+  /** `funcid` of every function call in the parse, checked against the policy at each call. */
+  readonly functions: readonly string[]
+}
+
+function refuseWrite(reason: string): GitDbStatementKind {
+  return {
+    kind: "unsupported",
+    reason: `a revision-aware write must be reproducible from its journal entry, and ${reason}`,
+  }
+}
+
+function classify(sql: string): Classified {
   let statements: readonly unknown[]
   try {
     statements = (alasql.parse(sql) as unknown as { statements: readonly unknown[] }).statements
   } catch (error: unknown) {
     return {
-      kind: "unsupported",
-      reason: `it cannot be parsed: ${error instanceof Error ? error.message : String(error)}`,
+      functions: [],
+      kind: {
+        kind: "unsupported",
+        reason: `it cannot be parsed: ${error instanceof Error ? error.message : String(error)}`,
+      },
     }
   }
   let unsupported: string | null = null
   let writes = false
   let unreproducible: string | null = null
+  const functions = new Set<string>()
   const seen = new Set<object>()
   const visit = (value: unknown): void => {
     if (value === null || typeof value !== "object" || seen.has(value)) {
@@ -196,9 +339,20 @@ function classify(sql: string): GitDbStatementKind {
     if (EXTERNAL_VALUES.some((type) => value instanceof type)) {
       unreproducible ??= `it contains a ${parserNodeName(value)} whose value is not part of the SQL`
     } else if (value instanceof FUNC_VALUE) {
-      const name = String((value as { funcid?: unknown }).funcid ?? "").toUpperCase()
-      if (NONDETERMINISTIC_FUNCTIONS.has(name)) {
-        unreproducible ??= `its ${name}() result would differ when the journal is replayed`
+      functions.add(String((value as { funcid?: unknown }).funcid ?? ""))
+    } else if (value instanceof OP) {
+      const op = (value as { op?: unknown }).op
+      if (op === "->" || op === "!") {
+        // `a->b(...)` calls a JavaScript method of a value; `a!b` reads an object store.
+        unreproducible ??= `its ${String(op)} operator reaches JavaScript objects outside the SQL`
+      }
+    } else if (value instanceof CONVERT) {
+      const cast = value as { dbtypeid?: unknown; style?: unknown }
+      if (
+        (cast.style !== undefined && cast.style !== null) ||
+        DATE_TYPES.has(String(cast.dbtypeid ?? "").toUpperCase())
+      ) {
+        unreproducible ??= `its conversion to ${String(cast.dbtypeid)} depends on date parsing in the replaying time zone`
       }
     }
     for (const child of Object.values(value)) {
@@ -206,22 +360,23 @@ function classify(sql: string): GitDbStatementKind {
     }
   }
   statements.forEach(visit)
+  const classified = (kind: GitDbStatementKind): Classified => ({ functions: [...functions], kind })
   if (writes) {
-    return classifyWrite(statements, unreproducible)
+    return classified(classifyWrite(statements, unreproducible))
   }
   if (unsupported !== null) {
-    return { kind: "unsupported", reason: unsupported }
+    return classified({ kind: "unsupported", reason: unsupported })
   }
   if (statements.length !== 1) {
-    return {
+    return classified({
       kind: "unsupported",
       reason: `it has ${statements.length} statements; a read executes exactly one query`,
-    }
+    })
   }
   if (!QUERY.some((type) => statements[0] instanceof type)) {
-    return { kind: "unsupported", reason: "it is not a query" }
+    return classified({ kind: "unsupported", reason: "it is not a query" })
   }
-  return { kind: "read" }
+  return classified({ kind: "read" })
 }
 
 /**
@@ -233,10 +388,7 @@ function classifyWrite(
   statements: readonly unknown[],
   unreproducible: string | null,
 ): GitDbStatementKind {
-  const refuse = (reason: string): GitDbStatementKind => ({
-    kind: "unsupported",
-    reason: `a revision-aware write must be reproducible from its journal entry, and ${reason}`,
-  })
+  const refuse = refuseWrite
   if (unreproducible !== null) {
     return refuse(unreproducible)
   }

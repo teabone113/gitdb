@@ -1,4 +1,4 @@
-import { ConfigError, GitDbStorageError } from "../errors.js"
+import { ConfigError, GitDbRevisionWriteUnavailableError, GitDbStorageError } from "../errors.js"
 import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
 import type {
   GitDbInitialization,
@@ -85,6 +85,15 @@ export type GitDbRefreshResult = GitDbRevisionState & {
 /** A materialized revision built off to the side, not yet visible to queries. */
 export type StagedRevision = {
   readonly db: AlaSqlDatabase
+  /**
+   * Whether `db` is a faithful write basis: built through AlaSQL by the
+   * revision's journal (directly, or by writes and replays on a faithful
+   * basis), so its tables carry the journal's column types, keys, unique
+   * constraints, checks, foreign keys, defaults, identities and indexes, and
+   * its schema statements are recorded for staging. A state restored from a
+   * visible snapshot holds only column names and rows, so it is not.
+   */
+  readonly faithful: boolean
   readonly indexes: PreparedEqualityIndex
   readonly manifest: GitDbManifest
   readonly materialization: GitDbRevisionMaterialization
@@ -98,6 +107,8 @@ export type InstalledRevision = {
   readonly revision: string | null
   readonly segmentIdentities: ReadonlyMap<SegmentId, string | undefined>
   readonly state: GitDbRevisionState
+  /** See `StagedRevision.faithful`. */
+  readonly faithful: boolean
 }
 
 export type RevisionAwareStore = GitDbStore & {
@@ -173,6 +184,7 @@ export async function materializeFull(
     const indexes = prepareEqualityIndex(snapshotFromDatabase(db, manifest.sequence))
     return {
       db,
+      faithful: source === "journal",
       indexes,
       manifest,
       materialization: {
@@ -255,6 +267,8 @@ export async function materializeIncremental(
     const indexes = prepareEqualityIndex(snapshotFromDatabase(db, next.sequence))
     return {
       db,
+      // Replay through AlaSQL keeps a faithful basis faithful, and cannot repair an unfaithful one.
+      faithful: installed.faithful,
       indexes,
       manifest: next,
       materialization: { kind: "incremental", replayedMutations: mutations.length },
@@ -263,6 +277,79 @@ export async function materializeIncremental(
     disposeDatabase(db)
     return `incremental replay failed: ${error instanceof Error ? error.message : String(error)}`
   }
+}
+
+/**
+ * Rebuilds a faithful write basis (see `StagedRevision.faithful`) for an
+ * installed revision whose state is not one, such as a state restored from a
+ * visible snapshot: replays the revision's whole journal through AlaSQL in a
+ * new database, exactly as a cold open without a matching snapshot does, and
+ * accepts it only if it holds exactly the rows the installed state serves.
+ * Fails closed with `GitDbRevisionWriteUnavailableError` when the journal
+ * does not reach back to the creation of the database (it was compacted),
+ * cannot be replayed, or rebuilds different rows; nothing is staged then.
+ */
+export async function rebuildWriteBasis(
+  installed: InstalledRevision,
+  installedManifest: GitDbManifest,
+  installedDb: AlaSqlDatabase,
+): Promise<{ readonly db: AlaSqlDatabase; readonly indexes: PreparedEqualityIndex }> {
+  const refuse = (reason: string, cause?: unknown) =>
+    new GitDbRevisionWriteUnavailableError(
+      `writes through this revision-aware database are not available: the installed revision ${installed.revision ?? "(absent)"} was restored from its visible snapshot, which keeps only column names and rows (no column types, keys, constraints, defaults, identities or indexes), and a faithful state to write on could not be rebuilt from its journal because ${reason}; nothing was staged or published`,
+      cause === undefined ? undefined : { cause },
+    )
+  const segments = installedManifest.logSegments
+  if (segments.length !== installedManifest.sequence) {
+    throw refuse(
+      `the journal holds ${segments.length} of its ${installedManifest.sequence} mutations (it was compacted)`,
+    )
+  }
+  const mutations = await installed.pinned.readMutations(segments)
+  if (
+    mutations.length !== segments.length ||
+    mutations.some((mutation, index) => mutation.sequence !== index + 1)
+  ) {
+    throw refuse("the journal is not the contiguous sequence of its mutations")
+  }
+  const db = createDatabase()
+  try {
+    for (const mutation of mutations) {
+      execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
+    }
+  } catch (error: unknown) {
+    disposeDatabase(db)
+    throw refuse(
+      `replaying it failed: ${error instanceof Error ? error.message : String(error)}`,
+      error,
+    )
+  }
+  try {
+    const rebuilt = snapshotFromDatabase(db, installedManifest.sequence)
+    const served = snapshotFromDatabase(installedDb, installedManifest.sequence)
+    if (canonicalRows(rebuilt) !== canonicalRows(served)) {
+      throw refuse("its journal rebuilds different rows than the visible snapshot it serves")
+    }
+    return { db, indexes: prepareEqualityIndex(rebuilt) }
+  } catch (error: unknown) {
+    disposeDatabase(db)
+    throw error instanceof GitDbRevisionWriteUnavailableError
+      ? error
+      : refuse(`its rows cannot be compared: ${String(error)}`, error)
+  }
+}
+
+/** Tables by name, with their columns and each row's values in column order. */
+function canonicalRows(snapshot: VisibleDatabaseSnapshot): string {
+  return JSON.stringify(
+    [...snapshot.tables]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map((table) => [
+        table.name,
+        table.columns,
+        table.rows.map((row) => table.columns.map((column) => row[column] ?? null)),
+      ]),
+  )
 }
 
 /**
@@ -336,6 +423,8 @@ export async function publishWrites(input: {
       published,
       staged: {
         db: state,
+        // Staged from the faithful write basis by reproducible writes.
+        faithful: true,
         indexes,
         manifest,
         materialization: { kind: "published", replayedMutations: 0 },

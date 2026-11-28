@@ -145,6 +145,11 @@ function mapValues<T, U>(
   return mapped
 }
 
+/** The schema statements `db` executed successfully, in order (see `schemaLogs`). */
+export function schemaStatements(db: AlaSqlDatabase): readonly string[] {
+  return schemaLogs.get(db) ?? []
+}
+
 /** Unregisters a database that is no longer reachable, so alasql can release it. */
 export function disposeDatabase(db: AlaSqlDatabase): void {
   const registry = alasql.databases as Record<string, unknown>
