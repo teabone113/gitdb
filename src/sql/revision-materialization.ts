@@ -33,7 +33,10 @@ export type GitDbRevisionMaterialization = {
    *   at the manifest sequence, otherwise its whole journal), as a cold open does.
    * - `incremental`: the previously installed state plus only the journal
    *   segments appended since, after append-only ancestry and journal
-   *   continuity were proven.
+   *   continuity were proven. New segments are replayed only on a faithful
+   *   state (see `basis`); a state restored from a visible snapshot keeps
+   *   only column names and rows, so a refresh that would replay new
+   *   segments on it materializes in `full` instead (with `fallbackReason`).
    * - `unchanged`: the revision was already installed; nothing was read or replayed.
    * - `published`: this handle published the revision (an exact-base write
    *   on the previously installed revision) and installed the state it
@@ -46,6 +49,13 @@ export type GitDbRevisionMaterialization = {
   readonly source?: "visibleSnapshot" | "journal"
   /** `full` on refresh only: why incremental replay was unsafe or unavailable. */
   readonly fallbackReason?: string
+  /**
+   * `incremental` only, set when the new segments were replayed not on the
+   * visible installed state but on the faithful write basis this handle had
+   * already rebuilt for the installed revision (see `rebuildWriteBasis`),
+   * because the visible state was restored from a visible snapshot.
+   */
+  readonly basis?: "writeBasis"
 }
 
 /** The revision a revision-aware database currently serves. */
@@ -222,13 +232,20 @@ export function assertDatabaseAppendOnly(
 
 /**
  * Applies only the journal segments appended since the installed revision to
- * a staged copy of the installed database. Returns the reason instead when
- * that is unsafe or unavailable, so the caller materializes in full.
+ * a staged copy of `basis` (the installed database, or a faithful write basis
+ * of the installed revision that serves the same rows). Returns the reason
+ * instead when that is unsafe or unavailable, so the caller materializes in
+ * full. New segments are never replayed on an unfaithful basis: a state
+ * restored from a visible snapshot lacks the journal's column types, keys,
+ * constraints, defaults and identities, so replaying arbitrary SQL on it
+ * could build a state a cold open does not (a default left unset, a
+ * duplicate key accepted). An unfaithful basis may still advance with no
+ * new segments, which replays nothing.
  */
 export async function materializeIncremental(
   installed: InstalledRevision,
   installedManifest: GitDbManifest,
-  installedDb: AlaSqlDatabase,
+  basis: { readonly db: AlaSqlDatabase; readonly faithful: boolean; readonly writeBasis: boolean },
   pinned: GitDbPinnedRevision,
 ): Promise<StagedRevision | string> {
   const next = pinned.manifest
@@ -252,6 +269,9 @@ export async function materializeIncremental(
   if (next.sequence - installedManifest.sequence !== added.length) {
     return `the journal is discontinuous (${added.length} new segments for sequence ${installedManifest.sequence} to ${next.sequence})`
   }
+  if (added.length > 0 && !basis.faithful) {
+    return `the installed state was restored from a visible snapshot, which keeps only column names and rows, so replaying the ${added.length} new journal segments on it could diverge from a cold open`
+  }
   const mutations = await pinned.readMutations(added)
   const discontinuous = mutations.findIndex(
     (mutation, index) => mutation.sequence !== installedManifest.sequence + index + 1,
@@ -259,7 +279,7 @@ export async function materializeIncremental(
   if (discontinuous !== -1 || mutations.length !== added.length) {
     return `the journal is discontinuous at segment ${added[discontinuous] ?? "(missing)"}`
   }
-  const db = stageDatabase(installedDb)
+  const db = stageDatabase(basis.db)
   try {
     for (const mutation of mutations) {
       execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
@@ -267,11 +287,15 @@ export async function materializeIncremental(
     const indexes = prepareEqualityIndex(snapshotFromDatabase(db, next.sequence))
     return {
       db,
-      // Replay through AlaSQL keeps a faithful basis faithful, and cannot repair an unfaithful one.
-      faithful: installed.faithful,
+      // Replay through AlaSQL keeps a faithful basis faithful; an unfaithful one only advanced without replay.
+      faithful: basis.faithful,
       indexes,
       manifest: next,
-      materialization: { kind: "incremental", replayedMutations: mutations.length },
+      materialization: {
+        kind: "incremental",
+        replayedMutations: mutations.length,
+        ...(basis.writeBasis ? { basis: "writeBasis" as const } : {}),
+      },
     }
   } catch (error: unknown) {
     disposeDatabase(db)
@@ -293,7 +317,7 @@ export async function rebuildWriteBasis(
   installed: InstalledRevision,
   installedManifest: GitDbManifest,
   installedDb: AlaSqlDatabase,
-): Promise<{ readonly db: AlaSqlDatabase; readonly indexes: PreparedEqualityIndex }> {
+): Promise<AlaSqlDatabase> {
   const refuse = (reason: string, cause?: unknown) =>
     new GitDbRevisionWriteUnavailableError(
       `writes through this revision-aware database are not available: the installed revision ${installed.revision ?? "(absent)"} was restored from its visible snapshot, which keeps only column names and rows (no column types, keys, constraints, defaults, identities or indexes), and a faithful state to write on could not be rebuilt from its journal because ${reason}; nothing was staged or published`,
@@ -330,7 +354,7 @@ export async function rebuildWriteBasis(
     if (canonicalRows(rebuilt) !== canonicalRows(served)) {
       throw refuse("its journal rebuilds different rows than the visible snapshot it serves")
     }
-    return { db, indexes: prepareEqualityIndex(rebuilt) }
+    return db
   } catch (error: unknown) {
     disposeDatabase(db)
     throw error instanceof GitDbRevisionWriteUnavailableError

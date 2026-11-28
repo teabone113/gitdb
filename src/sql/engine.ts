@@ -76,6 +76,13 @@ export class GitDbEngine {
   #lastVisibleSnapshotError: unknown = undefined
   /** The pinned revision of a revision-aware store; `null` on the legacy store path. */
   #installed: InstalledRevision | null = null
+  /**
+   * A faithful write basis rebuilt for the installed revision when its
+   * visible state is not one (see `#writeBasis`). Never visible to ordinary
+   * queries: it only stages writes and incremental refreshes of that
+   * revision, and is released whenever another state is installed.
+   */
+  #hiddenBasis: { readonly revision: string | null; readonly db: AlaSqlDatabase } | null = null
 
   private constructor(
     store: GitDbStore,
@@ -234,10 +241,13 @@ export class GitDbEngine {
           })
         }
         assertDatabaseAppendOnly(installed, this.#manifest, pinned)
+        const hidden = installed.faithful ? null : this.#hiddenBasisOf(installed)
         const incremental = await materializeIncremental(
           installed,
           this.#manifest,
-          this.#db,
+          hidden === null
+            ? { db: this.#db, faithful: installed.faithful, writeBasis: false }
+            : { db: hidden, faithful: true, writeBasis: true },
           pinned,
         )
         staged =
@@ -296,7 +306,18 @@ export class GitDbEngine {
     if (previous !== staged.db) {
       disposeDatabase(previous)
     }
+    // A hidden basis belongs to the revision it was rebuilt for.
+    if (this.#hiddenBasis !== null && this.#hiddenBasis.db !== staged.db) {
+      disposeDatabase(this.#hiddenBasis.db)
+    }
+    this.#hiddenBasis = null
     return state
+  }
+
+  /** The hidden faithful basis of exactly this installed revision, if one was rebuilt. */
+  #hiddenBasisOf(installed: InstalledRevision): AlaSqlDatabase | null {
+    const hidden = this.#hiddenBasis
+    return hidden !== null && hidden.revision === installed.revision ? hidden.db : null
   }
 
   #writeUnavailable(): GitDbRevisionWriteUnavailableError {
@@ -452,15 +473,19 @@ export class GitDbEngine {
   }
 
   /**
-   * The installed state, as a faithful write basis (see
-   * `StagedRevision.faithful`). A state restored from a visible snapshot
-   * holds only column names and rows, so writes staged on it would skip the
-   * journal's keys, constraints, defaults and identities and publish a
-   * journal that a cold replay rejects or reads differently. The first write
-   * on such a revision rebuilds the state from the revision's journal (see
-   * `rebuildWriteBasis`) and, once it proves to hold the same rows, installs
-   * it for the same revision in one synchronous step, so later writes reuse
-   * it and only that first write pays for the replay. Fails closed with
+   * A faithful write basis of the installed revision (see
+   * `StagedRevision.faithful`), which writes are staged on (as a copy). A
+   * state restored from a visible snapshot holds only column names and rows,
+   * so writes staged on it would skip the journal's keys, constraints,
+   * defaults and identities and publish a journal that a cold replay rejects
+   * or reads differently. The first write on such a revision rebuilds the
+   * state from the revision's journal (see `rebuildWriteBasis`) and keeps it
+   * hidden, keyed to that revision: ordinary queries keep the visible rows,
+   * schema, indexes and revision, whether the write then fails, is
+   * rejected, is held at the remote or succeeds, until a publication or
+   * refresh installs another state together with its revision (which
+   * releases the hidden basis). Later attempts on the same revision reuse it,
+   * so only the first pays for the replay. Fails closed with
    * `GitDbRevisionWriteUnavailableError` when no faithful basis can be built.
    * Runs inside the write queue, so no refresh or other write interleaves.
    */
@@ -469,13 +494,16 @@ export class GitDbEngine {
     if (installed.faithful) {
       return this.#db
     }
-    const basis = await rebuildWriteBasis(installed, this.#manifest, this.#db)
-    const previous = this.#db
-    this.#db = basis.db
-    this.#indexes.install(basis.indexes)
-    this.#installed = { ...installed, faithful: true }
-    disposeDatabase(previous)
-    return basis.db
+    const hidden = this.#hiddenBasisOf(installed)
+    if (hidden !== null) {
+      return hidden
+    }
+    const db = await rebuildWriteBasis(installed, this.#manifest, this.#db)
+    if (this.#hiddenBasis !== null) {
+      disposeDatabase(this.#hiddenBasis.db)
+    }
+    this.#hiddenBasis = { db, revision: installed.revision }
+    return db
   }
 
   /** Publishes staged writes on exactly the installed revision and installs them once acknowledged. */

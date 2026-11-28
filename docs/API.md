@@ -754,9 +754,18 @@ result.revision // the revision actually installed
   "unchanged"`). A descendant whose manifest keeps every installed journal
   segment byte-identical and appends segments with contiguous sequences is
   applied incrementally on a staged copy (`kind: "incremental"`,
-  `replayedMutations` = new mutations only). Otherwise (for example a
-  compacted journal) the revision is materialized in full and
-  `fallbackReason` says why.
+  `replayedMutations` = new mutations only). New segments are replayed only
+  on a schema-faithful state (see writes below): a state restored from a
+  visible snapshot keeps only column names and rows, so replaying arbitrary
+  SQL on it could differ from a cold open (for example a column default
+  left unset). Such a handle replays new segments on the hidden faithful
+  write basis it already rebuilt for the installed revision, if any
+  (`kind: "incremental"`, `basis: "writeBasis"`); otherwise the revision is
+  materialized in full exactly as a cold open would (`kind: "full"`, with
+  its `source` and `replayedMutations` counting the whole journal when it
+  is replayed). A descendant that adds no segments still advances with zero
+  replay. Otherwise too (for example a compacted journal) the revision is
+  materialized in full; `fallbackReason` always says why.
 - **History checks.** A deleted ref (`kind: "deleted"`), a commit that does
   not descend from the installed or confirmed revision, a removed manifest,
   a manifest sequence that went back, or a rewritten committed journal
@@ -867,10 +876,15 @@ result.revision // the revision actually installed
      database written by Phase 1 with the default `everyMutation` policy)
      keeps only column names and rows, so the first write on such a revision
      rebuilds the state from the revision's whole journal, checks that it
-     holds exactly the rows the snapshot served, and installs it for the same
-     revision; later writes, and revisions it publishes or refreshes onto
-     incrementally, reuse it with no replay. Opens and reads are unchanged:
-     only that first write pays for one journal replay. When no faithful
+     holds exactly the rows the snapshot served, and keeps it hidden, keyed
+     to that revision: ordinary queries keep the visible rows, schema,
+     indexes and revision whether the write fails, is rejected, is held at
+     the remote or succeeds, and only an acknowledged publication installs
+     the staged state together with its revision. Later attempts on the same
+     revision and an incremental refresh from it reuse the hidden basis, and
+     installing any other state releases it; revisions it publishes or
+     refreshes onto incrementally are faithful and need no replay. Opens and
+     reads are unchanged: only that first write pays for one journal replay. When no faithful
      state can be rebuilt (the journal was compacted, does not replay, or
      rebuilds different rows) every write fails with
      `GitDbRevisionWriteUnavailableError` before anything is staged. Reads

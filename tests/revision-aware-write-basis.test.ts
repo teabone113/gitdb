@@ -4,7 +4,9 @@ import { SqlExecutionError } from "../src/errors.js"
 import {
   GitDb,
   type GitDbPinnedRevision,
+  type GitDbRevisionCandidate,
   GitDbRevisionWriteUnavailableError,
+  type GitDbStagedRevision,
   NativeGitModeConflictError,
   type NativeGitPlaintextStore,
   type SnapshotPolicy,
@@ -81,6 +83,8 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
     const control = await gitControl(await lab.scratch("git"))
     const cache = cacheDir ?? (await lab.cacheDir())
     const journalReads: number[] = []
+    /** Awaited before each candidate is offered to the remote, when set. */
+    const hooks: { beforePublish?: () => Promise<void> } = {}
     const store = (): NativeGitPlaintextStore => {
       const created = lab.native({
         cacheDir: cache,
@@ -97,11 +101,25 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
             journalReads.push(segments.length)
             return await pinned.readMutations(segments)
           },
+          ...(pinned.stage === undefined
+            ? {}
+            : {
+                stage: async (candidate: GitDbRevisionCandidate) => {
+                  const staged = await (pinned.stage as NonNullable<typeof pinned.stage>)(candidate)
+                  return {
+                    ...staged,
+                    publish: async () => {
+                      await hooks.beforePublish?.()
+                      return await staged.publish()
+                    },
+                  } satisfies GitDbStagedRevision
+                },
+              }),
         } satisfies GitDbPinnedRevision
       }
       return created
     }
-    return { cache, control, journalReads, store }
+    return { cache, control, hooks, journalReads, store }
   }
 
   /** A cold reopen on a new cache. */
@@ -245,16 +263,24 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
       expect(await everything(await coldOpen(remote))).toEqual(await everything(db))
     })
 
-    it("stays faithful across incremental and snapshot refreshes", async () => {
+    it("stays faithful across full and incremental refreshes", async () => {
       // Given: an authoritative handle opened from a snapshot, and a Phase 1 writer moving on.
       const { remote, writer } = await seededPhase1()
       const { control, journalReads, store } = await controlled(remote)
       const db = await GitDb.open({ store: store() })
       await writer.execute("INSERT INTO teams VALUES ('n', 'third')")
 
-      // When: the handle refreshes incrementally onto its (unfaithful) snapshot state.
+      // When: the handle refreshes from its (unfaithful) snapshot state.
       const refreshed = await db.refresh()
-      expect(refreshed.materialization.kind).toBe("incremental")
+      // Then: no journal tail is replayed on the schema-lossy state; the new
+      // revision is materialized in full exactly as a cold open would (here
+      // from the Phase 1 writer's matching visible snapshot).
+      expect(refreshed.materialization).toMatchObject({
+        kind: "full",
+        replayedMutations: 0,
+        source: "visibleSnapshot",
+      })
+      expect(refreshed.materialization.fallbackReason).toMatch(/visible snapshot/)
 
       // Then: the next write rebuilds from the new revision's whole journal, then reuses it.
       await expect(db.execute("INSERT INTO teams VALUES ('n', 'dup')")).rejects.toThrow(
@@ -281,6 +307,216 @@ describe("revision-aware write basis and reproducibility (#10 review)", {
       ])
       expect(await control.pushes()).toHaveLength(2)
       expect(await everything(await coldOpen(remote))).toEqual(await everything(db))
+    })
+  })
+
+  describe("refresh and write coherence on a snapshot-built state (#10 review, round three)", () => {
+    const TASKS = "SELECT * FROM tasks ORDER BY id"
+
+    /** The reviewer's schema: a default the visible snapshot does not keep. */
+    async function seededTasks() {
+      const remote = await lab.remote()
+      const writer = await phase1(remote)
+      await writer.execute(
+        "CREATE TABLE tasks (id STRING PRIMARY KEY, status STRING DEFAULT 'queued')",
+      )
+      await writer.execute("INSERT INTO tasks (id) VALUES ('first')")
+      return { remote, writer }
+    }
+
+    /** An authoritative handle on its own cache, as a second process would open it. */
+    async function authoritative(remote: BareGitHubRemote): Promise<GitDb> {
+      return await coldOpen(remote)
+    }
+
+    /**
+     * Records the AlaSQL database each ordinary read runs on (transparent
+     * instrumentation of the public read path): whether its `tasks` table
+     * carries the journal's primary key, which a state restored from a
+     * visible snapshot does not.
+     */
+    function readRepresentation() {
+      const prototype = alasql.Database.prototype as unknown as {
+        exec: (this: unknown, sql: string, ...rest: unknown[]) => unknown
+      }
+      const original = prototype.exec
+      const seen: { databaseid: string; faithful: boolean }[] = []
+      prototype.exec = function (this: unknown, sql: string, ...rest: unknown[]) {
+        if (/^\s*select\b/i.test(sql)) {
+          const db = this as {
+            databaseid: string
+            tables: Record<string, { pk?: { columns: string[] } }>
+          }
+          seen.push({
+            databaseid: db.databaseid,
+            faithful: db.tables["tasks"]?.pk?.columns?.[0] === "id",
+          })
+        }
+        return original.call(this, sql, ...rest)
+      }
+      return {
+        restore: () => {
+          prototype.exec = original
+        },
+        /** The representation the next ordinary read of `db` runs on (bypasses the equality index). */
+        async of(db: GitDb) {
+          const before = seen.length
+          await db.query(TASKS)
+          return seen.slice(before).at(-1)
+        },
+      }
+    }
+
+    it("does not replay a journal tail on the schema-lossy state of a snapshot-built observer", async () => {
+      // Given: the reviewer's reproduction. A Phase 1 writer with default snapshots ...
+      const { remote } = await seededTasks()
+      const { journalReads, store } = await controlled(remote)
+      const observer = await GitDb.open({ store: store() })
+      expect(observer.getRevision()?.materialization).toMatchObject({
+        kind: "full",
+        source: "visibleSnapshot",
+      })
+      // ... and an authoritative writer that names only `id`, relying on the default.
+      const writer = await authoritative(remote)
+      await writer.execute("INSERT INTO tasks (id) VALUES ('second')")
+      expect(await writer.query(TASKS)).toEqual([
+        { id: "first", status: "queued" },
+        { id: "second", status: "queued" },
+      ])
+      const head = await remote.head()
+
+      // When: the snapshot-built observer refreshes.
+      const refreshed = await observer.refresh()
+
+      // Then: it rebuilds the revision in full (as a cold open does), says so,
+      // and serves the default exactly like a cold reopen.
+      expect(refreshed.revision).toBe(head)
+      expect(refreshed.materialization).toMatchObject({ kind: "full", source: "journal" })
+      expect(refreshed.materialization.replayedMutations).toBe(3)
+      expect(refreshed.materialization.fallbackReason).toMatch(/visible snapshot/)
+      expect(journalReads.at(-1)).toBe(3) // the whole journal, not only the new segment
+      const cold = await authoritative(remote)
+      expect(cold.getRevision()?.revision).toBe(head)
+      expect(await observer.query(TASKS)).toEqual(await cold.query(TASKS))
+      expect(await observer.query(TASKS)).toEqual([
+        { id: "first", status: "queued" },
+        { id: "second", status: "queued" },
+      ])
+
+      // And: now that the installed state is faithful, the next refresh is a
+      // genuine incremental replay of only the new segment.
+      await writer.execute("INSERT INTO tasks (id) VALUES ('third')")
+      const next = await observer.refresh()
+      expect(next.materialization).toEqual({ kind: "incremental", replayedMutations: 1 })
+      expect(journalReads.at(-1)).toBe(1)
+      expect(await observer.query(TASKS)).toEqual(await (await authoritative(remote)).query(TASKS))
+      // An unchanged ref is still zero work.
+      const reads = journalReads.length
+      expect((await observer.refresh()).materialization).toEqual({
+        kind: "unchanged",
+        replayedMutations: 0,
+      })
+      expect(journalReads.length).toBe(reads)
+    })
+
+    it("replays only the new segments on the faithful basis an earlier write built", async () => {
+      // Given: a snapshot-built observer whose rejected write built a faithful basis.
+      const { remote } = await seededTasks()
+      const { control, journalReads, store } = await controlled(remote)
+      const observer = await GitDb.open({ store: store() })
+      await expect(observer.execute("INSERT INTO tasks (id) VALUES ('first')")).rejects.toThrow(
+        "already exists in primary key index",
+      )
+      expect(journalReads).toEqual([2])
+      const writer = await authoritative(remote)
+      await writer.execute("INSERT INTO tasks (id) VALUES ('second')")
+
+      // When: it refreshes.
+      const refreshed = await observer.refresh()
+
+      // Then: only the new segment is replayed, on that faithful basis, and it matches a cold reopen.
+      expect(refreshed.materialization).toEqual({
+        basis: "writeBasis",
+        kind: "incremental",
+        replayedMutations: 1,
+      })
+      expect(journalReads).toEqual([2, 1])
+      expect(await observer.query(TASKS)).toEqual(await (await authoritative(remote)).query(TASKS))
+      // ... and later writes reuse it with no rebuild.
+      await observer.execute("INSERT INTO tasks (id) VALUES ('third')")
+      expect(journalReads).toEqual([2, 1])
+      expect(await control.pushes()).toHaveLength(1)
+      expect(await observer.query(TASKS)).toEqual(await (await authoritative(remote)).query(TASKS))
+    })
+
+    it("keeps ordinary reads on the pre-write state through a rejected write and a held push", async () => {
+      // Given: a snapshot-built authoritative handle.
+      const { remote } = await seededTasks()
+      const { control, hooks, journalReads, store } = await controlled(remote)
+      const db = await GitDb.open({ store: store() })
+      const representation = readRepresentation()
+      try {
+        const opened = { revision: db.getRevision(), rows: await db.query(TASKS) }
+        const visible = await representation.of(db)
+        expect(visible?.faithful).toBe(false)
+
+        // When: its first write is rejected (it rebuilt a faithful basis to check it).
+        await expect(db.execute("INSERT INTO tasks (id) VALUES ('first')")).rejects.toThrow(
+          "already exists in primary key index",
+        )
+        expect(journalReads).toEqual([2])
+
+        // Then: ordinary reads still run on the same pre-write representation and revision.
+        expect(await representation.of(db)).toEqual(visible)
+        expect(db.getRevision()).toEqual(opened.revision)
+        expect(await db.query(TASKS)).toEqual(opened.rows)
+        expect(await db.query("SELECT * FROM tasks WHERE id = 'first'")).toEqual(opened.rows)
+
+        // When: a transaction's push is held at the remote.
+        let release!: () => void
+        let held!: () => void
+        const pushing = new Promise<void>((resolve) => {
+          held = resolve
+        })
+        hooks.beforePublish = async () => {
+          held()
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+        }
+        const write = db.transaction(async (tx) => {
+          await tx.execute("INSERT INTO tasks (id) VALUES ('second')")
+          // Transaction-local reads see the staged row on the faithful basis.
+          return (await tx.execute(TASKS)).rows
+        })
+        await pushing
+
+        // Then: ordinary reads keep the pre-write schema, rows, indexes and revision.
+        expect(await representation.of(db)).toEqual(visible)
+        expect(db.getRevision()).toEqual(opened.revision)
+        expect(await db.query(TASKS)).toEqual(opened.rows)
+        expect(await db.query("SELECT * FROM tasks WHERE id = 'second'")).toEqual([])
+
+        // When: the remote acknowledges it.
+        release()
+        expect(await write).toEqual([
+          { id: "first", status: "queued" },
+          { id: "second", status: "queued" },
+        ])
+
+        // Then: staged rows, schema, indexes and the revision appear together.
+        expect(db.getRevision()?.revision).toBe(await remote.head())
+        expect(db.getRevision()?.materialization.kind).toBe("published")
+        expect((await representation.of(db))?.faithful).toBe(true)
+        expect(await db.query("SELECT * FROM tasks WHERE id = 'second'")).toEqual([
+          { id: "second", status: "queued" },
+        ])
+        expect(journalReads).toEqual([2]) // one basis build for both attempts on that revision
+        expect(await control.pushes()).toHaveLength(1)
+        expect(await db.query(TASKS)).toEqual(await (await authoritative(remote)).query(TASKS))
+      } finally {
+        representation.restore()
+      }
     })
   })
 

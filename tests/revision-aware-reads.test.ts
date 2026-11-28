@@ -175,6 +175,17 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     }
   }
 
+  /**
+   * Refresh policy (#10 review): new journal segments are replayed only on a
+   * schema-faithful installed state. A state restored from a visible
+   * snapshot keeps only column names and rows, so a refresh that has new
+   * segments to apply to it materializes the revision in full instead,
+   * exactly as a cold open would, and reports why. Writers with the
+   * `everyMutation` policy publish a matching snapshot with every revision,
+   * so their readers stay snapshot-built and refresh in full (from the
+   * snapshot, with no journal replay); the `no snapshots` runs keep covering
+   * genuine incremental replay.
+   */
   describe("incremental refresh matches a cold reopen for every writer mode", () => {
     it.each(
       PUBLICATION_MODES.flatMap((mode) =>
@@ -206,6 +217,8 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
       expect(opened?.revision).toBe(await run.remote.head())
       expect(opened?.materialization.kind).toBe("full")
       expect(await state(db)).toEqual(await state(write))
+      let faithful = opened?.materialization.source === "journal"
+      expect(faithful).toBe(policy.policy === NO_SNAPSHOTS)
 
       const replayed: number[] = []
       const batches: ((w: GitDb) => Promise<unknown>)[] = [
@@ -235,8 +248,19 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
         const head = await run.remote.head()
         expect(refreshed.revision).toBe(head)
         expect(refreshed.previousRevision).not.toBe(head)
-        expect(refreshed.materialization.kind).toBe("incremental")
-        expect(refreshed.materialization.replayedMutations).toBe(refreshed.sequence - before)
+        if (faithful) {
+          expect(refreshed.materialization).toEqual({
+            kind: "incremental",
+            replayedMutations: refreshed.sequence - before,
+          })
+        } else {
+          expect(refreshed.materialization).toMatchObject({ kind: "full" })
+          expect(refreshed.materialization.fallbackReason).toMatch(/visible snapshot/)
+          expect(refreshed.materialization.replayedMutations).toBe(
+            refreshed.materialization.source === "journal" ? refreshed.sequence : 0,
+          )
+          faithful = refreshed.materialization.source === "journal"
+        }
         replayed.push(refreshed.materialization.replayedMutations)
         const cold = await coldOpen(run.remote)
         expect(cold.getRevision()?.revision).toBe(head)
@@ -252,9 +276,11 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
           revision: head,
         })
       }
-      // Each refresh replays only the mutations appended since the last one.
       expect(replayed).toHaveLength(batches.length)
-      expect(replayed.every((count) => count > 0)).toBe(true)
+      if (policy.policy === NO_SNAPSHOTS) {
+        // Each refresh replays only the mutations appended since the last one.
+        expect(replayed.every((count) => count > 0)).toBe(true)
+      }
     })
   })
 
@@ -298,10 +324,13 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
       await reconnect()
     }
     const refreshed = await cached.refresh()
+    // Snapshot-built (default snapshots): new segments are not replayed on it.
     expect(refreshed).toMatchObject({
-      materialization: { kind: "incremental" },
+      materialization: { kind: "full", source: "visibleSnapshot" },
       revision: await remote.head(),
     })
+    expect(refreshed.materialization.fallbackReason).toMatch(/visible snapshot/)
+    expect(await state(cached)).toEqual(await state(await coldOpen(remote)))
   })
 
   it("never labels data with a revision the remote moved to during hydration", async () => {
@@ -480,7 +509,9 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
   })
 
   it("installs a conflict-observed revision or reports the newer one installed", async () => {
-    const { remote, writer: write } = await seeded()
+    // Without visible snapshots the handle is journal-built, so the
+    // conflict-directed refresh replays incrementally (see the refresh policy above).
+    const { remote, writer: write } = await seeded(NO_SNAPSHOTS)
     const db = await GitDb.open({ store: reader(remote, await lab.cacheDir()) })
     const r1 = await remote.head()
     await write.table(Person).insert({ id: "p2", name: "Mara", team_id: "t2" })
@@ -640,7 +671,8 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
   })
 
   it("keeps a shared bare cache independent per remote, prefix and publication mode", async () => {
-    const { remote: a, writer: writeA } = await seeded()
+    // `a` is journal-built so its cache-only refresh replays incrementally (see the refresh policy above).
+    const { remote: a, writer: writeA } = await seeded(NO_SNAPSHOTS)
     const { remote: b } = await seeded()
     const cache = await lab.cacheDir()
     const first = await GitDb.open({ store: reader(a, cache) })
