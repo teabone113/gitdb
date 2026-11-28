@@ -65,7 +65,12 @@ await mkdir(workRoot, { recursive: true })
 const recorder = await GitSpawnRecorder.create()
 
 const evidence = {
-  commands: process.argv.slice(1),
+  // Absolute paths are replaced so local directory names never reach evidence.
+  command: [
+    "node",
+    "scripts/compare/run-replay-local.mjs",
+    ...process.argv.slice(2).map((arg) => (arg.startsWith("/") ? "<path>" : arg)),
+  ],
   environment: await environment(),
   sizes: [],
   snapshotPolicy: SNAPSHOT_POLICY,

@@ -1,0 +1,1935 @@
+{
+  "command": [
+    "node",
+    "scripts/compare/run-replay-local.mjs",
+    "--before",
+    "<path>",
+    "--before-rev",
+    "d955a8fcabaf54d51585edbe32201a20bfda8146",
+    "--after",
+    "dist",
+    "--after-rev",
+    "754491c",
+    "--sizes",
+    "10,100,1000",
+    "--samples",
+    "15,11,7",
+    "--out",
+    "evidence/replay/20261128-local.json"
+  ],
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "memoryGiB": 16,
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0"
+  },
+  "sizes": [
+    {
+      "fixture": {
+        "commit": "061b126898692f5175b2d6505ae031e0fc6f5aed",
+        "journalSegments": 10,
+        "rows": 100,
+        "tree": "85b587f4bd8fd2c046bf6ec6bd4189923bf98fa4"
+      },
+      "samples": 15,
+      "segments": 10,
+      "variants": {
+        "before": {
+          "samples": [
+            {
+              "fetchMs": 31.325583999999935,
+              "fetchProcesses": 1,
+              "objectReadMs": 166.25470799999994,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 270.0400830000001,
+              "engineMs": 7.908542000000125,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 95.84745799999996,
+              "readVisibleSnapshotMs": 0.02937500000007276,
+              "rows": 100
+            },
+            {
+              "fetchMs": 29.917584000000033,
+              "fetchProcesses": 1,
+              "objectReadMs": 162.91837499999997,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 267.329125,
+              "engineMs": 7.9394589999999425,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 96.45458299999996,
+              "readVisibleSnapshotMs": 0.01670800000010786,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.423041999999896,
+              "fetchProcesses": 1,
+              "objectReadMs": 167.40916600000014,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 272.49208299999987,
+              "engineMs": 7.767083999999613,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 97.29712500000005,
+              "readVisibleSnapshotMs": 0.018708000000060565,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.441208000000188,
+              "fetchProcesses": 1,
+              "objectReadMs": 163.86979199999996,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 268.40870799999993,
+              "engineMs": 7.268873999999869,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 97.25279200000023,
+              "readVisibleSnapshotMs": 0.01724999999987631,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.163166999999703,
+              "fetchProcesses": 1,
+              "objectReadMs": 166.57433300000002,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 268.9465419999997,
+              "engineMs": 7.294084000000112,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 95.05712499999981,
+              "readVisibleSnapshotMs": 0.02099999999973079,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.41908400000011,
+              "fetchProcesses": 1,
+              "objectReadMs": 166.25649999999996,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 269.6680000000001,
+              "engineMs": 7.52966699999979,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 95.86374999999998,
+              "readVisibleSnapshotMs": 0.018083000000387983,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.155709000000115,
+              "fetchProcesses": 1,
+              "objectReadMs": 162.27495799999997,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 268.4096249999998,
+              "engineMs": 7.350000000000364,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 98.76699999999983,
+              "readVisibleSnapshotMs": 0.017666999999619293,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.35658400000011,
+              "fetchProcesses": 1,
+              "objectReadMs": 166.00175000000036,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 272.9629160000004,
+              "engineMs": 7.396291000000474,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 99.54599999999982,
+              "readVisibleSnapshotMs": 0.018874999999752617,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.84429199999977,
+              "fetchProcesses": 1,
+              "objectReadMs": 164.4794580000007,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 270.31924999999956,
+              "engineMs": 7.4679159999996045,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 98.25816699999996,
+              "readVisibleSnapshotMs": 0.11370899999928952,
+              "rows": 100
+            },
+            {
+              "fetchMs": 35.556000000000495,
+              "fetchProcesses": 1,
+              "objectReadMs": 170.09200000000055,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 280.53579100000024,
+              "engineMs": 7.204373999999007,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 103.21083400000043,
+              "readVisibleSnapshotMs": 0.028583000000253378,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.18695800000023,
+              "fetchProcesses": 1,
+              "objectReadMs": 169.2198330000001,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 273.6747919999998,
+              "engineMs": 7.213292999999794,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 97.21812500000033,
+              "readVisibleSnapshotMs": 0.023540999999568157,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.34637500000008,
+              "fetchProcesses": 1,
+              "objectReadMs": 164.54204200000004,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 270.195291,
+              "engineMs": 7.185165000000779,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 98.44795900000008,
+              "readVisibleSnapshotMs": 0.02012499999909778,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.416041999999834,
+              "fetchProcesses": 1,
+              "objectReadMs": 168.2172499999997,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 275.2876670000005,
+              "engineMs": 7.316458999999668,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 99.73475000000053,
+              "readVisibleSnapshotMs": 0.019208000000617176,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.88262500000019,
+              "fetchProcesses": 1,
+              "objectReadMs": 164.53245900000002,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 269.4549159999997,
+              "engineMs": 7.40641499999947,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 97.49970900000062,
+              "readVisibleSnapshotMs": 0.016332999999576714,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.676500000000487,
+              "fetchProcesses": 1,
+              "objectReadMs": 164.6394169999994,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 269.9300000000003,
+              "engineMs": 6.902541000001293,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 98.36808299999939,
+              "readVisibleSnapshotMs": 0.019959000000199012,
+              "rows": 100
+            }
+          ],
+          "warmup": [
+            {
+              "fetchMs": 31.018750000000068,
+              "fetchProcesses": 1,
+              "objectReadMs": 167.41270900000006,
+              "objectReadProcesses": 10,
+              "objectReadProcessesByCommand": {
+                "cat-file": 10
+              },
+              "openMs": 274.60787500000004,
+              "engineMs": 9.163833000000068,
+              "gitProcesses": 15,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 11
+              },
+              "readManifestMs": 97.82408299999997,
+              "readVisibleSnapshotMs": 0.20724999999993088,
+              "rows": 100
+            }
+          ],
+          "summary": {
+            "openMs": {
+              "max": 280.53579100000024,
+              "mean": 271.17698593333336,
+              "median": 270.0400830000001,
+              "min": 267.329125,
+              "n": 15,
+              "p95": 280.53579100000024
+            },
+            "objectReadMs": {
+              "max": 170.09200000000055,
+              "mean": 165.8188027333334,
+              "median": 166.00175000000036,
+              "min": 162.27495799999997,
+              "n": 15,
+              "p95": 170.09200000000055
+            },
+            "fetchMs": {
+              "max": 35.556000000000495,
+              "mean": 31.207383600000078,
+              "median": 30.84429199999977,
+              "min": 29.917584000000033,
+              "n": 15,
+              "p95": 35.556000000000495
+            },
+            "engineMs": {
+              "max": 7.9394589999999425,
+              "mean": 7.410010933333327,
+              "median": 7.350000000000364,
+              "min": 6.902541000001293,
+              "n": 15,
+              "p95": 7.9394589999999425
+            },
+            "readManifestMs": {
+              "max": 103.21083400000043,
+              "mean": 97.92156400000006,
+              "median": 97.49970900000062,
+              "min": 95.05712499999981,
+              "n": 15,
+              "p95": 103.21083400000043
+            },
+            "objectReadProcesses": [
+              10
+            ],
+            "gitProcesses": [
+              15
+            ],
+            "fetchProcesses": [
+              1
+            ]
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "fetchMs": 29.72658299999989,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.213916000000154,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 120.97137500000008,
+              "engineMs": 7.6905430000001616,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 96.03774999999996,
+              "readVisibleSnapshotMs": 0.029165999999804626,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.517292,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.395667000000003,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 123.3687910000001,
+              "engineMs": 7.531206999999995,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 99.42170800000008,
+              "readVisibleSnapshotMs": 0.02020900000002257,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.745958999999857,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.589750000000095,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.23608300000024,
+              "engineMs": 7.694748999999774,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 97.93212500000027,
+              "readVisibleSnapshotMs": 0.01945900000009715,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.221250000000055,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.124499999999898,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.22050000000036,
+              "engineMs": 7.565374000000247,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.51120900000024,
+              "readVisibleSnapshotMs": 0.019416999999975815,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.685917000000245,
+              "fetchProcesses": 1,
+              "objectReadMs": 18.34137499999997,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.66254200000003,
+              "engineMs": 7.219583999999486,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 96.98987500000021,
+              "readVisibleSnapshotMs": 0.11170800000036252,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.036875000000236,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.606249999999818,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 117.97620800000004,
+              "engineMs": 7.2100820000005115,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 94.13820899999973,
+              "readVisibleSnapshotMs": 0.021666999999979453,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.171166000000085,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.2426660000001,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 125.49649999999974,
+              "engineMs": 7.275291999999354,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 100.95637500000021,
+              "readVisibleSnapshotMs": 0.022167000000081316,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.752124999999978,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.13604200000009,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.26766700000007,
+              "engineMs": 7.2096660000001975,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 97.896792,
+              "readVisibleSnapshotMs": 0.025166999999783002,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.545874999999796,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.926958999999442,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 121.66737499999999,
+              "engineMs": 7.302749000001313,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 97.30741699999999,
+              "readVisibleSnapshotMs": 0.13024999999925058,
+              "rows": 100
+            },
+            {
+              "fetchMs": 46.0894159999998,
+              "fetchProcesses": 1,
+              "objectReadMs": 18.76458399999956,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 146.0216249999994,
+              "engineMs": 7.16124900000068,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 120.06254199999967,
+              "readVisibleSnapshotMs": 0.03324999999949796,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.84124999999949,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.063625000000684,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 124.52166599999964,
+              "engineMs": 7.451165999998921,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 99.98216700000012,
+              "readVisibleSnapshotMs": 0.024707999999918684,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.31012499999997,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.817166999999245,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.27245799999946,
+              "engineMs": 8.240958000000319,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 97.19208299999991,
+              "readVisibleSnapshotMs": 0.022249999999985448,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.631209000000126,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.5438750000003,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.57291600000008,
+              "engineMs": 7.163499999999658,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 97.84812500000044,
+              "readVisibleSnapshotMs": 0.017415999999684573,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.94658299999992,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.472000000000662,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 125.35216600000058,
+              "engineMs": 7.515999000000193,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 100.34570900000017,
+              "readVisibleSnapshotMs": 0.018457999999554886,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.167374999999993,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.78150000000005,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 122.82658300000003,
+              "engineMs": 7.176916000000347,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.85174999999981,
+              "readVisibleSnapshotMs": 0.01641699999981938,
+              "rows": 100
+            }
+          ],
+          "warmup": [
+            {
+              "fetchMs": 30.630584000000113,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.897833999999875,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 124.226042,
+              "engineMs": 8.252666000000318,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.8661669999999,
+              "readVisibleSnapshotMs": 0.20937499999990905,
+              "rows": 100
+            }
+          ],
+          "summary": {
+            "openMs": {
+              "max": 146.0216249999994,
+              "mean": 124.162297,
+              "median": 122.57291600000008,
+              "min": 117.97620800000004,
+              "n": 15,
+              "p95": 146.0216249999994
+            },
+            "objectReadMs": {
+              "max": 18.76458399999956,
+              "mean": 17.134658400000003,
+              "median": 17.063625000000684,
+              "min": 16.124499999999898,
+              "n": 15,
+              "p95": 18.76458399999956
+            },
+            "fetchMs": {
+              "max": 46.0894159999998,
+              "mean": 32.225933333333295,
+              "median": 31.31012499999997,
+              "min": 29.72658299999989,
+              "n": 15,
+              "p95": 46.0894159999998
+            },
+            "engineMs": {
+              "max": 8.240958000000319,
+              "mean": 7.42726893333341,
+              "median": 7.302749000001313,
+              "min": 7.16124900000068,
+              "n": 15,
+              "p95": 8.240958000000319
+            },
+            "readManifestMs": {
+              "max": 120.06254199999967,
+              "mean": 99.56492240000006,
+              "median": 97.93212500000027,
+              "min": 94.13820899999973,
+              "n": 15,
+              "p95": 120.06254199999967
+            },
+            "objectReadProcesses": [
+              1
+            ],
+            "gitProcesses": [
+              6
+            ],
+            "fetchProcesses": [
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "fixture": {
+        "commit": "04dd0ad0d179f46f69f1d410b101a301aefdd156",
+        "journalSegments": 100,
+        "rows": 100,
+        "tree": "27a3748789726394f157e5acc15daebc3a95190a"
+      },
+      "samples": 11,
+      "segments": 100,
+      "variants": {
+        "before": {
+          "samples": [
+            {
+              "fetchMs": 32.61387500000092,
+              "fetchProcesses": 1,
+              "objectReadMs": 1660.7923330000012,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1780.9337080000005,
+              "engineMs": 15.178374999999505,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 104.92150000000038,
+              "readVisibleSnapshotMs": 0.041499999999359716,
+              "rows": 100
+            },
+            {
+              "fetchMs": 29.700582999999824,
+              "fetchProcesses": 1,
+              "objectReadMs": 1673.6054160000003,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1785.5783749999991,
+              "engineMs": 14.384041999997862,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 97.55279200000041,
+              "readVisibleSnapshotMs": 0.03612500000053842,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.605540999998993,
+              "fetchProcesses": 1,
+              "objectReadMs": 1711.702457999998,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1826.0076249999984,
+              "engineMs": 15.344624000001204,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 98.92245899999944,
+              "readVisibleSnapshotMs": 0.038083999999798834,
+              "rows": 100
+            },
+            {
+              "fetchMs": 34.87858300000153,
+              "fetchProcesses": 1,
+              "objectReadMs": 1698.6184999999969,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1816.742416000001,
+              "engineMs": 15.590459000002738,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 102.49404100000174,
+              "readVisibleSnapshotMs": 0.03941599999961909,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.782084000002214,
+              "fetchProcesses": 1,
+              "objectReadMs": 1693.2518750000017,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1814.486499999999,
+              "engineMs": 20.42829200000051,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 100.76412499999788,
+              "readVisibleSnapshotMs": 0.04220799999893643,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.41466700000092,
+              "fetchProcesses": 1,
+              "objectReadMs": 1677.3945829999975,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1794.5695000000014,
+              "engineMs": 16.47308400000111,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 100.66337500000009,
+              "readVisibleSnapshotMs": 0.03845800000271993,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.4229579999992,
+              "fetchProcesses": 1,
+              "objectReadMs": 1682.7018339999995,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1800.4000000000015,
+              "engineMs": 15.678499000005104,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 101.98220799999763,
+              "readVisibleSnapshotMs": 0.03745899999921676,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.72345800000039,
+              "fetchProcesses": 1,
+              "objectReadMs": 1701.0869160000002,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1815.0035830000015,
+              "engineMs": 15.481000000003405,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 98.40204199999789,
+              "readVisibleSnapshotMs": 0.033625000000029104,
+              "rows": 100
+            },
+            {
+              "fetchMs": 37.963417000002664,
+              "fetchProcesses": 1,
+              "objectReadMs": 1691.0946670000012,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1812.2491669999981,
+              "engineMs": 15.70158199999787,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 105.4120839999996,
+              "readVisibleSnapshotMs": 0.04083399999944959,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.873875000001135,
+              "fetchProcesses": 1,
+              "objectReadMs": 1684.4975830000003,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1799.3782500000016,
+              "engineMs": 15.557375000003958,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 99.28787499999817,
+              "readVisibleSnapshotMs": 0.03541699999914272,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.439750000001368,
+              "fetchProcesses": 1,
+              "objectReadMs": 1680.9529580000017,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1795.234999999997,
+              "engineMs": 15.120332999995298,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 99.12620900000184,
+              "readVisibleSnapshotMs": 0.035499999998137355,
+              "rows": 100
+            }
+          ],
+          "warmup": [
+            {
+              "fetchMs": 31.84662500000013,
+              "fetchProcesses": 1,
+              "objectReadMs": 1668.4107920000006,
+              "objectReadProcesses": 100,
+              "objectReadProcessesByCommand": {
+                "cat-file": 100
+              },
+              "openMs": 1783.4760000000006,
+              "engineMs": 17.313373999999385,
+              "gitProcesses": 105,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 101
+              },
+              "readManifestMs": 97.70916700000089,
+              "readVisibleSnapshotMs": 0.04266699999971024,
+              "rows": 100
+            }
+          ],
+          "summary": {
+            "openMs": {
+              "max": 1826.0076249999984,
+              "mean": 1803.6894658181818,
+              "median": 1800.4000000000015,
+              "min": 1780.9337080000005,
+              "n": 11,
+              "p95": 1826.0076249999984
+            },
+            "objectReadMs": {
+              "max": 1711.702457999998,
+              "mean": 1686.8817384545453,
+              "median": 1684.4975830000003,
+              "min": 1660.7923330000012,
+              "n": 11,
+              "p95": 1711.702457999998
+            },
+            "fetchMs": {
+              "max": 37.963417000002664,
+              "mean": 32.492617363637194,
+              "median": 32.41466700000092,
+              "min": 29.700582999999824,
+              "n": 11,
+              "p95": 37.963417000002664
+            },
+            "engineMs": {
+              "max": 20.42829200000051,
+              "mean": 15.90342409090987,
+              "median": 15.557375000003958,
+              "min": 14.384041999997862,
+              "n": 11,
+              "p95": 20.42829200000051
+            },
+            "readManifestMs": {
+              "max": 105.4120839999996,
+              "mean": 100.86624636363591,
+              "median": 100.66337500000009,
+              "min": 97.55279200000041,
+              "n": 11,
+              "p95": 105.4120839999996
+            },
+            "objectReadProcesses": [
+              100
+            ],
+            "gitProcesses": [
+              105
+            ],
+            "fetchProcesses": [
+              1
+            ]
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "fetchMs": 31.2154589999991,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.95562500000051,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 131.02229100000113,
+              "engineMs": 15.126207999999679,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.90254099999947,
+              "readVisibleSnapshotMs": 0.037917000001471024,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.133332999999766,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.30845799999952,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 130.80099999999948,
+              "engineMs": 15.296875000001819,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.15937499999927,
+              "readVisibleSnapshotMs": 0.03629199999886623,
+              "rows": 100
+            },
+            {
+              "fetchMs": 36.7186249999977,
+              "fetchProcesses": 1,
+              "objectReadMs": 18.394625000000815,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 140.72595799999908,
+              "engineMs": 14.539957999997569,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 107.7508749999979,
+              "readVisibleSnapshotMs": 0.04050000000279397,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.40020900000309,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.311541999999463,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 134.39566700000069,
+              "engineMs": 15.396334000000934,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 101.65229099999851,
+              "readVisibleSnapshotMs": 0.035500000001775334,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.46179100000154,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.95837499999834,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 137.00816599999962,
+              "engineMs": 17.799914999995963,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 102.21004200000243,
+              "readVisibleSnapshotMs": 0.03983400000288384,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.305583000001207,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.97504199999821,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 133.23641700000007,
+              "engineMs": 15.880459000003611,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 100.34149999999863,
+              "readVisibleSnapshotMs": 0.03941599999961909,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.39074999999866,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.056040999999823,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 132.33383400000093,
+              "engineMs": 15.447210000002087,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 99.79570799999783,
+              "readVisibleSnapshotMs": 0.03487500000119326,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.810041000000638,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.823959000001196,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 133.05708400000003,
+              "engineMs": 16.018833999998606,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 100.1760409999988,
+              "readVisibleSnapshotMs": 0.03825000000142609,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.0647080000017,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.620833000000857,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 131.84149999999863,
+              "engineMs": 15.40337599999475,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 99.76750000000175,
+              "readVisibleSnapshotMs": 0.04979100000127801,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.773415999999997,
+              "fetchProcesses": 1,
+              "objectReadMs": 17.084208000000217,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 129.67866700000013,
+              "engineMs": 14.459208999996918,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.0973750000012,
+              "readVisibleSnapshotMs": 0.03787500000180444,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.724999999998545,
+              "fetchProcesses": 1,
+              "objectReadMs": 19.283540999997058,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 132.53662500000064,
+              "engineMs": 16.224793000001227,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 96.9879160000055,
+              "readVisibleSnapshotMs": 0.040374999996856786,
+              "rows": 100
+            }
+          ],
+          "warmup": [
+            {
+              "fetchMs": 32.062834000000294,
+              "fetchProcesses": 1,
+              "objectReadMs": 16.659374999999272,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 132.28012499999932,
+              "engineMs": 15.477624999999534,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 100.10850000000028,
+              "readVisibleSnapshotMs": 0.03462500000023283,
+              "rows": 100
+            }
+          ],
+          "summary": {
+            "openMs": {
+              "max": 140.72595799999908,
+              "mean": 133.3306553636364,
+              "median": 132.53662500000064,
+              "min": 129.67866700000013,
+              "n": 11,
+              "p95": 140.72595799999908
+            },
+            "objectReadMs": {
+              "max": 19.283540999997058,
+              "mean": 17.342931727272365,
+              "median": 17.056040999999823,
+              "min": 16.620833000000857,
+              "n": 11,
+              "p95": 19.283540999997058
+            },
+            "fetchMs": {
+              "max": 36.7186249999977,
+              "mean": 31.99990136363654,
+              "median": 31.39074999999866,
+              "min": 30.724999999998545,
+              "n": 11,
+              "p95": 36.7186249999977
+            },
+            "engineMs": {
+              "max": 17.799914999995963,
+              "mean": 15.599379181817561,
+              "median": 15.40337599999475,
+              "min": 14.459208999996918,
+              "n": 11,
+              "p95": 17.799914999995963
+            },
+            "readManifestMs": {
+              "max": 107.7508749999979,
+              "mean": 100.34919672727284,
+              "median": 99.79570799999783,
+              "min": 96.9879160000055,
+              "n": 11,
+              "p95": 107.7508749999979
+            },
+            "objectReadProcesses": [
+              1
+            ],
+            "gitProcesses": [
+              6
+            ],
+            "fetchProcesses": [
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "fixture": {
+        "commit": "2c048c2a03bb69c42d9c8abb6ec7316d801d819a",
+        "journalSegments": 1000,
+        "rows": 100,
+        "tree": "1604aeb5a0c5d533f3765c0b802fc928b3635c69"
+      },
+      "samples": 7,
+      "segments": 1000,
+      "variants": {
+        "before": {
+          "samples": [
+            {
+              "fetchMs": 31.52400000000489,
+              "fetchProcesses": 1,
+              "objectReadMs": 16874.176208000004,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17098.910999999993,
+              "engineMs": 117.81804299999203,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 106.67245800000092,
+              "readVisibleSnapshotMs": 0.24429099999542814,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.791666999997688,
+              "fetchProcesses": 1,
+              "objectReadMs": 17149.890209000005,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17361.555290999997,
+              "engineMs": 109.61316399999487,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 101.83858399999735,
+              "readVisibleSnapshotMs": 0.21333400000003166,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.9232090000005,
+              "fetchProcesses": 1,
+              "objectReadMs": 16976.907416999995,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17183.595749999993,
+              "engineMs": 107.41491600000882,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 99.0219999999972,
+              "readVisibleSnapshotMs": 0.251416999992216,
+              "rows": 100
+            },
+            {
+              "fetchMs": 33.26058299999568,
+              "fetchProcesses": 1,
+              "objectReadMs": 16883.306542000006,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17100.232709000004,
+              "engineMs": 115.10533400000713,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 101.70854199999303,
+              "readVisibleSnapshotMs": 0.11229099999764003,
+              "rows": 100
+            },
+            {
+              "fetchMs": 32.3703749999986,
+              "fetchProcesses": 1,
+              "objectReadMs": 17118.00687500002,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17329.85279200002,
+              "engineMs": 111.88450099999318,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 99.83016599999974,
+              "readVisibleSnapshotMs": 0.13125000000582077,
+              "rows": 100
+            },
+            {
+              "fetchMs": 30.615124999982072,
+              "fetchProcesses": 1,
+              "objectReadMs": 17211.654540999996,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17421.185541000013,
+              "engineMs": 108.62695900001563,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 100.79120799998054,
+              "readVisibleSnapshotMs": 0.11283300002105534,
+              "rows": 100
+            },
+            {
+              "fetchMs": 33.36916599998949,
+              "fetchProcesses": 1,
+              "objectReadMs": 19045.988624999998,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 19254.452457999985,
+              "engineMs": 106.79516599996714,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 101.55558300000848,
+              "readVisibleSnapshotMs": 0.11308400001144037,
+              "rows": 100
+            }
+          ],
+          "warmup": [
+            {
+              "fetchMs": 31.35791700000118,
+              "fetchProcesses": 1,
+              "objectReadMs": 16916.72600000001,
+              "objectReadProcesses": 1000,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1000
+              },
+              "openMs": 17130.432749999993,
+              "engineMs": 114.15108299997519,
+              "gitProcesses": 1005,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 1001
+              },
+              "readManifestMs": 99.3414580000026,
+              "readVisibleSnapshotMs": 0.21420900000521215,
+              "rows": 100
+            }
+          ],
+          "summary": {
+            "openMs": {
+              "max": 19254.452457999985,
+              "mean": 17535.683648714286,
+              "median": 17329.85279200002,
+              "min": 17098.910999999993,
+              "n": 7,
+              "p95": 19254.452457999985
+            },
+            "objectReadMs": {
+              "max": 19045.988624999998,
+              "mean": 17322.847202428577,
+              "median": 17118.00687500002,
+              "min": 16874.176208000004,
+              "n": 7,
+              "p95": 19045.988624999998
+            },
+            "fetchMs": {
+              "max": 33.36916599998949,
+              "mean": 32.26487499999556,
+              "median": 32.3703749999986,
+              "min": 30.615124999982072,
+              "n": 7,
+              "p95": 33.36916599998949
+            },
+            "engineMs": {
+              "max": 117.81804299999203,
+              "mean": 111.03686899999697,
+              "median": 109.61316399999487,
+              "min": 106.79516599996714,
+              "n": 7,
+              "p95": 117.81804299999203
+            },
+            "readManifestMs": {
+              "max": 106.67245800000092,
+              "mean": 101.63122014285389,
+              "median": 101.55558300000848,
+              "min": 99.0219999999972,
+              "n": 7,
+              "p95": 106.67245800000092
+            },
+            "objectReadProcesses": [
+              1000
+            ],
+            "gitProcesses": [
+              1005
+            ],
+            "fetchProcesses": [
+              1
+            ]
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "fetchMs": 32.00424999999814,
+              "fetchProcesses": 1,
+              "objectReadMs": 22.12345900000946,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 236.27449999999953,
+              "engineMs": 111.78204099999857,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 102.11049999999523,
+              "readVisibleSnapshotMs": 0.2584999999962747,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.786959000004572,
+              "fetchProcesses": 1,
+              "objectReadMs": 22.733749999999418,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 232.77637500000128,
+              "engineMs": 108.10462600000028,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 101.72141600000032,
+              "readVisibleSnapshotMs": 0.21658300000126474,
+              "rows": 100
+            },
+            {
+              "fetchMs": 33.51154099999985,
+              "fetchProcesses": 1,
+              "objectReadMs": 21.517707999999402,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 238.52383299999929,
+              "engineMs": 107.627124000006,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 109.13366700000188,
+              "readVisibleSnapshotMs": 0.245333999991999,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.063999999998487,
+              "fetchProcesses": 1,
+              "objectReadMs": 20.912832999994862,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 230.49266699999862,
+              "engineMs": 108.79725100001087,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 100.67533299999195,
+              "readVisibleSnapshotMs": 0.10725000000093132,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.260333000012906,
+              "fetchProcesses": 1,
+              "objectReadMs": 21.800084000016795,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 229.1629580000008,
+              "engineMs": 108.91904099995736,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 98.32758300000569,
+              "readVisibleSnapshotMs": 0.11625000002095476,
+              "rows": 100
+            },
+            {
+              "fetchMs": 31.495082999987062,
+              "fetchProcesses": 1,
+              "objectReadMs": 24.569708000024548,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 232.59450000000652,
+              "engineMs": 106.64374999998836,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 101.27037499999278,
+              "readVisibleSnapshotMs": 0.11066700000083074,
+              "rows": 100
+            },
+            {
+              "fetchMs": 36.05624999999418,
+              "fetchProcesses": 1,
+              "objectReadMs": 25.89383399998769,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 245.00950000001467,
+              "engineMs": 105.77733300003456,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 113.20820799999638,
+              "readVisibleSnapshotMs": 0.13012499999604188,
+              "rows": 100
+            }
+          ],
+          "warmup": [
+            {
+              "fetchMs": 33.213667000003625,
+              "fetchProcesses": 1,
+              "objectReadMs": 22.243834000008064,
+              "objectReadProcesses": 1,
+              "objectReadProcessesByCommand": {
+                "cat-file": 1
+              },
+              "openMs": 231.8501660000038,
+              "engineMs": 104.64795799998683,
+              "gitProcesses": 6,
+              "gitProcessesByCommand": {
+                "rev-parse": 2,
+                "fetch": 1,
+                "ls-tree": 1,
+                "cat-file": 2
+              },
+              "readManifestMs": 104.74504100000195,
+              "readVisibleSnapshotMs": 0.2133330000069691,
+              "rows": 100
+            }
+          ],
+          "summary": {
+            "openMs": {
+              "max": 245.00950000001467,
+              "mean": 234.97633328571723,
+              "median": 232.77637500000128,
+              "min": 229.1629580000008,
+              "n": 7,
+              "p95": 245.00950000001467
+            },
+            "objectReadMs": {
+              "max": 25.89383399998769,
+              "mean": 22.793053714290313,
+              "median": 22.12345900000946,
+              "min": 20.912832999994862,
+              "n": 7,
+              "p95": 25.89383399998769
+            },
+            "fetchMs": {
+              "max": 36.05624999999418,
+              "mean": 32.454059428570744,
+              "median": 31.786959000004572,
+              "min": 31.063999999998487,
+              "n": 7,
+              "p95": 36.05624999999418
+            },
+            "engineMs": {
+              "max": 111.78204099999857,
+              "mean": 108.23588085714229,
+              "median": 108.10462600000028,
+              "min": 105.77733300003456,
+              "n": 7,
+              "p95": 111.78204099999857
+            },
+            "readManifestMs": {
+              "max": 113.20820799999638,
+              "mean": 103.77815457142631,
+              "median": 101.72141600000032,
+              "min": 98.32758300000569,
+              "n": 7,
+              "p95": 113.20820799999638
+            },
+            "objectReadProcesses": [
+              1
+            ],
+            "gitProcesses": [
+              6
+            ],
+            "fetchProcesses": [
+              1
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "snapshotPolicy": {
+    "mode": "interval",
+    "mutations": 1000000000
+  },
+  "variants": [
+    {
+      "name": "before",
+      "revision": "d955a8fcabaf54d51585edbe32201a20bfda8146"
+    },
+    {
+      "name": "after",
+      "revision": "754491c"
+    }
+  ]
+}
