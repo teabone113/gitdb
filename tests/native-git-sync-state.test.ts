@@ -40,7 +40,10 @@ describe("NativeGitPlaintextStore durable synchronization state", { timeout: 120
   })
 
   afterEach(async () => {
-    await Promise.all(cleanup.splice(0).map((dispose) => dispose()))
+    // In order: restoring a disconnected remote must finish before its directory is removed.
+    for (const dispose of cleanup.splice(0)) {
+      await dispose()
+    }
   })
 
   async function scratch(label: string): Promise<string> {
