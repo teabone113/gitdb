@@ -37,6 +37,16 @@ export class NativeGitLocalRefConflictError extends GitDbStorageError {
 }
 
 /**
+ * This store adopted a newer upstream revision through `sync()`, so the
+ * database opened on it holds state older than the local committed ref. It
+ * refuses further reads and writes; nothing was committed. Open a new store
+ * and database to continue from the adopted revision.
+ */
+export class NativeGitReopenRequiredError extends NativeGitLocalRefConflictError {
+  readonly name: string = "NativeGitReopenRequiredError"
+}
+
+/**
  * The same cache is being used for both publication modes of one remote and
  * branch: a synchronous publication was refused because local-first commits
  * there are not published upstream, or because a local-first handle was

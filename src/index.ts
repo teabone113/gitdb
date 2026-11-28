@@ -17,6 +17,7 @@ export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
   type NativeGitFetchEvidence,
+  type NativeGitFlushResult,
   type NativeGitIdentity,
   type NativeGitLocalBootstrap,
   NativeGitLocalRefConflictError,
@@ -26,11 +27,17 @@ export {
   NativeGitModeConflictError,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
+  type NativeGitPublication,
+  type NativeGitPublicationFailure,
   type NativeGitPublicationMode,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
+  NativeGitReopenRequiredError,
   type NativeGitRevisions,
+  type NativeGitSyncCycleEvent,
+  type NativeGitSynchronizationPolicy,
+  type NativeGitSyncResult,
 } from "./native-git/native-git-plaintext-store.js"
 export {
   cleanNativeGitCache,

@@ -79,7 +79,10 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
 
   afterEach(async () => {
     github.remote = undefined
-    await Promise.all(cleanup.splice(0).map((dispose) => dispose()))
+    // In order: restoring a disconnected remote must finish before its directory is removed.
+    for (const dispose of cleanup.splice(0)) {
+      await dispose()
+    }
   })
 
   async function scratch(label: string): Promise<string> {
