@@ -684,6 +684,8 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     // Several reads, or anything that is not a single query, fail closed.
     for (const sql of [
       "SELECT id FROM teams; SELECT id FROM people",
+      "BEGIN; INSERT INTO teams VALUES ('uncommitted', 'x')",
+      "COMMIT; SELECT id FROM teams",
       "SHOW TABLES",
       "SET @x = 1",
       "SELECT * FROM CSV('/etc/hosts')",

@@ -45,7 +45,7 @@ export class EngineTransaction implements GitDbTransaction {
  * execute. Exact-base publication (#10) replaces the write refusal with staging.
  */
 export function pinnedReadSql(sql: string, refuseWrite: () => Error): string | null {
-  if (isTransactionControl(sql)) {
+  if (/^\s*(begin|commit|rollback)(?:\s+transaction)?\s*;?\s*$/i.test(sql)) {
     return null
   }
   const normalized = normalizeGitDbSql(sql)
