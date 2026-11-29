@@ -1,8 +1,15 @@
-import { ConfigError, GitDbRevisionWriteUnavailableError } from "../errors.js"
+import {
+  ConfigError,
+  type GitDbHandleInvalidatedError,
+  GitDbParticipantBusyError,
+  GitDbRevisionWriteUnavailableError,
+  GitDbStorageError,
+} from "../errors.js"
 import {
   commitBatchThroughStore,
   type GitDbCompactionResult,
   type GitDbPinnedRevision,
+  type GitDbStagedRevision,
   type GitDbStore,
 } from "../storage/store.js"
 import {
@@ -37,6 +44,8 @@ import {
   initializeRevision,
   materializeFull,
   materializeIncremental,
+  type PreparedWrites,
+  prepareWrites,
   publishWrites,
   type RevisionAwareStore,
   rebuildWriteBasis,
@@ -68,6 +77,8 @@ export type {
 export type { SnapshotPolicy } from "./snapshot-policy.js"
 export type { GitDbTransaction } from "./transaction.js"
 
+let groupAccess: GitDbEngineGroupAccess | undefined
+
 export class GitDbEngine {
   #db: AlaSqlDatabase
   readonly #durability: GitDbDurabilityMode
@@ -86,6 +97,26 @@ export class GitDbEngine {
    * revision, and is released whenever another state is installed.
    */
   #hiddenBasis: { readonly revision: string | null; readonly db: AlaSqlDatabase } | null = null
+  /**
+   * Set while a cross-database transaction (#30) holds this handle: from its
+   * claim until it released every participant. Writes, transactions and
+   * refreshes are refused (`GitDbParticipantBusyError`) instead of queued,
+   * so a callback that uses the handle directly cannot wait for itself.
+   */
+  #groupHold: object | null = null
+  /**
+   * Set when a cross-database transaction could not install its acknowledged
+   * result on every participant and invalidated them as a group (#30).
+   * Cleared by a successful `refresh()`.
+   */
+  #invalidated: GitDbHandleInvalidatedError | null = null
+
+  static {
+    groupAccess = {
+      claim: async (engines) => await GitDbEngine.#claimGroup(engines),
+      store: (engine) => engine.#store,
+    }
+  }
 
   private constructor(
     store: GitDbStore,
@@ -220,6 +251,7 @@ export class GitDbEngine {
     const store = this.#revisionStore()
     const freshness = validateFreshness(options.freshness ?? "validate")
     const target = options.target
+    this.#assertNotHeld("refresh")
     return await this.#enqueueMutation(async () => {
       const installed = this.#installed as InstalledRevision
       const pinned = await store.pinRevision({
@@ -237,6 +269,7 @@ export class GitDbEngine {
       try {
         if (pinned.revision === installed.revision) {
           await pinned.release()
+          this.#invalidated = null
           return result({
             materialization: { kind: "unchanged", replayedMutations: 0 },
             revision: installed.revision,
@@ -263,8 +296,26 @@ export class GitDbEngine {
         await pinned.release().catch(() => undefined)
         throw error
       }
-      return result(this.#install(pinned, staged))
+      const installedState = this.#install(pinned, staged)
+      this.#invalidated = null
+      return result(installedState)
     })
+  }
+
+  /** Refuses any use of a handle a cross-database transaction invalidated (#30). */
+  #assertUsable(): void {
+    if (this.#invalidated !== null) {
+      throw this.#invalidated
+    }
+  }
+
+  /** Refuses a write or refresh while a cross-database transaction holds this handle (#30). */
+  #assertNotHeld(operation: string): void {
+    if (this.#groupHold !== null) {
+      throw new GitDbParticipantBusyError(
+        `this database (revision ${this.#installed?.revision ?? "(absent)"}) is held by a cross-database transaction; its ${operation} was refused rather than queued behind it (inside the transaction, use the participant transaction instead); nothing was executed`,
+      )
+    }
   }
 
   #revisionStore(): RevisionAwareStore {
@@ -389,6 +440,7 @@ export class GitDbEngine {
    * write runs as a single-statement transaction (see `transaction`).
    */
   async #executePinned(sql: string): Promise<SqlResult> {
+    this.#assertUsable()
     const statement = classifyPinnedSql(sql)
     if (statement.kind === "control") {
       return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
@@ -398,6 +450,7 @@ export class GitDbEngine {
       const rows = this.#indexes.lookup(normalized) ?? toRows(execOn(this.#db, normalized, sql))
       return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
     }
+    this.#assertNotHeld("write")
     if (!this.publishesExactBase) {
       throw this.#writeUnavailable()
     }
@@ -406,6 +459,8 @@ export class GitDbEngine {
 
   async transaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     if (this.#installed !== null) {
+      this.#assertUsable()
+      this.#assertNotHeld("transaction")
       return await this.#pinnedTransaction(work)
     }
     if (this.#stagesInIsolation) {
@@ -474,6 +529,200 @@ export class GitDbEngine {
         }
       }
     })
+  }
+
+  /**
+   * Cross-database transactions (#30), step 1: claims every engine for one
+   * group. The claim is taken synchronously for all of them at once (none
+   * may be held by another group, so overlapping groups never wait for each
+   * other and cannot deadlock), then waits until each engine's write queue
+   * has finished the work queued before the claim. From the claim on, new
+   * writes, transactions and refreshes on these handles are refused with
+   * `GitDbParticipantBusyError`; ordinary reads keep the installed state.
+   * `release()` must be called exactly once, whatever happens.
+   */
+  static async #claimGroup(engines: readonly GitDbEngine[]): Promise<GitDbEngineGroupClaim> {
+    if (new Set(engines).size !== engines.length) {
+      throw new ConfigError("a cross-database transaction claims each database once")
+    }
+    for (const engine of engines) {
+      engine.#assertUsable()
+      if (engine.#installed === null || !engine.publishesExactBase) {
+        throw new GitDbRevisionWriteUnavailableError(
+          "a cross-database transaction participant must be a revision-aware database with exact-base publication; nothing was claimed",
+        )
+      }
+      engine.#assertNotHeld("cross-database transaction")
+    }
+    const hold = {}
+    for (const engine of engines) {
+      engine.#groupHold = hold
+    }
+    let openQueues: () => void = () => undefined
+    const queuesReleased = new Promise<void>((resolve) => {
+      openQueues = resolve
+    })
+    const reached = engines.map(
+      (engine) =>
+        new Promise<void>((resolve) => {
+          void engine.#enqueueMutation(async () => {
+            resolve()
+            await queuesReleased
+          })
+        }),
+    )
+    await Promise.all(reached)
+    const participants = engines.map((engine) => engine.#participant())
+    let released = false
+    return {
+      invalidate: (error) => {
+        for (const engine of engines) {
+          engine.#invalidated = error
+        }
+      },
+      participants,
+      promote: async (published) => {
+        if (published.length !== participants.length) {
+          throw new GitDbStorageError(
+            `the group publication acknowledged ${published.length} revisions for ${participants.length} participants`,
+          )
+        }
+        // Every participant is checked before any confirmation or install.
+        participants.forEach((participant, index) => {
+          participant.verify(published[index] as GitDbPinnedRevision)
+        })
+        await Promise.all(
+          published.map(
+            async (revision) =>
+              await revision
+                .confirm()
+                .catch(async () => await revision.release().catch(() => undefined)),
+          ),
+        )
+        participants.forEach((participant, index) => {
+          participant.verify(published[index] as GitDbPinnedRevision)
+        })
+        // One synchronous step: no query observes some participants promoted
+        // and others not.
+        participants.forEach((participant, index) => {
+          participant.install(published[index] as GitDbPinnedRevision)
+        })
+      },
+      release: async () => {
+        if (released) return
+        released = true
+        try {
+          await Promise.all(participants.map(async (participant) => await participant.dispose()))
+        } finally {
+          for (const engine of engines) {
+            if (engine.#groupHold === hold) engine.#groupHold = null
+          }
+          openQueues()
+        }
+      },
+    }
+  }
+
+  /**
+   * One claimed engine's part in a cross-database transaction (#30): a
+   * pinned transaction on exactly the installed revision (its reads see its
+   * own staged writes, ordinary queries keep the installed state), prepared
+   * as a group candidate that its store refuses to publish individually, and
+   * installed only by the group's `promote`. Runs inside the claim, never
+   * through the write queue.
+   */
+  #participant(): GitDbEngineParticipant {
+    const installed = this.#installed as InstalledRevision
+    const installedManifest = this.#manifest
+    const transaction = new PinnedTransaction({
+      committed: () => this.#db,
+      refuseWrite: null,
+      stage: async () =>
+        stageDatabase(await this.#writeBasis(), refuseQualifiedSql("staging the write basis")),
+    })
+    let finished: {
+      readonly staged: AlaSqlDatabase | null
+      readonly writes: readonly string[]
+    } | null = null
+    let prepared: PreparedWrites | null = null
+    let disposed = false
+    return {
+      base: installed.revision,
+      dispose: async () => {
+        if (disposed) return
+        disposed = true
+        const staged = transaction.abandon()
+        if (prepared !== null) {
+          await prepared.candidate.discard().catch(() => undefined)
+        }
+        if (staged !== null && this.#db !== staged) {
+          disposeDatabase(staged)
+        }
+      },
+      finish: () => {
+        finished = transaction.finish()
+        return finished.staged === null ? 0 : finished.writes.length
+      },
+      install: (published) => {
+        this.#install(published, (prepared as PreparedWrites).staged)
+      },
+      prepare: async (transactionId) => {
+        if (finished === null) {
+          throw new GitDbStorageError("a participant is prepared only after its work finished")
+        }
+        if (finished.staged === null || finished.writes.length === 0) {
+          return null
+        }
+        const { manifest, mutations } = nextBatch(installedManifest, finished.writes)
+        prepared = await prepareWrites({
+          installed,
+          installedManifest,
+          manifest,
+          mutations,
+          snapshotDue:
+            this.#publishesVisibleSnapshots &&
+            shouldPersistVisibleSnapshot(this.#snapshotPolicy, manifest.sequence),
+          state: finished.staged,
+          transaction: { id: transactionId },
+        })
+        return {
+          candidate: prepared.candidate,
+          manifest,
+          sequence: manifest.sequence,
+          snapshot: prepared.staged.materialization.checkpoint !== undefined,
+          writes: finished.writes.length,
+        }
+      },
+      transaction,
+      verify: (published) => {
+        const candidate = prepared?.candidate
+        const refuse = (reason: string) =>
+          new GitDbStorageError(
+            `the acknowledged revision of a participant built on ${installed.revision ?? "(absent)"} cannot be installed: ${reason}`,
+          )
+        if (candidate === undefined) {
+          throw refuse("it has no prepared candidate")
+        }
+        if (this.#installed !== installed) {
+          throw refuse("the handle installed another revision meanwhile")
+        }
+        if (published.revision !== candidate.revision) {
+          throw refuse(
+            `the group publication acknowledged ${published.revision ?? "(absent)"}, not the candidate ${candidate.revision}`,
+          )
+        }
+        const manifest = published.manifest
+        const expected = (prepared as PreparedWrites).staged.manifest
+        if (
+          manifest === null ||
+          manifest.sequence !== expected.sequence ||
+          manifest.logSegments.length !== expected.logSegments.length ||
+          manifest.logSegments.some((segment, index) => segment !== expected.logSegments[index])
+        ) {
+          throw refuse("its manifest differs from the staged manifest")
+        }
+      },
+    }
   }
 
   /**
@@ -748,6 +997,63 @@ export class GitDbEngine {
   #rebuildIndexes(snapshot?: VisibleDatabaseSnapshot): void {
     this.#indexes.rebuild(snapshot ?? snapshotFromDatabase(this.#db, this.#manifest.sequence))
   }
+}
+
+/** A participant candidate prepared for a group publication (#30). */
+export type GitDbPreparedParticipant = {
+  /** The checked candidate; its store refuses to `publish()` it individually. */
+  readonly candidate: GitDbStagedRevision
+  readonly manifest: GitDbManifest
+  readonly sequence: number
+  /** Whether the candidate carries its due visible snapshot. */
+  readonly snapshot: boolean
+  readonly writes: number
+}
+
+/** @internal One claimed engine of a cross-database transaction; see `GitDbEngine.#participant`. */
+export type GitDbEngineParticipant = {
+  /** The installed revision the participant is staged on. */
+  readonly base: string | null
+  readonly transaction: PinnedTransaction
+  /** Ends the participant's work (throws the failure that poisoned it); returns its write count. */
+  finish(): number
+  /** Stages and checks the candidate of a participant with writes; `null` without writes. */
+  prepare(transactionId: string): Promise<GitDbPreparedParticipant | null>
+  /** Throws unless `published` can be installed as this participant's candidate. */
+  verify(published: GitDbPinnedRevision): void
+  install(published: GitDbPinnedRevision): void
+  /** Discards the candidate and any staged state that was not installed. Idempotent. */
+  dispose(): Promise<void>
+}
+
+/** @internal A claim of several engines by one cross-database transaction. */
+export type GitDbEngineGroupClaim = {
+  /** In the order the engines were claimed. */
+  readonly participants: readonly GitDbEngineParticipant[]
+  /**
+   * Installs every participant's acknowledged revision (same order) in one
+   * synchronous step after checking all of them, or throws having installed
+   * none.
+   */
+  promote(published: readonly GitDbPinnedRevision[]): Promise<void>
+  /** Invalidates every claimed handle as a group. */
+  invalidate(error: GitDbHandleInvalidatedError): void
+  /** Disposes of every participant and releases the claim; idempotent. */
+  release(): Promise<void>
+}
+
+/** @internal Module access for cross-database transactions; not exported from the package. */
+export type GitDbEngineGroupAccess = {
+  claim(engines: readonly GitDbEngine[]): Promise<GitDbEngineGroupClaim>
+  store(engine: GitDbEngine): GitDbStore
+}
+
+/** @internal See `GitDbEngineGroupAccess`. */
+export function engineGroupAccess(): GitDbEngineGroupAccess {
+  if (groupAccess === undefined) {
+    throw new GitDbStorageError("engine group access is not initialized")
+  }
+  return groupAccess
 }
 
 /** The journal mutations and manifest that append `sqlStatements` to `manifest`. */

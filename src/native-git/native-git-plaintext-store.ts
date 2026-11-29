@@ -22,6 +22,7 @@ import {
   readGitHubVisibleSnapshot,
 } from "../github/github-visible-snapshot.js"
 import { GitDbEngine } from "../sql/engine.js"
+import { type GitDbGroupParticipantStore, GROUP_PARTICIPANT } from "../storage/group-participant.js"
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
@@ -558,6 +559,53 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   /** The full remote ref this store reads and publishes, such as `refs/heads/main`. */
   get ref(): string {
     return this.#databaseRef.ref
+  }
+
+  /**
+   * Cross-database transactions (#30): this store's identity as a possible
+   * participant (see `GitDbGroupParticipantStore`). Module-internal.
+   */
+  [GROUP_PARTICIPANT](): GitDbGroupParticipantStore {
+    return {
+      assertReady: async () => await this.#assertGroupReady(),
+      cache: this.#cacheDir,
+      prefix: this.#prefix,
+      publication: this.#mode,
+      ref: this.#databaseRef.ref,
+      repository: this.#remoteKey,
+    }
+  }
+
+  /**
+   * A group participant must not have unpublished or unresolved local-first
+   * work, nor an unresolved remote-authoritative publication attempt, on its
+   * authority. Durable local state only; no network operation.
+   */
+  async #assertGroupReady(): Promise<void> {
+    this.#requireAuthoritative("a cross-database transaction")
+    await this.#ensureCache()
+    // One subprocess in the common case: no local-first state and no
+    // pending attempt for this authority at all.
+    const listed = (
+      await this.#git([
+        "for-each-ref",
+        "--format=%(refname)",
+        this.#syncRefs.local,
+        this.#syncRefs.inFlight,
+        this.#recovery.refs.pending,
+      ])
+    ).stdout
+      .toString("utf8")
+      .trim()
+    if (listed === "") return
+    await this.#assertNoUnpublishedLocalFirstWork()
+    const pending = await this.#recovery.readPending()
+    if (pending !== null) {
+      throw pendingError(
+        pending,
+        "a cross-database transaction cannot stage a participant with an unresolved attempt; nothing was staged or published",
+      )
+    }
   }
 
   /**
@@ -1239,6 +1287,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     candidate: GitDbRevisionCandidate,
   ): Promise<GitDbStagedRevision> {
     this.#assertNextBatch(base, candidate)
+    const transaction = candidate.transaction
+    if (transaction !== undefined) {
+      if (typeof transaction.id !== "string" || !/^[0-9a-f]{32}$/.test(transaction.id)) {
+        throw new GitDbStorageError(
+          `native Git cannot stage a cross-database participant on ${this.#branch}: its transaction id must be 32 lowercase hexadecimal characters; nothing was staged or published`,
+        )
+      }
+      // Readiness (no pending attempt, no unpublished local-first work) was
+      // checked when the participant was claimed (`#assertGroupReady`); the
+      // candidate cannot be published individually, and the group
+      // publication (#31) must check it again under the publication lock.
+    }
     // A pending publication of this authority is refused by the create-only
     // durable record in `publish()`, under the same-cache publication lock, so
     // a writer waiting behind a live publication still gets its typed outcome.
@@ -1257,7 +1317,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       base: base.revision,
       entries,
       env: this.#commitEnv,
-      message: `${summary}\n\nGitDB-Attempt: ${attemptId}`,
+      message: `${summary}\n\nGitDB-Attempt: ${attemptId}${transaction === undefined ? "" : `\nGitDB-Transaction: ${transaction.id}`}`,
       ...(candidate.visibleSnapshot === undefined
         ? {}
         : { removals: await this.#staleSnapshotPaths(base.tree, entries) }),
@@ -1308,6 +1368,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         if (attempted) {
           throw new GitDbStorageError(
             `native Git candidate ${commit} of ${this.#branch} was already offered for publication; it is never retried`,
+          )
+        }
+        if (transaction !== undefined) {
+          // A participant of a cross-database transaction is published only
+          // by its group publication, never on its own.
+          throw new GitDbRevisionWriteUnavailableError(
+            `native Git candidate ${commit} of ${this.#branch} is a participant of cross-database transaction ${transaction.id} and is published only together with its group, never individually; nothing was published`,
           )
         }
         attempted = true
