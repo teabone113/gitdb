@@ -159,7 +159,6 @@ export type {
 const DEFAULT_PREFIX = "gitdb/v1"
 /** A page file name the visible snapshot layout writes (`visibleTablePages`). */
 const CANONICAL_PAGE_NAME = /^\d{6,}\.json$/
-const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
 const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
 /** Attempts to record a confirmed revision while other handles on the cache record theirs. */
@@ -408,7 +407,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       gitBinary: this.#gitBinary,
       refs: nativeGitRecoveryRefs(this.#revisionRefs.root, this.#databaseRef),
       target: {
-        branch: this.#databaseRef.branch,
+        branch: this.#databaseRef.label,
         prefix: this.#prefix,
         ref: this.#databaseRef.ref,
         remoteKey: this.#remoteKey,
@@ -2308,7 +2307,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     // A broken local committed ref is reported before any fetch, which Git may
     // refuse in a repository with a broken ref.
     const local = this.#modeChecked ? null : await this.#readLocalStateRef(this.#localRef())
-    const upstream = await this.#fetch()
+    const upstream = await this.#fetchSyncTip()
     if (this.#modeChecked) {
       return upstream
     }
@@ -2541,22 +2540,104 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * Fetches the remote branch into `destination` (by default the upstream ref,
-   * as in Phase 1 sync reads) and returns the fetched commit, or `null` when
-   * the remote has no such branch.
+   * Fetches the database ref into `destination`, a ref private to the caller,
+   * and returns the fetched commit (`resolve` reads it back), or `null` when
+   * the remote has no such ref. The destination must never be a ref another
+   * fetch can write: the commit is read from it after the fetch returns.
    */
-  async #fetch(destination: string = this.#upstreamRef()): Promise<string | null> {
+  async #fetch(
+    destination: string,
+    resolve: (ref: string) => Promise<string | null> = async (ref) => await this.#resolveRef(ref),
+  ): Promise<string | null> {
     if (this.#fetches === null) {
       await this.#fetchRef(destination)
-      return await this.#resolveRef(destination)
+      return await resolve(destination)
     }
-    return await this.#fetchWithDiagnostics(this.#fetches, destination)
+    return await this.#fetchWithDiagnostics(this.#fetches, destination, resolve)
+  }
+
+  /**
+   * The `sync` read fetch. The remote revision is fetched into a pin private
+   * to this call (`refs/gitdb/local/<remote key>/fetch/<time>-<nonce>/...`)
+   * and read from that pin, so a concurrent fetch through the same cache, of
+   * this or another remote, can never change which revision this open
+   * verified. The remote-scoped tracking ref (`#trackingRef`) is then moved
+   * to it and the pin deleted in one ref transaction; the tracking ref is
+   * bookkeeping only (`readRevisions`, `previousCommit` diagnostics, keeping
+   * objects reachable) and a failure to update it never fails the read. The
+   * same listing that reads the pin back removes pins older than a day left
+   * by interrupted processes, so the warm path stays one fetch plus two local
+   * Git processes.
+   */
+  async #fetchSyncTip(): Promise<string | null> {
+    const namespace = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/fetch/`
+    const now = Date.now()
+    const pin = `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+    const stale: string[] = []
+    // The object the pin holds while it exists; `null` once it is deleted (or was never written).
+    const pin$ = { held: null as string | null }
+    const resolve = async (ref: string): Promise<string | null> => {
+      const listed = await runGitAllowFailure(
+        [
+          "--git-dir",
+          this.#cacheDir,
+          "for-each-ref",
+          "--format=%(objectname) %(objecttype) %(refname)",
+          namespace,
+        ],
+        { gitBinary: this.#gitBinary },
+      )
+      let own: { readonly oid: string; readonly type: string } | null = null
+      for (const line of listed.exitCode === 0 ? listed.stdout.toString("utf8").split("\n") : []) {
+        const [oid, type, name] = line.split(" ")
+        if (oid === undefined || type === undefined || name === undefined) {
+          continue
+        }
+        if (name === ref) {
+          own = { oid, type }
+        } else if (now - Number.parseInt(name.slice(namespace.length), 10) > STAGING_REF_STALE_MS) {
+          stale.push(`delete ${name} ${oid}`)
+        }
+      }
+      pin$.held = own?.oid ?? null
+      // Anything but a plain commit (a fetched annotated tag) is peeled and verified by Git.
+      return own === null ? null : own.type === "commit" ? own.oid : await this.#resolveRef(ref)
+    }
+    const tracking = this.#trackingRef()
+    const git = this.#gitRunner()
+    try {
+      const commit = await this.#fetch(pin, resolve)
+      const held = pin$.held
+      const own =
+        commit === null || held === null
+          ? [`delete ${tracking}`]
+          : [`update ${tracking} ${commit}`, `delete ${pin} ${held}`]
+      const recorded = await updateRefsAtomically(git, [...own, ...stale])
+      // On failure, a stale pin may have been removed concurrently: record this fetch on its own.
+      if (
+        recorded.exitCode === 0 ||
+        (stale.length > 0 && (await updateRefsAtomically(git, own)).exitCode === 0)
+      ) {
+        if (held !== null && commit !== null) {
+          pin$.held = null
+        }
+      }
+      return commit
+    } finally {
+      if (pin$.held !== null) {
+        await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", pin], {
+          gitBinary: this.#gitBinary,
+        }).catch(() => undefined)
+      }
+    }
   }
 
   async #fetchWithDiagnostics(
     fetches: NativeGitFetchEvidence[],
     destination: string,
+    resolve: (ref: string) => Promise<string | null>,
   ): Promise<string | null> {
+    // The last revision this cache recorded for this remote and database ref.
     const previousCommit = await this.#resolveRef(this.#upstreamRef())
     const cachedObjectsBefore = await this.#countCachedObjects()
     const traceDir = await mkdtemp(join(tmpdir(), "gitdb-native-fetch-"))
@@ -2565,7 +2646,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // Git copies the pack exactly as received from the transport into this file.
       await this.#fetchRef(destination, { GIT_TRACE_PACKFILE: packTrace })
       const received = await receivedPackStats(packTrace)
-      const commit = await this.#resolveRef(destination)
+      const commit = await resolve(destination)
       fetches.push({
         cachedObjectsAfter: await this.#countCachedObjects(),
         cachedObjectsBefore,
@@ -2682,15 +2763,21 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * Where `sync` publication records the fetched remote revision. A branch
-   * keeps the Phase 1 ref `refs/gitdb/remotes/<branch>`; a custom database ref
-   * keeps it under its remote's local root (`.../ref/<ref key>/tracking`), so
-   * it can collide neither with a branch nor with another remote.
+   * Where `sync` publication records the last remote revision it fetched or
+   * published, scoped to the remote identity like every other cache record:
+   * `refs/gitdb/local/<remote key>/tracking/<branch>` for a branch and
+   * `refs/gitdb/local/<remote key>/ref/<ref key>/tracking` for a custom ref.
+   *
+   * It is bookkeeping, never the authority for a read (see `#fetchSyncTip`).
+   * Through Phase 3 a branch used the unscoped `refs/gitdb/remotes/<branch>`,
+   * shared by every remote using the cache; that legacy ref cannot say which
+   * remote it came from, so it is neither read nor written any more. It is
+   * left in place (its objects stay reachable and serve as fetch negotiation
+   * bases, so the first open of a legacy cache verifies by its ordinary fetch
+   * and transfers nothing it already holds).
    */
   #trackingRef(): string {
-    return this.#databaseRef.branch === null
-      ? this.#databaseRef.slot(`${LOCAL_REF_NAMESPACE}/${this.#remoteKey}`, "tracking")
-      : `${TRACKING_REF_NAMESPACE}/${this.#databaseRef.branch}`
+    return this.#databaseRef.slot(`${LOCAL_REF_NAMESPACE}/${this.#remoteKey}`, "tracking")
   }
 
   #pushTarget(): { readonly label: string; readonly ref: string } {

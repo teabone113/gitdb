@@ -13,7 +13,7 @@ import type { SnapshotPolicy } from "../src/sql/engine.js"
 import { parsePlaintextMutation } from "../src/storage/plaintext-codec.js"
 import type { GitDbStore } from "../src/storage/store.js"
 import type { PersistedMutation, SegmentId } from "../src/types.js"
-import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { BareGitHubRemote, hermeticGitEnvironment, syncTrackingRef } from "./native-git-fixtures.js"
 
 const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
 
@@ -380,12 +380,13 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     )
     await chmod(binary, 0o755)
     const native = nativeStore(remote, cache, { gitBinary: binary })
+    const tracking = syncTrackingRef(native)
     const manifest = await native.readManifest()
     await writeFile(
       hook,
       [
         `'${realGit}' --git-dir '${remote.gitDir}' update-ref refs/heads/${remote.branch} ${advanced}`,
-        `'${realGit}' --git-dir '${cache}' fetch --quiet --no-tags '${remote.url}' +refs/heads/${remote.branch}:refs/gitdb/remotes/${remote.branch}`,
+        `'${realGit}' --git-dir '${cache}' fetch --quiet --no-tags '${remote.url}' +refs/heads/${remote.branch}:${tracking}`,
         "",
       ].join("\n"),
     )
@@ -396,8 +397,8 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     // Then: the advance really happened in both the remote and the shared cache.
     await expect(readFile(hook)).rejects.toThrow(/ENOENT/)
     expect(await remote.head()).toBe(advanced)
-    const tracking = await runGit(["--git-dir", cache, "rev-parse", "refs/gitdb/remotes/main"])
-    expect(tracking.stdout.toString("utf8").trim()).toBe(advanced)
+    const tracked = await runGit(["--git-dir", cache, "rev-parse", tracking])
+    expect(tracked.stdout.toString("utf8").trim()).toBe(advanced)
     // Then: replay returned exactly the pinned revision, not the advanced one.
     expect(mutations).toEqual(await phase1Mutations(cache, pinned, segments))
     expect(mutations).not.toEqual(await phase1Mutations(cache, advanced, segments))

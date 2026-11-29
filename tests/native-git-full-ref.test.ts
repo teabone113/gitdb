@@ -1,4 +1,4 @@
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises"
+import { access, chmod, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
@@ -14,6 +14,8 @@ import {
   type NativeGitPlaintextStoreConfig,
   NativeGitProviderRefusedError,
   NativeGitPublicationRejectedError,
+  type NativeGitPublicationTarget,
+  type NativeGitSyncTarget,
   validateDatabaseRef,
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
@@ -148,6 +150,79 @@ describe("database ref validation", () => {
     expect(
       () => new NativeGitPlaintextStore({ ...base, branch: "main", ref: "refs/gitdb-data/main" }),
     ).toThrow(ConfigError)
+  })
+
+  it("accepts ref: refs/heads/<branch> exactly when branch: <branch> is accepted", () => {
+    const base = { cacheDir: "/tmp/unused-cache.git", remote: "/tmp/unused-remote.git" }
+    const BRANCHES = [
+      // Accepted by the Phase 1-3 branch rules, including option-like inner components.
+      "main",
+      "team/-task",
+      "x/-y/z",
+      "feature/a.b",
+      "HEAD",
+      "x/HEAD",
+      "release@2",
+      // Refused by the Phase 1-3 branch rules.
+      "",
+      "-main",
+      "a..b",
+      "a.lock",
+      ".x",
+      "x/.y",
+      "x/",
+      "/x",
+      "x//y",
+      "a.",
+      "a@{1}",
+      "@",
+      "a b",
+      "a~1",
+      "a:b",
+    ]
+    const accepts = (config: Partial<NativeGitPlaintextStoreConfig>) => {
+      try {
+        return new NativeGitPlaintextStore({ ...base, ...config, publication: "localFirst" })
+      } catch (error: unknown) {
+        expect(error, JSON.stringify(config)).toBeInstanceOf(ConfigError)
+        return null
+      }
+    }
+    for (const branch of BRANCHES) {
+      const byBranch = accepts({ branch })
+      const byRef = accepts({ ref: `refs/heads/${branch}` })
+      expect(byRef === null, `refs/heads/${branch}`).toBe(byBranch === null)
+      if (byBranch !== null && byRef !== null) {
+        expect(byRef.localCommittedRef, branch).toBe(byBranch.localCommittedRef)
+        expect(byRef.ref).toBe(`refs/heads/${branch}`)
+        expect(() => validateDatabaseRef(`refs/heads/${branch}`)).not.toThrow()
+      }
+    }
+    expect(accepts({ branch: "team/-task", ref: "refs/heads/team/-task" })).not.toBeNull()
+    // Option-like components stay refused outside refs/heads/.
+    expect(accepts({ ref: "refs/team/-task" })).toBeNull()
+    expect(accepts({ ref: "refs/gitdb-data/-x/y" })).toBeNull()
+  })
+
+  it("keeps the public branch fields of sync and publication targets a string", () => {
+    // Type-level: Phase 3 client code written against the branch surfaces still compiles.
+    const phase3SyncClient = (target: NativeGitSyncTarget): string =>
+      `${target.branch.toUpperCase()} ${target.remoteRef}`
+    const phase3PublicationClient = (target: NativeGitPublicationTarget): string =>
+      `${target.branch.length} ${target.ref}`
+    const branch: NativeGitSyncTarget["branch"] = "main"
+    const published: NativeGitPublicationTarget["branch"] = "main"
+    expect(phase3SyncClient({ branch, remoteKey: "k", remoteRef: "refs/heads/main" })).toBe(
+      "MAIN refs/heads/main",
+    )
+    expect(
+      phase3PublicationClient({
+        branch: published,
+        prefix: "gitdb/v1",
+        ref: "refs/heads/main",
+        remoteKey: "k",
+      }),
+    ).toBe("4 refs/heads/main")
   })
 
   it("gives custom refs bookkeeping disjoint from every branch, nested name and case variant", () => {
@@ -393,6 +468,319 @@ describe("custom database refs on a real bare remote", { timeout: 300_000 }, () 
     expect((await legacy({ ref: "refs/heads/main" }).flush()).status).toBe("confirmed")
     expect(await rows(legacy({ branch: "main" }))).toHaveLength(2)
     expect(await remote.refAt("refs/gitdb-data/other")).toBeNull()
+  })
+
+  describe("sync and recovery records keep a string branch label", () => {
+    /** A Git wrapper whose pushes fail with an unknown outcome before reaching the remote. */
+    async function unreachablePushGit(): Promise<string> {
+      const root = await scratch("push-down")
+      const real = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+      const binary = join(root, "git")
+      await writeFile(
+        binary,
+        [
+          "#!/bin/sh",
+          'case " $* " in',
+          `  *" push "*) echo "fatal: the remote end hung up unexpectedly" >&2; exit 128 ;;`,
+          "esac",
+          `exec '${real}' "$@"`,
+          "",
+        ].join("\n"),
+      )
+      await chmod(binary, 0o755)
+      return binary
+    }
+
+    it.each([
+      { config: { branch: "main" }, label: "main", ref: "refs/heads/main" },
+      {
+        config: { ref: "refs/gitdb-data/projects/p-27" },
+        label: "refs/gitdb-data/projects/p-27",
+        ref: "refs/gitdb-data/projects/p-27",
+      },
+    ])("local-first attempt and error records name $label", async ({ config, label, ref }) => {
+      const remote = await BareGitHubRemote.createEmpty()
+      cleanup.push(() => remote.dispose())
+      const cache = await cacheDir()
+      const store = (extra: Partial<NativeGitPlaintextStoreConfig> = {}) =>
+        new NativeGitPlaintextStore({
+          bootstrap: "initialize",
+          cacheDir: cache,
+          publication: "localFirst",
+          remote: remote.url,
+          ...config,
+          ...extra,
+        })
+      const db = await GitDb.open({ store: store(), syncSchema: true, tables: [Task] })
+      await insert(db, "t1")
+      const flushed = await store({ gitBinary: await unreachablePushGit() }).flush()
+      expect(flushed.status).not.toBe("confirmed")
+      const status = await store().readSyncStatus()
+      const target: NativeGitSyncTarget = status.target
+      expect(target).toEqual({ branch: label, remoteKey: expect.any(String), remoteRef: ref })
+      expect(status.inFlight?.target).toEqual(target)
+      expect(status.lastError?.message).toEqual(expect.any(String))
+      // The equivalent full-ref handle of a branch reads the very same records.
+      if (ref.startsWith("refs/heads/")) {
+        const { branch: _branch, ...byRef } = { ...config, ref }
+        expect(await store(byRef).readSyncStatus()).toEqual(status)
+      }
+      // And a later flush publishes them to the database ref only.
+      expect((await store().flush()).status).toBe("confirmed")
+      expect(await remote.refAt(ref)).toBe((await store().readSyncStatus()).upstream)
+    })
+
+    it.each([
+      { config: { branch: "main" }, label: "main", ref: "refs/heads/main" },
+      {
+        config: { ref: "refs/gitdb-data/projects/p-27" },
+        label: "refs/gitdb-data/projects/p-27",
+        ref: "refs/gitdb-data/projects/p-27",
+      },
+    ])("remote-authoritative pending records name $label", async ({ config, label, ref }) => {
+      const remote = await emptyRemote()
+      const before = await remote.allRefs()
+      const cache = await cacheDir()
+      const store = (extra: Partial<NativeGitPlaintextStoreConfig> = {}) =>
+        new NativeGitPlaintextStore({
+          cacheDir: cache,
+          publication: "remoteAuthoritative",
+          remote: remote.url,
+          ...config,
+          ...extra,
+        })
+      await expect(
+        GitDb.open({
+          initialize: "ifMissing",
+          store: store({ gitBinary: await unreachablePushGit() }),
+        }),
+      ).rejects.toThrow()
+      const pending = await store().readPendingPublication()
+      const target: NativeGitPublicationTarget | undefined = pending?.target
+      expect(target).toEqual({
+        branch: label,
+        prefix: "gitdb/v1",
+        ref,
+        remoteKey: expect.any(String),
+      })
+      if (ref.startsWith("refs/heads/")) {
+        const { branch: _branch, ...byRef } = { ...config, ref }
+        expect(await store(byRef).readPendingPublication()).toEqual(pending)
+      }
+      // Restart-safe resolution reads the same record back; an absent ref proves nothing yet.
+      const resolved = await store().resolvePendingPublication({
+        attemptId: pending?.attemptId as string,
+      })
+      expect(resolved).toMatchObject({ attempt: { target }, status: "unknown" })
+      expect(await remote.allRefs()).toEqual(before)
+    })
+  })
+
+  /**
+   * Sync opens sharing one cache across remotes: each open must verify the
+   * tip of its own remote, whatever another remote's fetch through the same
+   * cache does meanwhile. Gated deterministically: A's Git wrapper completes
+   * A's fetch, then holds it before returning until B has opened.
+   */
+  describe("sync opens of different remotes on one cache", () => {
+    const HANDLES: readonly {
+      readonly config: Partial<NativeGitPlaintextStoreConfig>
+      readonly name: string
+      readonly ref: string | undefined
+    }[] = [
+      { config: {}, name: "branch", ref: undefined },
+      { config: { ref: "refs/heads/main" }, name: "equivalent full branch ref", ref: undefined },
+      {
+        config: { ref: "refs/gitdb-data/projects/p-27" },
+        name: "custom ref",
+        ref: "refs/gitdb-data/projects/p-27",
+      },
+    ]
+
+    async function seeded(ref: string | undefined, ids: readonly string[]) {
+      const remote = await remoteFor(ref)
+      const db = await GitDb.open({
+        store: new NativeGitPlaintextStore({
+          cacheDir: await cacheDir(),
+          remote: remote.url,
+          ...(ref === undefined ? {} : { ref }),
+        }),
+        syncSchema: true,
+        tables: [Task],
+      })
+      for (const id of ids) await insert(db, id, remote.url)
+      return { head: await remote.head(), remote, rows: await db.query(ROWS) }
+    }
+
+    /** A Git wrapper that, once armed, holds the next fetch after it completed. */
+    async function gatedGit() {
+      const root = await scratch("gate")
+      const real = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+      const armed = join(root, "armed")
+      const fetched = join(root, "fetched")
+      const release = join(root, "release")
+      const binary = join(root, "git")
+      await writeFile(
+        binary,
+        [
+          "#!/bin/sh",
+          'case " $* " in',
+          `  *" fetch "*) if [ -f '${armed}' ]; then rm '${armed}'; '${real}' "$@"; status=$?; : > '${fetched}'; while [ ! -f '${release}' ]; do sleep 0.02; done; exit $status; fi ;;`,
+          "esac",
+          `exec '${real}' "$@"`,
+          "",
+        ].join("\n"),
+      )
+      await chmod(binary, 0o755)
+      await writeFile(armed, "")
+      return {
+        binary,
+        fetched: async () => {
+          for (let tries = 0; ; tries += 1) {
+            if (
+              await access(fetched).then(
+                () => true,
+                () => false,
+              )
+            )
+              return
+            if (tries > 1500) throw new Error("the gated fetch never ran")
+            await new Promise((resolve) => setTimeout(resolve, 20))
+          }
+        },
+        release: async () => await writeFile(release, ""),
+      }
+    }
+
+    describe.each(HANDLES)("$name", ({ config, ref }) => {
+      const sync = (
+        remote: BareGitHubRemote,
+        cache: string,
+        extra: Partial<NativeGitPlaintextStoreConfig> = {},
+      ) =>
+        new NativeGitPlaintextStore({
+          cacheDir: cache,
+          remote: remote.url,
+          transferDiagnostics: true,
+          ...config,
+          ...extra,
+        })
+
+      it("verifies each open against its own remote while another remote's open lands mid-fetch", async () => {
+        const a = await seeded(ref, ["a1"])
+        const b = await seeded(ref, ["b1", "b2"])
+        expect(a.rows).not.toEqual(b.rows)
+        const cache = await cacheDir()
+        const gate = await gatedGit()
+
+        // A's open fetches, then is held; B opens to completion; then A finishes.
+        const storeA = sync(a.remote, cache, { gitBinary: gate.binary })
+        const openingA = GitDb.open({ store: storeA })
+        await gate.fetched()
+        const storeB = sync(b.remote, cache)
+        const dbB = await GitDb.open({ store: storeB })
+        expect(await dbB.query(ROWS)).toEqual(b.rows)
+        await gate.release()
+        const dbA = await openingA
+
+        // Each open read its own remote's rows, revision and diagnostics.
+        expect(await dbA.query(ROWS)).toEqual(a.rows)
+        expect(storeA.fetchEvidence()).toMatchObject([{ commit: a.head, previousCommit: null }])
+        expect(storeB.fetchEvidence()).toMatchObject([{ commit: b.head, previousCommit: null }])
+        expect((await storeA.readRevisions()).upstream).toBe(a.head)
+        expect((await storeB.readRevisions()).upstream).toBe(b.head)
+
+        // Publication from A builds on A's verified tip and touches only A.
+        await insert(dbA, "a2", a.remote.url)
+        const advanced = await a.remote.head()
+        expect(advanced).not.toBe(a.head)
+        const builtOnA = await runGitAllowFailure([
+          "--git-dir",
+          a.remote.gitDir,
+          "merge-base",
+          "--is-ancestor",
+          a.head,
+          advanced,
+        ])
+        expect(builtOnA.exitCode).toBe(0)
+        expect(await b.remote.head()).toBe(b.head)
+        expect(await a.remote.refAt(a.remote.ref)).toBe(advanced)
+
+        // Warm reopens: one fetch each, nothing transferred, previous revision of its own remote.
+        const warmA = sync(a.remote, cache)
+        const warmB = sync(b.remote, cache)
+        expect(await rows(warmA)).toEqual(await dbA.query(ROWS))
+        expect(await rows(warmB)).toEqual(b.rows)
+        expect(warmA.fetchEvidence()).toEqual([
+          expect.objectContaining({
+            commit: advanced,
+            previousCommit: advanced,
+            receivedObjects: 0,
+          }),
+        ])
+        expect(warmB.fetchEvidence()).toEqual([
+          expect.objectContaining({ commit: b.head, previousCommit: b.head, receivedObjects: 0 }),
+        ])
+        // No per-fetch pin outlives its open.
+        const pins = await runGit([
+          "--git-dir",
+          cache,
+          "for-each-ref",
+          "--format=%(refname)",
+          "refs/gitdb/local/",
+        ])
+        expect(pins.stdout.toString("utf8")).not.toMatch(/\/fetch\//)
+      })
+    })
+
+    it.each(
+      HANDLES.filter((handle) => handle.ref === undefined),
+    )("reopens a Phase 3 sync cache whose unscoped tracking ref another remote moved last ($name)", async ({
+      config,
+    }) => {
+      const a = await seeded(undefined, ["a1"])
+      const b = await seeded(undefined, ["b1", "b2"])
+      // Exactly what Phase 1-3 sync opens did: both remotes fetched into one unscoped ref, B last.
+      const cache = await cacheDir()
+      await runGit(["init", "--bare", "--quiet", cache])
+      for (const remote of [a.remote, b.remote]) {
+        await runGit([
+          "--git-dir",
+          cache,
+          "fetch",
+          "--no-tags",
+          "--no-write-fetch-head",
+          "--quiet",
+          "--",
+          remote.url,
+          "+refs/heads/main:refs/gitdb/remotes/main",
+        ])
+      }
+      const legacy = "refs/gitdb/remotes/main"
+      const store = (remote: BareGitHubRemote) =>
+        new NativeGitPlaintextStore({
+          cacheDir: cache,
+          remote: remote.url,
+          transferDiagnostics: true,
+          ...config,
+        })
+
+      // The legacy ref is not adopted: each open verifies by its normal fetch, reusing the objects.
+      const storeA = store(a.remote)
+      expect(await rows(storeA)).toEqual(a.rows)
+      expect(storeA.fetchEvidence()).toEqual([
+        expect.objectContaining({ commit: a.head, previousCommit: null, receivedObjects: 0 }),
+      ])
+      const storeB = store(b.remote)
+      expect(await rows(storeB)).toEqual(b.rows)
+      expect(storeB.fetchEvidence()).toEqual([
+        expect.objectContaining({ commit: b.head, previousCommit: null, receivedObjects: 0 }),
+      ])
+      // The legacy ref is left as it was, and both caches stay usable as before.
+      const kept = await runGit(["--git-dir", cache, "rev-parse", legacy])
+      expect(kept.stdout.toString("utf8").trim()).toBe(b.head)
+      expect(await rows(store(a.remote))).toEqual(a.rows)
+    })
   })
 
   describe("provider refusals are explicit and never redirected", () => {

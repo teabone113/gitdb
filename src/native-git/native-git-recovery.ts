@@ -72,11 +72,13 @@ const ADVANCE_ATTEMPTS = 20
 
 /**
  * The remote ref and database a recovery record belongs to. `remoteKey` is
- * credential-free. `branch` is the branch name when `ref` is
- * `refs/heads/<branch>`, and `null` for a custom database ref.
+ * credential-free. `ref` is the canonical full ref. `branch` is how the
+ * database ref is named: the branch name when `ref` is `refs/heads/<branch>`
+ * (unchanged from Phase 3), and the full ref itself for a custom database ref
+ * (#27), so it is always a string; compare `ref` to tell them apart.
  */
 export type NativeGitPublicationTarget = {
-  readonly branch: string | null
+  readonly branch: string
   readonly prefix: string
   readonly ref: string
   readonly remoteKey: string
@@ -253,7 +255,7 @@ export type NativeGitPublicationResolution =
 const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const ATTEMPT_ID = z.string().regex(/^[0-9a-f]{32}$/)
 const Target = {
-  branch: z.string().nullable(),
+  branch: z.string(),
   prefix: z.string(),
   ref: z.string(),
   remoteKey: z.string(),

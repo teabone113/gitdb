@@ -23,7 +23,13 @@ const DEFAULT_BRANCH = "main"
  * is one fixed-length component, nested custom refs (`refs/x/a` and
  * `refs/x/a/b`) or names differing only in case never form a ref
  * file/directory conflict in the cache, including on case-insensitive file
- * systems. Records of a custom ref carry `branch: null` and its full `ref`.
+ * systems.
+ *
+ * `label` is the stable string the public `branch` fields of sync and
+ * recovery targets carry (and their records persist): the branch name for a
+ * branch, unchanged from Phase 1-3, and the full ref for a custom ref. Those
+ * targets and records also carry the canonical full ref, which is what tells
+ * a branch from a custom ref (a branch named `refs/x/a` is `refs/heads/refs/x/a`).
  */
 export type NativeGitDatabaseRef = {
   /** The full remote ref, such as `refs/heads/main` or `refs/gitdb-data/runs/42`. */
@@ -119,17 +125,28 @@ export function resolveDatabaseRef(input: {
 }
 
 /**
- * Validates a full database ref: Git's `check-ref-format` rules for a full
- * ref name, at least `refs/<namespace>/<name>`, no option-like or pseudo-ref
- * component, and no reserved namespace (see `RESERVED_NAMESPACES`). A
- * `refs/heads/<branch>` ref is also held to the branch rules. Short names
- * (`main`) are refused as ambiguous: a database ref is always spelled in full.
+ * Validates a full database ref. A `refs/heads/<branch>` ref is held to
+ * exactly the rules of the `branch` option (`validateBranch`), and nothing
+ * else, so `ref: "refs/heads/<branch>"` is accepted precisely when
+ * `branch: "<branch>"` is. Any other ref needs Git's `check-ref-format` rules
+ * for a full ref name, at least `refs/<namespace>/<name>`, no option-like
+ * (`-`) or pseudo-ref component, and no reserved namespace (see
+ * `RESERVED_NAMESPACES`). Short names (`main`) are refused as ambiguous: a
+ * database ref is always spelled in full.
  */
 export function validateDatabaseRef(ref: string): string {
   const invalid = (reason: string) =>
     new ConfigError(`native Git ref ${JSON.stringify(ref)} is invalid: ${reason}`)
   if (typeof ref !== "string" || ref.length === 0) {
     throw invalid("it is empty")
+  }
+  if (ref.startsWith(BRANCH_NAMESPACE)) {
+    try {
+      validateBranch(ref.slice(BRANCH_NAMESPACE.length))
+    } catch (error: unknown) {
+      throw invalid(`as a branch, ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return ref
   }
   if (CONTROL_CHARACTERS.test(ref) || REF_FORBIDDEN.test(ref)) {
     throw invalid("it contains a character Git does not allow in ref names")
@@ -162,11 +179,8 @@ export function validateDatabaseRef(ref: string): string {
   }
   const namespace = (components[1] as string).toLowerCase()
   if (namespace === "heads") {
-    validateBranch(ref.slice(BRANCH_NAMESPACE.length))
-    if (components[1] !== "heads") {
-      throw invalid("it differs from refs/heads/ only in case")
-    }
-    return ref
+    // `refs/heads/` itself is handled above; this is a case variant of it.
+    throw invalid("it differs from refs/heads/ only in case")
   }
   if ((RESERVED_NAMESPACES as readonly string[]).includes(namespace)) {
     throw invalid(

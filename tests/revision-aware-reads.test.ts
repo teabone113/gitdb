@@ -19,7 +19,11 @@ import {
   type SnapshotPolicy,
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
-import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import {
+  type BareGitHubRemote,
+  hermeticGitEnvironment,
+  syncTrackingRef,
+} from "./native-git-fixtures.js"
 import { disconnect, gitControl } from "./support/git-control.js"
 import { PUBLICATION_MODES, PublicationModeLab } from "./support/publication-modes.js"
 
@@ -689,8 +693,8 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
     expect(onB.getRevision()?.revision).toBe(await b.head())
 
     // A Phase 1 sync store on the same cache neither reads nor moves the confirmed revision.
-    const tracking = `refs/gitdb/remotes/${a.branch}`
     const phase1 = lab.native({ cacheDir: cache, remote: a.url })
+    const tracking = syncTrackingRef(phase1)
     expect(
       (await (await GitDb.open({ store: phase1 })).query("SELECT id FROM people")).length,
     ).toBe(1)

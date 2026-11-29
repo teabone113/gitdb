@@ -68,9 +68,18 @@ client-side `stale info` rejections), `20261129T0112Z-fullref` and
 - **GitHub `--atomic` is not all-or-nothing against hidden-ref refusals**
   (probe 11, reproduced three times): a ref update in the same atomic push as
   a refused hidden ref is applied. GitDB refuses provider-managed namespaces
-  (`refs/pull/` and others) before any push, so a database ref never meets
-  this case; #31 must keep validating **every** participant client-side and
-  must never treat a mixed report as atomic.
+  (`refs/pull/` and others) before any push. That prevents **this observed
+  case** only; it does not show that every otherwise valid ref is published
+  atomically by GitHub (other refusals, such as protection rules, hooks or
+  rulesets, were not probed in an atomic push, and probe 11 shows that a
+  refusal of one ref does not stop the others). A later read-back can
+  diagnose a mixed outcome, but cannot undo a partial publication. Therefore
+  #31 must fail closed: it must not issue a multi-ref atomic push unless the
+  provider's atomic behavior is verified for the whole scope of refs it
+  writes, must validate **every** participant client-side, and must never
+  treat a mixed report as atomic. #27 implements none of this (one ref per
+  push), and the unsafe hidden-ref probe is not repeated: its evidence is in
+  the three runs above.
 - **Per-ref reports inside a failed atomic push are unreliable** (probe 12):
   GitHub reported a ref as updated that was not. `pushWithLease` already
   treats a nonzero exit as uncertain even with a positive per-ref status; #31
@@ -90,11 +99,43 @@ client-side `stale info` rejections), `20261129T0112Z-fullref` and
   kind, and the key is one fixed component, so no custom ref collides with a
   branch, nested custom refs never form a ref file/directory conflict, case
   variants never share a file on case-insensitive file systems, and every root
-  is already scoped by remote identity. Sync-mode tracking of a custom ref is
-  remote-scoped too (`refs/gitdb/local/<remote>/ref/<key>/tracking`).
-  Staging refs keep their shared per-kind namespace and stale cleanup.
-- Records of a custom ref carry `branch: null` and the full ref; schemas
-  accept both, and every record is checked against the full ref.
+  is already scoped by remote identity. Staging refs keep their shared per-kind
+  namespace and stale cleanup.
+- Sync-mode reads verify their own remote (#27 review): every `sync` open
+  fetches into a pin private to the call
+  (`refs/gitdb/local/<remote>/fetch/<time>-<nonce>/...`) and reads the
+  revision from that pin, so a concurrent fetch through the same cache (of
+  this or another remote) can never change what the open verified; the
+  resulting rows, the base of its next publication, and its
+  `fetchEvidence().commit` all come from that revision. The pin is deleted
+  in the same ref transaction that records the revision in the
+  remote-scoped tracking ref `refs/gitdb/local/<remote>/tracking/<branch>`
+  (custom ref: `.../ref/<key>/tracking`), which is bookkeeping only
+  (`readRevisions().upstream`, `previousCommit`, object reachability); a
+  failure to update it never fails the read. The same listing that reads the
+  pin back removes pins older than a day. Warm cost: still one fetch, plus
+  one more local Git process than before (`for-each-ref` and an
+  `update-ref --stdin` transaction instead of one `rev-parse`).
+- **Narrow sync-tracking migration.** Through Phase 3, sync mode of a branch
+  tracked `refs/gitdb/remotes/<branch>`, shared by every remote using the
+  cache, which could hand one remote's revision to another's open (reproduced
+  with a gated fetch on two remotes). That ref names no remote, so it is not
+  adopted: it is no longer read or written, and is left in place untouched.
+  The first sync open of a legacy cache verifies by its ordinary single
+  fetch, which reuses the cached objects (zero objects received), and reports
+  `previousCommit: null` in its fetch evidence (previously: whatever revision
+  any remote last fetched). Local-first refs, unpublished Phase 2 work and
+  Phase 3 pending/confirmed records were always remote-scoped and reopen
+  unchanged.
+- The public `branch` field of `NativeGitSyncTarget` and
+  `NativeGitPublicationTarget` stays `string`: the branch name for a branch
+  (unchanged from Phase 2/3) and the full ref for a custom ref. Records
+  persist that same label next to the canonical full ref (`remoteRef` /
+  `ref`), so branch records keep their Phase 2/3 shape exactly.
+- `ref: "refs/heads/<branch>"` is validated by exactly the `branch` rules (for
+  example `refs/heads/team/-task` is accepted like `branch: "team/-task"`);
+  option-like and pseudo-ref components are refused only for custom refs.
+- Every record is checked against the full ref.
 - Fetch (`+<ref>:<staging>`), leases, exact-base pushes, observation,
   initialization, recovery, synchronization and the in-process publication
   serialization key all use the full ref. Push reports are matched by exact
@@ -124,7 +165,14 @@ branch alias (`BareGitHubRemote.restBranch`), as a byte-format interchange
 check only.
 
 `native-git-full-ref.test.ts`: ref validation (cross-checked with `git
-check-ref-format`), branch/ref compatibility, disjoint bookkeeping names,
+check-ref-format`, and `refs/heads/<b>` against the `branch` rules for the
+same names), branch/ref compatibility, string `branch` labels of sync and
+recovery targets (type-level and through real attempt/pending records, read
+back by the equivalent full-ref handle), sync opens of two remotes on one
+cache with a deterministic gated fetch (branch, equivalent `refs/heads/main`
+and custom ref: rows, remote heads, publication base, fetch evidence and warm
+reopens), a Phase 3 sync cache whose unscoped tracking ref another remote
+moved last, disjoint bookkeeping names,
 offline local-first initialize/write/reopen and flush on both refs, one cache
 holding a branch, custom, nested, case-variant and per-remote databases at
 once, reopening a branch-configured cache with unpublished work through

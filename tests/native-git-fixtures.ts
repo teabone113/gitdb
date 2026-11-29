@@ -4,6 +4,19 @@ import { join } from "node:path"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 
 /**
+ * The cache ref where a `sync` store records the last remote revision it
+ * fetched or published: `refs/gitdb/local/<remote key>/tracking/<branch>`
+ * (`.../ref/<ref key>/tracking` for a custom ref), beside the store's other
+ * remote-scoped bookkeeping. Derived from the store's `localCommittedRef`.
+ */
+export function syncTrackingRef(store: { readonly localCommittedRef: string }): string {
+  const local = store.localCommittedRef
+  return local.endsWith("/heads")
+    ? `${local.slice(0, -"/heads".length)}/tracking`
+    : local.replace(/^(refs\/gitdb\/local\/[0-9a-f]+)\/heads\//, "$1/tracking/")
+}
+
+/**
  * Keeps native Git subprocesses hermetic: no user or system config, fixed identity.
  */
 export function hermeticGitEnvironment(): void {
@@ -88,9 +101,9 @@ export class BareGitHubRemote {
     return new BareGitHubRemote(root, gitDir, branch, options.ref)
   }
 
-  /** The branch name records carry for the database ref: `null` for a custom ref. */
-  get databaseBranch(): string | null {
-    return this.ref === `refs/heads/${this.branch}` ? this.branch : null
+  /** The `branch` label targets and records carry: the branch name, or the full custom ref. */
+  get databaseBranch(): string {
+    return this.ref === `refs/heads/${this.branch}` ? this.branch : this.ref
   }
 
   /** The commit a ref of this remote points at, or `null` when it is absent. */

@@ -215,17 +215,20 @@ new NativeGitPlaintextStore({
 })
 ```
 
-- `ref: "refs/heads/<branch>"` is exactly `branch: "<branch>"`: same cache
-  bookkeeping, records and on-disk identity, so existing caches (including
-  unpublished local-first work) reopen unchanged. `branch` and `ref` together
-  are allowed only when they name the same branch.
+- `ref: "refs/heads/<branch>"` is exactly `branch: "<branch>"`: it is accepted
+  by precisely the `branch` rules (so `ref: "refs/heads/team/-task"` is valid
+  because `branch: "team/-task"` is), with the same cache bookkeeping, records
+  and on-disk identity, so existing caches (including unpublished local-first
+  work) reopen unchanged. `branch` and `ref` together are allowed only when
+  they name the same branch.
 - Every publication mode (`sync`, `localFirst`, `remoteAuthoritative`) works on
   a custom ref. It is fetched and published under its own name with the same
   leases; it is never mapped to a branch and never falls back to one.
 - `validateDatabaseRef` (also applied by the constructor) accepts only valid,
   writable commit refs of the form `refs/<namespace>/<name>`. It refuses with
   `ConfigError`: short names (`main`), Git-invalid names (`git
-  check-ref-format`), option-like (`-x`) and pseudo-ref (`HEAD`) components,
+  check-ref-format`), outside `refs/heads/` option-like (`-x`) and pseudo-ref
+  (`HEAD`) components,
   `refs/tags/`, `refs/remotes/`, `refs/notes/`, `refs/replace/`, `refs/stash`
   and other Git-defined namespaces, GitDB's own `refs/gitdb/`, and
   provider-managed namespaces (`refs/pull/`, `refs/merge-requests/`,
@@ -241,8 +244,22 @@ new NativeGitPlaintextStore({
   `refs/gitdb/<area>/<remote key>/.../ref/<ref key>/<kind>`, where the ref key
   is a hash of the full ref, so custom refs, nested names (`refs/x/a` and
   `refs/x/a/b`), case variants and other remotes never collide with each other
-  or with any branch. Records of a custom ref carry `branch: null` and the full
-  ref (`NativeGitSyncTarget.remoteRef`, `NativeGitPublicationTarget.ref`).
+  or with any branch. `NativeGitSyncTarget.branch` and
+  `NativeGitPublicationTarget.branch` stay `string`: the branch name for a
+  branch (unchanged), and the full ref for a custom ref. The canonical full ref
+  is `NativeGitSyncTarget.remoteRef` / `NativeGitPublicationTarget.ref`; compare
+  it, not `branch`, to tell a branch from a custom ref.
+- `sync` reads are pinned per fetch: each open fetches the database ref into a
+  ref private to that call and reads the revision from it, so a concurrent
+  open of another remote through the same cache can never substitute its
+  revision. The last fetched or published revision is recorded, as
+  bookkeeping only, in the remote-scoped
+  `refs/gitdb/local/<remote key>/tracking/<branch>` (custom ref:
+  `.../ref/<ref key>/tracking`). Through Phase 3 a branch used the unscoped
+  `refs/gitdb/remotes/<branch>`, shared by every remote on the cache; it is no
+  longer read or written, and is left in place. The first `sync` open of such
+  a cache verifies by its ordinary single fetch, reusing the cached objects,
+  and its `fetchEvidence()` reports `previousCommit: null`.
 
 Each publication (batch, manifest, segment or visible snapshot) is one commit
 built on the exact ref commit this store last read or published, keeping every

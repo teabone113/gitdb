@@ -74,11 +74,14 @@ export function nativeGitSyncRefs(
 
 /**
  * Which remote ref the state belongs to. `remoteKey` is credential-free (see
- * `remoteIdentityKey`). `branch` is the branch name when `remoteRef` is
- * `refs/heads/<branch>`, and `null` for a custom database ref.
+ * `remoteIdentityKey`). `remoteRef` is the canonical full ref. `branch` is how
+ * the database ref is named: the branch name when `remoteRef` is
+ * `refs/heads/<branch>` (unchanged from Phase 2), and the full ref itself for
+ * a custom database ref (#27), so it is always a string; compare `remoteRef`
+ * to tell a branch from a custom ref.
  */
 export type NativeGitSyncTarget = {
-  readonly branch: string | null
+  readonly branch: string
   readonly remoteKey: string
   readonly remoteRef: string
 }
@@ -178,7 +181,7 @@ export class NativeGitSyncStateConflictError extends GitDbStorageError {
 
 const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const AttemptRecord = z.object({
-  branch: z.string().nullable(),
+  branch: z.string(),
   candidate: OID,
   expectedUpstream: OID.nullable(),
   kind: z.literal("gitdb.publicationAttempt"),
@@ -198,7 +201,7 @@ const ErrorRecord = z.object({
   // Optional, so records written before conflicts were recorded stay readable.
   conflict: ConflictRecord.optional(),
   conflictObservedAt: z.string().optional(),
-  branch: z.string().nullable(),
+  branch: z.string(),
   kind: z.literal("gitdb.syncError"),
   message: z.string(),
   recordedAt: z.string(),
@@ -254,7 +257,7 @@ export class NativeGitSyncState {
   }) {
     this.refs = nativeGitSyncRefs(input.remoteKey, input.databaseRef)
     this.target = {
-      branch: input.databaseRef.branch,
+      branch: input.databaseRef.label,
       remoteKey: input.remoteKey,
       remoteRef: input.databaseRef.ref,
     }
@@ -531,7 +534,9 @@ export class NativeGitSyncState {
         branch: this.target.branch,
         kind: "gitdb.syncError",
         remoteKey: this.target.remoteKey,
-        ...(this.target.branch === null ? { remoteRef: this.target.remoteRef } : {}),
+        ...(this.target.remoteRef === `refs/heads/${this.target.branch}`
+          ? {}
+          : { remoteRef: this.target.remoteRef }),
         version: 1,
       } satisfies z.infer<typeof ErrorRecord>,
       [],
@@ -589,20 +594,20 @@ export class NativeGitSyncState {
 
   #assertTarget(
     record: {
-      readonly branch: string | null
+      readonly branch: string
       readonly remoteKey: string
       readonly remoteRef?: string | undefined
     },
     id: string,
   ): void {
-    const remoteRef =
-      record.remoteRef ?? (record.branch === null ? undefined : `refs/heads/${record.branch}`)
+    // Phase 2 error records of a branch carry no `remoteRef`.
+    const remoteRef = record.remoteRef ?? `refs/heads/${record.branch}`
     if (
       record.branch !== this.target.branch ||
       record.remoteKey !== this.target.remoteKey ||
       remoteRef !== this.target.remoteRef
     ) {
-      throw corrupt(id, `it belongs to remote ${record.remoteKey} ref ${remoteRef ?? "(unknown)"}`)
+      throw corrupt(id, `it belongs to remote ${record.remoteKey} ref ${remoteRef}`)
     }
   }
 
