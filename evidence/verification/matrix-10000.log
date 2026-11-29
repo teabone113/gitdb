@@ -1,0 +1,9 @@
+seeding 10000 refs
+discovery 10000: median 61.9 ms
+  failed attempts 0 (0 ref opens)
+open N=10000 K=1: fresh 492 vs 450 ms, warm 494 vs 443 ms, cached 322 vs 325 ms
+  failed attempts 1 (1 ref opens)
+open N=10000 K=10: fresh 1021 vs 4437 ms, warm 1052 vs 4538 ms, cached 787 vs 3297 ms
+  failed attempts 5 (5 ref opens)
+open N=10000 K=100: fresh 6784 vs 45622 ms, warm 7091 vs 46633 ms, cached 5551 vs 32172 ms
+<repo>/evidence/verification/20261129T154330Z-local-bench.json

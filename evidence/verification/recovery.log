@@ -1,0 +1,15 @@
+evidence: <repo>/evidence/verification/20261129T134051Z-local-group-recovery.json
+| Refs | Path | Median / p95 (ms) | Fetches | Pushes | Network ops | Git processes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | healthy | 1094.5 / 1209.3 | 1 | 0 | 1 (max 1) | 41 |
+| 2 | publish | 2044.5 / 2150.5 | 0 | 1 | 1 (max 1) | 92 |
+| 2 | publishUnrecorded | 1604.1 / 1705.5 | 0 | 1 | 1 (max 1) | 80 |
+| 2 | unavailable | 641.2 / 761.5 | 1 | 0 | 1 (max 1) | 26 |
+| 5 | healthy | 1114.6 / 1136.7 | 1 | 0 | 1 (max 1) | 41 |
+| 5 | publish | 2753.2 / 2933.0 | 0 | 1 | 1 (max 1) | 179 |
+| 5 | publishUnrecorded | 2306.4 / 2417.5 | 0 | 1 | 1 (max 1) | 176 |
+| 5 | unavailable | 637.7 / 679.1 | 1 | 0 | 1 (max 1) | 26 |
+| 10 | healthy | 1167.6 / 1192.7 | 1 | 0 | 1 (max 1) | 41 |
+| 10 | publish | 4173.1 / 4331.1 | 0 | 1 | 1 (max 1) | 324 |
+| 10 | publishUnrecorded | 3753.4 / 3874.7 | 0 | 1 | 1 (max 1) | 336 |
+| 10 | unavailable | 635.7 / 647.2 | 1 | 0 | 1 (max 1) | 26 |

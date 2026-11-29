@@ -1,0 +1,2926 @@
+{
+  "command": "node --expose-gc scripts/multi-ref/bench-multi-ref.mjs --populations 10000 --selections 1,10,100 --samples 5 --warmup 1 --discovery-samples 21 --out evidence/verification",
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0",
+    "transport": "file:// local bare remote"
+  },
+  "gcExposed": true,
+  "results": {
+    "discovery": [
+      {
+        "advertisement": {
+          "bytes": 781180,
+          "refs": 11003
+        },
+        "first": {
+          "ms": 611.8941250000007,
+          "network": 1
+        },
+        "heapDeltaBytes": {
+          "max": 1857136,
+          "mean": 1827987.0476190476,
+          "median": 1823976,
+          "min": 1804944,
+          "n": 21,
+          "p95": 1851384
+        },
+        "ignored": 0,
+        "listed": 10000,
+        "msRaw": [
+          62.42095799999879,
+          63.55991699999868,
+          63.24449999999888,
+          59.02149999999892,
+          61.913916999999856,
+          57.26212499999929,
+          60.633749999999054,
+          63.82599999999911,
+          62.83745799999997,
+          61.97637500000019,
+          60.44054099999994,
+          61.75762500000019,
+          62.64079200000015,
+          58.45804099999987,
+          61.66070899999977,
+          62.43983300000036,
+          61.29358300000058,
+          59.37045799999942,
+          62.555749999999534,
+          58.54270799999904,
+          62.21412500000042
+        ],
+        "ms": {
+          "max": 63.82599999999911,
+          "mean": 61.336698333332954,
+          "median": 61.913916999999856,
+          "min": 57.26212499999929,
+          "n": 21,
+          "p95": 63.55991699999868
+        },
+        "network": {
+          "max": 1,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "n": 21,
+          "p95": 1
+        },
+        "peakRssRiseBytes": {
+          "max": 4767744,
+          "mean": 1841249.5238095238,
+          "median": 1753088,
+          "min": 1425408,
+          "n": 21,
+          "p95": 2179072
+        },
+        "outsidePrefix": 1,
+        "population": 10000,
+        "remoteRefs": 11003,
+        "rssBytes": {
+          "max": 149405696,
+          "mean": 129884550.09523809,
+          "median": 130711552,
+          "min": 106397696,
+          "n": 21,
+          "p95": 147587072
+        }
+      }
+    ],
+    "open": [
+      {
+        "count": 1,
+        "failedAttempts": [],
+        "population": 10000,
+        "samples": [
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 179093504,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": 30848,
+                "ms": 323.0423340000016,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 179011584,
+                "peakRssRiseBytes": 131072,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 16,
+                "heapDeltaBytes": 158936,
+                "hydratedUnselectedTips": 0,
+                "ms": 434.5334580000017,
+                "network": 1,
+                "pack": null,
+                "rssBytes": 179011584
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 179011584,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 17,
+                "heapDeltaBytes": -95280,
+                "ms": 426.53749999999854,
+                "network": 1,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 180797440,
+                "peakRssRiseBytes": 311296,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": 44960,
+                "ms": 321.38933299999917,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 180158464,
+                "peakRssRiseBytes": 983040,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 18,
+                "heapDeltaBytes": 181920,
+                "hydratedUnselectedTips": 0,
+                "ms": 482.2509170000012,
+                "network": 1,
+                "pack": {
+                  "bytes": 9585,
+                  "objects": 112
+                },
+                "rssBytes": 180240384
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 180355072,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 19,
+                "heapDeltaBytes": -61296,
+                "ms": 489.8167089999988,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          },
+          {
+            "batch": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181043200,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -153968,
+                "ms": 321.76920900000187,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 180830208,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 18,
+                "heapDeltaBytes": -11392,
+                "hydratedUnselectedTips": 0,
+                "ms": 491.51787499999773,
+                "network": 1,
+                "pack": {
+                  "bytes": 9585,
+                  "objects": 112
+                },
+                "rssBytes": 180830208
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 180879360,
+                "peakRssRiseBytes": 49152,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 19,
+                "heapDeltaBytes": 129720,
+                "ms": 493.60499999999956,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            },
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181534720,
+                "peakRssRiseBytes": 393216,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -2072,
+                "ms": 330.05474999999933,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181141504,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 16,
+                "heapDeltaBytes": 76600,
+                "hydratedUnselectedTips": 0,
+                "ms": 449.7454170000019,
+                "network": 1,
+                "pack": null,
+                "rssBytes": 181141504
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181157888,
+                "peakRssRiseBytes": 16384,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 17,
+                "heapDeltaBytes": -84344,
+                "ms": 443.3237909999989,
+                "network": 1,
+                "pack": null
+              }
+            }
+          },
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181846016,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -188856,
+                "ms": 325.4820839999993,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181649408,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 16,
+                "heapDeltaBytes": -128368,
+                "hydratedUnselectedTips": 0,
+                "ms": 465.8424589999995,
+                "network": 1,
+                "pack": null,
+                "rssBytes": 181665792
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 181747712,
+                "peakRssRiseBytes": 81920,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 17,
+                "heapDeltaBytes": 41408,
+                "ms": 444.07150000000183,
+                "network": 1,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 182337536,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -54208,
+                "ms": 438.19662499999686,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 182075392,
+                "peakRssRiseBytes": 229376,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 18,
+                "heapDeltaBytes": 114456,
+                "hydratedUnselectedTips": 0,
+                "ms": 487.77912500000093,
+                "network": 1,
+                "pack": {
+                  "bytes": 9585,
+                  "objects": 112
+                },
+                "rssBytes": 182075392
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 182091776,
+                "peakRssRiseBytes": 16384,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 19,
+                "heapDeltaBytes": -115968,
+                "ms": 481.338375000003,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          },
+          {
+            "batch": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 145899520,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -248424,
+                "ms": 432.395958000001,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 175783936,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 18,
+                "heapDeltaBytes": -58088,
+                "hydratedUnselectedTips": 0,
+                "ms": 611.4471250000024,
+                "network": 1,
+                "pack": {
+                  "bytes": 9585,
+                  "objects": 112
+                },
+                "rssBytes": 175521792
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 145997824,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 19,
+                "heapDeltaBytes": 83392,
+                "ms": 507.5474170000016,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            },
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 146046976,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -101720,
+                "ms": 312.7552080000023,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 145833984,
+                "peakRssRiseBytes": 114688,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 16,
+                "heapDeltaBytes": 10440,
+                "hydratedUnselectedTips": 0,
+                "ms": 457.97437499999796,
+                "network": 1,
+                "pack": null,
+                "rssBytes": 145850368
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 145850368,
+                "peakRssRiseBytes": 16384,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 17,
+                "heapDeltaBytes": -138688,
+                "ms": 444.6834579999995,
+                "network": 1,
+                "pack": null
+              }
+            }
+          },
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 146554880,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -286320,
+                "ms": 335.4763329999987,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 146145280,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 16,
+                "heapDeltaBytes": -182328,
+                "hydratedUnselectedTips": 0,
+                "ms": 423.4150410000002,
+                "network": 1,
+                "pack": null,
+                "rssBytes": 146161664
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 146407424,
+                "peakRssRiseBytes": 98304,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 17,
+                "heapDeltaBytes": -17696,
+                "ms": 440.0203329999931,
+                "network": 1,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 147996672,
+                "peakRssRiseBytes": 32768,
+                "revisionsMatched": 1,
+                "gitProcesses": 13,
+                "heapDeltaBytes": -153872,
+                "ms": 314.3232500000013,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 147816448,
+                "peakRssRiseBytes": 1409024,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 18,
+                "heapDeltaBytes": 29312,
+                "hydratedUnselectedTips": 0,
+                "ms": 502.6424580000021,
+                "network": 1,
+                "pack": {
+                  "bytes": 9585,
+                  "objects": 112
+                },
+                "rssBytes": 147718144
+              },
+              "warm": {
+                "confirmedSelected": 1,
+                "peakRssBytes": 147881984,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 1,
+                "cache": {
+                  "diskKiB": 108,
+                  "looseObjects": 0,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 19,
+                "heapDeltaBytes": -170104,
+                "ms": 500.30595800000447,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          }
+        ],
+        "fetchAdvertisement": {
+          "bytes": 71,
+          "refs": 1
+        },
+        "summary": {
+          "batch": {
+            "fresh": {
+              "gitProcesses": {
+                "max": 18,
+                "mean": 18,
+                "median": 18,
+                "min": 18,
+                "n": 5,
+                "p95": 18
+              },
+              "ms": {
+                "max": 611.4471250000024,
+                "mean": 515.1275000000009,
+                "median": 491.51787499999773,
+                "min": 482.2509170000012,
+                "n": 5,
+                "p95": 611.4471250000024
+              },
+              "msPerRef": {
+                "max": 611.4471250000024,
+                "mean": 515.1275000000009,
+                "median": 491.51787499999773,
+                "min": 482.2509170000012,
+                "n": 5,
+                "p95": 611.4471250000024
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 182075392,
+                "mean": 173332889.6,
+                "median": 180158464,
+                "min": 147816448,
+                "n": 5,
+                "p95": 182075392
+              },
+              "peakRssRiseBytes": {
+                "max": 1409024,
+                "mean": 530841.6,
+                "median": 229376,
+                "min": 0,
+                "n": 5,
+                "p95": 1409024
+              },
+              "confirmedSelected": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "revisionsMatched": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              }
+            },
+            "warm": {
+              "gitProcesses": {
+                "max": 19,
+                "mean": 19,
+                "median": 19,
+                "min": 19,
+                "n": 5,
+                "p95": 19
+              },
+              "ms": {
+                "max": 507.5474170000016,
+                "mean": 494.5226918000015,
+                "median": 493.60499999999956,
+                "min": 481.338375000003,
+                "n": 5,
+                "p95": 507.5474170000016
+              },
+              "msPerRef": {
+                "max": 507.5474170000016,
+                "mean": 494.5226918000015,
+                "median": 493.60499999999956,
+                "min": 481.338375000003,
+                "n": 5,
+                "p95": 507.5474170000016
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 182091776,
+                "mean": 167441203.2,
+                "median": 180355072,
+                "min": 145997824,
+                "n": 5,
+                "p95": 182091776
+              },
+              "peakRssRiseBytes": {
+                "max": 49152,
+                "mean": 19660.8,
+                "median": 16384,
+                "min": 0,
+                "n": 5,
+                "p95": 49152
+              },
+              "confirmedSelected": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "revisionsMatched": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              }
+            },
+            "cached": {
+              "gitProcesses": {
+                "max": 13,
+                "mean": 13,
+                "median": 13,
+                "min": 13,
+                "n": 5,
+                "p95": 13
+              },
+              "ms": {
+                "max": 438.19662499999686,
+                "mean": 365.61487500000004,
+                "median": 321.76920900000187,
+                "min": 314.3232500000013,
+                "n": 5,
+                "p95": 438.19662499999686
+              },
+              "msPerRef": {
+                "max": 438.19662499999686,
+                "mean": 365.61487500000004,
+                "median": 321.76920900000187,
+                "min": 314.3232500000013,
+                "n": 5,
+                "p95": 438.19662499999686
+              },
+              "network": {
+                "max": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 0
+              },
+              "peakRssBytes": {
+                "max": 182337536,
+                "mean": 167614873.6,
+                "median": 180797440,
+                "min": 145899520,
+                "n": 5,
+                "p95": 182337536
+              },
+              "peakRssRiseBytes": {
+                "max": 311296,
+                "mean": 68812.8,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 311296
+              },
+              "confirmedSelected": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "revisionsMatched": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              }
+            }
+          },
+          "sequential": {
+            "fresh": {
+              "gitProcesses": {
+                "max": 16,
+                "mean": 16,
+                "median": 16,
+                "min": 16,
+                "n": 5,
+                "p95": 16
+              },
+              "ms": {
+                "max": 465.8424589999995,
+                "mean": 446.30215000000027,
+                "median": 449.7454170000019,
+                "min": 423.4150410000002,
+                "n": 5,
+                "p95": 465.8424589999995
+              },
+              "msPerRef": {
+                "max": 465.8424589999995,
+                "mean": 446.30215000000027,
+                "median": 449.7454170000019,
+                "min": 423.4150410000002,
+                "n": 5,
+                "p95": 465.8424589999995
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 181649408,
+                "mean": 166756352,
+                "median": 179011584,
+                "min": 145833984,
+                "n": 5,
+                "p95": 181649408
+              },
+              "peakRssRiseBytes": {
+                "max": 131072,
+                "mean": 62259.2,
+                "median": 32768,
+                "min": 0,
+                "n": 5,
+                "p95": 131072
+              },
+              "confirmedSelected": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "revisionsMatched": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              }
+            },
+            "warm": {
+              "gitProcesses": {
+                "max": 17,
+                "mean": 17,
+                "median": 17,
+                "min": 17,
+                "n": 5,
+                "p95": 17
+              },
+              "ms": {
+                "max": 444.6834579999995,
+                "mean": 439.72731639999836,
+                "median": 443.3237909999989,
+                "min": 426.53749999999854,
+                "n": 5,
+                "p95": 444.6834579999995
+              },
+              "msPerRef": {
+                "max": 444.6834579999995,
+                "mean": 439.72731639999836,
+                "median": 443.3237909999989,
+                "min": 426.53749999999854,
+                "n": 5,
+                "p95": 444.6834579999995
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 181747712,
+                "mean": 166834995.2,
+                "median": 179011584,
+                "min": 145850368,
+                "n": 5,
+                "p95": 181747712
+              },
+              "peakRssRiseBytes": {
+                "max": 98304,
+                "mean": 42598.4,
+                "median": 16384,
+                "min": 0,
+                "n": 5,
+                "p95": 98304
+              },
+              "confirmedSelected": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "revisionsMatched": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              }
+            },
+            "cached": {
+              "gitProcesses": {
+                "max": 13,
+                "mean": 13,
+                "median": 13,
+                "min": 13,
+                "n": 5,
+                "p95": 13
+              },
+              "ms": {
+                "max": 335.4763329999987,
+                "mean": 325.36214180000024,
+                "median": 325.4820839999993,
+                "min": 312.7552080000023,
+                "n": 5,
+                "p95": 335.4763329999987
+              },
+              "msPerRef": {
+                "max": 335.4763329999987,
+                "mean": 325.36214180000024,
+                "median": 325.4820839999993,
+                "min": 312.7552080000023,
+                "n": 5,
+                "p95": 335.4763329999987
+              },
+              "network": {
+                "max": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 0
+              },
+              "peakRssBytes": {
+                "max": 181846016,
+                "mean": 167015219.2,
+                "median": 179093504,
+                "min": 146046976,
+                "n": 5,
+                "p95": 181846016
+              },
+              "peakRssRiseBytes": {
+                "max": 393216,
+                "mean": 91750.4,
+                "median": 32768,
+                "min": 0,
+                "n": 5,
+                "p95": 393216
+              },
+              "confirmedSelected": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "revisionsMatched": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              }
+            }
+          },
+          "speedup": {
+            "fresh": 0.9150133492093324,
+            "warm": 0.8981347251344685,
+            "cached": 1.0115389381461837
+          }
+        },
+        "failedRefOpens": 0
+      },
+      {
+        "count": 10,
+        "failedAttempts": [
+          {
+            "attempt": 1,
+            "failures": [
+              {
+                "message": "native Git could not record confirmed revision 0514104a4a8035daca5b17125e136138755b5070 in refs/gitdb/revisions/fb6e5b21853743751f80a3207bcb9a1b/1d30c92d32c8e6d4/ref/29c954c2d10365ad058611a2a3d4da14/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/29c954c2d10365ad058611a2a3d4da14': unable to create directory for <tmp>/cache-fresh-batch-f9SBgn/cache.git/refs/gitdb/groups/blocks/29c954c2d10365ad058611a2a3d4da14",
+                "name": "GitDbStorageError",
+                "ref": "refs/gitdb-bench/pop/08000"
+              }
+            ],
+            "label": "sample 3 batch fresh"
+          }
+        ],
+        "population": 10000,
+        "samples": [
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 173293568,
+                "peakRssRiseBytes": 245760,
+                "revisionsMatched": 10,
+                "gitProcesses": 130,
+                "heapDeltaBytes": -548552,
+                "ms": 3156.82379200001,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 171950080,
+                "peakRssRiseBytes": 147456,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 160,
+                "heapDeltaBytes": 148240,
+                "hydratedUnselectedTips": 0,
+                "ms": 4437.368041000009,
+                "network": 10,
+                "pack": null,
+                "rssBytes": 171606016
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 173096960,
+                "peakRssRiseBytes": 278528,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 170,
+                "heapDeltaBytes": 135320,
+                "ms": 4476.984958000001,
+                "network": 10,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 177569792,
+                "peakRssRiseBytes": 1130496,
+                "revisionsMatched": 10,
+                "gitProcesses": 121,
+                "heapDeltaBytes": -478016,
+                "ms": 787.0592919999908,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 173834240,
+                "peakRssRiseBytes": 524288,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 144,
+                "heapDeltaBytes": 239080,
+                "hydratedUnselectedTips": 0,
+                "ms": 1029.5880000000034,
+                "network": 1,
+                "pack": {
+                  "bytes": 12710,
+                  "objects": 148
+                },
+                "rssBytes": 173342720
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 175374336,
+                "peakRssRiseBytes": 1343488,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 154,
+                "heapDeltaBytes": 226040,
+                "ms": 1084.6665839999914,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          },
+          {
+            "batch": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 179503104,
+                "peakRssRiseBytes": 212992,
+                "revisionsMatched": 10,
+                "gitProcesses": 121,
+                "heapDeltaBytes": -719384,
+                "ms": 790.4523330000084,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 177504256,
+                "peakRssRiseBytes": 147456,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 144,
+                "heapDeltaBytes": 195696,
+                "hydratedUnselectedTips": 0,
+                "ms": 1009.5791250000038,
+                "network": 1,
+                "pack": {
+                  "bytes": 12710,
+                  "objects": 148
+                },
+                "rssBytes": 176898048
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 177799168,
+                "peakRssRiseBytes": 131072,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 154,
+                "heapDeltaBytes": 91704,
+                "ms": 1028.721709000005,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            },
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 177160192,
+                "peakRssRiseBytes": 7241728,
+                "revisionsMatched": 10,
+                "gitProcesses": 130,
+                "heapDeltaBytes": -1207688,
+                "ms": 3363.9870419999934,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 180174848,
+                "peakRssRiseBytes": 884736,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 160,
+                "heapDeltaBytes": -179096,
+                "hydratedUnselectedTips": 0,
+                "ms": 4564.4726669999945,
+                "network": 10,
+                "pack": null,
+                "rssBytes": 178978816
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 179912704,
+                "peakRssRiseBytes": 49152,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 170,
+                "heapDeltaBytes": -320648,
+                "ms": 5070.599708000009,
+                "network": 10,
+                "pack": null
+              }
+            }
+          },
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 173801472,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 10,
+                "gitProcesses": 130,
+                "heapDeltaBytes": -1482072,
+                "ms": 3297.3282080000063,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 164413440,
+                "peakRssRiseBytes": 16384,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 160,
+                "heapDeltaBytes": -348016,
+                "hydratedUnselectedTips": 0,
+                "ms": 4695.6840419999935,
+                "network": 10,
+                "pack": null,
+                "rssBytes": 163840000
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 172392448,
+                "peakRssRiseBytes": 7110656,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 170,
+                "heapDeltaBytes": -402624,
+                "ms": 4579.664708000011,
+                "network": 10,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 179372032,
+                "peakRssRiseBytes": 196608,
+                "revisionsMatched": 10,
+                "gitProcesses": 121,
+                "heapDeltaBytes": -1536176,
+                "ms": 743.1866670000018,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 174161920,
+                "peakRssRiseBytes": 786432,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 144,
+                "heapDeltaBytes": -251128,
+                "hydratedUnselectedTips": 0,
+                "ms": 1005.0148340000014,
+                "network": 1,
+                "pack": {
+                  "bytes": 12710,
+                  "objects": 148
+                },
+                "rssBytes": 173572096
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 177356800,
+                "peakRssRiseBytes": 2080768,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 154,
+                "heapDeltaBytes": -312184,
+                "ms": 1051.943957999989,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          },
+          {
+            "batch": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 186548224,
+                "peakRssRiseBytes": 3211264,
+                "revisionsMatched": 10,
+                "gitProcesses": 121,
+                "heapDeltaBytes": -1759464,
+                "ms": 730.9250840000022,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 181141504,
+                "peakRssRiseBytes": 2654208,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 144,
+                "heapDeltaBytes": -365016,
+                "hydratedUnselectedTips": 0,
+                "ms": 1020.9402919999993,
+                "network": 1,
+                "pack": {
+                  "bytes": 12710,
+                  "objects": 148
+                },
+                "rssBytes": 179978240
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 181420032,
+                "peakRssRiseBytes": 229376,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 154,
+                "heapDeltaBytes": -413112,
+                "ms": 999.6638749999984,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            },
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 188661760,
+                "peakRssRiseBytes": 147456,
+                "revisionsMatched": 10,
+                "gitProcesses": 130,
+                "heapDeltaBytes": -2224160,
+                "ms": 3229.658958,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 186171392,
+                "peakRssRiseBytes": 262144,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 160,
+                "heapDeltaBytes": -748984,
+                "hydratedUnselectedTips": 0,
+                "ms": 4412.005917000002,
+                "network": 10,
+                "pack": null,
+                "rssBytes": 185106432
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 186941440,
+                "peakRssRiseBytes": 442368,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 170,
+                "heapDeltaBytes": -800536,
+                "ms": 4450.234832999995,
+                "network": 10,
+                "pack": null
+              }
+            }
+          },
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 185614336,
+                "peakRssRiseBytes": 327680,
+                "revisionsMatched": 10,
+                "gitProcesses": 130,
+                "heapDeltaBytes": -2509824,
+                "ms": 3406.629291999998,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 186793984,
+                "peakRssRiseBytes": 1392640,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 160,
+                "heapDeltaBytes": -900040,
+                "hydratedUnselectedTips": 0,
+                "ms": 4387.454291999995,
+                "network": 10,
+                "pack": null,
+                "rssBytes": 185647104
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 186892288,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 288,
+                  "looseObjects": 36,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 170,
+                "heapDeltaBytes": -926208,
+                "ms": 4537.509583000006,
+                "network": 10,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 191184896,
+                "peakRssRiseBytes": 212992,
+                "revisionsMatched": 10,
+                "gitProcesses": 121,
+                "heapDeltaBytes": -2434832,
+                "ms": 802.5691660000011,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 185303040,
+                "peakRssRiseBytes": 688128,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 144,
+                "heapDeltaBytes": -728504,
+                "hydratedUnselectedTips": 0,
+                "ms": 1066.134875000018,
+                "network": 1,
+                "pack": {
+                  "bytes": 12710,
+                  "objects": 148
+                },
+                "rssBytes": 184303616
+              },
+              "warm": {
+                "confirmedSelected": 10,
+                "peakRssBytes": 189087744,
+                "peakRssRiseBytes": 2981888,
+                "revisionsMatched": 10,
+                "cache": {
+                  "diskKiB": 148,
+                  "looseObjects": 0,
+                  "packedObjects": 148
+                },
+                "gitProcesses": 154,
+                "heapDeltaBytes": -810168,
+                "ms": 1095.556499999977,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          }
+        ],
+        "fetchAdvertisement": {
+          "bytes": 710,
+          "refs": 10
+        },
+        "summary": {
+          "batch": {
+            "fresh": {
+              "gitProcesses": {
+                "max": 144,
+                "mean": 144,
+                "median": 144,
+                "min": 144,
+                "n": 5,
+                "p95": 144
+              },
+              "ms": {
+                "max": 1066.134875000018,
+                "mean": 1026.251425200005,
+                "median": 1020.9402919999993,
+                "min": 1005.0148340000014,
+                "n": 5,
+                "p95": 1066.134875000018
+              },
+              "msPerRef": {
+                "max": 106.6134875000018,
+                "mean": 102.62514252000054,
+                "median": 102.09402919999994,
+                "min": 100.50148340000014,
+                "n": 5,
+                "p95": 106.6134875000018
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 185303040,
+                "mean": 178388992,
+                "median": 177504256,
+                "min": 173834240,
+                "n": 5,
+                "p95": 185303040
+              },
+              "peakRssRiseBytes": {
+                "max": 2654208,
+                "mean": 960102.4,
+                "median": 688128,
+                "min": 147456,
+                "n": 5,
+                "p95": 2654208
+              },
+              "confirmedSelected": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "revisionsMatched": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              }
+            },
+            "warm": {
+              "gitProcesses": {
+                "max": 154,
+                "mean": 154,
+                "median": 154,
+                "min": 154,
+                "n": 5,
+                "p95": 154
+              },
+              "ms": {
+                "max": 1095.556499999977,
+                "mean": 1052.110525199992,
+                "median": 1051.943957999989,
+                "min": 999.6638749999984,
+                "n": 5,
+                "p95": 1095.556499999977
+              },
+              "msPerRef": {
+                "max": 109.5556499999977,
+                "mean": 105.21105251999923,
+                "median": 105.19439579999889,
+                "min": 99.96638749999984,
+                "n": 5,
+                "p95": 109.5556499999977
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 189087744,
+                "mean": 180207616,
+                "median": 177799168,
+                "min": 175374336,
+                "n": 5,
+                "p95": 189087744
+              },
+              "peakRssRiseBytes": {
+                "max": 2981888,
+                "mean": 1353318.4,
+                "median": 1343488,
+                "min": 131072,
+                "n": 5,
+                "p95": 2981888
+              },
+              "confirmedSelected": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "revisionsMatched": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              }
+            },
+            "cached": {
+              "gitProcesses": {
+                "max": 121,
+                "mean": 121,
+                "median": 121,
+                "min": 121,
+                "n": 5,
+                "p95": 121
+              },
+              "ms": {
+                "max": 802.5691660000011,
+                "mean": 770.8385084000008,
+                "median": 787.0592919999908,
+                "min": 730.9250840000022,
+                "n": 5,
+                "p95": 802.5691660000011
+              },
+              "msPerRef": {
+                "max": 80.25691660000011,
+                "mean": 77.0838508400001,
+                "median": 78.70592919999908,
+                "min": 73.09250840000023,
+                "n": 5,
+                "p95": 80.25691660000011
+              },
+              "network": {
+                "max": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 0
+              },
+              "peakRssBytes": {
+                "max": 191184896,
+                "mean": 182835609.6,
+                "median": 179503104,
+                "min": 177569792,
+                "n": 5,
+                "p95": 191184896
+              },
+              "peakRssRiseBytes": {
+                "max": 3211264,
+                "mean": 992870.4,
+                "median": 212992,
+                "min": 196608,
+                "n": 5,
+                "p95": 3211264
+              },
+              "confirmedSelected": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "revisionsMatched": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              }
+            }
+          },
+          "sequential": {
+            "fresh": {
+              "gitProcesses": {
+                "max": 160,
+                "mean": 160,
+                "median": 160,
+                "min": 160,
+                "n": 5,
+                "p95": 160
+              },
+              "ms": {
+                "max": 4695.6840419999935,
+                "mean": 4499.396991799998,
+                "median": 4437.368041000009,
+                "min": 4387.454291999995,
+                "n": 5,
+                "p95": 4695.6840419999935
+              },
+              "msPerRef": {
+                "max": 469.56840419999935,
+                "mean": 449.9396991799998,
+                "median": 443.7368041000009,
+                "min": 438.7454291999995,
+                "n": 5,
+                "p95": 469.56840419999935
+              },
+              "network": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "peakRssBytes": {
+                "max": 186793984,
+                "mean": 177900748.8,
+                "median": 180174848,
+                "min": 164413440,
+                "n": 5,
+                "p95": 186793984
+              },
+              "peakRssRiseBytes": {
+                "max": 1392640,
+                "mean": 540672,
+                "median": 262144,
+                "min": 16384,
+                "n": 5,
+                "p95": 1392640
+              },
+              "confirmedSelected": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "revisionsMatched": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              }
+            },
+            "warm": {
+              "gitProcesses": {
+                "max": 170,
+                "mean": 170,
+                "median": 170,
+                "min": 170,
+                "n": 5,
+                "p95": 170
+              },
+              "ms": {
+                "max": 5070.599708000009,
+                "mean": 4622.998758000004,
+                "median": 4537.509583000006,
+                "min": 4450.234832999995,
+                "n": 5,
+                "p95": 5070.599708000009
+              },
+              "msPerRef": {
+                "max": 507.0599708000009,
+                "mean": 462.2998758000005,
+                "median": 453.75095830000066,
+                "min": 445.0234832999995,
+                "n": 5,
+                "p95": 507.0599708000009
+              },
+              "network": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "peakRssBytes": {
+                "max": 186941440,
+                "mean": 179847168,
+                "median": 179912704,
+                "min": 172392448,
+                "n": 5,
+                "p95": 186941440
+              },
+              "peakRssRiseBytes": {
+                "max": 7110656,
+                "mean": 1576140.8,
+                "median": 278528,
+                "min": 0,
+                "n": 5,
+                "p95": 7110656
+              },
+              "confirmedSelected": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "revisionsMatched": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              }
+            },
+            "cached": {
+              "gitProcesses": {
+                "max": 130,
+                "mean": 130,
+                "median": 130,
+                "min": 130,
+                "n": 5,
+                "p95": 130
+              },
+              "ms": {
+                "max": 3406.629291999998,
+                "mean": 3290.8854584000014,
+                "median": 3297.3282080000063,
+                "min": 3156.82379200001,
+                "n": 5,
+                "p95": 3406.629291999998
+              },
+              "msPerRef": {
+                "max": 340.6629291999998,
+                "mean": 329.08854584000017,
+                "median": 329.73282080000064,
+                "min": 315.68237920000104,
+                "n": 5,
+                "p95": 340.6629291999998
+              },
+              "network": {
+                "max": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 0
+              },
+              "peakRssBytes": {
+                "max": 188661760,
+                "mean": 179706265.6,
+                "median": 177160192,
+                "min": 173293568,
+                "n": 5,
+                "p95": 188661760
+              },
+              "peakRssRiseBytes": {
+                "max": 7241728,
+                "mean": 1592524.8,
+                "median": 245760,
+                "min": 0,
+                "n": 5,
+                "p95": 7241728
+              },
+              "confirmedSelected": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              },
+              "revisionsMatched": {
+                "max": 10,
+                "mean": 10,
+                "median": 10,
+                "min": 10,
+                "n": 5,
+                "p95": 10
+              }
+            }
+          },
+          "speedup": {
+            "fresh": 4.346354116661713,
+            "warm": 4.313451822687359,
+            "cached": 4.189427964977313
+          }
+        },
+        "failedRefOpens": 1
+      },
+      {
+        "count": 100,
+        "failedAttempts": [
+          {
+            "attempt": 1,
+            "failures": [
+              {
+                "message": "native Git could not record confirmed revision 79a4f6cf10ac9c1a39ab7654e4c6fa3d684a5bf9 in refs/gitdb/revisions/fb6e5b21853743751f80a3207bcb9a1b/1d30c92d32c8e6d4/ref/0a9411d53d7428cb2cf6bc6587ea2a1a/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/0a9411d53d7428cb2cf6bc6587ea2a1a': unable to create directory for <tmp>/cache-primed-batch-huS5qg/cache.git/refs/gitdb/groups/blocks/0a9411d53d7428cb2cf6bc6587ea2a1a",
+                "name": "GitDbStorageError",
+                "ref": "refs/gitdb-bench/pop/06500"
+              }
+            ],
+            "label": "prime batch"
+          },
+          {
+            "attempt": 1,
+            "failures": [
+              {
+                "message": "native Git could not record confirmed revision f8bfa21f164836636c7aca5408f35eb9ece5c2b5 in refs/gitdb/revisions/fb6e5b21853743751f80a3207bcb9a1b/1d30c92d32c8e6d4/ref/e5dc91c7801900073a11b7c5e1bbf334/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/e5dc91c7801900073a11b7c5e1bbf334': unable to create directory for <tmp>/cache-fresh-batch-2VfzST/cache.git/refs/gitdb/groups/blocks/e5dc91c7801900073a11b7c5e1bbf334",
+                "name": "GitDbStorageError",
+                "ref": "refs/gitdb-bench/pop/02600"
+              }
+            ],
+            "label": "sample 0 batch fresh"
+          },
+          {
+            "attempt": 2,
+            "failures": [
+              {
+                "message": "native Git could not record confirmed revision 884b50aff9b9b70ef401f4ec259314394acef1b2 in refs/gitdb/revisions/fb6e5b21853743751f80a3207bcb9a1b/1d30c92d32c8e6d4/ref/9e5b28fe5155dc7c628ea3a875d54ba1/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/9e5b28fe5155dc7c628ea3a875d54ba1': unable to create directory for <tmp>/cache-fresh-batch-kwF0IM/cache.git/refs/gitdb/groups/blocks/9e5b28fe5155dc7c628ea3a875d54ba1",
+                "name": "GitDbStorageError",
+                "ref": "refs/gitdb-bench/pop/04900"
+              }
+            ],
+            "label": "sample 0 batch fresh"
+          },
+          {
+            "attempt": 3,
+            "failures": [
+              {
+                "message": "native Git could not record confirmed revision 5b32d793ec44118903deb861fa4cacc085376252 in refs/gitdb/revisions/fb6e5b21853743751f80a3207bcb9a1b/1d30c92d32c8e6d4/ref/59bf1ddf39d2afad2ae1bfe0a0892d22/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/59bf1ddf39d2afad2ae1bfe0a0892d22': unable to create directory for <tmp>/cache-fresh-batch-FwskQe/cache.git/refs/gitdb/groups/blocks/59bf1ddf39d2afad2ae1bfe0a0892d22",
+                "name": "GitDbStorageError",
+                "ref": "refs/gitdb-bench/pop/01200"
+              }
+            ],
+            "label": "sample 0 batch fresh"
+          },
+          {
+            "attempt": 1,
+            "failures": [
+              {
+                "message": "native Git could not record confirmed revision 5b32d793ec44118903deb861fa4cacc085376252 in refs/gitdb/revisions/fb6e5b21853743751f80a3207bcb9a1b/1d30c92d32c8e6d4/ref/59bf1ddf39d2afad2ae1bfe0a0892d22/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/59bf1ddf39d2afad2ae1bfe0a0892d22': unable to create directory for <tmp>/cache-fresh-batch-c1z2vc/cache.git/refs/gitdb/groups/blocks/59bf1ddf39d2afad2ae1bfe0a0892d22",
+                "name": "GitDbStorageError",
+                "ref": "refs/gitdb-bench/pop/01200"
+              }
+            ],
+            "label": "sample 2 batch fresh"
+          }
+        ],
+        "population": 10000,
+        "samples": [
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 297910272,
+                "peakRssRiseBytes": 5685248,
+                "revisionsMatched": 100,
+                "gitProcesses": 1300,
+                "heapDeltaBytes": -8924968,
+                "ms": 32536.673582999967,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 272433152,
+                "peakRssRiseBytes": 10387456,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1600,
+                "heapDeltaBytes": -1348000,
+                "hydratedUnselectedTips": 0,
+                "ms": 45622.320540999994,
+                "network": 100,
+                "pack": null,
+                "rssBytes": 262553600
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 277118976,
+                "peakRssRiseBytes": 7225344,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1700,
+                "heapDeltaBytes": -1003256,
+                "ms": 46911.664833000046,
+                "network": 100,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 335773696,
+                "peakRssRiseBytes": 8912896,
+                "revisionsMatched": 100,
+                "gitProcesses": 1201,
+                "heapDeltaBytes": -7930648,
+                "ms": 5739.152124999964,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 303120384,
+                "peakRssRiseBytes": 19660800,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1404,
+                "heapDeltaBytes": 849320,
+                "hydratedUnselectedTips": 0,
+                "ms": 6784.05008299998,
+                "network": 1,
+                "pack": {
+                  "bytes": 44025,
+                  "objects": 508
+                },
+                "rssBytes": 294436864
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 303480832,
+                "peakRssRiseBytes": 0,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1504,
+                "heapDeltaBytes": 462760,
+                "ms": 7618.67633399996,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          },
+          {
+            "batch": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 370212864,
+                "peakRssRiseBytes": 10141696,
+                "revisionsMatched": 100,
+                "gitProcesses": 1201,
+                "heapDeltaBytes": -11000720,
+                "ms": 5563.451833000057,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 340541440,
+                "peakRssRiseBytes": 14499840,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1404,
+                "heapDeltaBytes": -969480,
+                "hydratedUnselectedTips": 0,
+                "ms": 6977.5467499999795,
+                "network": 1,
+                "pack": {
+                  "bytes": 44025,
+                  "objects": 508
+                },
+                "rssBytes": 331563008
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 350584832,
+                "peakRssRiseBytes": 8552448,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1504,
+                "heapDeltaBytes": -1152208,
+                "ms": 7022.282084000064,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            },
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 366968832,
+                "peakRssRiseBytes": 8962048,
+                "revisionsMatched": 100,
+                "gitProcesses": 1300,
+                "heapDeltaBytes": -16824944,
+                "ms": 32013.937832999974,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 361234432,
+                "peakRssRiseBytes": 1441792,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1600,
+                "heapDeltaBytes": -5061632,
+                "hydratedUnselectedTips": 0,
+                "ms": 46383.544250000035,
+                "network": 100,
+                "pack": null,
+                "rssBytes": 332316672
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 356712448,
+                "peakRssRiseBytes": 13746176,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1700,
+                "heapDeltaBytes": -6635352,
+                "ms": 46541.32062500005,
+                "network": 100,
+                "pack": null
+              }
+            }
+          },
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 387809280,
+                "peakRssRiseBytes": 7405568,
+                "revisionsMatched": 100,
+                "gitProcesses": 1300,
+                "heapDeltaBytes": -19291112,
+                "ms": 32171.614667000016,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 363298816,
+                "peakRssRiseBytes": 12877824,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1600,
+                "heapDeltaBytes": -5725208,
+                "hydratedUnselectedTips": 0,
+                "ms": 45296.18349999993,
+                "network": 100,
+                "pack": null,
+                "rssBytes": 354189312
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 374423552,
+                "peakRssRiseBytes": 5996544,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1700,
+                "heapDeltaBytes": -6524072,
+                "ms": 46570.848084000056,
+                "network": 100,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 428572672,
+                "peakRssRiseBytes": 9224192,
+                "revisionsMatched": 100,
+                "gitProcesses": 1201,
+                "heapDeltaBytes": -18150008,
+                "ms": 5551.247500000056,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 395460608,
+                "peakRssRiseBytes": 25100288,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1404,
+                "heapDeltaBytes": -4479616,
+                "hydratedUnselectedTips": 0,
+                "ms": 6724.761333000031,
+                "network": 1,
+                "pack": {
+                  "bytes": 44025,
+                  "objects": 508
+                },
+                "rssBytes": 382664704
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 406667264,
+                "peakRssRiseBytes": 11403264,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1504,
+                "heapDeltaBytes": -4526016,
+                "ms": 7240.57583300001,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          },
+          {
+            "batch": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 454524928,
+                "peakRssRiseBytes": 11173888,
+                "revisionsMatched": 100,
+                "gitProcesses": 1201,
+                "heapDeltaBytes": -20252472,
+                "ms": 5468.226083999965,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 417169408,
+                "peakRssRiseBytes": 589824,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1404,
+                "heapDeltaBytes": -5840584,
+                "hydratedUnselectedTips": 0,
+                "ms": 6781.927042000112,
+                "network": 1,
+                "pack": {
+                  "bytes": 44025,
+                  "objects": 508
+                },
+                "rssBytes": 405651456
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 428244992,
+                "peakRssRiseBytes": 8699904,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1504,
+                "heapDeltaBytes": -6159576,
+                "ms": 7053.547040999983,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            },
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 466501632,
+                "peakRssRiseBytes": 6062080,
+                "revisionsMatched": 100,
+                "gitProcesses": 1300,
+                "heapDeltaBytes": -25657952,
+                "ms": 32047.673124999972,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 441974784,
+                "peakRssRiseBytes": 622592,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1600,
+                "heapDeltaBytes": -9736528,
+                "hydratedUnselectedTips": 0,
+                "ms": 45436.16066699999,
+                "network": 100,
+                "pack": null,
+                "rssBytes": 418414592
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 442793984,
+                "peakRssRiseBytes": 9076736,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1700,
+                "heapDeltaBytes": -10004248,
+                "ms": 46651.422499999986,
+                "network": 100,
+                "pack": null
+              }
+            }
+          },
+          {
+            "sequential": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 451461120,
+                "peakRssRiseBytes": 851968,
+                "revisionsMatched": 100,
+                "gitProcesses": 1300,
+                "heapDeltaBytes": -29077808,
+                "ms": 32269.706374999834,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 451149824,
+                "peakRssRiseBytes": 14532608,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1600,
+                "heapDeltaBytes": -10885488,
+                "hydratedUnselectedTips": 0,
+                "ms": 46090.48845800001,
+                "network": 100,
+                "pack": null,
+                "rssBytes": 407699456
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 439304192,
+                "peakRssRiseBytes": 17170432,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 2088,
+                  "looseObjects": 396,
+                  "packedObjects": 112
+                },
+                "gitProcesses": 1700,
+                "heapDeltaBytes": -11272896,
+                "ms": 46633.01658299996,
+                "network": 100,
+                "pack": null
+              }
+            },
+            "batch": {
+              "cached": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 493879296,
+                "peakRssRiseBytes": 9551872,
+                "revisionsMatched": 100,
+                "gitProcesses": 1201,
+                "heapDeltaBytes": -27102752,
+                "ms": 5502.908833999885,
+                "network": 0
+              },
+              "fresh": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 450199552,
+                "peakRssRiseBytes": 26296320,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1404,
+                "heapDeltaBytes": -9486232,
+                "hydratedUnselectedTips": 0,
+                "ms": 6832.4083750001155,
+                "network": 1,
+                "pack": {
+                  "bytes": 44025,
+                  "objects": 508
+                },
+                "rssBytes": 433324032
+              },
+              "warm": {
+                "confirmedSelected": 100,
+                "peakRssBytes": 466993152,
+                "peakRssRiseBytes": 16384000,
+                "revisionsMatched": 100,
+                "cache": {
+                  "diskKiB": 544,
+                  "looseObjects": 0,
+                  "packedObjects": 508
+                },
+                "gitProcesses": 1504,
+                "heapDeltaBytes": -9817032,
+                "ms": 7091.450249999994,
+                "network": 1,
+                "pack": {
+                  "bytes": 0,
+                  "objects": 0
+                }
+              }
+            }
+          }
+        ],
+        "fetchAdvertisement": {
+          "bytes": 7100,
+          "refs": 100
+        },
+        "summary": {
+          "batch": {
+            "fresh": {
+              "gitProcesses": {
+                "max": 1404,
+                "mean": 1404,
+                "median": 1404,
+                "min": 1404,
+                "n": 5,
+                "p95": 1404
+              },
+              "ms": {
+                "max": 6977.5467499999795,
+                "mean": 6820.138716600044,
+                "median": 6784.05008299998,
+                "min": 6724.761333000031,
+                "n": 5,
+                "p95": 6977.5467499999795
+              },
+              "msPerRef": {
+                "max": 69.77546749999979,
+                "mean": 68.20138716600043,
+                "median": 67.8405008299998,
+                "min": 67.24761333000032,
+                "n": 5,
+                "p95": 69.77546749999979
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 450199552,
+                "mean": 381298278.4,
+                "median": 395460608,
+                "min": 303120384,
+                "n": 5,
+                "p95": 450199552
+              },
+              "peakRssRiseBytes": {
+                "max": 26296320,
+                "mean": 17229414.4,
+                "median": 19660800,
+                "min": 589824,
+                "n": 5,
+                "p95": 26296320
+              },
+              "confirmedSelected": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "revisionsMatched": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              }
+            },
+            "warm": {
+              "gitProcesses": {
+                "max": 1504,
+                "mean": 1504,
+                "median": 1504,
+                "min": 1504,
+                "n": 5,
+                "p95": 1504
+              },
+              "ms": {
+                "max": 7618.67633399996,
+                "mean": 7205.306308400002,
+                "median": 7091.450249999994,
+                "min": 7022.282084000064,
+                "n": 5,
+                "p95": 7618.67633399996
+              },
+              "msPerRef": {
+                "max": 76.1867633399996,
+                "mean": 72.05306308400002,
+                "median": 70.91450249999994,
+                "min": 70.22282084000064,
+                "n": 5,
+                "p95": 76.1867633399996
+              },
+              "network": {
+                "max": 1,
+                "mean": 1,
+                "median": 1,
+                "min": 1,
+                "n": 5,
+                "p95": 1
+              },
+              "peakRssBytes": {
+                "max": 466993152,
+                "mean": 391194214.4,
+                "median": 406667264,
+                "min": 303480832,
+                "n": 5,
+                "p95": 466993152
+              },
+              "peakRssRiseBytes": {
+                "max": 16384000,
+                "mean": 9007923.2,
+                "median": 8699904,
+                "min": 0,
+                "n": 5,
+                "p95": 16384000
+              },
+              "confirmedSelected": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "revisionsMatched": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              }
+            },
+            "cached": {
+              "gitProcesses": {
+                "max": 1201,
+                "mean": 1201,
+                "median": 1201,
+                "min": 1201,
+                "n": 5,
+                "p95": 1201
+              },
+              "ms": {
+                "max": 5739.152124999964,
+                "mean": 5564.997275199986,
+                "median": 5551.247500000056,
+                "min": 5468.226083999965,
+                "n": 5,
+                "p95": 5739.152124999964
+              },
+              "msPerRef": {
+                "max": 57.39152124999964,
+                "mean": 55.64997275199986,
+                "median": 55.512475000000556,
+                "min": 54.68226083999966,
+                "n": 5,
+                "p95": 57.39152124999964
+              },
+              "network": {
+                "max": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 0
+              },
+              "peakRssBytes": {
+                "max": 493879296,
+                "mean": 416592691.2,
+                "median": 428572672,
+                "min": 335773696,
+                "n": 5,
+                "p95": 493879296
+              },
+              "peakRssRiseBytes": {
+                "max": 11173888,
+                "mean": 9800908.8,
+                "median": 9551872,
+                "min": 8912896,
+                "n": 5,
+                "p95": 11173888
+              },
+              "confirmedSelected": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "revisionsMatched": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              }
+            }
+          },
+          "sequential": {
+            "fresh": {
+              "gitProcesses": {
+                "max": 1600,
+                "mean": 1600,
+                "median": 1600,
+                "min": 1600,
+                "n": 5,
+                "p95": 1600
+              },
+              "ms": {
+                "max": 46383.544250000035,
+                "mean": 45765.73948319999,
+                "median": 45622.320540999994,
+                "min": 45296.18349999993,
+                "n": 5,
+                "p95": 46383.544250000035
+              },
+              "msPerRef": {
+                "max": 463.83544250000034,
+                "mean": 457.65739483199985,
+                "median": 456.22320540999993,
+                "min": 452.96183499999927,
+                "n": 5,
+                "p95": 463.83544250000034
+              },
+              "network": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "peakRssBytes": {
+                "max": 451149824,
+                "mean": 378018201.6,
+                "median": 363298816,
+                "min": 272433152,
+                "n": 5,
+                "p95": 451149824
+              },
+              "peakRssRiseBytes": {
+                "max": 14532608,
+                "mean": 7972454.4,
+                "median": 10387456,
+                "min": 622592,
+                "n": 5,
+                "p95": 14532608
+              },
+              "confirmedSelected": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "revisionsMatched": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              }
+            },
+            "warm": {
+              "gitProcesses": {
+                "max": 1700,
+                "mean": 1700,
+                "median": 1700,
+                "min": 1700,
+                "n": 5,
+                "p95": 1700
+              },
+              "ms": {
+                "max": 46911.664833000046,
+                "mean": 46661.65452500002,
+                "median": 46633.01658299996,
+                "min": 46541.32062500005,
+                "n": 5,
+                "p95": 46911.664833000046
+              },
+              "msPerRef": {
+                "max": 469.1166483300005,
+                "mean": 466.61654525000023,
+                "median": 466.3301658299996,
+                "min": 465.4132062500005,
+                "n": 5,
+                "p95": 469.1166483300005
+              },
+              "network": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "peakRssBytes": {
+                "max": 442793984,
+                "mean": 378070630.4,
+                "median": 374423552,
+                "min": 277118976,
+                "n": 5,
+                "p95": 442793984
+              },
+              "peakRssRiseBytes": {
+                "max": 17170432,
+                "mean": 10643046.4,
+                "median": 9076736,
+                "min": 5996544,
+                "n": 5,
+                "p95": 17170432
+              },
+              "confirmedSelected": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "revisionsMatched": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              }
+            },
+            "cached": {
+              "gitProcesses": {
+                "max": 1300,
+                "mean": 1300,
+                "median": 1300,
+                "min": 1300,
+                "n": 5,
+                "p95": 1300
+              },
+              "ms": {
+                "max": 32536.673582999967,
+                "mean": 32207.92111659995,
+                "median": 32171.614667000016,
+                "min": 32013.937832999974,
+                "n": 5,
+                "p95": 32536.673582999967
+              },
+              "msPerRef": {
+                "max": 325.3667358299997,
+                "mean": 322.07921116599954,
+                "median": 321.71614667000017,
+                "min": 320.1393783299998,
+                "n": 5,
+                "p95": 325.3667358299997
+              },
+              "network": {
+                "max": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "n": 5,
+                "p95": 0
+              },
+              "peakRssBytes": {
+                "max": 466501632,
+                "mean": 394130227.2,
+                "median": 387809280,
+                "min": 297910272,
+                "n": 5,
+                "p95": 466501632
+              },
+              "peakRssRiseBytes": {
+                "max": 8962048,
+                "mean": 5793382.4,
+                "median": 6062080,
+                "min": 851968,
+                "n": 5,
+                "p95": 8962048
+              },
+              "confirmedSelected": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              },
+              "revisionsMatched": {
+                "max": 100,
+                "mean": 100,
+                "median": 100,
+                "min": 100,
+                "n": 5,
+                "p95": 100
+              }
+            }
+          },
+          "speedup": {
+            "fresh": 6.724938640315184,
+            "warm": 6.575949197838622,
+            "cached": 5.795384671103151
+          }
+        },
+        "failedRefOpens": 5
+      }
+    ]
+  },
+  "revision": "14f9687a8c2aa4dfa41ce530a3355fdcf3165a6b",
+  "samples": 5,
+  "warmup": 1,
+  "worktreeDirty": true
+}

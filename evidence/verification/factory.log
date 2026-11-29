@@ -1,0 +1,4 @@
+factory w=1: 96 confirmed in 206.4 s (0.47/s), conflicts 0, unknown 0, failed 0, audit healthy
+factory w=4: 96 confirmed in 106.4 s (0.90/s), conflicts 48, unknown 0, failed 0, audit healthy
+factory w=16: 96 confirmed in 219.3 s (0.44/s), conflicts 240, unknown 0, failed 0, audit healthy
+<repo>/evidence/verification/20261129T130632Z-local-factory.json

@@ -1,0 +1,7 @@
+GitHub HTTPS: refused (provider); network 0, pushes 0
+GitHub SSH (scp-like): refused (provider); network 0, pushes 0
+GitHub SSH URL: refused (provider); network 0, pushes 0
+GitHub through named remote origin: refused (provider); network 0, pushes 0
+local files backend (control): refused (refStorage); network 0, pushes 0
+local reftable (certified control): certified; network 0, pushes 0
+<repo>/evidence/verification/20261129T134053Z-group-transport-guard.json

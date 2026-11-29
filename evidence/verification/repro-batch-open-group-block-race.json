@@ -1,0 +1,36 @@
+{
+  "attempts": 400,
+  "failed": 6,
+  "failedWithGroupBlockRace": 6,
+  "git": "git version 2.54.0 (Apple Git-157)",
+  "node": "v22.12.0",
+  "opened": 394,
+  "remoteUnchanged": true,
+  "sampleFailures": [
+    {
+      "message": "native Git could not record confirmed revision 450dafdc101933714bf8e24dc0b34848be2eb0a0 in refs/gitdb/revisions/71ffff6c7f4ce284b7476034a3b86557/1d30c92d32c8e6d4/ref/8e7c3c346211d453c2b8b0ca688bc34a/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/8e7c3c346211d453c2b8b0ca688bc34a': unable to create directory for <tmp>/cache-8.git/refs/gitdb/groups/blocks/8e7c3c346211d453c2b8b0ca688bc34a",
+      "name": "GitDbStorageError",
+      "ref": "refs/gitdb-repro/db/9",
+      "round": 8,
+      "stage": "open",
+      "status": "failed"
+    },
+    {
+      "message": "native Git could not record confirmed revision e35e6c6c28385cb6c47a7fcf23bd45df363b8035 in refs/gitdb/revisions/71ffff6c7f4ce284b7476034a3b86557/1d30c92d32c8e6d4/ref/db374601f451c3505d0a88f50deff882/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/db374601f451c3505d0a88f50deff882': unable to create directory for <tmp>/cache-10.git/refs/gitdb/groups/blocks/db374601f451c3505d0a88f50deff882",
+      "name": "GitDbStorageError",
+      "ref": "refs/gitdb-repro/db/8",
+      "round": 10,
+      "stage": "open",
+      "status": "failed"
+    },
+    {
+      "message": "native Git could not record confirmed revision 954e2a68e929f76832cb8fe106fd93e4e05b73aa in refs/gitdb/revisions/71ffff6c7f4ce284b7476034a3b86557/1d30c92d32c8e6d4/ref/49f03a00a2ac22ccd8f43bb39221419d/confirmed: fatal: cannot lock ref 'refs/gitdb/groups/blocks/49f03a00a2ac22ccd8f43bb39221419d': unable to create directory for <tmp>/cache-12.git/refs/gitdb/groups/blocks/49f03a00a2ac22ccd8f43bb39221419d",
+      "name": "GitDbStorageError",
+      "ref": "refs/gitdb-repro/db/6",
+      "round": 12,
+      "stage": "open",
+      "status": "failed"
+    }
+  ],
+  "verdict": "red"
+}

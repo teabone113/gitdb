@@ -1,0 +1,5 @@
+refs=1: group publish 935.1 / 999.2 ms (total 1747.4), pushes 1, net 1; single publish 691.3 / 741.8 ms (total 1311.0), pushes 1
+refs=2: group publish 1109.5 / 1170.6 ms (total 1982.2), pushes 1, net 1; sequential publish 1385.9 / 1451.2 ms (total 2639.8), pushes 2
+refs=5: group publish 1601.9 / 1642.2 ms (total 2626.0), pushes 1, net 1; sequential publish 3395.4 / 3460.8 ms (total 6383.5), pushes 5
+refs=10: group publish 2501.2 / 2592.5 ms (total 4071.9), pushes 1, net 1; sequential publish 6997.3 / 7309.0 ms (total 12992.2), pushes 10
+<repo>/evidence/verification/20261129T132145Z-local-group-publication.json
