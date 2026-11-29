@@ -1,4 +1,6 @@
 import {
+  ConfigError,
+  GitDbDatabaseNotFoundError,
   GitDbGroupPromotionError,
   GitDbHandleInvalidatedError,
   GitDbParticipantSetError,
@@ -16,6 +18,7 @@ import {
 import type { GitDbTransaction } from "../sql/transaction.js"
 import {
   type GitDbGroupParticipantStore,
+  type GitDbLifecycleStage,
   groupParticipantOf,
 } from "../storage/group-participant.js"
 import type { GitDbPinnedRevision, GitDbStagedRevision, GitDbStore } from "../storage/store.js"
@@ -52,7 +55,47 @@ export interface GitDbParticipantTransaction extends GitDbTransaction {
   query(sql: string): Promise<readonly SqlRow[]>
   /** A typed table handle whose reads and writes run in this participant's transaction. */
   table<Row extends object>(definition: GitDbTableDefinition<Row>): GitDbTable<Row>
+  /**
+   * Lifecycle (#39): deletes this participant's database ref as part of the
+   * group, under an exact expected-old lease on `base` (and `expectedRevision`
+   * must equal it when given). The participant must not also be written. On
+   * acknowledgement its handle is retired. Throws
+   * `GitDbDatabaseNotFoundError` at once when `base` holds no database.
+   */
+  delete(options?: GitDbLifecycleOptions): void
+  /**
+   * Lifecycle (#39): moves this participant's database to `ref` (for
+   * example from an active to an archive ref) as part of the group: in the
+   * group's one atomic push the source ref is deleted under its exact lease
+   * on `base` and `ref` is created under a create-only lease, at `base`
+   * itself (identical commit and history) or, when this participant was also
+   * written in the transaction, at its staged candidate whose only parent is
+   * `base`. The database keeps its prefix. On acknowledgement the handle is
+   * retired; open the destination explicitly.
+   */
+  moveTo(ref: string, options?: GitDbLifecycleOptions): void
 }
+
+/** Options of a lifecycle operation (#39). */
+export type GitDbLifecycleOptions = {
+  /**
+   * The exact full revision the caller expects the source ref to hold; it
+   * must be the handle's installed revision (refresh the handle first
+   * otherwise). The lease is always that exact revision.
+   */
+  readonly expectedRevision?: string
+}
+
+/** What a lifecycle participant did once its group was acknowledged (#39). */
+export type GitDbParticipantLifecycle =
+  | { readonly operation: "delete" }
+  | {
+      readonly operation: "move"
+      /** The destination ref. */
+      readonly ref: string
+      /** The revision the destination ref was created at. */
+      readonly revision: string
+    }
 
 export type GitDbParticipantTransactions<P extends GitDbParticipants> = {
   readonly [Alias in keyof P]: GitDbParticipantTransaction
@@ -64,10 +107,16 @@ export type GitDbParticipantOutcome = {
   readonly ref: string
   /** The exact revision the participant was staged on. */
   readonly base: string | null
-  /** The revision its handle now serves (the published candidate, or `base` without a publication). */
+  /**
+   * The revision its handle now serves (the published candidate, or `base`
+   * without a publication); `null` for a lifecycle participant, whose handle
+   * is retired.
+   */
   readonly revision: string | null
   readonly sequence: number
   readonly writes: number
+  /** Set only for a lifecycle participant (#39). */
+  readonly lifecycle?: GitDbParticipantLifecycle
 }
 
 export type GitDbCrossDatabaseResult<T> = {
@@ -85,10 +134,19 @@ export type GitDbGroupCandidate = {
   readonly prefix: string
   /** The exact expected revision of the ref (`null`: the ref must be absent). */
   readonly base: string | null
-  /** The candidate revision, a direct child of `base` (a root commit for an absent ref). */
-  readonly candidate: string
-  /** The staged candidate; its own `publish()` is refused by the store. */
-  readonly staged: GitDbStagedRevision
+  /**
+   * The candidate revision, a direct child of `base` (a root commit for an
+   * absent ref); `null` for a lifecycle participant without writes.
+   */
+  readonly candidate: string | null
+  /** The staged candidate; its own `publish()` is refused by the store. `null` without writes. */
+  readonly staged: GitDbStagedRevision | null
+  /**
+   * A lifecycle participant (#39): the deletion or move its store staged.
+   * Its source ref is deleted and, for a move, the destination created; the
+   * publisher acknowledges it with `null` (nothing is installed).
+   */
+  readonly lifecycle: GitDbLifecycleStage | null
   readonly store: GitDbStore
 }
 
@@ -118,7 +176,8 @@ export interface GitDbGroupPublisher {
    * must check again; admission is not a reservation.
    */
   admit?(group: GitDbGroupAdmission): Promise<void>
-  publish(group: GitDbGroupPublication): Promise<readonly GitDbPinnedRevision[]>
+  /** Each participant's published pin; `null` for a lifecycle participant (#39). */
+  publish(group: GitDbGroupPublication): Promise<readonly (GitDbPinnedRevision | null)[]>
 }
 
 /** What a group publisher's admission check sees: the declared participants, in group order. */
@@ -238,6 +297,11 @@ type Declared = {
   readonly identity: GitDbGroupParticipantStore
   readonly store: GitDbStore
 }
+
+/** A lifecycle operation a participant asked for in its callback (#39). */
+type LifecycleIntent =
+  | { readonly operation: "delete" }
+  | { readonly operation: "move"; readonly to: string }
 
 function refuse(
   problem: GitDbParticipantSetProblem,
@@ -379,16 +443,36 @@ async function runDeclared<P extends GitDbParticipants, T>(
   const claim = await engineGroupAccess().claim(declared.map((entry) => entry.engine))
   try {
     await Promise.all(declared.map(async (entry) => await entry.identity.assertReady()))
+    const intents: (LifecycleIntent | null)[] = declared.map(() => null)
+    let open = true
     const transactions = Object.fromEntries(
       declared.map((entry, index) => [
         entry.alias,
         participantTransaction(
           entry,
           claim.participants[index] as GitDbEngineGroupClaim["participants"][number],
+          (intent) => {
+            if (!open) {
+              throw new ConfigError(
+                `participant ${entry.alias}: a lifecycle operation can only be requested while the transaction callback runs`,
+              )
+            }
+            if (intents[index] !== null) {
+              throw new ConfigError(
+                `participant ${entry.alias} already has a lifecycle operation (${(intents[index] as LifecycleIntent).operation}) in this transaction`,
+              )
+            }
+            intents[index] = intent
+          },
         ),
       ]),
     ) as unknown as GitDbParticipantTransactions<P>
-    const value = await work(transactions)
+    let value: T
+    try {
+      value = await work(transactions)
+    } finally {
+      open = false
+    }
     const writes = claim.participants.map((participant) => participant.finish())
     const outcome = (revisions: readonly (string | null)[], sequences: readonly number[]) =>
       declared.map(
@@ -401,7 +485,8 @@ async function runDeclared<P extends GitDbParticipants, T>(
           writes: writes[index] as number,
         }),
       )
-    if (writes.every((count) => count === 0)) {
+    const lifecycles = intents.filter((intent) => intent !== null).length
+    if (writes.every((count) => count === 0) && lifecycles === 0) {
       return {
         participants: outcome(
           claim.participants.map((participant) => participant.base),
@@ -411,7 +496,7 @@ async function runDeclared<P extends GitDbParticipants, T>(
         value,
       }
     }
-    const readOnly = declared.filter((_, index) => writes[index] === 0)
+    const readOnly = declared.filter((_, index) => writes[index] === 0 && intents[index] === null)
     if (readOnly.length > 0) {
       throw new GitDbReadDependencyUnsupportedError(
         `cross-database transaction read ${readOnly.map((entry) => `${entry.alias} (${entry.identity.ref})`).join(", ")} without writing it; a read-only participant is not guarded by the group publication, so the transaction is refused; nothing was published`,
@@ -419,9 +504,26 @@ async function runDeclared<P extends GitDbParticipants, T>(
         readOnly.map((entry) => entry.identity.ref),
       )
     }
+    declared.forEach((entry, index) => {
+      const intent = intents[index]
+      if (intent?.operation === "delete" && (writes[index] as number) > 0) {
+        throw new ConfigError(
+          `participant ${entry.alias} (${entry.identity.ref}) is deleted by this transaction and cannot also be written; nothing was published`,
+        )
+      }
+      if (intent !== null && intent !== undefined && entry.identity.stageLifecycle === undefined) {
+        throw refuse(
+          "unsupported",
+          [entry.alias],
+          `participant ${entry.alias}'s store does not support lifecycle operations`,
+        )
+      }
+    })
     const transactionId = newTransactionId()
     const settled = await Promise.allSettled(
-      claim.participants.map(async (participant) => await participant.prepare(transactionId)),
+      claim.participants.map(async (participant, index) =>
+        (writes[index] as number) > 0 ? await participant.prepare(transactionId) : null,
+      ),
     )
     const failed = settled.find((result) => result.status === "rejected")
     if (failed !== undefined) {
@@ -430,18 +532,49 @@ async function runDeclared<P extends GitDbParticipants, T>(
     const prepared = settled.map(
       (result) => (result as PromiseFulfilledResult<GitDbPreparedParticipant | null>).value,
     )
+    // Lifecycle participants are staged by their stores (#39): the exact
+    // source lease and, for a move, the validated destination and the
+    // revision it is created at (the source tip or the staged candidate).
+    const stages: (GitDbLifecycleStage | null)[] = []
+    for (const [index, entry] of declared.entries()) {
+      const intent = intents[index] ?? null
+      if (intent === null) {
+        stages.push(null)
+        continue
+      }
+      const base = (claim.participants[index] as { base: string | null }).base as string
+      const part = prepared[index] ?? null
+      stages.push(
+        await (
+          entry.identity.stageLifecycle as NonNullable<GitDbGroupParticipantStore["stageLifecycle"]>
+        )(
+          intent.operation === "delete"
+            ? { base, operation: "delete", transactionId }
+            : {
+                base,
+                destination: intent.to,
+                operation: "move",
+                staged: part?.candidate ?? null,
+                transactionId,
+              },
+        ),
+      )
+    }
+    assertDistinctRefs(declared, stages)
     const candidates = declared.map((entry, index): GitDbGroupCandidate => {
-      const part = prepared[index]
-      if (part === null || part === undefined) {
+      const part = prepared[index] ?? null
+      const stage = stages[index] ?? null
+      if (part === null && stage === null) {
         throw new GitDbStorageError(`participant ${entry.alias} has writes but no candidate`)
       }
       return {
         alias: entry.alias,
-        base: part.candidate.base,
-        candidate: part.candidate.revision,
+        base: (claim.participants[index] as { base: string | null }).base,
+        candidate: part?.candidate.revision ?? null,
+        lifecycle: stage,
         prefix: entry.identity.prefix,
         ref: entry.identity.ref,
-        staged: part.candidate,
+        staged: part?.candidate ?? null,
         store: entry.store,
       }
     })
@@ -451,49 +584,210 @@ async function runDeclared<P extends GitDbParticipants, T>(
       repository: (declared[0] as Declared).identity.repository,
       transactionId,
     })
+    const retirements = declared.map((entry, index) => {
+      const stage = stages[index] ?? null
+      if (stage === null) return null
+      return new GitDbDatabaseNotFoundError(
+        stage.operation === "delete"
+          ? `database ${entry.identity.ref} was deleted by cross-database transaction ${transactionId}; this handle is retired and serves, writes and synchronizes nothing more`
+          : `database ${entry.identity.ref} was moved to ${stage.destination} by cross-database transaction ${transactionId}; this handle is retired and serves, writes and synchronizes nothing more (open ${stage.destination} explicitly)`,
+        entry.identity.ref,
+        "retired",
+        stage.destination,
+      )
+    })
     try {
-      await claim.promote(published)
+      await claim.promote(published, retirements)
     } catch (error: unknown) {
       const refs = declared.map((entry) => entry.identity.ref)
       const message = `cross-database transaction ${transactionId} was acknowledged by its group publication, but its participants could not all be installed (${error instanceof Error ? error.message : String(error)}); none was installed and every participant handle (${refs.join(", ")}) was invalidated: refresh() each before using it`
       claim.invalidate(new GitDbHandleInvalidatedError(message, { cause: error }))
       await Promise.all(
         (Array.isArray(published) ? published : []).map(
-          async (revision: GitDbPinnedRevision) =>
+          async (revision: GitDbPinnedRevision | null) =>
             await revision?.release?.().catch(() => undefined),
         ),
       )
       throw new GitDbGroupPromotionError(message, transactionId, refs, { cause: error })
     }
-    return {
-      participants: outcome(
-        candidates.map((candidate) => candidate.candidate),
-        prepared.map((part) => (part as GitDbPreparedParticipant).sequence),
+    const finished = outcome(
+      candidates.map((candidate) => (candidate.lifecycle === null ? candidate.candidate : null)),
+      prepared.map(
+        (part, index) =>
+          part?.sequence ?? (declared[index] as Declared).engine.getRevision()?.sequence ?? 0,
       ),
-      transactionId,
-      value,
-    }
+    ).map((entry, index): GitDbParticipantOutcome => {
+      const stage = stages[index] ?? null
+      if (stage === null) return entry
+      return {
+        ...entry,
+        lifecycle:
+          stage.operation === "delete"
+            ? { operation: "delete" }
+            : {
+                operation: "move",
+                ref: stage.destination as string,
+                revision: stage.destinationRevision as string,
+              },
+      }
+    })
+    return { participants: finished, transactionId, value }
   } finally {
     await claim.release()
+  }
+}
+
+/**
+ * Every ref the group publication changes (participant refs and move
+ * destinations) must be distinct and unambiguous, as participant refs are
+ * (see `refConflict`): nothing was published otherwise.
+ */
+function assertDistinctRefs(
+  declared: readonly Declared[],
+  stages: readonly (GitDbLifecycleStage | null)[],
+): void {
+  const refs = declared.map((entry) => ({ alias: entry.alias, ref: entry.identity.ref }))
+  stages.forEach((stage, index) => {
+    if (stage?.destination !== null && stage?.destination !== undefined) {
+      refs.push({ alias: (declared[index] as Declared).alias, ref: stage.destination })
+    }
+  })
+  for (let i = 0; i < refs.length; i += 1) {
+    for (let j = i + 1; j < refs.length; j += 1) {
+      const a = refs[i] as { alias: string; ref: string }
+      const b = refs[j] as { alias: string; ref: string }
+      const problem = refConflict(a.ref, b.ref)
+      if (problem !== null) {
+        throw refuse(
+          problem,
+          a.alias === b.alias ? [a.alias] : [a.alias, b.alias],
+          `${a.ref} and ${b.ref} (a move destination of ${b.alias}) cannot be changed together in one transaction (the same ref, equal except for case, or nested)`,
+        )
+      }
+    }
   }
 }
 
 function participantTransaction(
   entry: Declared,
   participant: GitDbEngineGroupClaim["participants"][number],
+  request: (intent: LifecycleIntent) => void,
 ): GitDbParticipantTransaction {
   const transaction = participant.transaction
   const executor = {
     execute: async (sql: string) => await transaction.execute(sql),
     transaction: async <R>(inner: (tx: GitDbTransaction) => Promise<R>) => await inner(tx),
   }
+  const lifecycle = (intent: LifecycleIntent, options: GitDbLifecycleOptions | undefined) => {
+    const ref = entry.identity.ref
+    if (participant.base === null || !participant.manifestPresent) {
+      throw new GitDbDatabaseNotFoundError(
+        participant.base === null
+          ? `participant ${entry.alias}: database ${ref} does not exist (its handle serves the absent ref), so it cannot be ${intent.operation === "delete" ? "deleted" : "moved"}; nothing was published`
+          : `participant ${entry.alias}: ${ref} holds no database at ${participant.base}, so it cannot be ${intent.operation === "delete" ? "deleted" : "moved"}; nothing was published`,
+        ref,
+        participant.base === null ? "absent" : "uninitialized",
+      )
+    }
+    const expected = options?.expectedRevision
+    if (expected !== undefined) {
+      if (typeof expected !== "string" || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(expected)) {
+        throw new ConfigError(
+          `participant ${entry.alias}: expectedRevision must be a full lowercase hexadecimal revision, not ${JSON.stringify(expected)}`,
+        )
+      }
+      if (expected !== participant.base) {
+        throw new ConfigError(
+          `participant ${entry.alias}: expectedRevision ${expected} is not the handle's installed revision ${participant.base}; refresh the handle and evaluate again; nothing was published`,
+        )
+      }
+    }
+    if (intent.operation === "move" && (typeof intent.to !== "string" || intent.to === "")) {
+      throw new ConfigError(`participant ${entry.alias}: a move needs a destination ref`)
+    }
+    request(intent)
+  }
   const tx: GitDbParticipantTransaction = {
     alias: entry.alias,
     base: participant.base,
+    delete: (options) => lifecycle({ operation: "delete" }, options),
     execute: executor.execute,
+    moveTo: (ref, options) => lifecycle({ operation: "move", to: ref }, options),
     query: async (sql) => (await transaction.execute(sql)).rows,
     ref: entry.identity.ref,
     table: (definition) => new GitDbTable(executor, definition),
   }
   return Object.freeze(tx)
+}
+
+/** The result of a standalone lifecycle operation (#39). */
+export type GitDbLifecycleResult = {
+  readonly transactionId: string
+  /** The ref that was deleted, or the source of the move. */
+  readonly ref: string
+  /** The exact revision the source ref held (its lease). */
+  readonly expectedRevision: string
+  /** For a move: the destination ref and the revision it was created at (the source revision itself). */
+  readonly destination: { readonly ref: string; readonly revision: string } | null
+}
+
+/**
+ * Deletes `db`'s database ref (#39) in one leased push, only while the
+ * remote ref is exactly `expectedRevision` (which must be the handle's
+ * installed revision). It runs as a one-participant cross-database
+ * transaction, so it reuses the certified atomic publication, typed
+ * conflicts and durable recovery of `transactAcross`, and fails closed on
+ * an uncertified transport (GitHub included) before anything happens. On
+ * success the handle is retired. A stale expected revision is a
+ * `GitDbMultiRefConflictError` with nothing changed.
+ */
+export async function deleteDatabase(
+  db: GitDb,
+  options: { readonly expectedRevision: string },
+): Promise<GitDbLifecycleResult> {
+  requireExpected(options)
+  const result = await transactAcross({ database: db }, async (tx) => {
+    tx.database.delete({ expectedRevision: options.expectedRevision })
+  })
+  const entry = result.participants[0] as GitDbParticipantOutcome
+  return {
+    destination: null,
+    expectedRevision: entry.base as string,
+    ref: entry.ref,
+    transactionId: result.transactionId as string,
+  }
+}
+
+/**
+ * Moves `db`'s database to the ref `to` (#39), for example to archive it or
+ * restore it, in ONE atomic push that deletes the source under its exact
+ * lease `expectedRevision` and creates the absent destination at exactly that
+ * revision (identical commit and history). A stale source or an existing
+ * destination (even at the same revision) is a `GitDbMultiRefConflictError`
+ * with neither ref changed. On success the handle is retired.
+ */
+export async function moveDatabase(
+  db: GitDb,
+  options: { readonly to: string; readonly expectedRevision: string },
+): Promise<GitDbLifecycleResult> {
+  requireExpected(options)
+  const result = await transactAcross({ database: db }, async (tx) => {
+    tx.database.moveTo(options.to, { expectedRevision: options.expectedRevision })
+  })
+  const entry = result.participants[0] as GitDbParticipantOutcome
+  const moved = entry.lifecycle as Extract<GitDbParticipantLifecycle, { operation: "move" }>
+  return {
+    destination: { ref: moved.ref, revision: moved.revision },
+    expectedRevision: entry.base as string,
+    ref: entry.ref,
+    transactionId: result.transactionId as string,
+  }
+}
+
+function requireExpected(options: { readonly expectedRevision?: unknown } | undefined): void {
+  if (typeof options?.expectedRevision !== "string") {
+    throw new ConfigError(
+      "a standalone lifecycle operation needs the exact expectedRevision of the database ref; nothing was published",
+    )
+  }
 }

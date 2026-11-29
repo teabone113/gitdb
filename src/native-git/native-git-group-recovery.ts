@@ -107,8 +107,14 @@ export type NativeGitGroupParticipantEvidence = GitDbGroupParticipantAttempt & {
     | "atExpected"
     /** The ref advanced append-only past the expected revision without the candidate. */
     | "excluded"
-    /** The ref was deleted. */
+    /** The ref was deleted (it had to hold a candidate). */
     | "deleted"
+    /**
+     * The ref of a leased deletion (#39) is absent: consistent with the
+     * deletion having landed, but absence alone never proves it (another
+     * writer may have deleted the ref).
+     */
+    | "absent"
     /** The ref no longer descends from its expected or confirmed revision and lacks the candidate. */
     | "rewritten"
     /** The ref could not be observed. */
@@ -134,6 +140,15 @@ export type NativeGitGroupUnknownReason =
   | "retryRejected"
   /** An explicit retry reported no definite outcome. */
   | "retryUncertain"
+  /**
+   * A lifecycle group (#39) whose observed refs are consistent with it
+   * having landed (deleted sources absent, a moved revision at its
+   * destination), or with other writers' changes, but no participant holds a
+   * candidate unique to this transaction that would prove it: absence or an
+   * identical revision is never attributed to the group. It stays unresolved,
+   * pinned and blocking; nothing is retried automatically.
+   */
+  | "lifecycleUnattributed"
 
 export type NativeGitGroupResolution =
   /** Terminal: durably recorded; repeated resolution returns the same outcome. */
@@ -460,7 +475,10 @@ async function classify(
     const result = await git(["merge-base", "--is-ancestor", commit, descendant])
     return result.exitCode === 0 ? true : result.exitCode === 1 ? false : null
   }
-  if (tip !== null) {
+  if (candidate === null) {
+    // A leased deletion (#39): absence is only consistent with it.
+    if (tip === null) return "absent"
+  } else if (tip !== null) {
     if (tip === candidate) return "landed"
     const contains = await ancestor(candidate, tip)
     if (contains === null) return "incomplete"
@@ -493,6 +511,9 @@ function decide(
   group: NativeGitPendingGroupPublication,
   participants: readonly NativeGitGroupParticipantEvidence[],
 ): GroupEvidence {
+  if (group.participants.some((entry) => entry.operation !== undefined)) {
+    return decideLifecycle(group, participants)
+  }
   const count = (state: NativeGitGroupParticipantEvidence["state"]) =>
     participants.filter((entry) => entry.state === state).length
   const landed = count("landed")
@@ -552,6 +573,127 @@ function decide(
     }
   }
   return { kind: "excluded", participants }
+}
+
+/**
+ * Whether a participant's candidate is unique to this transaction, so that
+ * finding it on the remote attributes the whole group (one atomic push): an
+ * ordinary candidate or a move destination's staged candidate carries the
+ * group's `GitDB-Transaction` trailer. A deletion has no candidate, and a
+ * move without writes recreates the source's own revision at its
+ * destination, which anyone could have pushed there (#39).
+ */
+function attributes(
+  entry: GitDbGroupParticipantAttempt,
+  participants: readonly GitDbGroupParticipantAttempt[],
+): boolean {
+  if (entry.candidateRevision === null) return false
+  if (entry.operation !== "moveTo") return true
+  const source = participants.find(
+    (other) => other.operation === "moveFrom" && other.ref === entry.move?.from,
+  )
+  return source !== undefined && source.expectedRevision !== entry.candidateRevision
+}
+
+/**
+ * The decision for a group with lifecycle participants (#39), by joint
+ * attribution:
+ *
+ * - committed only when at least one participant's candidate is unique to
+ *   this transaction, every such candidate landed, and every other
+ *   participant is consistent with the group having landed (deleted sources
+ *   absent, a moved revision at or in its destination's history);
+ * - a unique candidate landed while another participant is inconsistent
+ *   with that, or a candidate-holding ref deleted or rewritten: a history
+ *   violation, recorded;
+ * - every ref still at its lease (sources at their exact revision,
+ *   destinations absent): `remoteAtExpected` (an orphaned push may land;
+ *   only an explicit retry pushes again);
+ * - no unique candidate landed and some ref advanced append-only past its
+ *   lease: excluded (decided under the guards), unless a violation was
+ *   recorded;
+ * - anything else (in particular deleted sources absent with no unique
+ *   candidate to prove the group did it): `lifecycleUnattributed`, kept
+ *   unresolved. Absence alone never settles a deletion.
+ */
+function decideLifecycle(
+  group: NativeGitPendingGroupPublication,
+  participants: readonly NativeGitGroupParticipantEvidence[],
+): GroupEvidence {
+  const summary = participants.map((entry) => `${entry.ref}: ${entry.state}`).join(", ")
+  const consistent = (entry: NativeGitGroupParticipantEvidence) =>
+    entry.state === "landed" || (entry.candidateRevision === null && entry.state === "absent")
+  const unique = participants.filter((entry) => attributes(entry, group.participants))
+  const uniqueLanded = unique.filter((entry) => entry.state === "landed").length
+  const count = (state: NativeGitGroupParticipantEvidence["state"]) =>
+    participants.filter((entry) => entry.state === state).length
+  if (unique.length > 0 && uniqueLanded === unique.length && participants.every(consistent)) {
+    return { kind: "committed", participants }
+  }
+  const inconsistent = participants.filter(
+    (entry) => !consistent(entry) && entry.state !== "unavailable" && entry.state !== "incomplete",
+  ).length
+  if (uniqueLanded > 0 && inconsistent > 0) {
+    return {
+      detail: `a candidate unique to this transaction is on the remote while another participant is not in the state the group produces (${summary}); one atomic push never applies part of a group, so a ref was rewritten or the transport was not all-or-nothing`,
+      kind: "violation",
+      participants,
+      violation: "mixed",
+    }
+  }
+  const broken = participants.find(
+    (entry) => entry.state === "deleted" || entry.state === "rewritten",
+  )
+  if (broken !== undefined) {
+    return {
+      detail: `${broken.ref} was ${broken.state} without its candidate (${summary})`,
+      kind: "violation",
+      participants,
+      violation: broken.state as "deleted" | "rewritten",
+    }
+  }
+  if (count("unavailable") > 0) {
+    return {
+      detail: `some refs could not be observed (${summary})`,
+      kind: "unknown",
+      participants,
+      reason: "remoteUnavailable",
+    }
+  }
+  if (count("incomplete") > 0) {
+    return {
+      detail: `some refs' history could not be verified completely (${summary})`,
+      kind: "unknown",
+      participants,
+      reason: "historyIncomplete",
+    }
+  }
+  if (count("atExpected") === participants.length) {
+    return {
+      detail:
+        "every participant ref still holds its expected revision (every deleted source at its exact lease, every destination absent); an earlier push may still land",
+      kind: "unknown",
+      participants,
+      reason: "remoteAtExpected",
+    }
+  }
+  if (uniqueLanded === 0 && count("excluded") > 0) {
+    if (group.historyViolation !== null) {
+      return {
+        detail: `no candidate is on the remote (${summary}), but a history violation (${group.historyViolation.kind}) was recorded for this group at ${group.historyViolation.detectedAt}; it cannot be settled by exclusion`,
+        kind: "violation",
+        participants,
+        violation: group.historyViolation.kind,
+      }
+    }
+    return { kind: "excluded", participants }
+  }
+  return {
+    detail: `the observed refs (${summary}) are consistent with this group having landed or with other writers' changes, but no participant holds a candidate unique to this transaction that proves it (a deletion's absence, or a move without writes whose revision anyone could have pushed, is never attributed to the group); it stays unresolved and nothing is retried automatically`,
+    kind: "unknown",
+    participants,
+    reason: "lifecycleUnattributed",
+  }
 }
 
 /** The resolution for observed evidence; an exclusion only from `decideObserved` under the guards. */
@@ -741,9 +883,13 @@ async function acknowledgementUnattributed(
   if (direct === undefined) return "the recorded repository's refs cannot be read at its real path"
   for (const participant of group.participants) {
     const tip = direct.get(participant.ref) ?? null
+    const candidate = participant.candidateRevision
+    // A deletion (#39) is applied when its ref is absent right after the
+    // acknowledged push of this retry, read directly at the physical path.
     const contains =
-      tip !== null &&
-      (await containsAt(context, group.endpoint.path, participant.candidateRevision, tip))
+      candidate === null
+        ? tip === null
+        : tip !== null && (await containsAt(context, group.endpoint.path, candidate, tip))
     if (!contains) {
       return `the recorded repository holds ${participant.ref} at ${tip ?? "(absent)"}, without its candidate`
     }

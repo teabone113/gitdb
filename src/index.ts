@@ -2,8 +2,12 @@ export { generateKey } from "./cli/keygen.js"
 export { createAesGcmCipher } from "./crypto/aes-gcm.js"
 export {
   GitDbBatchOpenRetryError,
+  GitDbDatabaseExistsError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  GitDbDatabaseNotFoundError,
+  type GitDbDatabaseNotFoundReason,
+  type GitDbGroupLifecycleOperation,
   type GitDbGroupParticipantAttempt,
   GitDbGroupPromotionError,
   GitDbGroupPublicationPendingError,
@@ -28,11 +32,15 @@ export {
 } from "./errors.js"
 export {
   defineTable,
+  deleteDatabase,
   GitDb,
   type GitDbColumnType,
   type GitDbCrossDatabaseResult,
   type GitDbInsertResult,
+  type GitDbLifecycleOptions,
+  type GitDbLifecycleResult,
   type GitDbOpenOptions,
+  type GitDbParticipantLifecycle,
   type GitDbParticipantOutcome,
   type GitDbParticipants,
   type GitDbParticipantTransaction,
@@ -43,6 +51,7 @@ export {
   type GitDbTableIndexDefinition,
   type GitDbUpsertResult,
   type GitDbWhere,
+  moveDatabase,
   openGitDb,
   transactAcross,
 } from "./gitdb/index.js"

@@ -501,7 +501,7 @@ describe("#32 review: no cross-repository view, fence, recovery attribution", {
           "replace",
           "--graft",
           tips[index] as string,
-          entry.candidateRevision,
+          entry.candidateRevision as string,
         ])
       }
       expect(

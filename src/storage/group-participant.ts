@@ -1,4 +1,4 @@
-import type { GitDbStore } from "./store.js"
+import type { GitDbStagedRevision, GitDbStore } from "./store.js"
 
 /**
  * Module-internal key under which a store describes itself as a possible
@@ -38,6 +38,41 @@ export type GitDbGroupParticipantStore = {
    * local state only; no network operation.
    */
   assertReady(): Promise<void>
+  /**
+   * Lifecycle participants (#39): stages the leased deletion of this
+   * participant's ref at exactly `base`, or its move to `destination`
+   * (created absent-only, at `base` itself or at `staged`, this store's own
+   * group candidate of the same transaction built on `base`). Validates the
+   * destination ref and returns its canonical name. Nothing is published:
+   * the returned stage is offered only to the group publication of
+   * `transactionId`. Absent on stores without lifecycle support.
+   */
+  stageLifecycle?(request: GitDbLifecycleRequest): Promise<GitDbLifecycleStage>
+}
+
+/** A lifecycle operation requested for one participant of a cross-database transaction (#39). */
+export type GitDbLifecycleRequest = {
+  readonly transactionId: string
+  /** The participant's exact installed revision: the lease of the source ref. */
+  readonly base: string
+} & (
+  | { readonly operation: "delete" }
+  | {
+      readonly operation: "move"
+      /** The destination ref as the caller gave it (validated by the store). */
+      readonly destination: string
+      /** The participant's staged writes, published at the destination; `null`: the source tip itself. */
+      readonly staged: GitDbStagedRevision | null
+    }
+)
+
+/** A staged lifecycle operation, offered to the group publication (#39). */
+export type GitDbLifecycleStage = {
+  readonly operation: "delete" | "move"
+  /** The canonical destination ref of a move; `null` for a deletion. */
+  readonly destination: string | null
+  /** The revision the destination is created at (`null` for a deletion). */
+  readonly destinationRevision: string | null
 }
 
 type ParticipantCapable = GitDbStore & {

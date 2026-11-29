@@ -248,10 +248,12 @@ export type NativeGitPendingGroupPublication = NativeGitGroupRecordInput & {
 }
 
 const Participant = z.object({
-  candidate: OID,
+  /** `null` only for a lifecycle deletion (`delete`, `moveFrom`, #39). */
+  candidate: OID.nullable(),
   expected: OID.nullable(),
-  /** #39 adds leased deletions and moves; version 1 records only updates. */
-  operation: z.literal("update"),
+  /** Version 1 records only updates; version 2 (#39) adds leased deletions and moves. */
+  operation: z.enum(["update", "delete", "moveFrom", "moveTo"]),
+  move: z.object({ from: z.string(), to: z.string() }).optional(),
   prefix: z.string(),
   ref: z.string(),
 })
@@ -263,7 +265,7 @@ const AttemptRecord = z.object({
   remoteKey: z.string(),
   repository: z.string(),
   transactionId: TRANSACTION_ID,
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
 })
 const Observed = z.record(z.string(), OID.nullable())
 const Violation = z.object({
@@ -296,7 +298,7 @@ const OutcomeRecord = z.object({
   settledAt: z.string(),
   status: z.enum(["committed", "notCommitted"]),
   transactionId: TRANSACTION_ID,
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   violation: Violation.nullable(),
 })
 const COMMITTED = new Set(["acknowledgement", "remoteHistory"])
@@ -436,6 +438,8 @@ export class NativeGitGroupJournal {
     const record = this.#parse(AttemptRecord, await this.#blob(recordId, ATTEMPT_FILE), recordId)
     const parents = await this.#parents(recordId)
     const participants = record.participants.map(participantOf)
+    const problem = participantsProblem(participants, record.version)
+    if (problem !== null) throw corrupt(recordId, problem)
     if (parents.join(" ") !== recordParents(participants).join(" ")) {
       throw corrupt(recordId, "its parents do not pin every recorded candidate and expected base")
     }
@@ -462,8 +466,9 @@ export class NativeGitGroupJournal {
     if (
       record.transactionId !== transactionId ||
       committed !== (record.status === "committed") ||
+      participantsProblem(participants, record.version) !== null ||
       (await this.#parents(id)).join(" ") !==
-        (committed ? participants.map((entry) => entry.candidateRevision).join(" ") : "")
+        (committed ? outcomeParents(participants).join(" ") : "")
     ) {
       throw corrupt(id, `it is not a consistent outcome of group ${transactionId}`)
     }
@@ -524,7 +529,7 @@ export class NativeGitGroupJournal {
         remoteKey: input.remoteKey,
         repository: input.repository,
         transactionId: input.transactionId,
-        version: 1,
+        version: recordVersion(input.participants),
       } satisfies z.infer<typeof AttemptRecord>,
       recordParents(input.participants),
       `gitdb group publication attempt ${input.transactionId}`,
@@ -694,6 +699,20 @@ export class NativeGitGroupJournal {
         const ref = confirmedRefs[index] as string
         const current = values.get(ref) ?? null
         const candidate = participant.candidateRevision
+        if (candidate === null) {
+          // A confirmed deletion or move source (#39): the source authority's
+          // confirmed revision is released (only if it is still the deleted
+          // revision or one of its ancestors, never a newer one), so the
+          // cache no longer pins the deleted history for it. Objects stay
+          // wherever anything else reaches them (another database, an
+          // archive destination, an unresolved attempt); nothing is erased.
+          if (current === null) continue
+          const expected = participant.expectedRevision as string
+          if (current !== expected && !(await this.#isAncestor(current, expected))) continue
+          updates.push(`delete ${ref} ${current}\nverify ${block} ${group.recordId}\n`)
+          pending.push(participant)
+          continue
+        }
         if (current === candidate) continue
         // A candidate is a direct child of its lease, so a confirmed
         // revision still at the lease always advances; anything else is
@@ -779,10 +798,10 @@ export class NativeGitGroupJournal {
         settledAt: new Date().toISOString(),
         status: committed ? "committed" : "notCommitted",
         transactionId: group.transactionId,
-        version: 1,
+        version: recordVersion(group.participants),
         violation,
       } satisfies z.infer<typeof OutcomeRecord>,
-      committed ? group.participants.map((entry) => entry.candidateRevision) : [],
+      committed ? outcomeParents(group.participants) : [],
       `gitdb group publication outcome ${group.transactionId}`,
     )
     const ref = `${GROUP_NAMESPACE}/settled/${group.transactionId}`
@@ -834,6 +853,19 @@ export class NativeGitGroupJournal {
     for (let round = 0; round < ADVANCE_ATTEMPTS; round += 1) {
       if ((await this.#resolve(block)) !== group.recordId) return
       const current = await this.#resolve(ref)
+      if (candidate === null) {
+        // Release a deleted source's confirmed revision (#39), as in `finish`.
+        if (current === null) return
+        const expected = participant.expectedRevision as string
+        if (current !== expected && !(await this.#isAncestor(current, expected))) return
+        const released = await this.#git(
+          [...DURABLE, "update-ref", "-m", "gitdb-group:release", "--stdin"],
+          { input: `delete ${ref} ${current}\nverify ${block} ${group.recordId}\n` },
+        )
+        if (released.exitCode === 0) return
+        await new Promise((resolve) => setTimeout(resolve, 5 + round * 5))
+        continue
+      }
       if (current === candidate) return
       if (current !== null) {
         if (await this.#isAncestor(candidate, current)) return
@@ -994,11 +1026,14 @@ export class NativeGitGroupJournal {
 }
 
 function participantOf(entry: z.infer<typeof Participant>): GitDbGroupParticipantAttempt {
+  // An ordinary update keeps exactly its #31/#32 shape (no lifecycle fields).
   return Object.freeze({
     candidateRevision: entry.candidate,
     expectedRevision: entry.expected,
     prefix: entry.prefix,
     ref: entry.ref,
+    ...(entry.operation === "update" ? {} : { operation: entry.operation }),
+    ...(entry.move === undefined ? {} : { move: Object.freeze({ ...entry.move }) }),
   })
 }
 
@@ -1006,21 +1041,93 @@ function participantRecord(entry: GitDbGroupParticipantAttempt): z.infer<typeof 
   return {
     candidate: entry.candidateRevision,
     expected: entry.expectedRevision,
-    operation: "update",
+    operation: entry.operation ?? "update",
+    ...(entry.move === undefined ? {} : { move: { from: entry.move.from, to: entry.move.to } }),
     prefix: entry.prefix,
     ref: entry.ref,
   }
+}
+
+/** Version 1 records only ordinary updates; a record with a lifecycle participant is version 2 (#39). */
+function recordVersion(participants: readonly GitDbGroupParticipantAttempt[]): 1 | 2 {
+  return participants.some((entry) => entry.operation !== undefined) ? 2 : 1
+}
+
+/**
+ * Why a recorded participant list is not a consistent group, or `null`:
+ * updates have candidates, deletions an exact lease and no candidate, and
+ * every move is one `moveFrom` (leased deletion) and one `moveTo`
+ * (create-only, with a candidate) naming each other.
+ */
+function participantsProblem(
+  participants: readonly GitDbGroupParticipantAttempt[],
+  version: number,
+): string | null {
+  for (const entry of participants) {
+    const operation = entry.operation ?? "update"
+    if (version === 1 && operation !== "update")
+      return "a version 1 record lists a lifecycle participant"
+    if (operation === "update" && (entry.candidateRevision === null || entry.move !== undefined)) {
+      return `update ${entry.ref} has no candidate`
+    }
+    if (
+      (operation === "delete" || operation === "moveFrom") &&
+      (entry.candidateRevision !== null || entry.expectedRevision === null)
+    ) {
+      return `deletion of ${entry.ref} is not an exact leased deletion`
+    }
+    if (operation === "delete" && entry.move !== undefined)
+      return `deletion of ${entry.ref} names a move`
+    if (
+      operation === "moveTo" &&
+      (entry.candidateRevision === null || entry.expectedRevision !== null)
+    ) {
+      return `move destination ${entry.ref} is not a create-only update`
+    }
+    if (operation === "moveFrom" || operation === "moveTo") {
+      const move = entry.move
+      if (move === undefined || (operation === "moveFrom" ? move.from : move.to) !== entry.ref) {
+        return `move participant ${entry.ref} does not name its own ref`
+      }
+      const other = participants.find(
+        (candidate) =>
+          candidate.ref === (operation === "moveFrom" ? move.to : move.from) &&
+          candidate.operation === (operation === "moveFrom" ? "moveTo" : "moveFrom") &&
+          candidate.move?.from === move.from &&
+          candidate.move?.to === move.to,
+      )
+      if (other === undefined) return `move participant ${entry.ref} has no counterpart`
+    }
+  }
+  return null
 }
 
 /** Every candidate, then every distinct expected base, in group order. */
 function recordParents(participants: readonly GitDbGroupParticipantAttempt[]): readonly string[] {
   const parents: string[] = []
   for (const entry of participants) {
-    if (!parents.includes(entry.candidateRevision)) parents.push(entry.candidateRevision)
+    if (entry.candidateRevision !== null && !parents.includes(entry.candidateRevision)) {
+      parents.push(entry.candidateRevision)
+    }
   }
   for (const entry of participants) {
     if (entry.expectedRevision !== null && !parents.includes(entry.expectedRevision)) {
       parents.push(entry.expectedRevision)
+    }
+  }
+  return parents
+}
+
+/**
+ * The parents of a committed outcome: every candidate, in group order (a
+ * deletion has none, so a confirmed delete keeps nothing reachable; a move
+ * keeps its destination revision).
+ */
+function outcomeParents(participants: readonly GitDbGroupParticipantAttempt[]): readonly string[] {
+  const parents: string[] = []
+  for (const entry of participants) {
+    if (entry.candidateRevision !== null && !parents.includes(entry.candidateRevision)) {
+      parents.push(entry.candidateRevision)
     }
   }
   return parents

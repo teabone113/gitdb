@@ -552,7 +552,7 @@ describe("durable group recovery (#32)", { timeout: 600_000 }, () => {
     // Candidates are no longer pinned by the journal: gc reclaims them.
     await runGit(["--git-dir", f.cacheDir, "gc", "--quiet", "--prune=now"])
     for (const participant of unknown.participants) {
-      expect(await exists(f.cacheDir, participant.candidateRevision)).toBe(false)
+      expect(await exists(f.cacheDir, participant.candidateRevision as string)).toBe(false)
     }
   })
 
@@ -699,7 +699,7 @@ describe("durable group recovery (#32)", { timeout: 600_000 }, () => {
     await cleanNativeGitCache({ cacheDir: f.cacheDir })
     await runGit(["--git-dir", f.cacheDir, "gc", "--quiet", "--prune=now"])
     for (const participant of unknown.participants) {
-      expect(await exists(f.cacheDir, participant.candidateRevision)).toBe(true)
+      expect(await exists(f.cacheDir, participant.candidateRevision as string)).toBe(true)
       expect(await exists(f.cacheDir, participant.expectedRevision as string)).toBe(true)
     }
     expect(await resolveWith(f, unknown.transactionId, { retry: true })).toMatchObject({

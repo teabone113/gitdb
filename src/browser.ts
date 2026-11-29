@@ -15,8 +15,12 @@ export type {
 } from "./browser/github-fetch-types.js"
 export { createWebAesGcmCipher, type WebAesGcmCipher } from "./browser/web-aes-gcm.js"
 export {
+  GitDbDatabaseExistsError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  GitDbDatabaseNotFoundError,
+  type GitDbDatabaseNotFoundReason,
+  type GitDbGroupLifecycleOperation,
   type GitDbGroupParticipantAttempt,
   GitDbGroupPromotionError,
   GitDbGroupPublicationPendingError,
@@ -41,11 +45,15 @@ export {
 } from "./errors.js"
 export {
   defineTable,
+  deleteDatabase,
   GitDb,
   type GitDbColumnType,
   type GitDbCrossDatabaseResult,
   type GitDbInsertResult,
+  type GitDbLifecycleOptions,
+  type GitDbLifecycleResult,
   type GitDbOpenOptions,
+  type GitDbParticipantLifecycle,
   type GitDbParticipantOutcome,
   type GitDbParticipants,
   type GitDbParticipantTransaction,
@@ -56,6 +64,7 @@ export {
   type GitDbTableIndexDefinition,
   type GitDbUpsertResult,
   type GitDbWhere,
+  moveDatabase,
   openGitDb,
   transactAcross,
 } from "./gitdb/index.js"

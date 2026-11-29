@@ -229,8 +229,11 @@ export class GitDbPublicationPendingError extends GitDbStorageError {
     readonly ref: string,
     /** The exact revision the pending publication is conditioned on (`null`: create-only). */
     readonly expectedRevision: string | null,
-    /** The recorded candidate revision, which may or may not be on the remote. */
-    readonly candidateRevision: string,
+    /**
+     * The recorded candidate revision, which may or may not be on the remote.
+     * `null` only for a group participant whose ref the group deletes (#39).
+     */
+    readonly candidateRevision: string | null,
     /** The stable identity of the pending attempt. */
     readonly attemptId: string,
     options?: ErrorOptions,
@@ -258,7 +261,7 @@ export class GitDbGroupPublicationPendingError extends GitDbPublicationPendingEr
     message: string,
     ref: string,
     expectedRevision: string | null,
-    candidateRevision: string,
+    candidateRevision: string | null,
     readonly transactionId: string,
     /** Every participant of the unresolved group, in group order. */
     readonly participants: readonly GitDbGroupParticipantAttempt[],
@@ -396,14 +399,34 @@ export class GitDbHandleInvalidatedError extends GitDbStorageError {
   readonly name = "GitDbHandleInvalidatedError"
 }
 
+/**
+ * What a lifecycle participant of a group publication does to its ref (#39).
+ * An ordinary write has no `operation`.
+ *
+ * - `delete`: the ref is deleted under an exact expected-old lease.
+ * - `moveFrom`: the source ref of a move, deleted under its exact lease.
+ * - `moveTo`: the destination ref of a move, created (create-only lease) at
+ *   the source's exact expected revision, or at a staged candidate whose only
+ *   parent is that revision when the transaction also wrote the database.
+ */
+export type GitDbGroupLifecycleOperation = "delete" | "moveFrom" | "moveTo"
+
 /** One participant of a group publication: its ref, lease and candidate (#31). */
 export type GitDbGroupParticipantAttempt = {
   readonly ref: string
   readonly prefix: string
   /** The exact expected-old revision of the ref's lease; `null`: the ref had to be absent (create-only). */
   readonly expectedRevision: string | null
-  /** The candidate revision offered for the ref, a direct child of `expectedRevision`. */
-  readonly candidateRevision: string
+  /**
+   * The candidate revision offered for the ref, a direct child of
+   * `expectedRevision`. `null` only for a lifecycle deletion (`delete`,
+   * `moveFrom`, #39): the ref is deleted.
+   */
+  readonly candidateRevision: string | null
+  /** Set only for a lifecycle participant (#39); absent for an ordinary write. */
+  readonly operation?: GitDbGroupLifecycleOperation
+  /** The source and destination refs of the move this participant belongs to (#39). */
+  readonly move?: { readonly from: string; readonly to: string }
 }
 
 /**
@@ -503,6 +526,56 @@ export class GitDbGroupPublicationUncertainError extends GitDbStorageError {
     /** The verified, credential-free key of the repository the push was sent to. */
     readonly repository: string,
     readonly participants: readonly GitDbGroupParticipantAttempt[],
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/** Why a lifecycle-aware open or operation found no database (#39). */
+export type GitDbDatabaseNotFoundReason =
+  /** The database ref does not exist on the remote. */
+  | "absent"
+  /** The ref exists but holds no GitDB database under the prefix. */
+  | "uninitialized"
+  /** The cache had verified the database at a revision and the remote ref is now gone. */
+  | "deleted"
+  /** This handle (or its store) deleted or moved the database itself; it serves and writes nothing more. */
+  | "retired"
+
+/**
+ * No database exists where a lifecycle-aware open or a lifecycle operation
+ * needs one (#39). Nothing was created, initialized, staged or published:
+ * a missing or deleted ref is never silently initialized through the
+ * lifecycle-aware path. Creating a database there is an explicit operation
+ * (`GitDb.create`).
+ */
+export class GitDbDatabaseNotFoundError extends GitDbStorageError {
+  readonly name = "GitDbDatabaseNotFoundError"
+
+  constructor(
+    message: string,
+    readonly ref: string,
+    readonly reason: GitDbDatabaseNotFoundReason,
+    /** For a handle retired by a move: the destination ref the database was moved to. */
+    readonly movedTo: string | null = null,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * An explicit creation (`GitDb.create`, #39) found a database already at
+ * the ref. Nothing was written; open it instead.
+ */
+export class GitDbDatabaseExistsError extends GitDbStorageError {
+  readonly name = "GitDbDatabaseExistsError"
+
+  constructor(
+    message: string,
+    readonly ref: string,
+    readonly revision: string | null,
     options?: ErrorOptions,
   ) {
     super(message, options)

@@ -7,6 +7,7 @@ import {
   GitDbBatchOpenRetryError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  GitDbDatabaseNotFoundError,
   type GitDbObservedRevision,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
@@ -23,7 +24,12 @@ import {
 } from "../github/github-visible-snapshot.js"
 import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import { GitDbEngine } from "../sql/engine.js"
-import { type GitDbGroupParticipantStore, GROUP_PARTICIPANT } from "../storage/group-participant.js"
+import {
+  type GitDbGroupParticipantStore,
+  type GitDbLifecycleRequest,
+  type GitDbLifecycleStage,
+  GROUP_PARTICIPANT,
+} from "../storage/group-participant.js"
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
@@ -419,6 +425,36 @@ export type NativeGitGroupCandidate = {
 const groupCandidates = new WeakMap<GitDbStagedRevision, NativeGitGroupCandidate>()
 
 /**
+ * A lifecycle participant this store staged (#39), as the group publisher
+ * sees it: the exact lease of the source ref and, for a move, the
+ * destination (an internal store of the same cache, remote, prefix and
+ * publication on the destination ref, whose publication guard, fence and
+ * readiness the publisher takes like any participant's) and the revision it
+ * is created at.
+ */
+export type NativeGitLifecycleEntry = {
+  readonly store: NativeGitPlaintextStore
+  readonly transactionId: string
+  readonly operation: "delete" | "move"
+  /** The source ref's exact expected revision (the lease of its deletion). */
+  readonly base: string
+  readonly destination: {
+    readonly store: NativeGitPlaintextStore
+    readonly ref: string
+    /** `base` itself, or the staged candidate (whose only parent is `base`). */
+    readonly revision: string
+    /** The staged group candidate published at the destination; `null`: no writes. */
+    readonly staged: NativeGitGroupCandidate | null
+  } | null
+  /** Marks the operation offered to a push; a second offer is refused. */
+  offer(): void
+  /** After the group push was acknowledged: retires the source store (it serves and writes nothing more). */
+  acknowledge(): void
+}
+
+const lifecycleEntries = new WeakMap<GitDbLifecycleStage, NativeGitLifecycleEntry>()
+
+/**
  * Module-internal access for the atomic group publisher
  * (`native-git-group-publication.ts`). Not exported from the package entry
  * points. It hands out only what a store already decided: its own target,
@@ -441,6 +477,8 @@ export type NativeGitGroupAccess = {
   guard(store: NativeGitPlaintextStore, base: string | null): Promise<RefLock>
   /** The participant readiness check (#30), run again while the guard is held. */
   assertReady(store: NativeGitPlaintextStore): Promise<void>
+  /** The staged lifecycle operation `stage` of `store` (#39); throws for anything else. */
+  lifecycle(store: NativeGitPlaintextStore, stage: GitDbLifecycleStage): NativeGitLifecycleEntry
 }
 
 let groupAccess: NativeGitGroupAccess | undefined
@@ -542,6 +580,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #batchPendingAtCheck = false
   /** Whether the last pin served a pending view (remote-authoritative). */
   #pinnedPending = false
+  /**
+   * Set once a lifecycle operation of this store (#39) was acknowledged: its
+   * database ref was deleted or moved away. Every pin, stage, publication
+   * guard and lifecycle request is refused from then on, so a stale store
+   * never writes or recreates the ref.
+   */
+  #lifecycleRetired: GitDbDatabaseNotFoundError | undefined
+  /** What a lifecycle move's destination store is built from (#39). */
+  readonly #siblingConfig: NativeGitPlaintextStoreConfig
 
   static {
     groupAccess = {
@@ -557,7 +604,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       },
       guard: async (store, base) => {
         store.#requireAuthoritative("a cross-database group publication")
+        store.#assertNotLifecycleRetired()
         return await store.#acquirePublicationGuard(base)
+      },
+      lifecycle: (store, stage) => {
+        const entry = lifecycleEntries.get(stage)
+        if (entry === undefined || entry.store !== store) {
+          throw new GitDbStorageError(
+            `native Git group publication was offered a lifecycle operation that ${store.#branch} did not stage; nothing was published`,
+          )
+        }
+        return entry
       },
       target: (store) => ({
         cacheDir: store.#cacheDir,
@@ -592,6 +649,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   constructor(config: NativeGitPlaintextStoreConfig) {
     this.#databaseRef = resolveDatabaseRef({ branch: config.branch, ref: config.ref })
+    this.#siblingConfig = Object.freeze({
+      cacheDir: config.cacheDir,
+      ...(config.gitBinary === undefined ? {} : { gitBinary: config.gitBinary }),
+      ...(config.identity === undefined ? {} : { identity: config.identity }),
+      ...(config.prefix === undefined ? {} : { prefix: config.prefix }),
+      ...(config.visibleSnapshotPageSizeBytes === undefined
+        ? {}
+        : { visibleSnapshotPageSizeBytes: config.visibleSnapshotPageSizeBytes }),
+      publication: "remoteAuthoritative",
+      remote: config.remote,
+    })
     this.#branch = this.#databaseRef.label
     this.#cacheDir = resolveCacheDir(config.cacheDir)
     this.#gitBinary = validateGitBinary(config.gitBinary ?? "git")
@@ -712,7 +780,107 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       publication: this.#mode,
       ref: this.#databaseRef.ref,
       repository: this.#remoteKey,
+      stageLifecycle: async (request) => await this.#stageLifecycle(request),
     }
+  }
+
+  /**
+   * Stages a lifecycle participant (#39) for the group publication of
+   * `request.transactionId`: the leased deletion of this ref at exactly
+   * `request.base`, or its move to a validated destination ref of the same
+   * cache, remote and prefix, created there at `base` itself or at this
+   * store's own staged group candidate of the same transaction (whose only
+   * parent is `base`, checked again by the publisher). Local only: nothing
+   * is fetched, written or published here; the destination's readiness and
+   * guards are checked by the publisher under every participant's guard.
+   */
+  async #stageLifecycle(request: GitDbLifecycleRequest): Promise<GitDbLifecycleStage> {
+    this.#requireAuthoritative("a lifecycle operation")
+    this.#assertNotLifecycleRetired()
+    const refuse = (reason: string) =>
+      new GitDbStorageError(
+        `native Git cannot stage the ${request.operation} of ${this.#branch}: ${reason}; nothing was staged or published`,
+      )
+    if (
+      typeof request.transactionId !== "string" ||
+      !/^[0-9a-f]{32}$/.test(request.transactionId)
+    ) {
+      throw refuse("its transaction id must be 32 lowercase hexadecimal characters")
+    }
+    if (typeof request.base !== "string" || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(request.base)) {
+      throw refuse("it needs the exact revision the ref holds")
+    }
+    let destination: NativeGitLifecycleEntry["destination"] = null
+    if (request.operation === "move") {
+      const target = resolveDatabaseRef({ ref: request.destination })
+      if (target.ref === this.#databaseRef.ref) {
+        throw new ConfigError(
+          `a move of ${this.#databaseRef.ref} needs a different destination ref; nothing was staged or published`,
+        )
+      }
+      let staged: NativeGitGroupCandidate | null = null
+      if (request.staged !== null) {
+        staged = groupCandidates.get(request.staged) ?? null
+        if (
+          staged === null ||
+          staged.store !== this ||
+          staged.transactionId !== request.transactionId ||
+          staged.base !== request.base
+        ) {
+          throw refuse(
+            "its staged writes are not this store's group candidate of this transaction on that base",
+          )
+        }
+      }
+      destination = {
+        ref: target.ref,
+        revision: staged?.commit ?? request.base,
+        staged,
+        store: new NativeGitPlaintextStore({ ...this.#siblingConfig, ref: target.ref }),
+      }
+    } else if ((request as { staged?: unknown }).staged !== undefined) {
+      throw refuse("a deleted database is not written")
+    }
+    let offered = false
+    const operation = request.operation
+    const entry: NativeGitLifecycleEntry = {
+      acknowledge: () => {
+        this.#lifecycleRetired = new GitDbDatabaseNotFoundError(
+          operation === "delete"
+            ? `native Git database ${this.#databaseRef.ref} (prefix ${this.#prefix}) was deleted by cross-database transaction ${request.transactionId}; this store is retired and pins, writes and synchronizes nothing more`
+            : `native Git database ${this.#databaseRef.ref} (prefix ${this.#prefix}) was moved to ${destination?.ref} by cross-database transaction ${request.transactionId}; this store is retired and pins, writes and synchronizes nothing more`,
+          this.#databaseRef.ref,
+          "retired",
+          destination?.ref ?? null,
+        )
+      },
+      base: request.base,
+      destination,
+      offer: () => {
+        if (offered) {
+          throw new GitDbStorageError(
+            `native Git ${operation} of ${this.#branch} in cross-database transaction ${request.transactionId} was already offered for publication; it is never retried`,
+          )
+        }
+        offered = true
+        destination?.staged?.offer()
+      },
+      operation,
+      store: this,
+      transactionId: request.transactionId,
+    }
+    const stage: GitDbLifecycleStage = Object.freeze({
+      destination: destination?.ref ?? null,
+      destinationRevision: destination?.revision ?? null,
+      operation,
+    })
+    lifecycleEntries.set(stage, entry)
+    return stage
+  }
+
+  /** Refuses any use of a store whose own lifecycle operation was acknowledged (#39). */
+  #assertNotLifecycleRetired(): void {
+    if (this.#lifecycleRetired !== undefined) throw this.#lifecycleRetired
   }
 
   /**
@@ -722,6 +890,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    */
   async #assertGroupReady(): Promise<void> {
     this.#requireAuthoritative("a cross-database transaction")
+    this.#assertNotLifecycleRetired()
     await this.#ensureCache()
     // One subprocess in the common case: no local-first state and no
     // pending attempt for this authority at all.
@@ -1277,6 +1446,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (this.#mode !== "remoteAuthoritative") {
       throw new ConfigError('native Git pinRevision requires publication "remoteAuthoritative"')
     }
+    this.#assertNotLifecycleRetired()
     await this.#ensureCache()
     // A batched fetch serves only the open it was prepared for: a validating
     // first pin of this handle. Anything else ignores it (the batch removes
@@ -1511,6 +1681,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     confirmed: PinnedHistoryView | null,
     candidate: GitDbRevisionCandidate,
   ): Promise<GitDbStagedRevision> {
+    this.#assertNotLifecycleRetired()
     this.#assertNextBatch(base, candidate)
     const transaction = candidate.transaction
     if (transaction !== undefined) {
@@ -1612,6 +1783,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         if (!published) await drop()
       },
       publish: async () => {
+        this.#assertNotLifecycleRetired()
         if (transaction !== undefined) {
           // A participant of a cross-database transaction is published only
           // by its group publication, never on its own.

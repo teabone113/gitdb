@@ -10,6 +10,9 @@
  * - `publish <refs> <tag>`: open every ref of the comma-separated list, then
  *   one `transactAcross` inserting row `<tag>-<i>` into participant `i`.
  * - `write <ref> <id>`: open one ref and insert one row.
+ * - `archive <from> <to> <index>` (#39): one `transactAcross` that inserts
+ *   row `archived` into `<from>`, moves it to `<to>` and inserts row `entry`
+ *   into `<index>`.
  * - `resolve <transactionId> [retry]`: `resolveGroupPublication`.
  * - `list`: `readPendingGroupPublications`.
  *
@@ -63,6 +66,19 @@ try {
           }
         },
       )
+      report({ event: "done", transactionId: result.transactionId })
+      break
+    }
+    case "archive": {
+      const [from, to, indexRef] = args as [string, string, string]
+      const log = await open(from)
+      const index = await open(indexRef)
+      report({ event: "open", revisions: [log.getRevision()?.revision ?? null] })
+      const result = await transactAcross({ index, log }, async (tx) => {
+        await tx.log.execute("INSERT INTO items (id, owner, qty) VALUES ('archived', 'log', 1)")
+        tx.log.moveTo(to)
+        await tx.index.execute("INSERT INTO items (id, owner, qty) VALUES ('entry', 'index', 1)")
+      })
       report({ event: "done", transactionId: result.transactionId })
       break
     }

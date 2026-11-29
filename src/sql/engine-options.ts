@@ -16,6 +16,15 @@ export type GitDbEngineOptions = {
    * Defaults to `never`.
    */
   readonly initialize?: GitDbInitialization
+  /**
+   * Revision-aware stores only, the lifecycle-aware open (#39): `require`
+   * fails with `GitDbDatabaseNotFoundError` (writing nothing) when the
+   * verified revision holds no database, the ref is absent, or the cache had
+   * verified it and the remote ref is gone; `create` explicitly creates a
+   * new empty database (as `initialize: "ifMissing"`) and fails with
+   * `GitDbDatabaseExistsError` when one exists. Unset: the legacy open.
+   */
+  readonly existence?: "require" | "create"
   readonly snapshotPolicy?: SnapshotPolicy
   readonly store: GitDbStore
 }

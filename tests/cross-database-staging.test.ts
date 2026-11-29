@@ -216,7 +216,7 @@ describe("cross-database transaction staging (#30)", { timeout: 300_000 }, () =>
     const sequential = {
       publish: async (group: Parameters<HermeticGroupPublisher["publish"]>[0]) =>
         await Promise.all(
-          group.candidates.map(async (candidate) => await candidate.staged.publish()),
+          group.candidates.map(async (candidate) => (await candidate.staged?.publish()) ?? null),
         ),
     }
     const error = await stageCrossDatabaseTransaction(
@@ -544,7 +544,9 @@ describe("cross-database transaction staging (#30)", { timeout: 300_000 }, () =>
       await gate.reached
       await competitor.execute("INSERT INTO items (id, owner, qty) VALUES ('c', 'o', 1)")
       const afterCompetitor = await remoteRefs(f)
-      const candidates = (f.publisher.publications[0]?.candidates ?? []).map((c) => c.candidate)
+      const candidates = (f.publisher.publications[0]?.candidates ?? []).map(
+        (c) => c.candidate as string,
+      )
       gate.open()
       expect(await running).toBeInstanceOf(HermeticGroupRejectedError)
       expect(await remoteRefs(f)).toEqual(afterCompetitor)

@@ -1,11 +1,15 @@
 import {
   ConfigError,
+  GitDbDatabaseExistsError,
+  GitDbDatabaseNotFoundError,
   GitDbHandleInvalidatedError,
   GitDbParticipantBusyError,
+  GitDbRevisionHistoryError,
   GitDbRevisionWriteUnavailableError,
   GitDbStorageError,
 } from "../errors.js"
 import { type GitDbDatabaseIdentity, sameDatabaseIdentity } from "../multi-ref/conflict.js"
+import { groupParticipantOf } from "../storage/group-participant.js"
 import {
   commitBatchThroughStore,
   type GitDbCompactionResult,
@@ -117,6 +121,14 @@ export class GitDbEngine {
     readonly error: GitDbHandleInvalidatedError
     readonly acknowledged: string | null
   } | null = null
+  /**
+   * Set once this handle's own lifecycle operation (#39) was acknowledged:
+   * the database it served was deleted or moved away from its ref. Every
+   * query, write, transaction, refresh and group claim is refused with this
+   * error from then on; `getRevision()` keeps reporting the last installed
+   * revision. A retired handle never writes or synchronizes again.
+   */
+  #retired: GitDbDatabaseNotFoundError | null = null
 
   static {
     groupAccess = {
@@ -187,13 +199,62 @@ export class GitDbEngine {
     store: RevisionAwareStore,
   ): Promise<GitDbEngine> {
     const freshness = validateFreshness(options.freshness ?? "validate")
-    const initialize = validateInitialization(options.initialize ?? "never")
+    const existence = options.existence
+    if (existence !== undefined && existence !== "require" && existence !== "create") {
+      throw new ConfigError(
+        `existence must be "require" or "create", got ${JSON.stringify(existence)}`,
+      )
+    }
+    if (existence !== undefined && options.initialize !== undefined) {
+      throw new ConfigError(
+        "a lifecycle-aware open (existence) decides creation itself; initialize is not allowed with it",
+      )
+    }
+    const initialize =
+      existence === "create" ? "ifMissing" : validateInitialization(options.initialize ?? "never")
     if (initialize === "ifMissing" && freshness === "cached") {
       throw new ConfigError(
         'initialize "ifMissing" requires freshness "validate": a cache-only open never initializes a database',
       )
     }
-    const pinned = await store.pinRevision({ freshness })
+    const ref = groupParticipantOf(options.store)?.ref ?? "the database ref"
+    let pinned: GitDbPinnedRevision
+    try {
+      pinned = await store.pinRevision({ freshness })
+    } catch (error: unknown) {
+      if (
+        existence === "require" &&
+        error instanceof GitDbRevisionHistoryError &&
+        error.kind === "deleted"
+      ) {
+        throw new GitDbDatabaseNotFoundError(
+          `database ${ref} was deleted from the remote after this cache verified revision ${error.base}; nothing was created, installed or written`,
+          ref,
+          "deleted",
+          null,
+          { cause: error },
+        )
+      }
+      throw error
+    }
+    if (existence === "require" && pinned.manifest === null) {
+      await pinned.release().catch(() => undefined)
+      throw new GitDbDatabaseNotFoundError(
+        pinned.revision === null
+          ? `database ${ref} does not exist on the remote; nothing was created or written (create it explicitly with GitDb.create)`
+          : `${ref} exists at ${pinned.revision} but holds no database; nothing was created or written (create it explicitly with GitDb.create)`,
+        ref,
+        pinned.revision === null ? "absent" : "uninitialized",
+      )
+    }
+    if (existence === "create" && pinned.manifest !== null) {
+      await pinned.release().catch(() => undefined)
+      throw new GitDbDatabaseExistsError(
+        `database ${ref} already exists at ${pinned.revision ?? "(absent)"}; nothing was written (open it instead)`,
+        ref,
+        pinned.revision,
+      )
+    }
     let staged: StagedRevision | undefined
     let published: GitDbPinnedRevision | undefined
     try {
@@ -280,8 +341,10 @@ export class GitDbEngine {
     const store = this.#revisionStore()
     const freshness = validateFreshness(options.freshness ?? "validate")
     const target = options.target
+    if (this.#retired !== null) throw this.#retired
     this.#assertNotHeld("refresh")
     return await this.#enqueueMutation(async () => {
+      if (this.#retired !== null) throw this.#retired
       const invalidated = this.#invalidated
       if (invalidated !== null) {
         if (freshness !== "validate") {
@@ -373,6 +436,9 @@ export class GitDbEngine {
 
   /** Refuses any use of a handle a cross-database transaction invalidated (#30). */
   #assertUsable(): void {
+    if (this.#retired !== null) {
+      throw this.#retired
+    }
     if (this.#invalidated !== null) {
       throw this.#invalidated.error
     }
@@ -686,37 +752,51 @@ export class GitDbEngine {
         })
       },
       participants,
-      promote: async (published) => {
+      promote: async (published, retirements = []) => {
         if (published.length !== participants.length) {
           throw new GitDbStorageError(
             `the group publication acknowledged ${published.length} revisions for ${participants.length} participants`,
           )
         }
+        // A lifecycle participant (#39) is retired instead of installed: its
+        // ref was deleted or moved away, so it acknowledges no revision.
+        const retiring = participants.map((_, index) => retirements[index] ?? null)
+        participants.forEach((_, index) => {
+          if ((retiring[index] === null) !== (published[index] !== null)) {
+            throw new GitDbStorageError(
+              `the group publication acknowledged ${published[index] === null ? "no revision" : "a revision"} for participant ${index}, which ${retiring[index] === null ? "is" : "is not"} installed`,
+            )
+          }
+        })
+        const installed = participants.flatMap((participant, index) => {
+          const revision = published[index]
+          return revision === null || revision === undefined ? [] : [{ participant, revision }]
+        })
         // Every participant is checked, and everything its install reads from
         // its acknowledgement (revision, manifest, segment identities) is
         // gathered, before any confirmation or install: a throwing check or
         // store callback leaves every handle on its installed base.
-        participants.forEach((participant, index) => {
-          participant.verify(published[index] as GitDbPinnedRevision)
-        })
-        const payloads = participants.map((participant, index) =>
-          participant.installPayload(published[index] as GitDbPinnedRevision),
+        for (const { participant, revision } of installed) participant.verify(revision)
+        const payloads = installed.map(({ participant, revision }) =>
+          participant.installPayload(revision),
         )
         await Promise.all(
-          published.map(
-            async (revision) =>
+          installed.map(
+            async ({ revision }) =>
               await revision
                 .confirm()
                 .catch(async () => await revision.release().catch(() => undefined)),
           ),
         )
-        participants.forEach((participant, index) => {
-          participant.verify(published[index] as GitDbPinnedRevision)
-        })
+        for (const { participant, revision } of installed) participant.verify(revision)
         // One synchronous step without store calls: no query observes some
-        // participants promoted and others not.
-        participants.forEach((participant, index) => {
+        // participants promoted (or retired) and others not.
+        installed.forEach(({ participant }, index) => {
           participant.install(payloads[index] as InstallPayload)
+        })
+        engines.forEach((engine, index) => {
+          const retired = retiring[index]
+          if (retired !== null && retired !== undefined) engine.#retired = retired
         })
       },
       release: async () => {
@@ -759,6 +839,7 @@ export class GitDbEngine {
     let disposed = false
     return {
       base: installed.revision,
+      manifestPresent: installed.manifestPresent,
       dispose: async () => {
         if (disposed) return
         disposed = true
@@ -1143,6 +1224,8 @@ export type GitDbPreparedParticipant = {
 export type GitDbEngineParticipant = {
   /** The installed revision the participant is staged on. */
   readonly base: string | null
+  /** Whether that revision holds a database (a manifest). */
+  readonly manifestPresent: boolean
   readonly transaction: PinnedTransaction
   /** Ends the participant's work (throws the failure that poisoned it); returns its write count. */
   finish(): number
@@ -1169,7 +1252,14 @@ export type GitDbEngineGroupClaim = {
    * synchronous step after checking all of them, or throws having installed
    * none.
    */
-  promote(published: readonly GitDbPinnedRevision[]): Promise<void>
+  promote(
+    published: readonly (GitDbPinnedRevision | null)[],
+    /**
+     * Per participant: the error a lifecycle participant (#39) is retired
+     * with instead of being installed (its acknowledgement is `null`).
+     */
+    retirements?: readonly (GitDbDatabaseNotFoundError | null)[],
+  ): Promise<void>
   /** Invalidates every claimed handle as a group. */
   invalidate(error: GitDbHandleInvalidatedError): void
   /** Disposes of every participant and releases the claim; idempotent. */

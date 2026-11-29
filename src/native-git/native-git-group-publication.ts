@@ -1,4 +1,5 @@
-import { lstat, realpath, stat } from "node:fs/promises"
+import { chmod, lstat, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import {
@@ -26,11 +27,7 @@ import {
   NativeGitGroupJournal,
   type NativeGitPendingGroupPublication,
 } from "./native-git-group-journal.js"
-import {
-  type NativeGitGroupCandidate,
-  NativeGitPlaintextStore,
-  nativeGitGroupAccess,
-} from "./native-git-plaintext-store.js"
+import { NativeGitPlaintextStore, nativeGitGroupAccess } from "./native-git-plaintext-store.js"
 import type { RefLock } from "./native-git-publication.js"
 import { observeMultiRefConflict } from "./native-git-ref-observation.js"
 import {
@@ -471,10 +468,25 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+/**
+ * One ref update of a group publication: an ordinary participant's candidate,
+ * a lifecycle deletion (#39), or one side of a move (the source deletion and
+ * the destination creation are two updates of the same push).
+ */
 type Participant = {
+  /** The store whose publication guard, fence and readiness cover this ref. */
   readonly store: NativeGitPlaintextStore
-  readonly entry: NativeGitGroupCandidate
   readonly attempt: GitDbGroupParticipantAttempt
+  /**
+   * How the candidate commit is checked: `child` (its only parent is
+   * `parent`, a root commit for `null`, with the transaction trailer),
+   * `same` (it is exactly `parent`, an existing commit: a move without
+   * writes), `none` (a deletion).
+   */
+  readonly check:
+    | { readonly kind: "child"; readonly parent: string | null }
+    | { readonly kind: "same"; readonly parent: string }
+    | { readonly kind: "none" }
 }
 
 /** The native Git atomic group publisher (#31). */
@@ -497,48 +509,148 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
     this.#admitted.set(admissionKey(target.cacheDir, refs), transport)
   }
 
-  async publish(group: GitDbGroupPublication): Promise<readonly GitDbPinnedRevision[]> {
+  async publish(group: GitDbGroupPublication): Promise<readonly (GitDbPinnedRevision | null)[]> {
     const access = nativeGitGroupAccess()
     if (group.candidates.length === 0) {
       throw new GitDbStorageError("a group publication needs at least one candidate")
     }
     const stores = group.candidates.map((candidate) => nativeStore(candidate.store))
     const target = sharedTarget(stores, group.cache)
-    const participants = group.candidates.map((candidate, index): Participant => {
+    const updates: Participant[] = []
+    const offers: (() => void)[] = []
+    const acknowledgements: (() => GitDbPinnedRevision | null)[] = []
+    const refuseCandidate = (ref: string) =>
+      new GitDbStorageError(
+        `group publication ${group.transactionId} offers ${ref} a candidate that is not its staged participant of this transaction; nothing was published`,
+      )
+    for (const [index, candidate] of group.candidates.entries()) {
       const store = stores[index] as NativeGitPlaintextStore
-      const entry = access.candidate(store, candidate.staged)
       const own = access.target(store)
+      if (own.ref !== candidate.ref || own.prefix !== candidate.prefix) {
+        throw refuseCandidate(candidate.ref)
+      }
+      if (candidate.lifecycle === null) {
+        if (candidate.staged === null || candidate.candidate === null) {
+          throw refuseCandidate(candidate.ref)
+        }
+        const entry = access.candidate(store, candidate.staged)
+        if (
+          entry.transactionId !== group.transactionId ||
+          entry.commit !== candidate.candidate ||
+          entry.base !== candidate.base ||
+          candidate.staged.revision !== candidate.candidate ||
+          candidate.staged.base !== candidate.base
+        ) {
+          throw refuseCandidate(candidate.ref)
+        }
+        updates.push({
+          attempt: Object.freeze({
+            candidateRevision: entry.commit,
+            expectedRevision: entry.base,
+            prefix: own.prefix,
+            ref: own.ref,
+          }),
+          check: { kind: "child", parent: entry.base },
+          store,
+        })
+        offers.push(() => entry.offer())
+        acknowledgements.push(() => entry.acknowledge())
+        continue
+      }
+      // A lifecycle participant (#39): only what its store staged itself.
+      const life = access.lifecycle(store, candidate.lifecycle)
+      const destination = life.destination
+      const stagedEntry =
+        candidate.staged === null ? null : access.candidate(store, candidate.staged)
       if (
-        entry.transactionId !== group.transactionId ||
-        entry.commit !== candidate.candidate ||
-        entry.base !== candidate.base ||
-        candidate.staged.revision !== candidate.candidate ||
-        candidate.staged.base !== candidate.base ||
-        own.ref !== candidate.ref ||
-        own.prefix !== candidate.prefix
+        life.transactionId !== group.transactionId ||
+        life.base !== candidate.base ||
+        life.operation !== candidate.lifecycle.operation ||
+        (life.operation === "delete" && (destination !== null || candidate.staged !== null)) ||
+        (life.operation === "move" &&
+          (destination === null ||
+            destination.staged !== stagedEntry ||
+            destination.ref !== candidate.lifecycle.destination ||
+            destination.revision !== candidate.lifecycle.destinationRevision ||
+            (stagedEntry !== null &&
+              (stagedEntry.transactionId !== group.transactionId ||
+                stagedEntry.base !== life.base ||
+                stagedEntry.commit !== candidate.candidate))))
       ) {
-        throw new GitDbStorageError(
-          `group publication ${group.transactionId} offers ${candidate.ref} a candidate that is not its staged participant of this transaction; nothing was published`,
-        )
+        throw refuseCandidate(candidate.ref)
       }
-      return {
-        attempt: Object.freeze({
-          candidateRevision: entry.commit,
-          expectedRevision: entry.base,
-          prefix: own.prefix,
-          ref: own.ref,
-        }),
-        entry,
-        store,
+      if (destination === null) {
+        updates.push({
+          attempt: Object.freeze({
+            candidateRevision: null,
+            expectedRevision: life.base,
+            operation: "delete",
+            prefix: own.prefix,
+            ref: own.ref,
+          }),
+          check: { kind: "none" },
+          store,
+        })
+      } else {
+        const destinationTarget = access.target(destination.store)
+        if (
+          destinationTarget.cacheDir !== target.cacheDir ||
+          destinationTarget.remote !== target.remote ||
+          destinationTarget.prefix !== own.prefix ||
+          destinationTarget.ref !== destination.ref
+        ) {
+          throw refuseCandidate(destination.ref)
+        }
+        const move = Object.freeze({ from: own.ref, to: destination.ref })
+        updates.push({
+          attempt: Object.freeze({
+            candidateRevision: null,
+            expectedRevision: life.base,
+            move,
+            operation: "moveFrom",
+            prefix: own.prefix,
+            ref: own.ref,
+          }),
+          check: { kind: "none" },
+          store,
+        })
+        updates.push({
+          attempt: Object.freeze({
+            candidateRevision: destination.revision,
+            expectedRevision: null,
+            move,
+            operation: "moveTo",
+            prefix: own.prefix,
+            ref: destination.ref,
+          }),
+          check:
+            destination.staged === null
+              ? { kind: "same", parent: life.base }
+              : { kind: "child", parent: life.base },
+          store: destination.store,
+        })
       }
-    })
+      offers.push(() => life.offer())
+      acknowledgements.push(() => {
+        life.acknowledge()
+        return null
+      })
+    }
+    // Every ref the push changes, in one total order (by ref), the order every
+    // process takes the guards in.
+    const participants = [...updates].sort((a, b) =>
+      a.attempt.ref < b.attempt.ref ? -1 : a.attempt.ref > b.attempt.ref ? 1 : 0,
+    )
     const refs = participants.map((participant) => participant.attempt.ref)
     if (new Set(refs).size !== refs.length) {
       throw new GitDbStorageError(
         `group publication ${group.transactionId} lists a ref twice; nothing was published`,
       )
     }
-    const key = admissionKey(target.cacheDir, refs)
+    const key = admissionKey(
+      target.cacheDir,
+      group.candidates.map((candidate) => candidate.ref),
+    )
     const admitted = this.#admitted.get(key)
     this.#admitted.delete(key)
     await assertCandidateCommits(target, group.transactionId, participants)
@@ -550,9 +662,10 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
       // Every participant's same-cache publication guard, in group order (by
       // ref, the same total order in every process), held for the whole
       // push: local-first commits and other publications of these
-      // authorities on this cache wait or are refused meanwhile.
+      // authorities on this cache wait or are refused meanwhile. A move's
+      // destination is guarded, fenced and checked like any participant.
       for (const participant of participants) {
-        locks.push(await access.guard(participant.store, participant.entry.base))
+        locks.push(await access.guard(participant.store, participant.attempt.expectedRevision))
       }
       // Readiness again under the guards: no unresolved attempt (a pending
       // remote-authoritative record) and no unpublished or unresolved
@@ -584,7 +697,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         transactionId: group.transactionId,
       })
       await this.#recorder.record(attempt)
-      for (const participant of participants) participant.entry.offer()
+      for (const offer of offers) offer()
       outcome = await pushGroup(target, transport, attempts)
       await this.#recorder.settle(attempt, outcome.kind).catch(() => undefined)
     } finally {
@@ -595,7 +708,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
     const summary = `cross-database transaction ${group.transactionId} over ${refs.join(", ")}`
     switch (outcome.kind) {
       case "acknowledged":
-        return participants.map((participant) => participant.entry.acknowledge())
+        return acknowledgements.map((acknowledge) => acknowledge())
       case "conflict":
         throw await groupConflict(
           target,
@@ -682,14 +795,29 @@ function sharedTarget(
  * Every candidate must be a commit whose only parent is exactly its lease's
  * expected revision (a root commit for a create-only lease) and whose
  * message carries exactly one `GitDB-Transaction` trailer, equal to this
- * group's id. One `git cat-file --batch`; no network operation.
+ * group's id. A move's destination (#39) is checked against the source's
+ * lease instead: its candidate is that revision itself (a move without
+ * writes) or such a child of it. Deletions have no candidate. One `git
+ * cat-file --batch`; no network operation.
  */
 async function assertCandidateCommits(
   target: { readonly cacheDir: string; readonly gitBinary: string },
   transactionId: string,
   participants: readonly Participant[],
 ): Promise<void> {
-  const shas = participants.map((participant) => participant.entry.commit)
+  const checked = participants.filter(
+    (participant) =>
+      participant.check.kind !== "none" && participant.attempt.candidateRevision !== null,
+  )
+  for (const participant of participants) {
+    if (participant.check.kind === "none" && participant.attempt.candidateRevision !== null) {
+      throw new GitDbStorageError(
+        `group publication ${transactionId} refused ${participant.attempt.ref}: a deletion has no candidate; nothing was published`,
+      )
+    }
+  }
+  if (checked.length === 0) return
+  const shas = checked.map((participant) => participant.attempt.candidateRevision as string)
   const result = await runGitAllowFailure(
     ["--no-replace-objects", "--git-dir", target.cacheDir, "cat-file", "--batch"],
     {
@@ -708,8 +836,9 @@ async function assertCandidateCommits(
   }
   const out = result.stdout
   let offset = 0
-  for (const participant of participants) {
-    const { ref, expectedRevision, candidateRevision } = participant.attempt
+  for (const participant of checked) {
+    const { ref } = participant.attempt
+    const candidateRevision = participant.attempt.candidateRevision as string
     const end = out.indexOf(0x0a, offset)
     const header = out.subarray(offset, end).toString("utf8").split(" ")
     if (header[0] !== candidateRevision || header[1] !== "commit" || header[2] === undefined) {
@@ -718,6 +847,14 @@ async function assertCandidateCommits(
     const size = Number(header[2])
     const body = out.subarray(end + 1, end + 1 + size).toString("utf8")
     offset = end + 1 + size + 1
+    const check = participant.check
+    if (check.kind === "same") {
+      if (candidateRevision !== check.parent) {
+        throw refuse(ref, `it is not exactly the moved revision ${check.parent}`)
+      }
+      continue
+    }
+    const expectedRevision = check.kind === "child" ? check.parent : null
     const blank = body.indexOf("\n\n")
     const headers = (blank < 0 ? body : body.slice(0, blank)).split("\n")
     const message = blank < 0 ? "" : body.slice(blank + 2)
@@ -757,46 +894,152 @@ export async function pushGroup(
   participants: readonly GitDbGroupParticipantAttempt[],
 ): Promise<GroupPushOutcome> {
   // Every lease is explicit (create-only `<ref>:` for an absent base), every
-  // refspec names its exact candidate and full ref, nothing is forced, no
-  // client hook, tag or signature is involved, and receive-pack is the stock
-  // one of this Git installation, whatever any remote configuration says.
-  // The internal list is a list of (ref, expected, new) updates, so exact
-  // leased deletions and moves (#39) extend it without changing this path.
-  const result = await runGitAllowFailure(
-    [
-      "--git-dir",
-      target.cacheDir,
-      "push",
-      "--atomic",
-      "--porcelain",
-      "--no-verify",
-      "--no-follow-tags",
-      "--no-signed",
-      "--receive-pack=git-receive-pack",
-      ...participants.map(
-        (participant) =>
-          `--force-with-lease=${participant.ref}:${participant.expectedRevision ?? ""}`,
-      ),
-      "--",
-      transport.endpoint,
-      ...participants.map((participant) => `${participant.candidateRevision}:${participant.ref}`),
-    ],
-    {
-      // A GIT_NAMESPACE that appeared after the certification under the
-      // guards is not passed on: receive-pack writes exactly the verified
-      // participant names.
-      env: { GIT_NAMESPACE: undefined },
+  // refspec names its exact candidate and full ref (`:<ref>` for a leased
+  // deletion, #39), nothing is forced, no tag or signature is involved, and
+  // receive-pack is the stock one of this Git installation, whatever any
+  // remote configuration says.
+  const args = [
+    "--git-dir",
+    target.cacheDir,
+    "push",
+    "--atomic",
+    "--porcelain",
+    "--no-follow-tags",
+    "--no-signed",
+    "--receive-pack=git-receive-pack",
+    ...participants.map(
+      (participant) =>
+        `--force-with-lease=${participant.ref}:${participant.expectedRevision ?? ""}`,
+    ),
+    "--",
+    transport.endpoint,
+    ...participants.map(
+      (participant) => `${participant.candidateRevision ?? ""}:${participant.ref}`,
+    ),
+  ]
+  // A GIT_NAMESPACE that appeared after the certification under the guards
+  // is not passed on: receive-pack writes exactly the verified names.
+  const env: NodeJS.ProcessEnv = { GIT_NAMESPACE: undefined }
+  const failed = (error: unknown) =>
+    ({
+      exitCode: -1,
+      stderr: error instanceof Error ? error.message : String(error),
+      stdout: Buffer.alloc(0),
+    }) as const
+  if (!participants.some((participant) => participant.operation !== undefined)) {
+    // An ordinary group (#31): unchanged, no client hook.
+    const result = await runGitAllowFailure(
+      [...args.slice(0, 5), "--no-verify", ...args.slice(5)],
+      { env, gitBinary: target.gitBinary },
+    ).catch(failed)
+    return classifyGroupPush(result, participants)
+  }
+  // A lifecycle group (#39). Git decides per ref, BEFORE it checks the ref's
+  // lease, that a ref already at its new value is up to date (and drops it
+  // from the push) and refuses a stale lease on the client; with --atomic the
+  // remaining updates are still sent when every other ref is merely "up to
+  // date". So a destination that already exists at the moved revision, or a
+  // participant already at its candidate, would be skipped without its lease
+  // while the source deletion lands. The push fence (a pre-push hook run on
+  // exactly the advertisement the commands are built from) refuses the
+  // whole push unless EVERY participant is sent, with exactly its expected
+  // old value and its new value; receive-pack then verifies every sent old
+  // value in its one atomic reftable transaction.
+  return await withPushFence(target, participants, async (fence) => {
+    const result = await runGitAllowFailure(["-c", `core.hooksPath=${fence.hooks}`, ...args], {
+      env: { ...env, ...fence.env },
       gitBinary: target.gitBinary,
-    },
-  ).catch(
-    (error: unknown) =>
-      ({
-        exitCode: -1,
-        stderr: error instanceof Error ? error.message : String(error),
-        stdout: Buffer.alloc(0),
-      }) as const,
-  )
-  return classifyGroupPush(result, participants)
+    }).catch(failed)
+    return classifyGroupPush(result, participants, await fence.result())
+  })
+}
+
+/**
+ * The pre-push hook of a lifecycle group push (#39). It reads the refs Git
+ * is about to send (`<local ref> <new> <remote ref> <old>` per line, on the
+ * remote's advertisement) and succeeds only when they are exactly the
+ * expected `<ref> <new> <old>` set: every participant, each with its exact
+ * lease as the old value. A ref Git skipped (up to date) or refused (stale
+ * lease) is missing from the list, so the hook refuses and nothing is sent.
+ */
+const PUSH_FENCE_HOOK = `#!/bin/sh
+# GitDB lifecycle push fence (#39): every participant must be sent with its exact lease.
+if [ -n "$GITDB_PUSH_FENCE_PROBE" ]; then printf 'probe\n' > "$GITDB_PUSH_FENCE_RESULT"; exit 0; fi
+actual=$(while read -r local_ref local_oid remote_ref remote_oid; do printf '%s %s %s\n' "$remote_ref" "$local_oid" "$remote_oid"; done | LC_ALL=C sort)
+expected=$(printf '%s\n' "$GITDB_PUSH_FENCE" | LC_ALL=C sort)
+if [ "$actual" = "$expected" ]; then printf 'ok\n' > "$GITDB_PUSH_FENCE_RESULT"; exit 0; fi
+printf 'refused\n' > "$GITDB_PUSH_FENCE_RESULT"
+echo "gitdb push fence: not every participant would be sent with its exact lease (a ref already at its new value, already absent, or stale); nothing was sent" >&2
+exit 1
+`
+
+/** What the push fence reported: `null` when the hook never ran. */
+export type PushFenceResult = "ok" | "refused" | null
+
+async function withPushFence(
+  target: { readonly cacheDir: string; readonly gitBinary: string },
+  participants: readonly GitDbGroupParticipantAttempt[],
+  run: (fence: {
+    readonly hooks: string
+    readonly env: NodeJS.ProcessEnv
+    result(): Promise<PushFenceResult>
+  }) => Promise<GroupPushOutcome>,
+): Promise<GroupPushOutcome> {
+  const hooks = await mkdtemp(join(tmpdir(), "gitdb-push-fence-"))
+  try {
+    const hook = join(hooks, "pre-push")
+    const resultFile = join(hooks, "result")
+    await writeFile(hook, PUSH_FENCE_HOOK)
+    await chmod(hook, 0o755)
+    const zero = "0".repeat(
+      (
+        participants.find((entry) => entry.expectedRevision !== null)?.expectedRevision ??
+        participants.find((entry) => entry.candidateRevision !== null)?.candidateRevision ??
+        "0".repeat(40)
+      ).length,
+    )
+    const env = {
+      GITDB_PUSH_FENCE: participants
+        .map(
+          (entry) =>
+            `${entry.ref} ${entry.candidateRevision ?? zero} ${entry.expectedRevision ?? zero}`,
+        )
+        .join("\n"),
+      GITDB_PUSH_FENCE_PROBE: undefined,
+      GITDB_PUSH_FENCE_RESULT: resultFile,
+    }
+    const read = async (): Promise<string | null> => {
+      try {
+        return (await readFile(resultFile, "utf8")).trim()
+      } catch {
+        return null
+      }
+    }
+    // The fence must be able to run before anything is pushed: a hook Git
+    // cannot execute is skipped with only a hint, and the push would go out
+    // unfenced. Refused (nothing pushed) unless it demonstrably runs.
+    const probe = await runGitAllowFailure(
+      ["-c", `core.hooksPath=${hooks}`, "--git-dir", target.cacheDir, "hook", "run", "pre-push"],
+      { env: { ...env, GITDB_PUSH_FENCE_PROBE: "1" }, gitBinary: target.gitBinary },
+    ).catch(() => undefined)
+    if (probe?.exitCode !== 0 || (await read()) !== "probe") {
+      throw new GitDbGroupTransportUnsupportedError(
+        `atomic lifecycle publication needs GitDB's push fence (a pre-push hook in ${hooks}), which this Git installation did not run; nothing was pushed`,
+        "provider",
+      )
+    }
+    await rm(resultFile, { force: true })
+    return await run({
+      env,
+      hooks,
+      result: async () => {
+        const value = await read()
+        return value === "ok" || value === "refused" ? value : null
+      },
+    })
+  } finally {
+    await rm(hooks, { force: true, recursive: true }).catch(() => undefined)
+  }
 }
 
 const CLIENT_STALE = /^\[rejected\] \((?:stale info|fetch first|non-fast-forward|already exists)\)/
@@ -821,7 +1064,23 @@ const CLIENT_ATOMIC = /^\[rejected\] \(atomic push failed\)$/
 export function classifyGroupPush(
   result: { readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer },
   participants: readonly GitDbGroupParticipantAttempt[],
+  /** The push fence of a lifecycle group (#39): `undefined` for an ordinary group. */
+  fence?: PushFenceResult,
 ): GroupPushOutcome {
+  if (fence !== undefined) {
+    // The fence refused before anything was sent (Git runs pre-push before
+    // it sends any command): a definite refusal of the whole group, whose
+    // participants the #29 observation then classifies.
+    if (fence === "refused" && result.exitCode !== 0) {
+      return {
+        detail: `the push fence refused it before anything was sent: not every participant would have been sent with its exact lease (exit ${result.exitCode})`,
+        kind: "conflict",
+      }
+    }
+    if (fence === null && result.exitCode === 0) {
+      return { detail: "the push succeeded without its push fence running", kind: "unknown" }
+    }
+  }
   const statuses = new Map<string, { flag: string; summary: string }>()
   for (const line of result.stdout.toString("utf8").split("\n")) {
     const [flag, refs, summary] = line.split("\t")
@@ -840,13 +1099,7 @@ export function classifyGroupPush(
   }
   const all = reported as { flag: string; summary: string }[]
   if (result.exitCode === 0) {
-    const updated = all.every(
-      (status, index) =>
-        status.flag ===
-        ((participants[index] as GitDbGroupParticipantAttempt).expectedRevision === null
-          ? "*"
-          : " "),
-    )
+    const updated = all.every((status, index) => status.flag === updatedFlag(participants[index]))
     return updated
       ? { kind: "acknowledged" }
       : { detail: `the push succeeded without updating every ref (${detail})`, kind: "unknown" }
@@ -889,6 +1142,13 @@ export function classifyGroupPush(
       ]),
     ),
   }
+}
+
+/** The porcelain flag of a participant that was applied: deleted `-`, created `*`, fast-forward ` `. */
+function updatedFlag(participant: GitDbGroupParticipantAttempt | undefined): string {
+  if (participant === undefined) return "?"
+  if (participant.candidateRevision === null) return "-"
+  return participant.expectedRevision === null ? "*" : " "
 }
 
 /**
