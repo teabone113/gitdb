@@ -54,6 +54,8 @@ const FAULTS = {
   /** The push never runs and reports a failure: a lost report with nothing sent. */
   noPush: { pattern: '*" push --atomic "*', script: "exit 128" },
   killAfterPush: { after: true, pattern: '*" push --atomic "*', script: KILL_PARENT },
+  /** The push fence cannot run (its probe fails). */
+  noFence: { pattern: '*" hook run pre-push "*', script: "exit 1" },
   killBeforePush: { pattern: '*" push --atomic "*', script: KILL_PARENT },
   /** A single-ref push's report is lost after it ran (Phase 3 pending attempt). */
   singleLostAck: {
@@ -1219,6 +1221,30 @@ describe("database lifecycle (#39)", { timeout: 600_000 }, () => {
       // The deletion is not erasure: the remote may still hold the objects.
       expect(await existsIn(f.remote.gitDir, deletedTip)).toBe(true)
     })
+  })
+
+  it("refuses a lifecycle group before anything is recorded or pushed when the push fence cannot run", async () => {
+    const f = await certified(2)
+    const [r0] = f.refs as [string]
+    const db = f.dbs[0] as GitDb
+    const base = db.getRevision()?.revision as string
+    await f.control.arm("noFence")
+    const start = (await f.control.calls()).length
+    const error = await caught(moveDatabase(db, { expectedRevision: base, to: ARCHIVE(0) }))
+    await f.control.disarm("noFence")
+    expect(error).toBeInstanceOf(GitDbGroupTransportUnsupportedError)
+    expect((await networkSince(f, start)).filter((line) => / push /.test(line))).toEqual([])
+    expect(await journal(f.cacheDir)).toEqual({
+      attempts: [],
+      blocks: [],
+      settled: [],
+      violations: [],
+    })
+    expect(await refAt(f.remote, r0)).toBe(base)
+    expect(await refAt(f.remote, ARCHIVE(0))).toBeNull()
+    // Nothing was retired; with the fence available it moves.
+    await moveDatabase(db, { expectedRevision: base, to: ARCHIVE(0) })
+    expect(await refAt(f.remote, ARCHIVE(0))).toBe(base)
   })
 
   describe("push report classification with the push fence", () => {

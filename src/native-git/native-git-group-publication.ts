@@ -683,6 +683,11 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
           "endpoint",
         )
       }
+      if (attempts.some((entry) => entry.operation !== undefined)) {
+        // Before anything is recorded: a lifecycle push is only ever sent
+        // behind the push fence (#39).
+        await assertPushFenceRuns(target)
+      }
       attempt = Object.freeze({
         cacheDir: target.cacheDir,
         endpoint: Object.freeze({
@@ -885,7 +890,29 @@ export type GroupPushOutcome =
   | { readonly kind: "acknowledged" }
   | { readonly kind: "conflict"; readonly detail: string }
   | { readonly kind: "rejected"; readonly reasons: Readonly<Record<string, string>> }
-  | { readonly kind: "unknown"; readonly detail: string }
+  | {
+      readonly kind: "unknown"
+      readonly detail: string
+      /** Set only when GitDB itself sent nothing (the push fence could not run). */
+      readonly notSent?: true
+    }
+
+/**
+ * Refuses a lifecycle group (#39) before anything is recorded or pushed when
+ * this Git installation does not run GitDB's push fence. Local only.
+ */
+export async function assertPushFenceRuns(target: {
+  readonly cacheDir: string
+  readonly gitBinary: string
+}): Promise<void> {
+  const probed = await withPushFence(target, [], async () => ({ kind: "acknowledged" }) as const)
+  if (probed.kind !== "acknowledged") {
+    throw new GitDbGroupTransportUnsupportedError(
+      "atomic lifecycle publication needs GitDB's push fence (a pre-push hook run on the push's own ref advertisement), which this Git installation did not run; nothing was claimed, recorded or pushed",
+      "provider",
+    )
+  }
+}
 
 /** The one atomic push of the group, classified (also the exact group retry of #32). */
 export async function pushGroup(
@@ -1023,10 +1050,11 @@ async function withPushFence(
       { env: { ...env, GITDB_PUSH_FENCE_PROBE: "1" }, gitBinary: target.gitBinary },
     ).catch(() => undefined)
     if (probe?.exitCode !== 0 || (await read()) !== "probe") {
-      throw new GitDbGroupTransportUnsupportedError(
-        `atomic lifecycle publication needs GitDB's push fence (a pre-push hook in ${hooks}), which this Git installation did not run; nothing was pushed`,
-        "provider",
-      )
+      return {
+        detail: `GitDB's push fence (a pre-push hook) did not run in this Git installation, so nothing was pushed`,
+        kind: "unknown",
+        notSent: true,
+      }
     }
     await rm(resultFile, { force: true })
     return await run({
