@@ -98,8 +98,14 @@ If a factory push has an uncertain result, the harness asks durable group
 recovery to classify it from remote history. A committed group is counted
 once after refreshing both handles. An excluded group is counted as a
 conflict and the worker explicitly refreshes and re-evaluates its claim.
-Any unresolved outcome stops the worker and fails the audit. Recovery does
-not re-push the original group, and its latency is recorded separately.
+An unresolved outcome stops the worker, fails the audit, and retains the
+cache. The console identifies the pending transaction and its cache path
+for explicit recovery. The default recovery only observes. With
+`--retry-unchanged-once`, the harness explicitly requests one retry of the
+recorded group after recovery reports every ref at its expected revision.
+Recovery rechecks those leases before sending and never reruns the
+transaction callback. The harness records recovery latency and exact retry
+requests separately.
 
 ## Commands
 

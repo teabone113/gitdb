@@ -85,6 +85,7 @@ const WORKERS = option("--workers", "1,4,16")
 const TASKS = Number.parseInt(option("--tasks", "16"), 10)
 const outDir = resolve(repoRoot, option("--out", "evidence/multi-ref"))
 const flag = (name) => args.includes(name)
+const retryUnchangedOnce = flag("--retry-unchanged-once")
 const { live, maxLiveRefs, preflightOnly, runId, target } = parseTargetArgs(option, flag)
 
 Object.assign(process.env, {
@@ -442,15 +443,29 @@ async function scenario(workerCount) {
             throw error
           }
           const r0 = performance.now()
-          const resolution = await resolveGroupPublication({
+          const recoveryInput = {
             cacheDir: w.cacheDir,
             gitBinary: w.wrapper.binary,
             githubAtomicRefPrefix: storeOptions.githubAtomicRefPrefix,
             remote: url,
             transactionId: error.transactionId,
-          })
+          }
+          let resolution = await resolveGroupPublication(recoveryInput)
+          const requestedExactRetry =
+            retryUnchangedOnce &&
+            resolution.status === "unknown" &&
+            resolution.reason === "remoteAtExpected"
+          if (requestedExactRetry) {
+            resolution = await resolveGroupPublication({ ...recoveryInput, retry: true })
+          }
           const resolvedAt = performance.now()
-          w.recoveries.push({ ms: resolvedAt - r0, status: resolution.status })
+          w.recoveries.push({
+            ms: resolvedAt - r0,
+            requestedExactRetry,
+            status: resolution.status,
+            transactionId: error.transactionId,
+            ...(resolution.status === "unknown" ? { reason: resolution.reason } : {}),
+          })
           if (resolution.status !== "committed" && resolution.status !== "notCommitted") {
             w.unknown += 1
             w.attempts.push({ at: t0 - startedAt, kind, ms, outcome: "unknown" })
@@ -597,8 +612,13 @@ async function scenario(workerCount) {
   if (runs.length !== TASKS) problems.push(`${runs.length} runs for ${TASKS} tasks`)
   if (merges !== 0) problems.push(`${merges} merges`)
   let pending = 0
-  for (const w of workers)
-    pending += (await readPendingGroupPublications({ cacheDir: w.cacheDir })).length
+  for (const w of workers) {
+    const groups = await readPendingGroupPublications({ cacheDir: w.cacheDir })
+    pending += groups.length
+    for (const group of groups) {
+      console.error(`retained pending group ${group.transactionId} in ${w.cacheDir}`)
+    }
+  }
   if (pending !== 0) problems.push(`${pending} pending group records`)
   const failedWorkers = settled.filter((s) => s.status === "rejected")
   for (const failure of failedWorkers) {
@@ -635,6 +655,8 @@ async function scenario(workerCount) {
     gitProcesses,
     recovery: {
       calls: workers.reduce((sum, w) => sum + w.recoveries.length, 0),
+      exactRetryRequests: workers.flatMap((w) => w.recoveries).filter((r) => r.requestedExactRetry)
+        .length,
       latency: summarize(workers.flatMap((w) => w.recoveries.map((r) => r.ms))),
       verifiedCommitted: attempts.filter((attempt) => attempt.verification === "remoteHistory")
         .length,
@@ -667,7 +689,7 @@ async function scenario(workerCount) {
       retries: w.retries,
     })),
   }
-  await rm(root, { force: true, recursive: true })
+  if (pending === 0) await rm(root, { force: true, recursive: true })
   return result
 }
 
@@ -704,6 +726,7 @@ const file = await writeEvidence({
       }
     : {}),
   results,
+  retryUnchangedOnce,
   revision,
   snapshotPolicy: "store default (everyMutation)",
   status: healthy ? "completed" : "auditFailed",
@@ -712,6 +735,8 @@ const file = await writeEvidence({
     "not measured: no wire counter for file://; live HTTPS byte counts would need packet or curl tracing",
   worktreeDirty: dirty,
 })
-await rm(scratch, { force: true, recursive: true })
+if (results.every((r) => r.audit.pendingGroupRecords === 0)) {
+  await rm(scratch, { force: true, recursive: true })
+}
 console.log(file)
 if (!healthy) process.exitCode = 1
