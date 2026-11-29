@@ -706,6 +706,31 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
     ).toBe(false)
   })
 
+  it("keys an explicit URL by the insteadOf rule Git applies even when GIT_CONFIG redirects git config", async () => {
+    const repoA = await seeded([TASKS])
+    const shared = "https://gitdb.invalid/shared/tasks.git"
+    const c = await claimant(repoA, [TASKS], {
+      configure: [["config", `url.${repoA.url}.insteadOf`, shared]],
+      remote: shared,
+    })
+    const explicitA = await claimant(repoA, [TASKS])
+    const identity = async (who: Claimant) =>
+      await (who.handles[TASKS] as TestParticipant).db.resolveDatabaseIdentity()
+    const idA = await identity(explicitA)
+    await advance(repoA, "A1")
+    const saved = process.env["GIT_CONFIG"]
+    // `GIT_CONFIG` is honored by `git config` only; fetch and push still
+    // rewrite `shared` to repository A, so the identity must stay A's.
+    process.env["GIT_CONFIG"] = "/dev/null"
+    try {
+      expect(await identity(c)).toEqual(idA)
+      expect((await staleConflict(c, shared)).repository).toBe(idA?.repository)
+    } finally {
+      if (saved === undefined) delete process.env["GIT_CONFIG"]
+      else process.env["GIT_CONFIG"] = saved
+    }
+  })
+
   it("refuses remotes whose repository is ambiguous or changes, without refreshing any handle", async () => {
     const repoA = await seeded([TASKS])
     const repoB = await seeded([TASKS])

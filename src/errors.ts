@@ -402,8 +402,10 @@ export type GitDbGroupTransportRequirement =
   | "atomicDisabled"
   /** The cache or the repository is shallow: receive-pack may then refuse single updates. */
   | "shallow"
-  /** A participant ref is a symbolic ref on the remote (aliased updates are refused one by one). */
+  /** A participant ref is a symbolic ref on the remote, reachable or dangling (aliased updates are refused one by one, or update the undeclared referent). */
   | "symbolicRef"
+  /** A nondefault `GIT_NAMESPACE` is set: receive-pack would write the participant refs under `refs/namespaces/` instead of the verified names. */
+  | "namespace"
 
 /**
  * A cross-database transaction cannot be published atomically through this

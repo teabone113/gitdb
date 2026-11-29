@@ -125,7 +125,20 @@ export type NativeGitCertifiedTransport = {
  *    atomic transaction), and atomic pushes are advertised.
  * 5. Neither the cache nor the repository is shallow, and no participant
  *    ref is a symbolic ref there (receive-pack refuses shallow and aliased
- *    updates one by one before its atomic transaction).
+ *    updates one by one before its atomic transaction), including a
+ *    dangling one whose referent is absent: `for-each-ref` omits it, and a
+ *    push "creating" it writes the undeclared referent instead.
+ * 6. No nondefault `GIT_NAMESPACE`: the local transport passes it to
+ *    receive-pack, which would then write `refs/namespaces/<ns>/...`
+ *    instead of the verified participant names.
+ *
+ * The repository is inspected in exactly the environment Git's local
+ * transport gives receive-pack (`RECEIVE_PACK_SCRUBBED`): Git clears
+ * `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_DIR`,
+ * `GIT_COMMON_DIR` and the other repository-local variables for it, so an
+ * ambient `GIT_CONFIG=/dev/null` (honored only by `git config`) or `git -c`
+ * setting can neither hide nor fake the repository's `receive.*`
+ * configuration from certification.
  *
  * Server hooks (`pre-receive`, `update`, `reference-transaction`) are
  * allowed: a refusal by any of them fails the whole atomic push. A hook that
@@ -142,6 +155,13 @@ export async function certifyGroupTransport(input: {
       `atomic cross-database publication is not available through this remote: ${redactCredentials(reason)}; nothing was claimed, executed, staged or pushed, and participants are never published one after another`,
       requirement,
     )
+  const namespace = process.env["GIT_NAMESPACE"]
+  if (namespace !== undefined && namespace !== "") {
+    throw refuse(
+      "namespace",
+      "GIT_NAMESPACE is set: Git's local transport passes it to receive-pack, which would write the participant refs under refs/namespaces/ instead of the verified names",
+    )
+  }
   const resolved = await resolveRemoteRepository(input)
   if (resolved.status !== "verified") {
     throw refuse(
@@ -172,8 +192,12 @@ export async function certifyGroupTransport(input: {
   } catch {
     throw refuse("repository", "the local endpoint is not a readable directory")
   }
+  // What receive-pack itself sees: its environment, not this process's.
   const git = (args: readonly string[]) =>
-    runGitAllowFailure(["--git-dir", path, ...args], { gitBinary: input.gitBinary })
+    runGitAllowFailure(["--git-dir", path, ...args], {
+      env: RECEIVE_PACK_SCRUBBED,
+      gitBinary: input.gitBinary,
+    })
   const parsed = await git(["rev-parse", "--is-bare-repository", "--show-ref-format"])
   const [bare, format] = parsed.stdout.toString("utf8").split("\n")
   if (parsed.exitCode !== 0 || bare !== "true") {
@@ -192,7 +216,7 @@ export async function certifyGroupTransport(input: {
     throw refuse("shallow", "the repository or the cache is shallow")
   }
   // Exactly the configuration receive-pack reads for this repository (its
-  // own, global and system files, with this process's environment).
+  // own, global and system files, in receive-pack's environment).
   const config = await git([
     "config",
     "--null",
@@ -230,15 +254,61 @@ export async function certifyGroupTransport(input: {
   if (listed.exitCode !== 0) {
     throw refuse("repository", `the repository's refs cannot be listed (${listed.stderr.trim()})`)
   }
-  const wanted = new Set(input.refs)
+  const unlisted = new Set(input.refs)
   for (const line of listed.stdout.toString("utf8").split("\n")) {
     const [name, symref] = line.split("\0")
-    if (name !== undefined && wanted.has(name) && symref !== undefined && symref !== "") {
+    if (name === undefined || !unlisted.has(name)) continue
+    if (symref !== undefined && symref !== "") {
       throw refuse("symbolicRef", `participant ref ${name} is a symbolic ref in the repository`)
+    }
+    unlisted.delete(name)
+  }
+  // `for-each-ref` omits a dangling symbolic ref (and a broken one), so
+  // every participant it did not list (normally only the absent refs of
+  // create-only leases) is read raw, without dereferencing: exit 0 is a
+  // symbolic ref, 1 is no symbolic ref, anything else a failed lookup.
+  for (const ref of unlisted) {
+    const raw = await git(["symbolic-ref", "--quiet", "--no-recurse", ref])
+    if (raw.exitCode === 0) {
+      throw refuse(
+        "symbolicRef",
+        `participant ref ${ref} is a symbolic ref in the repository whose referent is not listed (a push would update the referent instead)`,
+      )
+    }
+    if (raw.exitCode !== 1) {
+      throw refuse(
+        "repository",
+        `participant ref ${ref} cannot be read in the repository (${raw.stderr.trim() || `exit code ${raw.exitCode}`})`,
+      )
     }
   }
   return { endpoint, path, repository: resolved.key }
 }
+
+/**
+ * The environment Git's local transport gives `git receive-pack`: Git
+ * unsets its `local_repo_env` variables for the child (verified with stock
+ * Git 2.54: `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`
+ * reach `git config` here but not receive-pack). An `undefined` value
+ * removes the variable from the spawned environment.
+ */
+const RECEIVE_PACK_SCRUBBED: NodeJS.ProcessEnv = Object.freeze({
+  GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
+  GIT_COMMON_DIR: undefined,
+  GIT_CONFIG: undefined,
+  GIT_CONFIG_COUNT: undefined,
+  GIT_CONFIG_PARAMETERS: undefined,
+  GIT_DIR: undefined,
+  GIT_GRAFT_FILE: undefined,
+  GIT_IMPLICIT_WORK_TREE: undefined,
+  GIT_INDEX_FILE: undefined,
+  GIT_NO_REPLACE_OBJECTS: undefined,
+  GIT_OBJECT_DIRECTORY: undefined,
+  GIT_PREFIX: undefined,
+  GIT_REPLACE_REF_BASE: undefined,
+  GIT_SHALLOW_FILE: undefined,
+  GIT_WORK_TREE: undefined,
+})
 
 /**
  * The filesystem path of a local-transport endpoint, or `null` for any
@@ -559,7 +629,13 @@ async function pushGroup(
       transport.endpoint,
       ...participants.map((participant) => `${participant.candidateRevision}:${participant.ref}`),
     ],
-    { gitBinary: target.gitBinary },
+    {
+      // A GIT_NAMESPACE that appeared after the certification under the
+      // guards is not passed on: receive-pack writes exactly the verified
+      // participant names.
+      env: { GIT_NAMESPACE: undefined },
+      gitBinary: target.gitBinary,
+    },
   ).catch(
     (error: unknown) =>
       ({

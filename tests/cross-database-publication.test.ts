@@ -899,6 +899,261 @@ describe("atomic cross-database publication (#31)", { timeout: 600_000 }, () => 
     })
   })
 
+  describe("the ambient Git environment and raw symbolic refs cannot split a group (#31 review)", () => {
+    const saved = new Map<string, string | undefined>()
+    /** Sets an ambient variable for this process (and every Git it runs) until the test ends. */
+    function ambient(name: string, value: string) {
+      if (!saved.has(name)) saved.set(name, process.env[name])
+      process.env[name] = value
+    }
+    afterEach(() => {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+      saved.clear()
+    })
+
+    /** One existing participant (the fleet's `r0`, at its exact base) and one absent ref. */
+    async function visibleAndAbsent(f: Fleet, absent: string) {
+      return {
+        absent: await GitDb.open({ store: f.store(absent) }),
+        visible: f.dbs[0] as GitDb,
+      }
+    }
+
+    async function writeBoth(tx: Readonly<Record<string, GitDbParticipantTransaction>>) {
+      await tx["visible"]?.table(Item).insert({ id: "v", owner: "group", qty: 1 })
+      await tx["absent"]?.execute("CREATE TABLE notes (id STRING PRIMARY KEY, body STRING)")
+    }
+
+    /**
+     * `group` is refused with `requirement` before its callback, with no
+     * network operation and every remote ref (any namespace, symbolic refs
+     * included) exactly as before.
+     */
+    async function refusedAtAdmission(
+      f: Fleet,
+      group: Readonly<Record<string, GitDb>>,
+      requirement: string,
+    ) {
+      const before = await f.remote.allRefs()
+      const symbolic = await symbolicRefs(f.remote)
+      const start = (await f.control.calls()).length
+      let called = false
+      const error = await transactAcross(group, async () => {
+        called = true
+      }).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GitDbGroupTransportUnsupportedError)
+      expect((error as GitDbGroupTransportUnsupportedError).requirement).toBe(requirement)
+      expect(called).toBe(false)
+      expect(await networkSince(f, start)).toEqual([])
+      expect(await f.remote.allRefs()).toEqual(before)
+      expect(await symbolicRefs(f.remote)).toEqual(symbolic)
+      expect(await heldCandidates(f.cacheDir)).toEqual([])
+    }
+
+    /** `group` runs its callback, then is refused with `requirement` before any push. */
+    async function refusedBeforePush(
+      f: Fleet,
+      group: Readonly<Record<string, GitDb>>,
+      requirement: string,
+      during: () => Promise<void>,
+    ) {
+      const before = await f.remote.allRefs()
+      const start = (await f.control.calls()).length
+      const error = await transactAcross(group, async (tx) => {
+        await writeBoth(tx)
+        await during()
+      }).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GitDbGroupTransportUnsupportedError)
+      expect((error as GitDbGroupTransportUnsupportedError).requirement).toBe(requirement)
+      expect((await networkSince(f, start)).filter((line) => / push /.test(line))).toEqual([])
+      return before
+    }
+
+    async function symbolicRefs(
+      remote: BareGitHubRemote,
+    ): Promise<Readonly<Record<string, string>>> {
+      const out: Record<string, string> = {}
+      for (const ref of ["refs/gitdb-data/alias"]) {
+        const raw = await runGitAllowFailure([
+          "--git-dir",
+          remote.gitDir,
+          "symbolic-ref",
+          "--quiet",
+          "--no-recurse",
+          ref,
+        ])
+        if (raw.exitCode === 0) out[ref] = raw.stdout.toString("utf8").trim()
+      }
+      return out
+    }
+
+    it("GIT_CONFIG cannot hide the repository's receive.hideRefs from certification", async () => {
+      const f = await certified(1)
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/hidden/new")
+      await remoteGit(f.remote, ["config", "receive.hideRefs", "refs/gitdb-data/hidden"])
+      // `git config` then reads /dev/null; receive-pack still reads the repository's file.
+      ambient("GIT_CONFIG", "/dev/null")
+      await refusedAtAdmission(f, group, "hiddenRefs")
+    })
+
+    it("GIT_CONFIG cannot hide the insteadOf rule that routes an explicit endpoint elsewhere", async () => {
+      // The stores spell a clean certified decoy; the cache rewrites it to the
+      // fleet's remote, which hides refs. Git pushes through the rewrite.
+      const decoy = await BareGitHubRemote.create("main", { refFormat: "reftable" })
+      cleanup.push(() => decoy.dispose())
+      const f = await certified(1, {
+        configure: (remote) => [["config", `url.${remote.url}.insteadOf`, decoy.url]],
+        remoteSpelling: () => decoy.url,
+      })
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/hidden/new")
+      await remoteGit(f.remote, ["config", "receive.hideRefs", "refs/gitdb-data/hidden"])
+      const decoyRefs = await decoy.allRefs()
+      ambient("GIT_CONFIG", "/dev/null")
+      await refusedAtAdmission(f, group, "hiddenRefs")
+      expect(await decoy.allRefs()).toEqual(decoyRefs)
+    })
+
+    it("GIT_CONFIG and hideRefs introduced after admission are refused under the guards, before the push", async () => {
+      const f = await certified(1)
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/hidden/new")
+      const before = await refusedBeforePush(f, group, "hiddenRefs", async () => {
+        await remoteGit(f.remote, ["config", "receive.hideRefs", "refs/gitdb-data/hidden"])
+        ambient("GIT_CONFIG", "/dev/null")
+      })
+      expect(await f.remote.allRefs()).toEqual(before)
+      expect(await refAt(f.remote, "refs/gitdb-data/hidden/new")).toBeNull()
+    })
+
+    it("an ambient GIT_CONFIG is otherwise ignored: the group still publishes in one push", async () => {
+      const f = await certified(2)
+      ambient("GIT_CONFIG", "/dev/null")
+      const start = (await f.control.calls()).length
+      const result = await transactAcross(participants(f.dbs), async (tx) => {
+        await insertEach(tx, "cfg")
+      })
+      expect((await networkSince(f, start)).filter((line) => / push /.test(line))).toHaveLength(1)
+      expect(await remoteRefs(f)).toEqual(result.participants.map((p) => p.revision))
+    })
+
+    it("a participant that is a symbolic ref to an unselected existing ref", async () => {
+      const f = await certified(1)
+      const unselected = "refs/gitdb-data/unselected"
+      const target = (await refAt(f.remote, f.refs[0] as string)) as string
+      await remoteGit(f.remote, ["update-ref", unselected, target])
+      await remoteGit(f.remote, ["symbolic-ref", "refs/gitdb-data/alias", unselected])
+      const group = {
+        alias: await GitDb.open({ store: f.store("refs/gitdb-data/alias") }),
+        absent: await GitDb.open({ store: f.store("refs/gitdb-data/new/b") }),
+      }
+      await refusedAtAdmission(f, group, "symbolicRef")
+      expect(await refAt(f.remote, unselected)).toBe(target)
+      expect(await refAt(f.remote, "refs/gitdb-data/new/b")).toBeNull()
+    })
+
+    it("a participant that is a dangling symbolic ref (for-each-ref does not list it)", async () => {
+      const f = await certified(1)
+      const unselected = "refs/gitdb-data/unselected"
+      await remoteGit(f.remote, ["symbolic-ref", "refs/gitdb-data/alias", unselected])
+      const group = {
+        alias: await GitDb.open({ store: f.store("refs/gitdb-data/alias") }),
+        absent: await GitDb.open({ store: f.store("refs/gitdb-data/new/b") }),
+      }
+      expect([group.alias.getRevision()?.revision, group.absent.getRevision()?.revision]).toEqual([
+        null,
+        null,
+      ])
+      await refusedAtAdmission(f, group, "symbolicRef")
+      expect(await refAt(f.remote, unselected)).toBeNull()
+      expect(await refAt(f.remote, "refs/gitdb-data/new/b")).toBeNull()
+      expect(await symbolicRefs(f.remote)).toEqual({ "refs/gitdb-data/alias": unselected })
+    })
+
+    it("a dangling symbolic ref created during staging is refused before the push", async () => {
+      const f = await certified(1)
+      const unselected = "refs/gitdb-data/unselected"
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/alias")
+      const before = await refusedBeforePush(f, group, "symbolicRef", async () => {
+        await remoteGit(f.remote, ["symbolic-ref", "refs/gitdb-data/alias", unselected])
+      })
+      expect(await f.remote.allRefs()).toEqual(before)
+      expect(await refAt(f.remote, unselected)).toBeNull()
+    })
+
+    it("reads raw symbolic refs only for participants the batch listing does not show", async () => {
+      const f = await certified(2)
+      const existing = (await f.control.calls()).length
+      await transactAcross(participants(f.dbs), async (tx) => {
+        await insertEach(tx, "listed")
+      })
+      const rawReads = (from: number) =>
+        f.control.calls().then((calls) => calls.slice(from).filter((l) => / symbolic-ref /.test(l)))
+      // Existing participants: no Git process per participant.
+      expect(await rawReads(existing)).toEqual([])
+      const absent = ["refs/gitdb-data/new/a", "refs/gitdb-data/new/b"]
+      const dbs = [
+        await GitDb.open({ store: f.store(absent[0] as string) }),
+        await GitDb.open({ store: f.store(absent[1] as string) }),
+      ]
+      const start = (await f.control.calls()).length
+      const created = await transactAcross(
+        { a: dbs[0] as GitDb, b: dbs[1] as GitDb },
+        async (tx) => {
+          for (const p of [tx.a, tx.b]) {
+            await p.execute("CREATE TABLE notes (id STRING PRIMARY KEY, body STRING)")
+          }
+        },
+      )
+      // One raw read per absent participant at admission and again under the guards.
+      expect(await rawReads(start)).toHaveLength(4)
+      for (const [index, ref] of absent.entries()) {
+        expect(await refAt(f.remote, ref)).toBe(created.participants[index]?.revision)
+      }
+    })
+
+    it("a nondefault GIT_NAMESPACE is refused at admission: no namespaced or original ref changes", async () => {
+      const f = await certified(1)
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/new/b")
+      ambient("GIT_NAMESPACE", "fixture")
+      await refusedAtAdmission(f, group, "namespace")
+      expect(
+        Object.keys(await f.remote.allRefs()).filter((ref) => ref.startsWith("refs/namespaces/")),
+      ).toEqual([])
+    })
+
+    it("a GIT_NAMESPACE introduced during staging is refused under the guards, before the push", async () => {
+      const f = await certified(1)
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/new/b")
+      const before = await refusedBeforePush(f, group, "namespace", async () => {
+        ambient("GIT_NAMESPACE", "fixture")
+      })
+      expect(await f.remote.allRefs()).toEqual(before)
+    })
+
+    it("a GIT_NAMESPACE introduced after the certification is not passed to the push", async () => {
+      const f = await certified(1)
+      const group = await visibleAndAbsent(f, "refs/gitdb-data/new/b")
+      const recorder: NativeGitGroupAttemptRecorder = {
+        // Under the guards, after the transport was certified, right before the push.
+        record: async () => ambient("GIT_NAMESPACE", "fixture"),
+        settle: async () => undefined,
+      }
+      const result = await stageCrossDatabaseTransaction(group, writeBoth, {
+        publisher: new NativeGitGroupPublisher({ recorder }),
+      })
+      delete process.env["GIT_NAMESPACE"]
+      for (const participant of result.participants) {
+        expect(participant.revision).not.toBeNull()
+        expect(await refAt(f.remote, participant.ref)).toBe(participant.revision)
+      }
+      expect(
+        Object.keys(await f.remote.allRefs()).filter((ref) => ref.startsWith("refs/namespaces/")),
+      ).toEqual([])
+    })
+  })
+
   describe("the push reaches exactly the repository the remote resolves to", () => {
     it("publishes through a named remote rewritten by insteadOf, to the resolved endpoint", async () => {
       const alias = "gitdb-test-alias:runs.git"

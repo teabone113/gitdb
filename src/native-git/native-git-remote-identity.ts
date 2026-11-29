@@ -47,8 +47,11 @@ export async function resolveRemoteRepository(input: {
   readonly gitBinary: string
 }): Promise<NativeGitRemoteRepository> {
   const remote = validateRemote(input.remote)
-  const query = (args: readonly string[]) =>
-    runGitAllowFailure(["--git-dir", input.cacheDir, ...args], { gitBinary: input.gitBinary })
+  const query = (args: readonly string[], env?: NodeJS.ProcessEnv) =>
+    runGitAllowFailure(["--git-dir", input.cacheDir, ...args], {
+      gitBinary: input.gitBinary,
+      ...(env === undefined ? {} : { env }),
+    })
   const lines = (stdout: Buffer) =>
     stdout
       .toString("utf8")
@@ -74,7 +77,12 @@ export async function resolveRemoteRepository(input: {
       pushUrls = lines(pushed.stdout)
     } else if (/No such remote/i.test(named.stderr)) {
       // Not a configured remote name: Git uses the value itself as the URL, rewritten as configured.
-      const rewrites = await query(["config", "--null", "--get-regexp", "^url\\..*insteadof$"])
+      // `GIT_CONFIG` redirects only `git config` itself (fetch and push
+      // ignore it), so it is unset here: the rules read are the rules Git
+      // applies when it fetches from and pushes to this value.
+      const rewrites = await query(["config", "--null", "--get-regexp", "^url\\..*insteadof$"], {
+        GIT_CONFIG: undefined,
+      })
       if (rewrites.exitCode !== 0 && rewrites.exitCode !== 1) {
         return unverifiable(
           `the Git configuration of ${input.cacheDir} cannot be read: ${rewrites.stderr.trim() || `exit code ${rewrites.exitCode}`}`,
