@@ -104,6 +104,66 @@ client-side `stale info` rejections), `20261129T0112Z-fullref` and
   `refName`, `hook`); unclassified ones keep `NativeGitPublicationRejectedError`.
   They are definite non-commits, never conflicts, never retried.
 
+## Test matrix
+
+Shared suites parameterized over `DATABASE_REFS` (branch, and the custom ref
+`refs/gitdb-data/projects/p-27`), unchanged scenarios and assertions:
+
+| Suite | Covers on both refs |
+| --- | --- |
+| `publication-mode-parity` | initialization on a nonempty ref, CRUD, upsert, joins, transactions and rollback, reopen, snapshot cadence and paged layout; sync, local-first manual and automatic versus the REST reference; published bytes read back by Phase 1, REST and browser readers |
+| `revision-aware-transactions` | exact-base SQL/CRUD/transactions, stale-base typed conflicts, rejections, unknown outcomes, refresh/re-evaluate/retry, same-cache boundary with local-first work, multi-process claims |
+| `revision-aware-recovery` | crash at every publication step in independent processes, restart-safe resolution, interrupted settlement, cleanup during recovery |
+| `revision-aware-initialization` | conditional initialization on absent/uninitialized refs, races, interchange with every writer |
+| `revision-aware-snapshots` | atomic visible snapshots, older checkpoints and journal tails |
+
+On a custom-ref remote the parity check also asserts that no ref other than
+the custom ref was created and the default branch kept its initial commit.
+The legacy REST and browser adapters reach the custom ref through a fixture
+branch alias (`BareGitHubRemote.restBranch`), as a byte-format interchange
+check only.
+
+`native-git-full-ref.test.ts`: ref validation (cross-checked with `git
+check-ref-format`), branch/ref compatibility, disjoint bookkeeping names,
+offline local-first initialize/write/reopen and flush on both refs, one cache
+holding a branch, custom, nested, case-variant and per-remote databases at
+once, reopening a branch-configured cache with unpublished work through
+`ref: "refs/heads/main"`, and hidden-ref and hook refusals in every mode.
+
+## Benchmark: matched branch versus custom ref
+
+Script: [`scripts/full-ref/bench-full-ref.mjs`](../../scripts/full-ref/bench-full-ref.mjs).
+
+```sh
+corepack pnpm build && node scripts/full-ref/bench-full-ref.mjs --samples 31 --warmup 3
+```
+
+Evidence: [`evidence/full-ref/20261129T0142Z-local-bench.json`](../../evidence/full-ref/20261129T0142Z-local-bench.json),
+revision `a612e79` (clean worktree), Apple Git 2.54.0, Node 22.12.0, local
+`file://` bare remote (no live GitHub benchmark was run). Per mode, one
+fresh remote with both refs seeded identically through GitDB (100 rows in 10
+commits, default snapshot policy) and one primed cache per ref; 31 samples
+after 3 warm-ups, branch and custom ref interleaved with alternating order.
+Network operations are counted per operation by a logging `gitBinary`
+wrapper.
+
+| Mode | Operation | Branch median / p95 (ms) | Custom ref median / p95 (ms) | Median overhead | Network ops (each) |
+| --- | --- | --- | --- | --- | --- |
+| sync | open | 316.2 / 343.2 | 316.0 / 327.3 | −0.06% | 1 / 1 |
+| sync | one-row write | 773.2 / 802.6 | 775.9 / 810.2 | +0.35% | 2 / 2 |
+| localFirst | open | 236.9 / 272.8 | 238.8 / 264.7 | +0.81% | **0 / 0** |
+| localFirst | one-row write | 302.2 / 323.7 | 299.9 / 311.9 | −0.74% | **0 / 0** |
+| remoteAuthoritative | open (validate) | 457.0 / 477.7 | 455.4 / 481.0 | −0.35% | 1 / 1 |
+| remoteAuthoritative | one-row write | 1251.4 / 1311.8 | 1258.2 / 1306.4 | +0.54% | 1 / 1 |
+| remoteAuthoritative | open (cached) | 331.1 / 353.7 | 330.5 / 356.9 | −0.17% | **0 / 0** |
+
+Every median overhead is within the ≤10% target (no misses); the maximum
+network operations per sample equal the medians, so the local-first open and
+write and the cached open ran no network operation in any sample. Git
+process counts per operation are identical for both refs. A sync write
+performs two network operations (the `sync` mode's existing behavior on
+this fixture, identical for both refs).
+
 ## Limitations and future dependencies
 
 - The legacy REST and browser adapters still address branches only (their
