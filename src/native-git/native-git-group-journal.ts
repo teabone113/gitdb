@@ -663,6 +663,8 @@ export class NativeGitGroupJournal {
     participants: readonly GitDbGroupParticipantAttempt[],
   ): Promise<readonly NativeGitObservedAbsence[]> {
     if (!TRANSACTION_ID.safeParse(transactionId).success) return []
+    // Only a group that deletes a source can hold absence evidence.
+    if (participants.every((entry) => entry.candidateRevision !== null)) return []
     const id = await this.#resolve(`${GROUP_NAMESPACE}/absences/${transactionId}`)
     if (id === null) return []
     const record = this.#parse(AbsenceRecord, await this.#blob(id, ABSENCE_FILE), id)
@@ -838,7 +840,10 @@ export class NativeGitGroupJournal {
       (participant) => authorityRefs(group.remoteKey, participant).confirmed,
     )
     const blocks = group.participants.map((participant) => groupBlockRef(participant.ref))
-    const values = await this.#values([...blocks, ...confirmedRefs])
+    // The absence evidence (#39) only matters while the group is unresolved;
+    // read with the other refs (no extra process).
+    const absenceRef = `${GROUP_NAMESPACE}/absences/${group.transactionId}`
+    const values = await this.#values([...blocks, ...confirmedRefs, absenceRef])
     if (outcome.status === "committed") {
       const updates: string[] = []
       const pending: GitDbGroupParticipantAttempt[] = []
@@ -910,9 +915,7 @@ export class NativeGitGroupJournal {
         }
       }
     }
-    // The absence evidence (#39) only matters while the group is unresolved.
-    const absenceRef = `${GROUP_NAMESPACE}/absences/${group.transactionId}`
-    const absence = await this.#resolve(absenceRef)
+    const absence = values.get(absenceRef) ?? null
     if (absence !== null) {
       await this.#git([
         ...DURABLE,
