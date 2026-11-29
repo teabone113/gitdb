@@ -9,15 +9,17 @@ invalidation) of every participant handle. The API is summarized in
 [API.md](../API.md#cross-database-transactions-over-an-explicit-ref-set-30-staging).
 
 **Not here:** the atomic group publication itself (one `git push --atomic`
-with a lease per ref, #31), its durable group journal and recovery (#32),
-typed multi-ref conflicts and refresh/retry (#29, developed in parallel),
-lifecycle moves (#39), factory integration and Phase 5. The public entry
-`transactAcross` therefore **fails closed** today (see below).
+with a lease per ref, #31, now in [PUBLICATION.md](PUBLICATION.md)), its
+durable group journal and recovery (#32), typed multi-ref conflicts and
+refresh/retry (#29, developed in parallel), lifecycle moves (#39), factory
+integration and Phase 5. Until #31 the public entry `transactAcross` failed
+closed; it now publishes through the certified native transport and still
+fails closed everywhere else.
 
 ## API
 
 ```ts
-transactAcross(participants, work) // public; fails closed until #31
+transactAcross(participants, work) // public; atomic publication on a certified transport (#31)
 stageCrossDatabaseTransaction(participants, work, { publisher }) // internal seam
 ```
 

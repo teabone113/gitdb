@@ -4,7 +4,12 @@ export {
   GitDbBatchOpenRetryError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  type GitDbGroupParticipantAttempt,
   GitDbGroupPromotionError,
+  GitDbGroupPublicationRejectedError,
+  GitDbGroupPublicationUncertainError,
+  type GitDbGroupTransportRequirement,
+  GitDbGroupTransportUnsupportedError,
   GitDbHandleInvalidatedError,
   type GitDbObservedRevision,
   GitDbParticipantBusyError,
@@ -56,6 +61,9 @@ export {
   type GitDbParticipantRefresh,
   refreshConflictedHandles,
 } from "./multi-ref/refresh.js"
+// Registers the native Git atomic group publisher for `transactAcross` (#31).
+import "./native-git/native-git-group-publication.js"
+
 export {
   discoverNativeGitRefs,
   type NativeGitBatchFetch,

@@ -103,7 +103,7 @@ export class GitDbRevisionTargetError extends GitDbStorageError {
  * until exact-base publication is available; nothing was staged or published.
  */
 export class GitDbRevisionWriteUnavailableError extends GitDbStorageError {
-  readonly name = "GitDbRevisionWriteUnavailableError"
+  readonly name: string = "GitDbRevisionWriteUnavailableError"
 }
 
 /** Why an existing database layout at a revision cannot be opened. */
@@ -365,4 +365,114 @@ export class GitDbGroupPromotionError extends GitDbStorageError {
  */
 export class GitDbHandleInvalidatedError extends GitDbStorageError {
   readonly name = "GitDbHandleInvalidatedError"
+}
+
+/** One participant of a group publication: its ref, lease and candidate (#31). */
+export type GitDbGroupParticipantAttempt = {
+  readonly ref: string
+  readonly prefix: string
+  /** The exact expected-old revision of the ref's lease; `null`: the ref had to be absent (create-only). */
+  readonly expectedRevision: string | null
+  /** The candidate revision offered for the ref, a direct child of `expectedRevision`. */
+  readonly candidateRevision: string
+}
+
+/**
+ * Why a group of database refs cannot be published atomically through this
+ * remote (#31). Every reason is detected before the transaction's callback
+ * runs (and checked again under the publication guards just before the
+ * push); nothing was claimed, executed, staged or pushed.
+ */
+export type GitDbGroupTransportRequirement =
+  /** The remote's repository cannot be verified (several URLs, fetch/push split, unreadable config). */
+  | "unverifiedRepository"
+  /** Participants do not resolve to one remote endpoint, or the endpoint is rewritten again. */
+  | "endpoint"
+  /** Not a local repository reached through Git's local (`file://` or path) transport: for example GitHub over HTTPS or SSH. */
+  | "provider"
+  /** The local endpoint is not a bare Git repository GitDB can inspect. */
+  | "repository"
+  /** The repository stores refs in the `files` backend, which commits a multi-ref transaction ref by ref. */
+  | "refStorage"
+  /** `receive.hideRefs`/`transfer.hideRefs` is set: stock receive-pack then applies the other updates of an atomic push. */
+  | "hiddenRefs"
+  /** `receive.procReceiveRefs` is set: a proc-receive hook updates refs outside the atomic transaction. */
+  | "procReceive"
+  /** The repository does not advertise atomic pushes (`receive.advertiseAtomic=false`). */
+  | "atomicDisabled"
+  /** The cache or the repository is shallow: receive-pack may then refuse single updates. */
+  | "shallow"
+  /** A participant ref is a symbolic ref on the remote (aliased updates are refused one by one). */
+  | "symbolicRef"
+
+/**
+ * A cross-database transaction cannot be published atomically through this
+ * remote, so it was refused before its callback ran: nothing was claimed,
+ * executed, staged, recorded or pushed, and no participant is ever
+ * published on its own instead. GitDB publishes a group only through a
+ * transport whose all-or-nothing behavior it can establish for every update
+ * (#31): Git's local transport to the same stock `git receive-pack`, on a
+ * bare repository with reftable ref storage and none of the receive-pack
+ * settings that apply part of an atomic push. GitHub and every other hosted
+ * provider are refused (#27 probes: GitHub applied part of an atomic push).
+ */
+export class GitDbGroupTransportUnsupportedError extends GitDbRevisionWriteUnavailableError {
+  readonly name: string = "GitDbGroupTransportUnsupportedError"
+
+  constructor(
+    message: string,
+    readonly requirement: GitDbGroupTransportRequirement,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * The atomic group publication was definitely refused as a whole for a
+ * reason other than a stale lease (for example a server hook declined one
+ * update): no participant ref was changed by it, nothing was retried and no
+ * handle changed. `reasons` holds the receive-pack report per ref
+ * (credential-free); retrying the same group fails the same way.
+ */
+export class GitDbGroupPublicationRejectedError extends GitDbStorageError {
+  readonly name = "GitDbGroupPublicationRejectedError"
+
+  constructor(
+    message: string,
+    readonly transactionId: string,
+    readonly participants: readonly GitDbGroupParticipantAttempt[],
+    /** The per-ref report of the refusal, by ref. */
+    readonly reasons: Readonly<Record<string, string>>,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * The atomic group publication has an unknown outcome: the push may have
+ * applied every candidate or none (a certified transport never applies only
+ * some), and the report that would tell which was lost, incomplete or
+ * mixed. Nothing was installed or confirmed locally, nothing was retried,
+ * and no non-commit is inferred from the remote's later tips. Do not run
+ * the transaction again: refresh the participants and check whether each
+ * `candidateRevision` is on its ref or in its history. Durable group
+ * recording and resolution of such outcomes after a restart is #32; this
+ * error carries everything it needs (group identity, repository, and the
+ * exact ref, lease and candidate of every participant).
+ */
+export class GitDbGroupPublicationUncertainError extends GitDbStorageError {
+  readonly name = "GitDbGroupPublicationUncertainError"
+
+  constructor(
+    message: string,
+    readonly transactionId: string,
+    /** The verified, credential-free key of the repository the push was sent to. */
+    readonly repository: string,
+    readonly participants: readonly GitDbGroupParticipantAttempt[],
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
 }

@@ -12,7 +12,8 @@ atomic publication (#29-#32), a group transaction API, factory integration,
 deletion and archival (#39).
 
 Cross-database transaction staging (#30) is described in
-[STAGING.md](STAGING.md).
+[STAGING.md](STAGING.md), and its atomic publication (#31) in
+[PUBLICATION.md](PUBLICATION.md).
 
 ## Design
 

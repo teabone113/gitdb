@@ -17,7 +17,12 @@ export { createWebAesGcmCipher, type WebAesGcmCipher } from "./browser/web-aes-g
 export {
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  type GitDbGroupParticipantAttempt,
   GitDbGroupPromotionError,
+  GitDbGroupPublicationRejectedError,
+  GitDbGroupPublicationUncertainError,
+  type GitDbGroupTransportRequirement,
+  GitDbGroupTransportUnsupportedError,
   GitDbHandleInvalidatedError,
   type GitDbObservedRevision,
   GitDbParticipantBusyError,

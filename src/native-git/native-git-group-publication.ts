@@ -1,0 +1,731 @@
+import { realpath, stat } from "node:fs/promises"
+import { isAbsolute, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import {
+  ConfigError,
+  type GitDbGroupParticipantAttempt,
+  GitDbGroupPublicationRejectedError,
+  GitDbGroupPublicationUncertainError,
+  type GitDbGroupTransportRequirement,
+  GitDbGroupTransportUnsupportedError,
+  type GitDbObservedRevision,
+  GitDbStorageError,
+} from "../errors.js"
+import {
+  type GitDbGroupAdmission,
+  type GitDbGroupPublication,
+  type GitDbGroupPublisher,
+  registerGroupPublisher,
+} from "../gitdb/cross-database.js"
+import { GitDbMultiRefConflictError } from "../multi-ref/conflict.js"
+import type { GitDbPinnedRevision, GitDbStore } from "../storage/store.js"
+import { runGitAllowFailure } from "./git-cli.js"
+import { redactCredentials } from "./native-git-config.js"
+import {
+  type NativeGitGroupCandidate,
+  NativeGitPlaintextStore,
+  nativeGitGroupAccess,
+} from "./native-git-plaintext-store.js"
+import type { RefLock } from "./native-git-publication.js"
+import { observeMultiRefConflict } from "./native-git-ref-observation.js"
+import { resolveRemoteRepository } from "./native-git-remote-identity.js"
+
+/**
+ * Atomic publication of a cross-database transaction (#31): every staged
+ * participant candidate in ONE `git push --atomic`, with an explicit
+ * expected-old lease per ref (create-only for an absent base) and an
+ * explicit `<candidate>:<ref>` refspec per ref, never one ref after another.
+ *
+ * Only a transport whose all-or-nothing behavior GitDB can establish for
+ * every update is used (`certifyGroupTransport`): Git's local transport to
+ * the stock `git receive-pack` of the same Git installation, on a bare
+ * repository with reftable ref storage and without the receive-pack
+ * settings that apply part of an atomic push. Everything else, notably
+ * GitHub (#27 probes 11 and 12: an atomic push with one refused ref applied
+ * the other; a failed atomic race reported an update that did not land), is
+ * refused before the transaction's callback runs, and again under the
+ * publication guards right before the push. See docs/multi-ref/PUBLICATION.md.
+ */
+
+/** One group publication attempt, as the (future, #32) durable group recorder sees it. */
+export type NativeGitGroupAttempt = {
+  readonly transactionId: string
+  /** The verified, credential-free key of the repository the push is sent to. */
+  readonly repository: string
+  /** The participants' shared bare cache (where the candidates are held). */
+  readonly cacheDir: string
+  /** Every participant, in group order. */
+  readonly participants: readonly GitDbGroupParticipantAttempt[]
+}
+
+/** What this process knows about a group attempt once its push returned. */
+export type NativeGitGroupAttemptOutcome =
+  /** Every update was reported applied (exit 0, every ref updated): committed. */
+  | "acknowledged"
+  /** Definitely refused as a whole because a lease was stale: not committed. */
+  | "conflict"
+  /** Definitely refused as a whole for another reason (for example a hook): not committed. */
+  | "rejected"
+  /** No definite outcome: every candidate or none may be on the remote. */
+  | "unknown"
+
+/**
+ * The seam for #32 (durable group recording and settlement). `record` runs
+ * under every participant's publication guard, after the readiness and
+ * transport checks and before the push; if it throws, nothing is pushed.
+ * `settle` runs under the same guards once the push returned; its failure
+ * never changes the outcome reported to the caller.
+ *
+ * #31 ships no durable recorder: the default records nothing, so an unknown
+ * outcome is reported only by `GitDbGroupPublicationUncertainError` (which
+ * carries the whole attempt), and is not remembered across a restart.
+ */
+export interface NativeGitGroupAttemptRecorder {
+  record(attempt: NativeGitGroupAttempt): Promise<void>
+  settle(attempt: NativeGitGroupAttempt, outcome: NativeGitGroupAttemptOutcome): Promise<void>
+}
+
+const NO_GROUP_RECORDING: NativeGitGroupAttemptRecorder = {
+  record: async () => undefined,
+  settle: async () => undefined,
+}
+
+/** A certified group transport: where the push goes and what it was verified to be. */
+export type NativeGitCertifiedTransport = {
+  /** The verified, credential-free repository key (`resolveRemoteRepository`). */
+  readonly repository: string
+  /** The exact endpoint Git resolves the remote to; the group push is sent to it, not to the remote name. */
+  readonly endpoint: string
+  /** The real path of the bare repository the endpoint reaches. */
+  readonly path: string
+}
+
+/**
+ * Establishes that one group push from `cacheDir` through `remote` is
+ * all-or-nothing for every update, or throws
+ * `GitDbGroupTransportUnsupportedError` naming the first requirement that
+ * fails. Local only: no network operation, nothing written anywhere.
+ *
+ * Requirements (each one observed to matter, see PUBLICATION.md):
+ * 1. The remote resolves (named remote, `insteadOf`/`pushInsteadOf`) to
+ *    exactly one fetch and push endpoint, and that endpoint is not
+ *    rewritten again: the push is sent to it, so neither a remote name nor a
+ *    rewrite can route the group elsewhere.
+ * 2. The endpoint is a local path or `file://` URL (Git's local transport,
+ *    which runs the same Git installation's stock `git receive-pack`). Every
+ *    hosted provider is refused, GitHub explicitly.
+ * 3. It is a bare repository whose ref storage is reftable: one ref
+ *    transaction is one table appended atomically, while the files backend
+ *    renames ref locks one after another (an interrupted or concurrent
+ *    reader sees a part).
+ * 4. Neither `receive.hideRefs` nor `transfer.hideRefs` is set (stock
+ *    receive-pack refuses a hidden ref and applies the other updates of the
+ *    same atomic push, reproduced locally and on GitHub), no
+ *    `receive.procReceiveRefs` (a proc-receive hook updates refs outside the
+ *    atomic transaction), and atomic pushes are advertised.
+ * 5. Neither the cache nor the repository is shallow, and no participant
+ *    ref is a symbolic ref there (receive-pack refuses shallow and aliased
+ *    updates one by one before its atomic transaction).
+ *
+ * Server hooks (`pre-receive`, `update`, `reference-transaction`) are
+ * allowed: a refusal by any of them fails the whole atomic push. A hook that
+ * itself writes refs is outside GitDB's guarantee.
+ */
+export async function certifyGroupTransport(input: {
+  readonly cacheDir: string
+  readonly remote: string
+  readonly gitBinary: string
+  readonly refs: readonly string[]
+}): Promise<NativeGitCertifiedTransport> {
+  const refuse = (requirement: GitDbGroupTransportRequirement, reason: string) =>
+    new GitDbGroupTransportUnsupportedError(
+      `atomic cross-database publication is not available through this remote: ${redactCredentials(reason)}; nothing was claimed, executed, staged or pushed, and participants are never published one after another`,
+      requirement,
+    )
+  const resolved = await resolveRemoteRepository(input)
+  if (resolved.status !== "verified") {
+    throw refuse(
+      "unverifiedRepository",
+      `the repository of the remote cannot be verified (${resolved.reason})`,
+    )
+  }
+  const endpoint = resolved.endpoint
+  const local = localTransportPath(endpoint)
+  if (local === null) {
+    throw refuse(
+      "provider",
+      /(^|[/@.])github\.com([:/]|$)/i.test(endpoint)
+        ? "GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub"
+        : "only Git's local transport (a path or file:// URL) to a certified stock receive-pack is supported; hosted providers and network transports are not verified to apply every update of an atomic push or none",
+    )
+  }
+  // The push is sent to the resolved endpoint itself: it must not be
+  // rewritten again, or the group could be routed to another repository.
+  const again = await resolveRemoteRepository({ ...input, remote: endpoint })
+  if (again.status !== "verified" || again.endpoint !== endpoint || again.key !== resolved.key) {
+    throw refuse("endpoint", "the remote's resolved endpoint is itself rewritten by insteadOf")
+  }
+  let path: string
+  try {
+    if (!(await stat(local)).isDirectory()) throw new Error("not a directory")
+    path = await realpath(local)
+  } catch {
+    throw refuse("repository", "the local endpoint is not a readable directory")
+  }
+  const git = (args: readonly string[]) =>
+    runGitAllowFailure(["--git-dir", path, ...args], { gitBinary: input.gitBinary })
+  const parsed = await git(["rev-parse", "--is-bare-repository", "--show-ref-format"])
+  const [bare, format] = parsed.stdout.toString("utf8").split("\n")
+  if (parsed.exitCode !== 0 || bare !== "true") {
+    throw refuse(
+      "repository",
+      `the local endpoint is not a bare Git repository GitDB can inspect${parsed.stderr.trim() === "" ? "" : ` (${parsed.stderr.trim()})`}`,
+    )
+  }
+  if (format !== "reftable") {
+    throw refuse(
+      "refStorage",
+      `the repository stores refs in the ${format ?? "unknown"} backend, which commits a multi-ref transaction one ref after another; only reftable ref storage is certified`,
+    )
+  }
+  if ((await exists(join(path, "shallow"))) || (await exists(join(input.cacheDir, "shallow")))) {
+    throw refuse("shallow", "the repository or the cache is shallow")
+  }
+  // Exactly the configuration receive-pack reads for this repository (its
+  // own, global and system files, with this process's environment).
+  const config = await git([
+    "config",
+    "--null",
+    "--get-regexp",
+    "^(receive|transfer)\\.(hiderefs|procreceiverefs|advertiseatomic)$",
+  ])
+  if (config.exitCode !== 0 && config.exitCode !== 1) {
+    throw refuse(
+      "repository",
+      `the repository's configuration cannot be read (${config.stderr.trim()})`,
+    )
+  }
+  for (const entry of config.exitCode === 1 ? [] : config.stdout.toString("utf8").split("\0")) {
+    if (entry === "") continue
+    const newline = entry.indexOf("\n")
+    const key = (newline < 0 ? entry : entry.slice(0, newline)).toLowerCase()
+    const value = newline < 0 ? null : entry.slice(newline + 1)
+    if (key.endsWith(".hiderefs")) {
+      throw refuse(
+        "hiddenRefs",
+        `${key} is set: stock receive-pack refuses a hidden ref and applies the other updates of the same atomic push`,
+      )
+    }
+    if (key === "receive.procreceiverefs") {
+      throw refuse(
+        "procReceive",
+        "receive.procReceiveRefs is set: a proc-receive hook updates refs outside the atomic transaction",
+      )
+    }
+    if (key === "receive.advertiseatomic" && !configTrue(value)) {
+      throw refuse("atomicDisabled", "the repository does not advertise atomic pushes")
+    }
+  }
+  const listed = await git(["for-each-ref", "--format=%(refname)%00%(symref)", "--", ...input.refs])
+  if (listed.exitCode !== 0) {
+    throw refuse("repository", `the repository's refs cannot be listed (${listed.stderr.trim()})`)
+  }
+  const wanted = new Set(input.refs)
+  for (const line of listed.stdout.toString("utf8").split("\n")) {
+    const [name, symref] = line.split("\0")
+    if (name !== undefined && wanted.has(name) && symref !== undefined && symref !== "") {
+      throw refuse("symbolicRef", `participant ref ${name} is a symbolic ref in the repository`)
+    }
+  }
+  return { endpoint, path, repository: resolved.key }
+}
+
+/**
+ * The filesystem path of a local-transport endpoint, or `null` for any
+ * other transport (`<scheme>://`, scp-like `host:path`, remote helpers).
+ */
+function localTransportPath(endpoint: string): string | null {
+  if (/^file:\/\//i.test(endpoint)) {
+    try {
+      return fileURLToPath(endpoint)
+    } catch {
+      return null
+    }
+  }
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(endpoint) || endpoint.includes("::")) return null
+  // Git treats `<host>:<path>` (a colon before any slash) as scp-like SSH.
+  const colon = endpoint.indexOf(":")
+  const slash = endpoint.indexOf("/")
+  if (colon >= 0 && (slash < 0 || colon < slash)) return null
+  return isAbsolute(endpoint) ? endpoint : resolve(endpoint)
+}
+
+function configTrue(value: string | null): boolean {
+  if (value === null) return true
+  const normalized = value.trim().toLowerCase()
+  if (["true", "yes", "on"].includes(normalized)) return true
+  if (/^-?\d+$/.test(normalized)) return Number(normalized) !== 0
+  return false
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+type Participant = {
+  readonly store: NativeGitPlaintextStore
+  readonly entry: NativeGitGroupCandidate
+  readonly attempt: GitDbGroupParticipantAttempt
+}
+
+/** The native Git atomic group publisher (#31). */
+export class NativeGitGroupPublisher implements GitDbGroupPublisher {
+  readonly #recorder: NativeGitGroupAttemptRecorder
+  /** The repository each admitted group resolved to, by cache and refs, until its publication. */
+  readonly #admitted = new Map<string, string>()
+
+  constructor(options: { readonly recorder?: NativeGitGroupAttemptRecorder } = {}) {
+    this.#recorder = options.recorder ?? NO_GROUP_RECORDING
+  }
+
+  /** Refuses an uncertified transport before the transaction claims or runs anything. */
+  async admit(group: GitDbGroupAdmission): Promise<void> {
+    const stores = group.participants.map((participant) => nativeStore(participant.store))
+    const target = sharedTarget(stores, group.cache)
+    const refs = stores.map((store) => nativeGitGroupAccess().target(store).ref)
+    const transport = await certifyGroupTransport({ ...target, refs })
+    // Pinned until the publication: the push must reach this same repository.
+    this.#admitted.set(admissionKey(target.cacheDir, refs), transport.repository)
+  }
+
+  async publish(group: GitDbGroupPublication): Promise<readonly GitDbPinnedRevision[]> {
+    const access = nativeGitGroupAccess()
+    if (group.candidates.length === 0) {
+      throw new GitDbStorageError("a group publication needs at least one candidate")
+    }
+    const stores = group.candidates.map((candidate) => nativeStore(candidate.store))
+    const target = sharedTarget(stores, group.cache)
+    const participants = group.candidates.map((candidate, index): Participant => {
+      const store = stores[index] as NativeGitPlaintextStore
+      const entry = access.candidate(store, candidate.staged)
+      const own = access.target(store)
+      if (
+        entry.transactionId !== group.transactionId ||
+        entry.commit !== candidate.candidate ||
+        entry.base !== candidate.base ||
+        candidate.staged.revision !== candidate.candidate ||
+        candidate.staged.base !== candidate.base ||
+        own.ref !== candidate.ref ||
+        own.prefix !== candidate.prefix
+      ) {
+        throw new GitDbStorageError(
+          `group publication ${group.transactionId} offers ${candidate.ref} a candidate that is not its staged participant of this transaction; nothing was published`,
+        )
+      }
+      return {
+        attempt: Object.freeze({
+          candidateRevision: entry.commit,
+          expectedRevision: entry.base,
+          prefix: own.prefix,
+          ref: own.ref,
+        }),
+        entry,
+        store,
+      }
+    })
+    const refs = participants.map((participant) => participant.attempt.ref)
+    if (new Set(refs).size !== refs.length) {
+      throw new GitDbStorageError(
+        `group publication ${group.transactionId} lists a ref twice; nothing was published`,
+      )
+    }
+    const key = admissionKey(target.cacheDir, refs)
+    const admitted = this.#admitted.get(key)
+    this.#admitted.delete(key)
+    await assertCandidateCommits(target, group.transactionId, participants)
+    const attempts = Object.freeze(participants.map((participant) => participant.attempt))
+    let attempt: NativeGitGroupAttempt | undefined
+    let outcome: GroupPushOutcome
+    const locks: RefLock[] = []
+    try {
+      // Every participant's same-cache publication guard, in group order (by
+      // ref, the same total order in every process), held for the whole
+      // push: local-first commits and other publications of these
+      // authorities on this cache wait or are refused meanwhile.
+      for (const participant of participants) {
+        locks.push(await access.guard(participant.store, participant.entry.base))
+      }
+      // Readiness again under the guards: no unresolved attempt (a pending
+      // remote-authoritative record) and no unpublished or unresolved
+      // local-first work appeared since the claim.
+      for (const participant of participants) {
+        await access.assertReady(participant.store)
+      }
+      const transport = await certifyGroupTransport({ ...target, refs })
+      if (admitted !== undefined && transport.repository !== admitted) {
+        throw new GitDbGroupTransportUnsupportedError(
+          `${refs.join(", ")} resolve to another repository than when cross-database transaction ${group.transactionId} was admitted (the remote was re-pointed or rewritten meanwhile); nothing was pushed`,
+          "endpoint",
+        )
+      }
+      attempt = Object.freeze({
+        cacheDir: target.cacheDir,
+        participants: attempts,
+        repository: transport.repository,
+        transactionId: group.transactionId,
+      })
+      await this.#recorder.record(attempt)
+      for (const participant of participants) participant.entry.offer()
+      outcome = await pushGroup(target, transport, attempts)
+      await this.#recorder.settle(attempt, outcome.kind).catch(() => undefined)
+    } finally {
+      // Reverse order; releasing aborts a ref transaction that changes nothing.
+      for (const lock of locks.reverse()) await lock.release().catch(() => undefined)
+    }
+    const settled = attempt as NativeGitGroupAttempt
+    const summary = `cross-database transaction ${group.transactionId} over ${refs.join(", ")}`
+    switch (outcome.kind) {
+      case "acknowledged":
+        return participants.map((participant) => participant.entry.acknowledge())
+      case "conflict":
+        throw await groupConflict(
+          target,
+          settled,
+          `${summary} was refused as a whole because a lease was stale; no participant ref was changed, nothing was installed or retried`,
+          outcome.detail,
+        )
+      case "rejected":
+        throw new GitDbGroupPublicationRejectedError(
+          `${summary} was refused as a whole by the remote (${Object.entries(outcome.reasons)
+            .map(([ref, reason]) => `${ref}: ${reason}`)
+            .join("; ")}); no participant ref was changed, nothing was installed or retried`,
+          group.transactionId,
+          attempts,
+          outcome.reasons,
+        )
+      case "unknown":
+        throw new GitDbGroupPublicationUncertainError(
+          `${summary} has an unknown outcome (${outcome.detail}); every candidate or none may be on the remote, nothing was installed, confirmed or retried, and no outcome is inferred from later tips; refresh the participants and check whether each candidate is in its ref's history before deciding anything`,
+          group.transactionId,
+          settled.repository,
+          attempts,
+        )
+    }
+  }
+}
+
+function admissionKey(cacheDir: string, refs: readonly string[]): string {
+  return [cacheDir, ...refs].join("\0")
+}
+
+function nativeStore(store: GitDbStore): NativeGitPlaintextStore {
+  if (!(store instanceof NativeGitPlaintextStore)) {
+    throw new GitDbGroupTransportUnsupportedError(
+      "atomic cross-database publication needs native Git participants; nothing was claimed, executed, staged or pushed",
+      "provider",
+    )
+  }
+  return store
+}
+
+/** The one cache, remote and Git binary every participant uses. */
+function sharedTarget(
+  stores: readonly NativeGitPlaintextStore[],
+  cache: string,
+): { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string } {
+  const access = nativeGitGroupAccess()
+  const first = access.target(stores[0] as NativeGitPlaintextStore)
+  for (const store of stores) {
+    const own = access.target(store)
+    if (
+      own.cacheDir !== cache ||
+      own.remote !== first.remote ||
+      own.gitBinary !== first.gitBinary
+    ) {
+      throw new GitDbGroupTransportUnsupportedError(
+        "atomic cross-database publication needs every participant on one cache, with the same remote and Git binary; nothing was claimed, executed, staged or pushed",
+        "endpoint",
+      )
+    }
+  }
+  return { cacheDir: first.cacheDir, gitBinary: first.gitBinary, remote: first.remote }
+}
+
+/**
+ * Every candidate must be a commit whose only parent is exactly its lease's
+ * expected revision (a root commit for a create-only lease) and whose
+ * message carries exactly one `GitDB-Transaction` trailer, equal to this
+ * group's id. One `git cat-file --batch`; no network operation.
+ */
+async function assertCandidateCommits(
+  target: { readonly cacheDir: string; readonly gitBinary: string },
+  transactionId: string,
+  participants: readonly Participant[],
+): Promise<void> {
+  const shas = participants.map((participant) => participant.entry.commit)
+  const result = await runGitAllowFailure(
+    ["--no-replace-objects", "--git-dir", target.cacheDir, "cat-file", "--batch"],
+    {
+      gitBinary: target.gitBinary,
+      input: `${shas.join("\n")}\n`,
+    },
+  )
+  const refuse = (ref: string, reason: string) =>
+    new GitDbStorageError(
+      `group publication ${transactionId} refused candidate of ${ref}: ${reason}; nothing was published`,
+    )
+  if (result.exitCode !== 0) {
+    throw new GitDbStorageError(
+      `group publication ${transactionId} could not read its candidates: ${result.stderr.trim()}`,
+    )
+  }
+  const out = result.stdout
+  let offset = 0
+  for (const participant of participants) {
+    const { ref, expectedRevision, candidateRevision } = participant.attempt
+    const end = out.indexOf(0x0a, offset)
+    const header = out.subarray(offset, end).toString("utf8").split(" ")
+    if (header[0] !== candidateRevision || header[1] !== "commit" || header[2] === undefined) {
+      throw refuse(ref, `${candidateRevision} is not a commit in the cache`)
+    }
+    const size = Number(header[2])
+    const body = out.subarray(end + 1, end + 1 + size).toString("utf8")
+    offset = end + 1 + size + 1
+    const blank = body.indexOf("\n\n")
+    const headers = (blank < 0 ? body : body.slice(0, blank)).split("\n")
+    const message = blank < 0 ? "" : body.slice(blank + 2)
+    const parents = headers
+      .filter((line) => line.startsWith("parent "))
+      .map((line) => line.slice("parent ".length))
+    const expectedParents = expectedRevision === null ? [] : [expectedRevision]
+    if (
+      parents.length !== expectedParents.length ||
+      parents.some((parent, index) => parent !== expectedParents[index])
+    ) {
+      throw refuse(
+        ref,
+        `its parents (${parents.join(", ") || "none"}) are not exactly its lease ${expectedRevision ?? "(absent: a root commit)"}`,
+      )
+    }
+    const trailers = message
+      .split("\n")
+      .filter((line) => line.startsWith("GitDB-Transaction:"))
+      .map((line) => line.slice("GitDB-Transaction:".length).trim())
+    if (trailers.length !== 1 || trailers[0] !== transactionId) {
+      throw refuse(ref, `it does not carry exactly one GitDB-Transaction trailer ${transactionId}`)
+    }
+  }
+}
+
+type GroupPushOutcome =
+  | { readonly kind: "acknowledged" }
+  | { readonly kind: "conflict"; readonly detail: string }
+  | { readonly kind: "rejected"; readonly reasons: Readonly<Record<string, string>> }
+  | { readonly kind: "unknown"; readonly detail: string }
+
+/** The one atomic push of the group, classified. */
+async function pushGroup(
+  target: { readonly cacheDir: string; readonly gitBinary: string },
+  transport: NativeGitCertifiedTransport,
+  participants: readonly GitDbGroupParticipantAttempt[],
+): Promise<GroupPushOutcome> {
+  // Every lease is explicit (create-only `<ref>:` for an absent base), every
+  // refspec names its exact candidate and full ref, nothing is forced, no
+  // client hook, tag or signature is involved, and receive-pack is the stock
+  // one of this Git installation, whatever any remote configuration says.
+  // The internal list is a list of (ref, expected, new) updates, so exact
+  // leased deletions and moves (#39) extend it without changing this path.
+  const result = await runGitAllowFailure(
+    [
+      "--git-dir",
+      target.cacheDir,
+      "push",
+      "--atomic",
+      "--porcelain",
+      "--no-verify",
+      "--no-follow-tags",
+      "--no-signed",
+      "--receive-pack=git-receive-pack",
+      ...participants.map(
+        (participant) =>
+          `--force-with-lease=${participant.ref}:${participant.expectedRevision ?? ""}`,
+      ),
+      "--",
+      transport.endpoint,
+      ...participants.map((participant) => `${participant.candidateRevision}:${participant.ref}`),
+    ],
+    { gitBinary: target.gitBinary },
+  ).catch(
+    (error: unknown) =>
+      ({
+        exitCode: -1,
+        stderr: error instanceof Error ? error.message : String(error),
+        stdout: Buffer.alloc(0),
+      }) as const,
+  )
+  return classifyGroupPush(result, participants)
+}
+
+const CLIENT_STALE = /^\[rejected\] \((?:stale info|fetch first|non-fast-forward|already exists)\)/
+const CLIENT_ATOMIC = /^\[rejected\] \(atomic push failed\)$/
+
+/**
+ * Classifies the porcelain report of one certified atomic group push.
+ *
+ * - Acknowledged: exit 0 and every participant reported updated to its
+ *   candidate (`*` for a create-only lease, ` ` for a fast-forward).
+ * - Definite refusal: a nonzero exit and EVERY participant reported refused.
+ *   Client-side refusals (`[rejected]`) mean the client never sent the
+ *   updates. Server-side refusals (`[remote rejected]`) are definite only
+ *   because the transport is certified: stock receive-pack on reftable
+ *   applies one ref transaction or none. A refusal is a conflict when a
+ *   lease was stale (client `stale info`, or receive-pack's `cannot lock ref
+ *   '<participant>': is at ... but expected ...`), otherwise a rejection.
+ * - Unknown: anything else, including a lost or incomplete report, a
+ *   `[remote failure]`, or a mixed report (some refs updated with a nonzero
+ *   exit): never read as a non-commit.
+ */
+export function classifyGroupPush(
+  result: { readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer },
+  participants: readonly GitDbGroupParticipantAttempt[],
+): GroupPushOutcome {
+  const statuses = new Map<string, { flag: string; summary: string }>()
+  for (const line of result.stdout.toString("utf8").split("\n")) {
+    const [flag, refs, summary] = line.split("\t")
+    if (flag?.length !== 1 || refs === undefined) continue
+    const destination = refs.slice(refs.indexOf(":") + 1)
+    if (statuses.has(destination)) {
+      return { detail: `the report lists ${destination} twice`, kind: "unknown" }
+    }
+    statuses.set(destination, { flag, summary: summary ?? "" })
+  }
+  const stderr = redactCredentials(result.stderr.trim())
+  const reported = participants.map((participant) => statuses.get(participant.ref))
+  const detail = `exit ${result.exitCode}${stderr === "" ? "" : `: ${stderr}`}`
+  if (reported.some((status) => status === undefined)) {
+    return { detail: `the push reported no status for some refs (${detail})`, kind: "unknown" }
+  }
+  const all = reported as { flag: string; summary: string }[]
+  if (result.exitCode === 0) {
+    const updated = all.every(
+      (status, index) =>
+        status.flag ===
+        ((participants[index] as GitDbGroupParticipantAttempt).expectedRevision === null
+          ? "*"
+          : " "),
+    )
+    return updated
+      ? { kind: "acknowledged" }
+      : { detail: `the push succeeded without updating every ref (${detail})`, kind: "unknown" }
+  }
+  const client = all.every(
+    (status) =>
+      status.flag === "!" &&
+      (CLIENT_STALE.test(status.summary) || CLIENT_ATOMIC.test(status.summary)),
+  )
+  const server = all.every(
+    (status) => status.flag === "!" && status.summary.startsWith("[remote rejected] ("),
+  )
+  if (!client && !server) {
+    return { detail: `the push report is mixed or incomplete (${detail})`, kind: "unknown" }
+  }
+  if (client) {
+    return all.some((status) => CLIENT_STALE.test(status.summary))
+      ? { detail, kind: "conflict" }
+      : {
+          detail: `the client refused the push without naming a stale lease (${detail})`,
+          kind: "unknown",
+        }
+  }
+  const leaseLost = participants.some((participant) => {
+    const quoted = participant.ref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    return (
+      new RegExp(
+        `cannot lock ref '${quoted}': (?:is at [0-9a-f]+ but expected|reference already exists|unable to resolve reference)`,
+      ).test(result.stderr) ||
+      /\(incorrect old value provided\)/.test(statuses.get(participant.ref)?.summary ?? "")
+    )
+  })
+  if (leaseLost) return { detail, kind: "conflict" }
+  return {
+    kind: "rejected",
+    reasons: Object.fromEntries(
+      participants.map((participant, index) => [
+        participant.ref,
+        redactCredentials((all[index] as { summary: string }).summary),
+      ]),
+    ),
+  }
+}
+
+/**
+ * The #29 typed conflict for the whole participant set, observed once after
+ * the definite refusal through the certified endpoint itself (one batched
+ * exact-ref fetch). When the endpoint no longer resolves to the repository
+ * the push was sent to, nothing is fetched and every participant is
+ * reported `unavailable`, never observed in another repository.
+ */
+async function groupConflict(
+  target: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
+  attempt: NativeGitGroupAttempt,
+  message: string,
+  detail: string,
+): Promise<GitDbMultiRefConflictError> {
+  const endpoint = await currentEndpoint(target, attempt.repository)
+  const participants = attempt.participants.map((participant) => ({
+    expectedRevision: participant.expectedRevision,
+    prefix: participant.prefix,
+    ref: participant.ref,
+  }))
+  const cause = new GitDbStorageError(`atomic group push refused: ${detail}`)
+  if (endpoint !== null) {
+    try {
+      return (
+        await observeMultiRefConflict({
+          cacheDir: target.cacheDir,
+          cause,
+          gitBinary: target.gitBinary,
+          message,
+          participants,
+          remote: endpoint,
+          repository: attempt.repository,
+        })
+      ).conflict
+    } catch (error: unknown) {
+      if (!(error instanceof ConfigError)) throw error
+    }
+  }
+  const unknown: GitDbObservedRevision = {
+    reason:
+      "the remote's endpoint no longer resolves to the repository the publication was sent to; nothing was observed",
+    status: "unknown",
+  }
+  return new GitDbMultiRefConflictError(
+    message,
+    {
+      participants: participants.map((participant) => ({ ...participant, observed: unknown })),
+      repository: attempt.repository,
+    },
+    { cause },
+  )
+}
+
+/** The endpoint the remote resolves to now, if it is still the repository the group was pushed to. */
+async function currentEndpoint(
+  target: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
+  repository: string,
+): Promise<string | null> {
+  const resolved = await resolveRemoteRepository(target)
+  return resolved.status === "verified" && resolved.key === repository ? resolved.endpoint : null
+}
+
+registerGroupPublisher((_participants, stores) =>
+  stores.length > 0 && stores.every((store) => store instanceof NativeGitPlaintextStore)
+    ? new NativeGitGroupPublisher()
+    : null,
+)

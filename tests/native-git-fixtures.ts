@@ -73,11 +73,22 @@ export class BareGitHubRemote {
 
   static async create(
     branch = "main",
-    options: { readonly ref?: string } = {},
+    options: {
+      readonly ref?: string
+      /** Ref storage of the bare remote (Git's default, `files`, unless given). */
+      readonly refFormat?: "files" | "reftable"
+    } = {},
   ): Promise<BareGitHubRemote> {
     const root = await mkdtemp(join(tmpdir(), "gitdb-native-remote-"))
     const gitDir = join(root, "remote.git")
-    await runGit(["init", "--bare", "--quiet", `--initial-branch=${branch}`, gitDir])
+    await runGit([
+      "init",
+      "--bare",
+      "--quiet",
+      `--initial-branch=${branch}`,
+      ...(options.refFormat === undefined ? [] : [`--ref-format=${options.refFormat}`]),
+      gitDir,
+    ])
     const remote = new BareGitHubRemote(root, gitDir, branch, options.ref)
     // Mirror GitHub's auto_init so the branch exists before GitDB commits to it.
     const readme = await remote.#git(["hash-object", "-w", "--stdin"], "# GitDB fixture\n")

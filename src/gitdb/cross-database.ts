@@ -110,7 +110,27 @@ export type GitDbGroupPublication = {
  * outcome, having promoted nothing.
  */
 export interface GitDbGroupPublisher {
+  /**
+   * Optional admission check, run once the participant set is validated and
+   * before anything is claimed, executed or staged: throws when this group
+   * cannot be published atomically (for example an uncertified transport),
+   * so the transaction fails closed before its callback runs. `publish`
+   * must check again; admission is not a reservation.
+   */
+  admit?(group: GitDbGroupAdmission): Promise<void>
   publish(group: GitDbGroupPublication): Promise<readonly GitDbPinnedRevision[]>
+}
+
+/** What a group publisher's admission check sees: the declared participants, in group order. */
+export type GitDbGroupAdmission = {
+  readonly repository: string
+  readonly cache: string
+  readonly participants: readonly {
+    readonly alias: string
+    readonly ref: string
+    readonly prefix: string
+    readonly store: GitDbStore
+  }[]
 }
 
 type GroupPublisherResolver = (
@@ -122,7 +142,9 @@ const resolvers: GroupPublisherResolver[] = []
 
 /**
  * @internal Registers how a store family publishes groups (#31 wiring point).
- * Nothing registers one yet, so `transactAcross` fails closed.
+ * The Node entry point registers the native Git atomic publisher
+ * (`native-git-group-publication.ts`); without a registered publisher for
+ * the participants' stores, `transactAcross` fails closed.
  */
 export function registerGroupPublisher(resolver: GroupPublisherResolver): void {
   resolvers.push(resolver)
@@ -140,14 +162,17 @@ function resolveGroupPublisher(
 }
 
 /**
- * Cross-database transaction over an explicit participant set (#30).
+ * Cross-database transaction over an explicit participant set (#30, #31).
  *
  * Validates the participant set, then requires a group publisher for it: a
  * publication that updates every participant ref in one atomic, leased
- * push. No store provides one yet (#31), so this fails closed with
- * `GitDbRevisionWriteUnavailableError` before anything is claimed, executed,
- * staged or published; it never falls back to publishing participants one
- * after another.
+ * push. Without one, or when the publisher's admission refuses the group
+ * (for the native Git store: any transport other than a certified local
+ * stock receive-pack, see docs/multi-ref/PUBLICATION.md), this fails closed
+ * with `GitDbRevisionWriteUnavailableError` (or its subclass
+ * `GitDbGroupTransportUnsupportedError`) before anything is claimed,
+ * executed, staged or published; it never falls back to publishing
+ * participants one after another.
  */
 export async function transactAcross<P extends GitDbParticipants, T>(
   participants: P,
@@ -341,6 +366,16 @@ async function runDeclared<P extends GitDbParticipants, T>(
       "a cross-database transaction requires a group publisher; nothing was executed, staged or published",
     )
   }
+  await publisher.admit?.({
+    cache: (declared[0] as Declared).identity.cache,
+    participants: declared.map((entry) => ({
+      alias: entry.alias,
+      prefix: entry.identity.prefix,
+      ref: entry.identity.ref,
+      store: entry.store,
+    })),
+    repository: (declared[0] as Declared).identity.repository,
+  })
   const claim = await engineGroupAccess().claim(declared.map((entry) => entry.engine))
   try {
     await Promise.all(declared.map(async (entry) => await entry.identity.assertReady()))

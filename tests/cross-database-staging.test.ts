@@ -1,11 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
-import { z } from "zod"
 import { stageCrossDatabaseTransaction } from "../src/gitdb/cross-database.js"
 import {
-  defineTable,
   GitDb,
   GitDbGroupPromotionError,
   GitDbHandleInvalidatedError,
@@ -21,13 +17,26 @@ import {
   LocalPlaintextStore,
   NativeGitModeConflictError,
   NativeGitPlaintextStore,
-  type SnapshotPolicy,
   transactAcross,
 } from "../src/index.js"
-import { runGit } from "../src/native-git/git-cli.js"
 import { GROUP_PARTICIPANT, groupParticipantOf } from "../src/storage/group-participant.js"
-import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
-import { type GitControl, gitControl } from "./support/git-control.js"
+import { hermeticGitEnvironment } from "./native-git-fixtures.js"
+import {
+  CHECKPOINT,
+  cleanup,
+  coldRows,
+  type Fleet,
+  fileAt,
+  fleet,
+  heldCandidates,
+  Item,
+  participants,
+  refAt,
+  remoteGit,
+  remoteRefs,
+  scratch,
+  snapshotOf,
+} from "./support/group-fleet.js"
 import { HermeticGroupPublisher, HermeticGroupRejectedError } from "./support/group-publisher.js"
 import { UNRELATED_FILES } from "./support/publication-modes.js"
 
@@ -40,165 +49,6 @@ import { UNRELATED_FILES } from "./support/publication-modes.js"
  * isolation, preparation-failure and promotion semantics are exercised end
  * to end without shipping any publisher.
  */
-
-const Item = defineTable({
-  columns: { id: "STRING", owner: "STRING", qty: "INT" },
-  indexes: [{ columns: ["owner"], name: "items_owner_idx" }],
-  name: "items",
-  primaryKey: "id",
-  row: z.object({ id: z.string(), owner: z.string(), qty: z.number() }),
-})
-
-const PREFIX = "gitdb/v1"
-const CHECKPOINT = `${PREFIX}/snapshot.json`
-
-type Fleet = {
-  readonly remote: BareGitHubRemote
-  readonly cacheDir: string
-  readonly control: GitControl
-  readonly refs: readonly string[]
-  readonly dbs: readonly GitDb[]
-  readonly stores: readonly NativeGitPlaintextStore[]
-  readonly publisher: HermeticGroupPublisher
-  readonly unrelatedBase: string
-  open(ref: string, options?: { readonly snapshotPolicy?: SnapshotPolicy }): Promise<GitDb>
-  store(ref: string): NativeGitPlaintextStore
-}
-
-const cleanup: (() => Promise<void>)[] = []
-
-async function scratch(label: string): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), `gitdb-cross-${label}-`))
-  cleanup.push(() => rm(root, { force: true, recursive: true }))
-  return root
-}
-
-async function remoteGit(remote: BareGitHubRemote, args: readonly string[]): Promise<string> {
-  return (await runGit(["--git-dir", remote.gitDir, ...args])).stdout.toString("utf8").trim()
-}
-
-async function refAt(remote: BareGitHubRemote, ref: string): Promise<string | null> {
-  return await remote.refAt(ref)
-}
-
-async function fileAt(remote: BareGitHubRemote, ref: string, path: string): Promise<string | null> {
-  try {
-    return await remoteGit(remote, ["cat-file", "blob", `${ref}:${path}`])
-  } catch {
-    return null
-  }
-}
-
-/**
- * A remote whose `n` database refs `refs/gitdb-data/runs/r<i>` all start at
- * the default branch's commit (README plus unrelated files, also under the
- * database prefix), each initialized as a GitDB database with the `items`
- * schema and one row, all on one shared cache.
- */
-async function fleet(
-  n: number,
-  options: { readonly snapshotPolicy?: SnapshotPolicy; readonly seed?: boolean } = {},
-): Promise<Fleet> {
-  const remote = await BareGitHubRemote.create("main")
-  cleanup.push(() => remote.dispose())
-  await remote.commitFiles(UNRELATED_FILES, "unrelated content")
-  const unrelatedBase = await remote.head()
-  const refs = Array.from({ length: n }, (_, i) => `refs/gitdb-data/runs/r${i}`)
-  for (const ref of refs) {
-    await remoteGit(remote, ["update-ref", ref, unrelatedBase])
-  }
-  const cacheDir = join(await scratch("cache"), "cache.git")
-  const control = await gitControl(await scratch("git"), {
-    lostAck: { after: true, pattern: '*" push "*', script: "exit 128" },
-  })
-  const stores: NativeGitPlaintextStore[] = []
-  const store = (ref: string) => {
-    const created = new NativeGitPlaintextStore({
-      cacheDir,
-      gitBinary: control.binary,
-      publication: "remoteAuthoritative",
-      ref,
-      remote: remote.url,
-    })
-    stores.push(created)
-    return created
-  }
-  const open = async (ref: string, opts: { readonly snapshotPolicy?: SnapshotPolicy } = {}) =>
-    await GitDb.open({
-      initialize: "ifMissing",
-      store: store(ref),
-      syncSchema: true,
-      tables: [Item],
-      ...((opts.snapshotPolicy ?? options.snapshotPolicy)
-        ? { snapshotPolicy: (opts.snapshotPolicy ?? options.snapshotPolicy) as SnapshotPolicy }
-        : {}),
-    })
-  const dbs: GitDb[] = []
-  for (const [index, ref] of refs.entries()) {
-    const db = await open(ref)
-    if (options.seed !== false) {
-      await db.table(Item).insert({ id: `seed-${index}`, owner: "seed", qty: 1 })
-    }
-    dbs.push(db)
-  }
-  return {
-    cacheDir,
-    control,
-    dbs,
-    open,
-    publisher: new HermeticGroupPublisher(remote.url),
-    refs,
-    remote,
-    store,
-    stores,
-    unrelatedBase,
-  }
-}
-
-/** Aliases `p0..p<n-1>` for the fleet's handles. */
-function participants(dbs: readonly GitDb[]): Record<string, GitDb> {
-  return Object.fromEntries(dbs.map((db, index) => [`p${index}`, db]))
-}
-
-async function snapshotOf(dbs: readonly GitDb[]) {
-  return await Promise.all(
-    dbs.map(async (db) => ({
-      indexed: await db.query("SELECT * FROM items WHERE owner = 'seed'"),
-      revision: db.getRevision(),
-      rows: await db.query("SELECT * FROM items ORDER BY id"),
-    })),
-  )
-}
-
-async function remoteRefs(f: Fleet) {
-  return await Promise.all(f.refs.map(async (ref) => await refAt(f.remote, ref)))
-}
-
-/** Candidate staging refs left in the shared cache. */
-async function heldCandidates(cacheDir: string): Promise<readonly string[]> {
-  const listed = (
-    await runGit(["--git-dir", cacheDir, "for-each-ref", "--format=%(refname)", "refs/gitdb/"])
-  ).stdout
-    .toString("utf8")
-    .split("\n")
-  return listed.filter((ref) => ref.includes("/candidate/"))
-}
-
-/** A cold remote-authoritative reader of `ref` on a fresh cache: what the remote holds. */
-async function coldRows(remote: BareGitHubRemote, ref: string) {
-  const db = await GitDb.open({
-    store: new NativeGitPlaintextStore({
-      cacheDir: join(await scratch("cold"), "cache.git"),
-      publication: "remoteAuthoritative",
-      ref,
-      remote: remote.url,
-    }),
-  })
-  return {
-    revision: db.getRevision(),
-    rows: await db.query("SELECT * FROM items ORDER BY id"),
-  }
-}
 
 /**
  * Delegates to a native store (including its participant description) and

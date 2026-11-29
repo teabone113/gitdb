@@ -417,11 +417,28 @@ exact-base publication (`unsupported`), different repositories
 (`duplicateRef`, including `branch: "main"` and `ref: "refs/heads/main"`),
 and refs equal except for case or nested below one another (`ambiguousRef`).
 
-**Status: the atomic group publication (#31) is not available yet.** Until
-it is, `transactAcross` validates the set and then fails closed with
-`GitDbRevisionWriteUnavailableError` before running the callback; it never
-publishes participants one after another. The staging semantics below are
-implemented and tested behind an injected group publisher.
+**Publication (#31): one atomic push, certified transports only.**
+`transactAcross` publishes every candidate in one `git push --atomic` with an
+exact lease per ref ([multi-ref/PUBLICATION.md](multi-ref/PUBLICATION.md)),
+but only through a transport whose all-or-nothing behavior GitDB can
+establish: Git's local transport (path or `file://`) to stock `git
+receive-pack` on a bare repository with **reftable** ref storage, without
+`receive.hideRefs`/`transfer.hideRefs`/`receive.procReceiveRefs`. Any other
+remote, **including GitHub**, fails closed with
+`GitDbGroupTransportUnsupportedError` (a `GitDbRevisionWriteUnavailableError`,
+with `requirement`) before anything is claimed or the callback runs; it never
+publishes participants one after another. Outcomes:
+
+- success: every handle serves its candidate (promoted in one step);
+- a stale lease: `GitDbMultiRefConflictError` (#29) for the exact participant
+  set; refresh with `refreshConflictedHandles`, re-evaluate, retry explicitly;
+- another definite refusal (for example a server hook):
+  `GitDbGroupPublicationRejectedError` with per-ref `reasons`;
+- an unknown outcome: `GitDbGroupPublicationUncertainError` (`transactionId`,
+  `repository`, and every participant's `ref`, `prefix`, `expectedRevision`,
+  `candidateRevision`). Every candidate or none may have landed; nothing was
+  installed or retried. Do not re-run the transaction: refresh and check the
+  candidates. Durable recording and resolution after a restart is #32.
 
 - **Claims, not queues.** All handles are claimed at once; work queued on
   them before the claim finishes first. While claimed, writes, transactions,

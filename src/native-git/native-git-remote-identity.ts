@@ -11,6 +11,12 @@ export type NativeGitRemoteRepository =
        * `pushInsteadOf` rewriting and named-remote resolution.
        */
       readonly key: string
+      /**
+       * The one URL (or path) Git fetches from and pushes to, as resolved.
+       * It may contain credentials: never report it; the group publisher
+       * (#31) uses it only once it is certified as a local path.
+       */
+      readonly endpoint: string
     }
   | {
       readonly status: "unverifiable"
@@ -104,7 +110,7 @@ export async function resolveRemoteRepository(input: {
         `the remote fetches from and pushes to different repositories in ${input.cacheDir} (pushurl or pushInsteadOf)`,
       )
     }
-    return { key: fetchKey, status: "verified" }
+    return { endpoint: fetchUrl, key: fetchKey, status: "verified" }
   } catch (error: unknown) {
     return unverifiable(error instanceof Error ? error.message : String(error))
   }

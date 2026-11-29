@@ -388,6 +388,60 @@ export type NativeGitBatchAccess = {
 
 let batchAccess: NativeGitBatchAccess | undefined
 
+/** A cross-database participant candidate this store staged (#30), as the group publisher (#31) sees it. */
+export type NativeGitGroupCandidate = {
+  readonly store: NativeGitPlaintextStore
+  readonly transactionId: string
+  /** The exact base the candidate was staged on (`null`: the absent ref). */
+  readonly base: string | null
+  /** The candidate commit. */
+  readonly commit: string
+  /** Marks the candidate offered to a push; a second offer (or a later `publish()`) is refused. */
+  offer(): void
+  /**
+   * After the group push was acknowledged: the published pin of the
+   * candidate (served from the staged view, no network operation), which the
+   * staging seam verifies and installs; the candidate stays held until it is
+   * confirmed or released.
+   */
+  acknowledge(): GitDbPinnedRevision
+}
+
+const groupCandidates = new WeakMap<GitDbStagedRevision, NativeGitGroupCandidate>()
+
+/**
+ * Module-internal access for the atomic group publisher
+ * (`native-git-group-publication.ts`). Not exported from the package entry
+ * points. It hands out only what a store already decided: its own target,
+ * its own staged group candidates, and its own same-cache publication guard.
+ */
+export type NativeGitGroupAccess = {
+  /** Where and how the store's Git runs: its cache, configured remote and Git binary. */
+  target(store: NativeGitPlaintextStore): {
+    readonly cacheDir: string
+    readonly remote: string
+    readonly gitBinary: string
+    readonly ref: string
+    readonly prefix: string
+  }
+  /** The staged group candidate `staged` of `store`; throws for anything else. */
+  candidate(store: NativeGitPlaintextStore, staged: GitDbStagedRevision): NativeGitGroupCandidate
+  /** Acquires the store's same-cache publication guard for a push from `base` (see `#whileLocalRefPublished`). */
+  guard(store: NativeGitPlaintextStore, base: string | null): Promise<RefLock>
+  /** The participant readiness check (#30), run again while the guard is held. */
+  assertReady(store: NativeGitPlaintextStore): Promise<void>
+}
+
+let groupAccess: NativeGitGroupAccess | undefined
+
+/** @internal See `NativeGitGroupAccess`. */
+export function nativeGitGroupAccess(): NativeGitGroupAccess {
+  if (groupAccess === undefined) {
+    throw new GitDbStorageError("native Git group access is not initialized")
+  }
+  return groupAccess
+}
+
 /** @internal See `NativeGitBatchAccess`. */
 export function nativeGitBatchAccess(): NativeGitBatchAccess {
   if (batchAccess === undefined) {
@@ -464,6 +518,29 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #pinnedPending = false
 
   static {
+    groupAccess = {
+      assertReady: async (store) => await store.#assertGroupReady(),
+      candidate: (store, staged) => {
+        const entry = groupCandidates.get(staged)
+        if (entry === undefined || entry.store !== store) {
+          throw new GitDbStorageError(
+            `native Git group publication was offered a candidate that ${store.#branch} did not stage as a cross-database participant; nothing was published`,
+          )
+        }
+        return entry
+      },
+      guard: async (store, base) => {
+        store.#requireAuthoritative("a cross-database group publication")
+        return await store.#acquirePublicationGuard(base)
+      },
+      target: (store) => ({
+        cacheDir: store.#cacheDir,
+        gitBinary: store.#gitBinary,
+        prefix: store.#prefix,
+        ref: store.#databaseRef.ref,
+        remote: store.#remote,
+      }),
+    }
     batchAccess = {
       cacheReady: (store, ready) => {
         store.#cacheReady ??= ready
@@ -1383,7 +1460,29 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
       segmentIdentity: view.segmentIdentity,
     }
-    return {
+    const offer = () => {
+      if (attempted) {
+        throw new GitDbStorageError(
+          `native Git candidate ${commit} of ${this.#branch} was already offered for publication; it is never retried`,
+        )
+      }
+      attempted = true
+    }
+    const acknowledged = (): GitDbPinnedRevision => {
+      published = true
+      return {
+        ...reads,
+        confirm: async () => {
+          await this.#confirmRevision(view, confirmed)
+          await drop()
+        },
+        release: drop,
+        revision: commit,
+        // The next write on this handle is built on exactly this revision.
+        stage: async (next) => await this.#stage(view, confirmed, next),
+      }
+    }
+    const staged: GitDbStagedRevision = {
       ...reads,
       // A staged candidate reads back an empty checkpoint too (see `GitDbStagedRevision`).
       readVisibleSnapshot: async () =>
@@ -1394,11 +1493,6 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         if (!published) await drop()
       },
       publish: async () => {
-        if (attempted) {
-          throw new GitDbStorageError(
-            `native Git candidate ${commit} of ${this.#branch} was already offered for publication; it is never retried`,
-          )
-        }
         if (transaction !== undefined) {
           // A participant of a cross-database transaction is published only
           // by its group publication, never on its own.
@@ -1406,23 +1500,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             `native Git candidate ${commit} of ${this.#branch} is a participant of cross-database transaction ${transaction.id} and is published only together with its group, never individually; nothing was published`,
           )
         }
-        attempted = true
+        offer()
         await this.#publishExact(base.revision, commit, attemptId, operation)
-        published = true
-        return {
-          ...reads,
-          confirm: async () => {
-            await this.#confirmRevision(view, confirmed)
-            await drop()
-          },
-          release: drop,
-          revision: commit,
-          // The next write on this handle is built on exactly this revision.
-          stage: async (next) => await this.#stage(view, confirmed, next),
-        }
+        return acknowledged()
       },
       revision: commit,
     }
+    if (transaction !== undefined) {
+      // Only the group publisher (#31) reaches this, through
+      // `nativeGitGroupAccess().candidate`, for exactly this store.
+      groupCandidates.set(staged, {
+        acknowledge: acknowledged,
+        base: base.revision,
+        commit,
+        offer,
+        store: this,
+        transactionId: transaction.id,
+      })
+    }
+    return staged
   }
 
   /**
@@ -2200,6 +2296,24 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * rejects the publication before anything is pushed.
    */
   async #whileLocalRefPublished(base: string | null, publish: () => Promise<void>): Promise<void> {
+    const lock = await this.#acquirePublicationGuard(base)
+    try {
+      await publish()
+    } finally {
+      // Releasing only aborts a transaction that changes nothing; it never
+      // turns a confirmed push into a failed acknowledgement.
+      await lock.release().catch(() => undefined)
+    }
+  }
+
+  /**
+   * Acquires the same-cache publication guard of `#whileLocalRefPublished`
+   * (checked, then held until `release()`): every local-first commit is in
+   * `base`'s history, no local-first attempt is unresolved, and the local
+   * committed ref is locked at its verified value. A cross-database group
+   * publication (#31) holds one per participant for the whole push.
+   */
+  async #acquirePublicationGuard(base: string | null): Promise<RefLock> {
     const ref = this.#localRef()
     const local = await this.#readLocalStateRef(ref)
     if (local !== null && (base === null || !(await this.#isAncestor(local, base)))) {
@@ -2234,13 +2348,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         { cause: error },
       )
     }
-    try {
-      await publish()
-    } finally {
-      // Releasing only aborts a transaction that changes nothing; it never
-      // turns a confirmed push into a failed acknowledgement.
-      await lock.release().catch(() => undefined)
-    }
+    return lock
   }
 
   /**
