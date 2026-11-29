@@ -14,6 +14,7 @@ import {
   moveDatabase,
   NativeGitPlaintextStore,
   readPendingGroupPublications,
+  refreshConflictedHandles,
   resolveGroupPublication,
   transactAcross,
 } from "../src/index.js"
@@ -74,7 +75,11 @@ type GitHubFleet = Fleet & { readonly shim: GitHubShim }
 
 async function githubFleet(
   n: number,
-  options: { readonly prefix?: string | null; readonly refs?: readonly string[] } = {},
+  options: {
+    readonly prefix?: string | null
+    readonly refs?: readonly string[]
+    readonly remote?: string
+  } = {},
 ): Promise<GitHubFleet> {
   let shim: GitHubShim | undefined
   const prefix = options.prefix === undefined ? PREFIX : options.prefix
@@ -83,11 +88,13 @@ async function githubFleet(
       lostAck: { after: true, pattern: '*" push --atomic "*', script: "exit 128" },
     },
     refFormat: "reftable",
-    remoteSpelling: () => URL,
+    remoteSpelling: () => options.remote ?? URL,
     ...(options.refs === undefined ? {} : { refs: options.refs }),
     ...(prefix === null ? {} : { storeConfig: { githubAtomicRefPrefix: prefix } }),
     wrapGit: async (binary, remote) => {
-      shim = await githubShim(await scratch("github-shim"), binary, remote)
+      shim = await githubShim(await scratch("github-shim"), binary, remote, {
+        aliases: options.remote === undefined || options.remote === URL ? [] : [options.remote],
+      })
       return shim.binary
     },
   })
@@ -415,9 +422,15 @@ describe("GitHub atomic custom-ref groups (Phase 4 follow-up)", { timeout: 600_0
       expect(outcome).toMatchObject({ evidence: "acknowledgement", status: "committed" })
     })
 
-    it("a client-side stale lease is a definite #29 conflict: nothing sent, nothing changed", async () => {
-      const f = await githubFleet(2)
+    it.each([
+      URL,
+      "https://github.com/Acme/Data",
+    ])("a client-side stale lease on %s observes via the certified endpoint", async (remote) => {
+      const f = await githubFleet(2, { remote })
       const peer = await f.peer([f.refs[1] as string])
+      if (remote !== URL) {
+        await runGit(["--git-dir", f.cacheDir, "config", `http.${remote}.sslVerify`, "false"])
+      }
       const start = (await f.shim.calls()).length
       const error = await transactAcross(participants(f.dbs), async (tx) => {
         await insertEach(tx, "claim")
@@ -430,9 +443,15 @@ describe("GitHub atomic custom-ref groups (Phase 4 follow-up)", { timeout: 600_0
       expect(network.filter((line) => / push /.test(line))).toHaveLength(1)
       // The observation never follows a redirect either.
       const fetches = network.filter((line) => / fetch /.test(line))
-      expect(fetches.length).toBeGreaterThan(0)
-      for (const line of fetches) expect(line).toMatch(/^-c http\.followRedirects=false /)
+      expect(fetches).toHaveLength(1)
+      expect(fetches[0]).toMatch(/^-c http\.followRedirects=false /)
+      expect(fetches[0]).toContain(`-- ${URL} `)
       expect(await journalRefs(f.cacheDir)).toEqual([])
+      if (remote !== URL) {
+        await runGit(["--git-dir", f.cacheDir, "config", "--unset", `http.${remote}.sslVerify`])
+      }
+      const refreshed = await refreshConflictedHandles(conflict, [...f.dbs])
+      expect(refreshed.refreshes.map((entry) => entry.outcome)).toEqual(["skipped", "installed"])
     })
 
     it("a server-side lease race with GitHub's misleading report is unknown, never a conflict, and recovery excludes it", async () => {

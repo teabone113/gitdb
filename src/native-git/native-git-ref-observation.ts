@@ -193,8 +193,6 @@ export type NativeGitMultiRefConflictInput = {
   }[]
   readonly message: string
   readonly cause?: unknown
-  /** Internal: see `NativeGitRefObservationInput.gitConfig`. */
-  readonly gitConfig?: readonly string[]
   /**
    * The verified repository key (`resolveRemoteRepository`) the refused
    * publication was sent to. When given, the observation is refused with
@@ -243,7 +241,6 @@ export async function observeMultiRefConflict(
     refs: input.participants.map((participant) => participant.ref),
     remote: input.remote,
     ...(input.gitBinary === undefined ? {} : { gitBinary: input.gitBinary }),
-    ...(input.gitConfig === undefined ? {} : { gitConfig: input.gitConfig }),
   })
   const after = await resolveRemoteRepository(target)
   const observations =

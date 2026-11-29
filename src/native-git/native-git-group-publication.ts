@@ -40,7 +40,7 @@ import {
 import { acquireLifecycleFence, assertLifecycleRefReady } from "./native-git-lifecycle-readiness.js"
 import { NativeGitPlaintextStore, nativeGitGroupAccess } from "./native-git-plaintext-store.js"
 import type { RefLock } from "./native-git-publication.js"
-import { observeMultiRefConflict } from "./native-git-ref-observation.js"
+import { observeMultiRefConflict, observeRefsAfterRejection } from "./native-git-ref-observation.js"
 import {
   isDirectLocalEndpoint,
   localTransportPath,
@@ -902,7 +902,6 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         throw await groupConflict(
           target,
           settled,
-          admittedKind(settled),
           `${summary} was refused as a whole because a lease was stale; no participant ref was changed, nothing was installed or retried`,
           outcome.detail,
         )
@@ -924,10 +923,6 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         )
     }
   }
-}
-
-function admittedKind(attempt: NativeGitGroupAttempt): boolean {
-  return "kind" in attempt.endpoint
 }
 
 /** Whether two certifications reach the same physical repository (path, device and inode). */
@@ -1530,40 +1525,50 @@ function updatedFlag(participant: GitDbGroupParticipantAttempt | undefined): str
 async function groupConflict(
   target: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
   attempt: NativeGitGroupAttempt,
-  github: boolean,
   message: string,
   detail: string,
 ): Promise<GitDbMultiRefConflictError> {
-  // A GitHub group is observed only while its remote is still the exact
-  // recorded canonical endpoint, with no redirect followed.
-  const endpoint =
-    github && "kind" in attempt.endpoint
-      ? (await reachesGitHubEndpoint(target, attempt.endpoint.url))
-        ? await currentEndpoint(target, attempt.repository)
-        : null
-      : await currentEndpoint(target, attempt.repository)
   const participants = attempt.participants.map((participant) => ({
     expectedRevision: participant.expectedRevision,
     prefix: participant.prefix,
     ref: participant.ref,
   }))
   const cause = new GitDbStorageError(`atomic group push refused: ${detail}`)
-  if (endpoint !== null) {
-    try {
-      return (
-        await observeMultiRefConflict({
-          cacheDir: target.cacheDir,
-          cause,
-          gitBinary: target.gitBinary,
-          message,
-          participants,
-          remote: endpoint,
-          repository: attempt.repository,
-          ...(github ? { gitConfig: githubNetworkConfig(endpoint) } : {}),
-        })
-      ).conflict
-    } catch (error: unknown) {
-      if (!(error instanceof ConfigError)) throw error
+  let observations: ReadonlyMap<string, GitDbObservedRevision> | undefined
+  if ("kind" in attempt.endpoint) {
+    const canonical = attempt.endpoint.url
+    // Use the URL whose TLS and redirect settings were certified. Keep the
+    // repository key from the attempt so the conflict matches existing handles.
+    if (await reachesGitHubEndpoint(target, canonical)) {
+      const observed = await observeRefsAfterRejection({
+        cacheDir: target.cacheDir,
+        gitBinary: target.gitBinary,
+        gitConfig: githubNetworkConfig(canonical),
+        refs: participants.map((participant) => participant.ref),
+        remote: canonical,
+      })
+      if (await reachesGitHubEndpoint(target, canonical)) {
+        observations = observed.observations
+      }
+    }
+  } else {
+    const endpoint = await currentEndpoint(target, attempt.repository)
+    if (endpoint !== null) {
+      try {
+        return (
+          await observeMultiRefConflict({
+            cacheDir: target.cacheDir,
+            cause,
+            gitBinary: target.gitBinary,
+            message,
+            participants,
+            remote: endpoint,
+            repository: attempt.repository,
+          })
+        ).conflict
+      } catch (error: unknown) {
+        if (!(error instanceof ConfigError)) throw error
+      }
     }
   }
   const unknown: GitDbObservedRevision = {
@@ -1574,7 +1579,10 @@ async function groupConflict(
   return new GitDbMultiRefConflictError(
     message,
     {
-      participants: participants.map((participant) => ({ ...participant, observed: unknown })),
+      participants: participants.map((participant) => ({
+        ...participant,
+        observed: observations?.get(participant.ref) ?? unknown,
+      })),
       repository: attempt.repository,
     },
     { cause },
