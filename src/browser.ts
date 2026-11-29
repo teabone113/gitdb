@@ -19,6 +19,7 @@ export {
   type GitDbDatabaseLayoutProblem,
   type GitDbGroupParticipantAttempt,
   GitDbGroupPromotionError,
+  GitDbGroupPublicationPendingError,
   GitDbGroupPublicationRejectedError,
   GitDbGroupPublicationUncertainError,
   type GitDbGroupTransportRequirement,

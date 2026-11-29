@@ -222,7 +222,7 @@ export class GitDbPublicationUncertainError extends GitDbStorageError {
  * installed by the refused call.
  */
 export class GitDbPublicationPendingError extends GitDbStorageError {
-  readonly name = "GitDbPublicationPendingError"
+  readonly name: string = "GitDbPublicationPendingError"
 
   constructor(
     message: string,
@@ -236,6 +236,35 @@ export class GitDbPublicationPendingError extends GitDbStorageError {
     options?: ErrorOptions,
   ) {
     super(message, options)
+  }
+}
+
+/**
+ * A write, retry, refresh or group admission touches a database ref that a
+ * durably recorded cross-database group publication (#32) on the same local
+ * cache has not resolved yet: the group's candidates may or may not be on
+ * the remote, so nothing that could race with or overwrite them is pushed,
+ * staged or confirmed for that ref (whatever prefix or publication mode the
+ * caller uses). Resolve the group as a whole first (`resolveGroupPublication`
+ * with `transactionId`); refs outside the group are unaffected.
+ *
+ * `ref`, `expectedRevision` and `candidateRevision` describe the blocked ref's
+ * participant; `attemptId` is the group's `transactionId`.
+ */
+export class GitDbGroupPublicationPendingError extends GitDbPublicationPendingError {
+  readonly name: string = "GitDbGroupPublicationPendingError"
+
+  constructor(
+    message: string,
+    ref: string,
+    expectedRevision: string | null,
+    candidateRevision: string,
+    readonly transactionId: string,
+    /** Every participant of the unresolved group, in group order. */
+    readonly participants: readonly GitDbGroupParticipantAttempt[],
+    options?: ErrorOptions,
+  ) {
+    super(message, ref, expectedRevision, candidateRevision, transactionId, options)
   }
 }
 
@@ -458,11 +487,12 @@ export class GitDbGroupPublicationRejectedError extends GitDbStorageError {
  * some), and the report that would tell which was lost, incomplete or
  * mixed. Nothing was installed or confirmed locally, nothing was retried,
  * and no non-commit is inferred from the remote's later tips. Do not run
- * the transaction again: refresh the participants and check whether each
- * `candidateRevision` is on its ref or in its history. Durable group
- * recording and resolution of such outcomes after a restart is #32; this
- * error carries everything it needs (group identity, repository, and the
- * exact ref, lease and candidate of every participant).
+ * the transaction again. With the native Git store the attempt is recorded
+ * durably before the push (#32): its participant refs stay blocked on the
+ * cache and `resolveGroupPublication({ transactionId })` settles the whole
+ * group from verified evidence, also after a restart. This error carries
+ * everything the resolution needs (group identity, repository, and the exact
+ * ref, lease and candidate of every participant).
  */
 export class GitDbGroupPublicationUncertainError extends GitDbStorageError {
   readonly name = "GitDbGroupPublicationUncertainError"

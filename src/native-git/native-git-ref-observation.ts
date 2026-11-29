@@ -57,6 +57,19 @@ export type NativeGitRefObservations = {
 export async function observeRefsAfterRejection(
   input: NativeGitRefObservationInput,
 ): Promise<NativeGitRefObservations> {
+  const pinned = await observeRefsPinned(input)
+  await pinned.release()
+  return { networkOperations: pinned.networkOperations, observations: pinned.observations }
+}
+
+/**
+ * `observeRefsAfterRejection`, keeping each observed commit pinned in the
+ * cache until `release()` (the group recovery of #32 walks the fetched
+ * history before it lets go). `env` adjusts the fetch's environment.
+ */
+export async function observeRefsPinned(
+  input: NativeGitRefObservationInput & { readonly env?: NodeJS.ProcessEnv },
+): Promise<NativeGitRefObservations & { release(): Promise<void> }> {
   const remote = validateRemote(input.remote)
   const gitBinary = validateGitBinary(input.gitBinary ?? "git")
   if (input.refs.length === 0) {
@@ -66,6 +79,7 @@ export async function observeRefsAfterRejection(
   const git = (args: readonly string[], stdin?: string) =>
     runGitAllowFailure(["--git-dir", input.cacheDir, ...args], {
       gitBinary,
+      ...(input.env === undefined ? {} : { env: input.env }),
       ...(stdin === undefined ? {} : { input: stdin }),
     })
   const namespace = `${OBSERVATION_NAMESPACE}/${remoteIdentityKey(remote)}/${Date.now()}-${randomBytes(8).toString("hex")}/`
@@ -136,12 +150,11 @@ export async function observeRefsAfterRejection(
   } catch (error: unknown) {
     const reason = error instanceof Error ? redactCredentials(error.message) : String(error)
     for (const { ref } of pending) results.set(ref, { reason, status: "unknown" })
-  } finally {
-    await dropPins(git, namespace)
   }
   return {
     networkOperations,
     observations: new Map(refs.map((ref) => [ref, results.get(ref) as GitDbObservedRevision])),
+    release: async () => await dropPins(git, namespace),
   }
 }
 

@@ -442,8 +442,37 @@ publishes participants one after another. Outcomes:
 - an unknown outcome: `GitDbGroupPublicationUncertainError` (`transactionId`,
   `repository`, and every participant's `ref`, `prefix`, `expectedRevision`,
   `candidateRevision`). Every candidate or none may have landed; nothing was
-  installed or retried. Do not re-run the transaction: refresh and check the
-  candidates. Durable recording and resolution after a restart is #32.
+  installed or retried. Do not re-run the transaction: resolve it (below).
+
+**Durable group recovery (#32).** Every group is recorded in the shared cache
+before its push (all candidates and bases pinned against `cleanNativeGitCache`
+and `git gc`), and its participant refs stay blocked on that cache until the
+group has an outcome: writes, refreshes, initializations, overlapping groups
+and `sync`/`localFirst` pushes of those refs fail with
+`GitDbGroupPublicationPendingError` (a `GitDbPublicationPendingError` with
+`transactionId` and `participants`), whatever prefix or mode is used, while
+remote-authoritative opens serve the last confirmed view and unrelated refs
+work normally. After an unknown outcome or a crash:
+
+```ts
+import { readPendingGroupPublications, resolveGroupPublication } from "@3xhaust/gitdb"
+
+const pending = await readPendingGroupPublications({ cacheDir }) // local, no network
+const result = await resolveGroupPublication({ cacheDir, remote, transactionId, retry: false })
+// result.status: "committed" | "notCommitted" | "unknown" | "historyViolation" | "notFound"
+```
+
+Resolution is always for the whole group: one batched fetch of exactly the
+participant refs through the certified endpoint of the recorded physical
+repository (real path, device, inode); `committed` only when every candidate
+is at its ref's tip or in its verified history (also after later advances);
+unchanged tips stay `unknown`; mixed, deleted or rewritten evidence is a
+durable `historyViolation`. `retry: true` pushes the original candidate set
+again, as one atomic push with every original lease, only when every ref was
+verified at its lease under the publication guards; never a subset, never
+SQL or the callback. `store.readPendingGroupPublication()` reports the group
+blocking a store's ref. Details, exact retry requirements and limits:
+[multi-ref/RECOVERY.md](multi-ref/RECOVERY.md).
 
 - **Claims, not queues.** All handles are claimed at once; work queued on
   them before the claim finishes first. While claimed, writes, transactions,

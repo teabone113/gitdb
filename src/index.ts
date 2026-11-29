@@ -6,6 +6,7 @@ export {
   type GitDbDatabaseLayoutProblem,
   type GitDbGroupParticipantAttempt,
   GitDbGroupPromotionError,
+  GitDbGroupPublicationPendingError,
   GitDbGroupPublicationRejectedError,
   GitDbGroupPublicationUncertainError,
   type GitDbGroupTransportRequirement,
@@ -63,6 +64,24 @@ export {
 } from "./multi-ref/refresh.js"
 // Registers the native Git atomic group publisher for `transactAcross` (#31).
 import "./native-git/native-git-group-publication.js"
+
+export type {
+  NativeGitGroupCommittedEvidence,
+  NativeGitGroupEndpoint,
+  NativeGitGroupHistoryViolation,
+  NativeGitGroupNotCommittedEvidence,
+  NativeGitGroupPublicationOutcome,
+  NativeGitPendingGroupPublication,
+} from "./native-git/native-git-group-journal.js"
+export {
+  type NativeGitGroupParticipantEvidence,
+  type NativeGitGroupResolution,
+  type NativeGitGroupUnknownReason,
+  type NativeGitReadPendingGroupsInput,
+  type NativeGitResolveGroupInput,
+  readPendingGroupPublications,
+  resolveGroupPublication,
+} from "./native-git/native-git-group-recovery.js"
 
 export {
   discoverNativeGitRefs,

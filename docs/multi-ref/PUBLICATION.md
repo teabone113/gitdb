@@ -8,8 +8,9 @@ expected-old lease per ref, through the only transport whose all-or-nothing
 behavior GitDB can establish. Everywhere else, including GitHub, it fails
 closed before the callback runs.
 
-**Not here:** durable group recording and recovery after a restart (#32;
-the seam and the typed unknown outcome it needs are here), lifecycle moves
+**Durable group recording and recovery after a restart** is #32
+([RECOVERY.md](RECOVERY.md)): the default recorder of the seam below is now
+the durable group journal. **Not here:** lifecycle moves
 and deletions (#39), Phase 5 journals. No live GitHub publication: GitHub
 is refused (see the provider blocker below).
 
@@ -135,8 +136,9 @@ staging (#30) → `NativeGitGroupPublisher.publish`:
 4. **#32 seam.** `recorder.record(attempt)` (group id, repository key,
    cache, every ref/prefix/lease/candidate), then each candidate is marked
    offered (never offered twice), then the push, then
-   `recorder.settle(attempt, outcome)` under the same guards. #31 ships the
-   no-op recorder: nothing durable.
+   `recorder.settle(attempt, outcome)` under the same guards. #31 shipped a
+   no-op recorder; #32 makes the durable group journal the default
+   ([RECOVERY.md](RECOVERY.md)).
 5. **One push:** `git push --atomic --porcelain --no-verify
    --no-follow-tags --no-signed --receive-pack=git-receive-pack
    --force-with-lease=<ref>:<expected or empty>... -- <endpoint>
@@ -322,7 +324,7 @@ benchmark was rerun.
 
 ## Follow-ups
 
-- **#32:** implement `NativeGitGroupAttemptRecorder` durably (record before
+- **#32 (done, [RECOVERY.md](RECOVERY.md)):** implement `NativeGitGroupAttemptRecorder` durably (record before
   the push under the guards, pin every candidate, settle under the guards),
   block participants of an unresolved group, and resolve
   `GitDbGroupPublicationUncertainError` from its fields (`transactionId`,

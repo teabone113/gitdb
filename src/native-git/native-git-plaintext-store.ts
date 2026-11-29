@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -70,6 +70,12 @@ import {
   validateRemote,
 } from "./native-git-config.js"
 import {
+  groupBlockRef,
+  groupPendingError,
+  NativeGitGroupJournal,
+  type NativeGitPendingGroupPublication,
+} from "./native-git-group-journal.js"
+import {
   advanceLocalRef,
   isRefLockContention,
   isRefValueMismatch,
@@ -101,8 +107,10 @@ import {
   type NativeGitPublicationResolution,
   NativeGitRecoveryJournal,
   type NativeGitResolvePendingInput,
+  type NativeGitRevisionRefs,
   type NativeGitUnknownOutcomeReason,
   nativeGitRecoveryRefs,
+  nativeGitRevisionRefs,
   pendingError,
 } from "./native-git-recovery.js"
 import { type NativeGitDatabaseRef, resolveDatabaseRef } from "./native-git-ref.js"
@@ -164,7 +172,6 @@ const DEFAULT_PREFIX = "gitdb/v1"
 /** A page file name the visible snapshot layout writes (`visibleTablePages`). */
 const CANONICAL_PAGE_NAME = /^\d{6,}\.json$/
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
-const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
 /** Attempts to record a confirmed revision while other handles on the cache record theirs. */
 const CONFIRM_ATTEMPTS = 20
 /** How often (every 20 ms) to look for a new cache another process is creating concurrently. */
@@ -423,6 +430,8 @@ export type NativeGitGroupAccess = {
     readonly gitBinary: string
     readonly ref: string
     readonly prefix: string
+    /** The credential-free key of the configured remote spelling (the cache bookkeeping key). */
+    readonly remoteKey: string
   }
   /** The staged group candidate `staged` of `store`; throws for anything else. */
   candidate(store: NativeGitPlaintextStore, staged: GitDbStagedRevision): NativeGitGroupCandidate
@@ -497,6 +506,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #syncRefs: NativeGitSyncRefs
   readonly #revisionRefs: NativeGitRevisionRefs
   readonly #recovery: NativeGitRecoveryJournal
+  /** The cache's cross-database group journal (#32) and this ref's block in it. */
+  readonly #groups: NativeGitGroupJournal
+  readonly #groupBlock: string
   readonly #syncState: NativeGitSyncState
   readonly #synchronizer: NativeGitSynchronizer | null
   /** Set once `sync()` adopted a remote revision through this store; it then refuses reads and writes. */
@@ -539,6 +551,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         prefix: store.#prefix,
         ref: store.#databaseRef.ref,
         remote: store.#remote,
+        remoteKey: store.#remoteKey,
       }),
     }
     batchAccess = {
@@ -599,7 +612,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           )
         : null
     this.#revisionRefs = nativeGitRevisionRefs(this.#remoteKey, this.#prefix, this.#databaseRef)
+    this.#groups = new NativeGitGroupJournal({
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+    })
+    this.#groupBlock = groupBlockRef(this.#databaseRef.ref)
     this.#recovery = new NativeGitRecoveryJournal({
+      blockedBy: [this.#groupBlock],
       cacheDir: this.#cacheDir,
       gitBinary: this.#gitBinary,
       refs: nativeGitRecoveryRefs(this.#revisionRefs.root, this.#databaseRef),
@@ -699,11 +718,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         this.#syncRefs.local,
         this.#syncRefs.inFlight,
         this.#recovery.refs.pending,
+        this.#groupBlock,
       ])
     ).stdout
       .toString("utf8")
       .trim()
     if (listed === "") return
+    await this.#assertNoGroupBlock(
+      "a cross-database transaction cannot stage a participant whose ref belongs to an unresolved group; nothing was staged or published",
+    )
     await this.#assertNoUnpublishedLocalFirstWork()
     const pending = await this.#recovery.readPending()
     if (pending !== null) {
@@ -818,6 +841,27 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    */
   get confirmedRevisionRef(): string {
     return this.#revisionRefs.confirmed
+  }
+
+  /**
+   * Group pending discovery (#32): the durably recorded cross-database group
+   * publication on this cache that includes this store's ref and is not
+   * resolved yet, or `null`. While one is, every write, retry, refresh and
+   * group admission of the ref through this cache is refused with
+   * `GitDbGroupPublicationPendingError`, whatever the prefix or publication
+   * mode, and remote-authoritative opens serve the last confirmed view.
+   * Resolve it with `resolveGroupPublication`. Reads durable local state
+   * only: no network operation, no change.
+   */
+  async readPendingGroupPublication(): Promise<NativeGitPendingGroupPublication | null> {
+    await this.#ensureCache()
+    return await this.#groups.readBlocking(this.#databaseRef.ref)
+  }
+
+  /** Refuses with `GitDbGroupPublicationPendingError` while an unresolved group blocks this ref. */
+  async #assertNoGroupBlock(detail: string): Promise<void> {
+    const group = await this.#groups.readBlocking(this.#databaseRef.ref)
+    if (group !== null) throw groupPendingError(group, this.#databaseRef.ref, detail)
   }
 
   /**
@@ -1232,15 +1276,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // A batched open ran this check in `#prepareBatchFetch`, before its fetch.
       await this.#assertNoUnpublishedLocalFirstWork()
     }
-    // While a publication of this authority has no terminal outcome, its
-    // candidate is neither installed nor confirmed by a read: an open serves
-    // the last confirmed view, a refresh is refused (the handle keeps its own).
-    const pending = await this.#recovery.readPending()
-    if (pending !== null) {
+    // While a publication of this authority (or a group including its ref,
+    // #32) has no terminal outcome, its candidate is neither installed nor
+    // confirmed by a read: an open serves the last confirmed view, a refresh
+    // is refused (the handle keeps its own). One local process when neither.
+    const unresolved = await this.#unresolvedHere()
+    if (unresolved !== null) {
       if (input.installed !== undefined) {
-        throw pendingError(pending, "the refresh installed nothing and the handle is unchanged")
+        throw unresolved.refusal("the refresh installed nothing and the handle is unchanged")
       }
-      const view = await this.#pendingView(pending)
+      const view = await this.#pendingView(unresolved.expectedRevision)
       this.#pinnedPending = true
       return view
     }
@@ -1342,12 +1387,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * the ordinary typed conflict if the remote moved on. Nothing is replayed
    * or promoted implicitly.
    */
-  async #pendingView(pending: NativeGitPendingPublication): Promise<GitDbPinnedRevision> {
+  async #pendingView(expectedRevision: string | null): Promise<GitDbPinnedRevision> {
     const confirmed = await this.#confirmedHistory(null)
     const view =
       confirmed ??
       (await this.#historyView(
-        pending.expectedRevision === null ? null : await this.#listTree(pending.expectedRevision),
+        expectedRevision === null ? null : await this.#listTree(expectedRevision),
       ))
     const { tree } = view
     return {
@@ -1359,12 +1404,51 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       revision: view.revision,
       segmentIdentity: view.segmentIdentity,
       stage: async (candidate) => {
-        const current = await this.#recovery.readPending()
+        const current = await this.#unresolvedHere()
         if (current !== null) {
-          throw pendingError(current, "nothing was staged or published")
+          throw current.refusal("nothing was staged or published")
         }
         return await this.#stage(view, confirmed, candidate)
       },
+    }
+  }
+
+  /**
+   * What keeps this authority from installing or confirming a new revision:
+   * its own pending single-ref attempt (#12), or an unresolved group that
+   * includes its ref (#32), with the revision the attempt or group was built
+   * on and the typed refusal. `null` when neither; one local process then.
+   */
+  async #unresolvedHere(): Promise<{
+    readonly expectedRevision: string | null
+    refusal(detail: string): Error
+  } | null> {
+    const listed = (
+      await this.#git([
+        "for-each-ref",
+        "--format=%(refname) %(objectname)",
+        this.#recovery.refs.pending,
+        this.#groupBlock,
+      ])
+    ).stdout
+      .toString("utf8")
+      .split("\n")
+      .map((line) => line.split(" "))
+    const block = listed.find(([name]) => name === this.#groupBlock)?.[1]
+    if (block !== undefined) {
+      const group = await this.#groups.blockingRecord(this.#databaseRef.ref, block)
+      const own = group.participants.find((entry) => entry.ref === this.#databaseRef.ref)
+      return {
+        expectedRevision: own?.expectedRevision ?? null,
+        refusal: (detail) => groupPendingError(group, this.#databaseRef.ref, detail),
+      }
+    }
+    if (!listed.some(([name]) => name === this.#recovery.refs.pending)) return null
+    const pending = await this.#recovery.readPending()
+    if (pending === null) return null
+    return {
+      expectedRevision: pending.expectedRevision,
+      refusal: (detail) => pendingError(pending, detail),
     }
   }
 
@@ -1911,12 +1995,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       const result = await updateRefsAtomically(git, [
         `update ${ref} ${revision} ${current ?? "0".repeat(revision.length)}`,
         `verify ${this.#recovery.refs.pending} ${"0".repeat(revision.length)}`,
+        // Nor past an unresolved group that includes this ref (#32).
+        `verify ${this.#groupBlock} ${"0".repeat(revision.length)}`,
       ])
       if (result.exitCode === 0) return
       const pending = await this.#recovery.readPending()
       if (pending !== null) {
         throw pendingError(pending, `revision ${revision} was not recorded as confirmed`)
       }
+      await this.#assertNoGroupBlock(`revision ${revision} was not recorded as confirmed`)
       if (!isRefValueMismatch(result.stderr) && !isRefLockContention(result.stderr)) {
         throw new GitDbStorageError(
           `native Git could not record confirmed revision ${revision} in ${ref}: ${result.stderr.trim()}`,
@@ -2348,6 +2435,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         { cause: error },
       )
     }
+    // Under the guard: an unresolved group including this ref (#32) refuses
+    // every publication of it through this cache, whatever the prefix or
+    // mode. A group records its blocks while holding the same guard.
+    try {
+      await this.#assertNoGroupBlock("nothing was published")
+    } catch (error: unknown) {
+      await lock.release().catch(() => undefined)
+      throw error
+    }
     return lock
   }
 
@@ -2489,6 +2585,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         readonly expectedUpstream: string | null
       }) => {
         await this.#ensureCache()
+        // An unresolved group including this ref (#32) refuses the push
+        // before anything is sent; the local commits stay pending.
+        const group = await this.#groups.readBlocking(this.#databaseRef.ref)
+        if (group !== null) {
+          const refusal = groupPendingError(
+            group,
+            this.#databaseRef.ref,
+            "the local-first commits were not pushed and stay pending",
+          )
+          throw new NativeGitPublicationRejectedError(refusal.message, { cause: refusal })
+        }
         await pushWithLease(this.#gitRunner(), {
           ...this.#pushTarget(),
           commit: attempt.candidate,
@@ -2965,7 +3072,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     let stagingNamespace: string
     if (this.#mode === "remoteAuthoritative") {
       await this.#assertNoUnpublishedLocalFirstWork()
-      if ((await this.#recovery.readPending()) !== null) {
+      if ((await this.#unresolvedHere()) !== null) {
         this.#batchPrefetch = undefined
         this.#batchPendingAtCheck = true
         return { fetch: false, pending: true }
@@ -3298,21 +3405,6 @@ type AttemptEvidence =
 /** A commit's database as `assertDatabaseHistoryExtends` compares it, with the tree it was read from. */
 type PinnedHistoryView = GitDbRevisionHistoryView & {
   readonly tree: PinnedTree | null
-}
-
-type NativeGitRevisionRefs = {
-  readonly confirmed: string
-  readonly root: string
-}
-
-function nativeGitRevisionRefs(
-  remoteKey: string,
-  prefix: string,
-  databaseRef: NativeGitDatabaseRef,
-): NativeGitRevisionRefs {
-  const prefixKey = createHash("sha256").update(prefix, "utf8").digest("hex").slice(0, 16)
-  const root = `${REVISION_REF_NAMESPACE}/${remoteKey}/${prefixKey}`
-  return { confirmed: databaseRef.slot(root, "confirmed"), root }
 }
 
 function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { z } from "zod"
 import {
   type GitDbObservedRevision,
@@ -323,6 +324,24 @@ export type NativeGitRecoveryRefs = {
   readonly violations: string
 }
 
+/** The revision bookkeeping refs of one remote-authoritative authority (remote key, prefix, ref). */
+export type NativeGitRevisionRefs = {
+  readonly confirmed: string
+  readonly root: string
+}
+
+const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
+
+export function nativeGitRevisionRefs(
+  remoteKey: string,
+  prefix: string,
+  databaseRef: NativeGitDatabaseRef,
+): NativeGitRevisionRefs {
+  const prefixKey = createHash("sha256").update(prefix, "utf8").digest("hex").slice(0, 16)
+  const root = `${REVISION_REF_NAMESPACE}/${remoteKey}/${prefixKey}`
+  return { confirmed: databaseRef.slot(root, "confirmed"), root }
+}
+
 export function nativeGitRecoveryRefs(
   root: string,
   databaseRef: NativeGitDatabaseRef,
@@ -365,15 +384,22 @@ export class NativeGitRecoveryJournal {
   readonly target: NativeGitPublicationTarget
   readonly #cacheDir: string
   readonly #gitBinary: string
+  readonly #blockedBy: readonly string[]
 
   constructor(input: {
     readonly cacheDir: string
     readonly gitBinary: string
     readonly refs: NativeGitRecoveryRefs
     readonly target: NativeGitPublicationTarget
+    /**
+     * Refs that must be absent for a new attempt to be recorded, verified in
+     * the record's ref transaction (the #32 group block of this ref).
+     */
+    readonly blockedBy?: readonly string[]
   }) {
     this.refs = input.refs
     this.target = input.target
+    this.#blockedBy = input.blockedBy ?? []
     this.#cacheDir = input.cacheDir
     this.#gitBinary = input.gitBinary
   }
@@ -500,17 +526,26 @@ export class NativeGitRecoveryJournal {
       input.expected === null ? [input.candidate] : [input.candidate, input.expected],
       `gitdb remote publication attempt ${input.attemptId}`,
     )
-    const created = await this.#git([
-      ...DURABLE_REF_CONFIG,
-      "update-ref",
-      this.refs.pending,
-      recordId,
-      zeroOid(recordId),
-    ])
+    // Create-only, and only while no unresolved group blocks this ref (#32),
+    // checked in the same locked ref transaction (one ref is written).
+    const created = await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
+      input: [
+        `create ${this.refs.pending} ${recordId}`,
+        ...this.#blockedBy.map((ref) => `verify ${ref} ${zeroOid(recordId)}`),
+        "",
+      ].join("\n"),
+    })
     if (created.exitCode !== 0) {
       const existing = await this.readPending()
       if (existing !== null) {
         throw pendingError(existing, "no new publication was recorded or pushed")
+      }
+      for (const ref of this.#blockedBy) {
+        if ((await this.#resolve(ref)) !== null) {
+          throw new GitDbStorageError(
+            `native Git did not record publication attempt ${input.attemptId}: ${this.target.ref} is blocked by an unresolved cross-database group (${ref}); resolve it with resolveGroupPublication() first; nothing was pushed`,
+          )
+        }
       }
       throw new GitDbStorageError(
         `native Git could not record publication attempt ${input.attemptId} in ${this.refs.pending}; nothing was pushed: ${created.stderr.trim()}`,

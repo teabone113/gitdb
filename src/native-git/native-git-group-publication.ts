@@ -22,6 +22,11 @@ import type { GitDbPinnedRevision, GitDbStore } from "../storage/store.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials } from "./native-git-config.js"
 import {
+  type NativeGitGroupEndpoint,
+  NativeGitGroupJournal,
+  type NativeGitPendingGroupPublication,
+} from "./native-git-group-journal.js"
+import {
   type NativeGitGroupCandidate,
   NativeGitPlaintextStore,
   nativeGitGroupAccess,
@@ -47,13 +52,19 @@ import { resolveRemoteRepository } from "./native-git-remote-identity.js"
  * publication guards right before the push. See docs/multi-ref/PUBLICATION.md.
  */
 
-/** One group publication attempt, as the (future, #32) durable group recorder sees it. */
+/** One group publication attempt, as the durable group recorder (#32) sees it. */
 export type NativeGitGroupAttempt = {
   readonly transactionId: string
   /** The verified, credential-free key of the repository the push is sent to. */
   readonly repository: string
+  /** The physical repository the certified push reaches (real path, device, inode). */
+  readonly endpoint: NativeGitGroupEndpoint
   /** The participants' shared bare cache (where the candidates are held). */
   readonly cacheDir: string
+  /** The Git binary the participants run. */
+  readonly gitBinary: string
+  /** The credential-free key of the participants' configured remote spelling (their bookkeeping key). */
+  readonly remoteKey: string
   /** Every participant, in group order. */
   readonly participants: readonly GitDbGroupParticipantAttempt[]
 }
@@ -70,24 +81,49 @@ export type NativeGitGroupAttemptOutcome =
   | "unknown"
 
 /**
- * The seam for #32 (durable group recording and settlement). `record` runs
- * under every participant's publication guard, after the readiness and
- * transport checks and before the push; if it throws, nothing is pushed.
- * `settle` runs under the same guards once the push returned; its failure
- * never changes the outcome reported to the caller.
+ * The recording seam (#31, made durable by #32). `record` runs under every
+ * participant's publication guard, after the readiness and transport checks
+ * and before the push; if it throws, nothing is pushed. `settle` runs under
+ * the same guards once the push returned; its failure never changes the
+ * outcome reported to the caller.
  *
- * #31 ships no durable recorder: the default records nothing, so an unknown
- * outcome is reported only by `GitDbGroupPublicationUncertainError` (which
- * carries the whole attempt), and is not remembered across a restart.
+ * The default is `durableGroupRecorder()`: the group journal of the cache
+ * (`native-git-group-journal.ts`). Tests wrap it to gate a publication at an
+ * exact point.
  */
 export interface NativeGitGroupAttemptRecorder {
   record(attempt: NativeGitGroupAttempt): Promise<void>
   settle(attempt: NativeGitGroupAttempt, outcome: NativeGitGroupAttemptOutcome): Promise<void>
 }
 
-const NO_GROUP_RECORDING: NativeGitGroupAttemptRecorder = {
-  record: async () => undefined,
-  settle: async () => undefined,
+/**
+ * The durable group recorder (#32): records the whole attempt (and arms every
+ * participant's block) before the push, and settles a definite outcome under
+ * the guards. An unknown outcome stays recorded and armed for
+ * `resolveGroupPublication`.
+ */
+export function durableGroupRecorder(): NativeGitGroupAttemptRecorder {
+  const recorded = new Map<string, NativeGitPendingGroupPublication>()
+  return {
+    record: async (attempt) => {
+      const journal = new NativeGitGroupJournal(attempt)
+      recorded.set(attempt.transactionId, await journal.record(attempt))
+    },
+    settle: async (attempt, outcome) => {
+      const group = recorded.get(attempt.transactionId)
+      recorded.delete(attempt.transactionId)
+      if (group === undefined || outcome === "unknown") return
+      await new NativeGitGroupJournal(attempt).settle(group, {
+        evidence: outcome === "acknowledged" ? "acknowledgement" : outcome,
+        observed:
+          outcome === "acknowledged"
+            ? Object.fromEntries(
+                attempt.participants.map((entry) => [entry.ref, entry.candidateRevision]),
+              )
+            : null,
+      })
+    },
+  }
 }
 
 /** A certified group transport: where the push goes and what it was verified to be. */
@@ -98,6 +134,9 @@ export type NativeGitCertifiedTransport = {
   readonly endpoint: string
   /** The real path of the bare repository the endpoint reaches. */
   readonly path: string
+  /** Device and inode of that directory, so a repository replaced at the same path is told apart. */
+  readonly device: string
+  readonly inode: string
 }
 
 /**
@@ -200,9 +239,11 @@ export async function certifyGroupTransport(input: {
     throw refuse("endpoint", "the remote's resolved endpoint is itself rewritten by insteadOf")
   }
   let path: string
+  let identity: { readonly dev: bigint; readonly ino: bigint }
   try {
     if (!(await stat(local)).isDirectory()) throw new Error("not a directory")
     path = await realpath(local)
+    identity = await stat(path, { bigint: true })
   } catch {
     throw refuse("repository", "the local endpoint is not a readable directory")
   }
@@ -304,7 +345,13 @@ export async function certifyGroupTransport(input: {
       )
     }
   }
-  return { endpoint, path, repository: resolved.key }
+  return {
+    device: identity.dev.toString(),
+    endpoint,
+    inode: identity.ino.toString(),
+    path,
+    repository: resolved.key,
+  }
 }
 
 /**
@@ -383,7 +430,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
   readonly #admitted = new Map<string, NativeGitCertifiedTransport>()
 
   constructor(options: { readonly recorder?: NativeGitGroupAttemptRecorder } = {}) {
-    this.#recorder = options.recorder ?? NO_GROUP_RECORDING
+    this.#recorder = options.recorder ?? durableGroupRecorder()
   }
 
   /** Refuses an uncertified transport before the transaction claims or runs anything. */
@@ -462,7 +509,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
       const transport = await certifyGroupTransport({ ...target, refs })
       if (
         admitted !== undefined &&
-        (transport.endpoint !== admitted.endpoint || transport.path !== admitted.path)
+        (transport.endpoint !== admitted.endpoint || !samePhysical(transport, admitted))
       ) {
         throw new GitDbGroupTransportUnsupportedError(
           `${refs.join(", ")} resolve to another repository than when cross-database transaction ${group.transactionId} was admitted (the remote was re-pointed or rewritten meanwhile); nothing was pushed`,
@@ -471,7 +518,14 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
       }
       attempt = Object.freeze({
         cacheDir: target.cacheDir,
+        endpoint: Object.freeze({
+          device: transport.device,
+          inode: transport.inode,
+          path: transport.path,
+        }),
+        gitBinary: target.gitBinary,
         participants: attempts,
+        remoteKey: target.remoteKey,
         repository: transport.repository,
         transactionId: group.transactionId,
       })
@@ -515,6 +569,14 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
   }
 }
 
+/** Whether two certifications reach the same physical repository (path, device and inode). */
+export function samePhysical(
+  a: { readonly path: string; readonly device: string; readonly inode: string },
+  b: { readonly path: string; readonly device: string; readonly inode: string },
+): boolean {
+  return a.path === b.path && a.device === b.device && a.inode === b.inode
+}
+
 function admissionKey(cacheDir: string, refs: readonly string[]): string {
   return [cacheDir, ...refs].join("\0")
 }
@@ -533,7 +595,12 @@ function nativeStore(store: GitDbStore): NativeGitPlaintextStore {
 function sharedTarget(
   stores: readonly NativeGitPlaintextStore[],
   cache: string,
-): { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string } {
+): {
+  readonly cacheDir: string
+  readonly remote: string
+  readonly remoteKey: string
+  readonly gitBinary: string
+} {
   const access = nativeGitGroupAccess()
   const first = access.target(stores[0] as NativeGitPlaintextStore)
   for (const store of stores) {
@@ -549,7 +616,12 @@ function sharedTarget(
       )
     }
   }
-  return { cacheDir: first.cacheDir, gitBinary: first.gitBinary, remote: first.remote }
+  return {
+    cacheDir: first.cacheDir,
+    gitBinary: first.gitBinary,
+    remote: first.remote,
+    remoteKey: first.remoteKey,
+  }
 }
 
 /**
@@ -618,14 +690,14 @@ async function assertCandidateCommits(
   }
 }
 
-type GroupPushOutcome =
+export type GroupPushOutcome =
   | { readonly kind: "acknowledged" }
   | { readonly kind: "conflict"; readonly detail: string }
   | { readonly kind: "rejected"; readonly reasons: Readonly<Record<string, string>> }
   | { readonly kind: "unknown"; readonly detail: string }
 
-/** The one atomic push of the group, classified. */
-async function pushGroup(
+/** The one atomic push of the group, classified (also the exact group retry of #32). */
+export async function pushGroup(
   target: { readonly cacheDir: string; readonly gitBinary: string },
   transport: NativeGitCertifiedTransport,
   participants: readonly GitDbGroupParticipantAttempt[],
