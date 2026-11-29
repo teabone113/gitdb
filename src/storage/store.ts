@@ -1,4 +1,5 @@
 import { GitDbStorageError } from "../errors.js"
+import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import type {
   GitDbManifest,
   PersistedMutation,
@@ -8,6 +9,14 @@ import type {
 
 export interface GitDbStore {
   readonly capabilities?: GitDbStoreCapabilities
+  /**
+   * The exact repository, ref and prefix of the database this store serves,
+   * when the store can state it. Multi-ref conflict handling
+   * (`refreshConflictedHandles`) matches handles to participants by it and
+   * refuses handles without one. Absent for stores that cannot identify their
+   * database exactly.
+   */
+  readonly databaseIdentity?: GitDbDatabaseIdentity
   readManifest(): Promise<GitDbManifest | null>
   writeManifest(manifest: GitDbManifest): Promise<void>
   appendMutation(mutation: PersistedMutation): Promise<SegmentId>

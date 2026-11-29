@@ -30,6 +30,20 @@ export {
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
+  type GitDbDatabaseIdentity,
+  GitDbMultiRefConflictError,
+  type GitDbParticipantConflict,
+  type GitDbParticipantObservation,
+  type GitDbRefConflictState,
+  participantConflictState,
+} from "./multi-ref/conflict.js"
+export {
+  type GitDbConflictRefreshOptions,
+  type GitDbConflictRefreshResult,
+  type GitDbParticipantRefresh,
+  refreshConflictedHandles,
+} from "./multi-ref/refresh.js"
+export {
   discoverNativeGitRefs,
   type NativeGitBatchFetch,
   type NativeGitBatchOpenEntry,

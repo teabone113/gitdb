@@ -1345,6 +1345,81 @@ writing with one store, then open the next one. See
 [`examples/backend-switching`](../examples/backend-switching/README.md) for a
 REST, native Git, REST round trip.
 
+#### Multi-ref conflicts and refresh primitives (Phase 4, #29)
+
+These are the conflict and refresh primitives a multi-ref transaction uses
+after a refusal. They reuse the Phase 3 single-ref model and refresh path.
+GitDB does not publish multi-ref transactions yet: staging is #30, the
+atomic publisher is #31 and group recovery is #32. Nothing here publishes
+anything, and nothing here makes publication across refs atomic.
+
+- `GitDbMultiRefConflictError` (exported from both `@3xhaust/gitdb` and
+  `@3xhaust/gitdb/browser`) reports that a group publication over one
+  repository was refused as a whole. `repository` is the credential-free
+  remote key. `participants` lists one entry per participating database, in
+  order: `identity` (`{ repository, ref, prefix }`), `expectedRevision` (the
+  lease; `null` means the ref had to be absent), `observed` (the Phase 3
+  `GitDbObservedRevision`), and `state`:
+  - `stale`: the observed revision differs from the expected one. The ref
+    was verified stale, whether it was found present or absent.
+  - `notShownStale`: the ref was observed at exactly the expected revision.
+    The refusal may have come from another ref, so nothing shows this one
+    was stale.
+  - `unavailable`: the ref could not be observed, so its state is unknown.
+
+  Use `stale`, `notShownStale`, `unavailable` and `participant(identity)` to
+  select entries. `participantConflictState(expected, observed)` is the same
+  classification. Databases that share one ref share its lease and
+  observation. Duplicate or contradictory entries are a `ConfigError`.
+  Observations happen after the refusal, one per ref, at different moments.
+  They show what each ref held when it was observed, not what it held at
+  the refusal, and taken together they are not a consistent cross-ref
+  snapshot. A publication with an unknown outcome is never reported as a
+  conflict.
+- `GitDb.getDatabaseIdentity()` returns the store's
+  `databaseIdentity`. For `NativeGitPlaintextStore` that is the remote key
+  that scopes its cache bookkeeping, its full ref and its prefix. It runs
+  nothing, and returns `undefined` for stores that cannot name their
+  database exactly.
+- `refreshConflictedHandles(conflict, handles, { notShownStale })` refreshes
+  the caller's existing handles. Each refresh goes through the handle's own
+  `refresh()`, so incremental replay is used where it is safe, and the
+  handles run one at a time. It returns `{ snapshot: "independent",
+  refreshes }` with exactly one entry per participant, in conflict order:
+  - A `stale` ref observed present is refreshed with
+    `refresh({ target: observed })`. The result is `installed`, with the
+    Phase 3 `GitDbRefreshResult` and `newerThanObserved`.
+  - A `stale` ref observed absent, or an `unavailable` ref, gets a plain
+    `refresh()`. That refresh observes and verifies the ref itself, so a
+    deleted database fails with `GitDbRevisionHistoryError`.
+  - A `notShownStale` ref is `skipped` (`reason: "notShownStale"`) unless
+    `notShownStale: "refresh"` is passed. A participant with no handle is
+    `skipped` (`noHandle`).
+  - A refresh that fails is reported as `failed`, with `error` and the
+    unchanged `revision`. That handle keeps its previous coherent state, and
+    the other handles are still refreshed.
+
+  Before anything runs, a handle without an identity, a handle from another
+  repository, ref or prefix, and two handles for one database are each
+  refused with `ConfigError`. No handle is opened or replaced, no
+  transaction callback is run, and no mutation is replayed. The caller
+  re-reads and re-evaluates the entire transaction on the refreshed handles
+  and decides whether to retry it. Refreshed handles do not form a globally
+  consistent snapshot.
+- Node-only internal seam for #31, not part of the public API:
+  `observeRefsAfterRejection` and `observeMultiRefConflict` in
+  `src/native-git/native-git-ref-observation.ts`. They are called only after
+  a definite group refusal. They fetch exactly the participant refs into
+  private cache pins under `refs/gitdb/observations/`, which are deleted
+  afterwards. This is one batched fetch, plus one more for each ref the
+  remote reports missing. No prefix listing is involved. A pin is accepted
+  only when it points directly to a commit, and any other failure makes
+  the ref `unknown`. A successful publication never calls them, so they add
+  no remote requests to it.
+
+See [multi-ref/CONFLICT-REFRESH.md](multi-ref/CONFLICT-REFRESH.md) for the
+test matrix and benchmark.
+
 ## Compaction
 
 ```ts

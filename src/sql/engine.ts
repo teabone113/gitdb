@@ -1,4 +1,5 @@
 import { ConfigError, GitDbRevisionWriteUnavailableError } from "../errors.js"
+import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import {
   commitBatchThroughStore,
   type GitDbCompactionResult,
@@ -204,6 +205,14 @@ export class GitDbEngine {
    */
   getRevision(): GitDbRevisionState | undefined {
     return this.#installed?.state
+  }
+
+  /** The exact database the store serves (`GitDbStore.databaseIdentity`), when it states one. */
+  getDatabaseIdentity(): GitDbDatabaseIdentity | undefined {
+    const identity = this.#store.databaseIdentity
+    return identity === undefined
+      ? undefined
+      : { prefix: identity.prefix, ref: identity.ref, repository: identity.repository }
   }
 
   /**

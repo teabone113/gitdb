@@ -21,6 +21,7 @@ import {
   githubVisibleSnapshotEntries,
   readGitHubVisibleSnapshot,
 } from "../github/github-visible-snapshot.js"
+import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import { GitDbEngine } from "../sql/engine.js"
 import {
   parsePlaintextManifest,
@@ -558,6 +559,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   /** The full remote ref this store reads and publishes, such as `refs/heads/main`. */
   get ref(): string {
     return this.#databaseRef.ref
+  }
+
+  /**
+   * The exact database this store serves: the credential-free key of its
+   * remote (the key scoping its cache bookkeeping), its full ref and its
+   * prefix. Runs nothing.
+   */
+  get databaseIdentity(): GitDbDatabaseIdentity {
+    return { prefix: this.#prefix, ref: this.#databaseRef.ref, repository: this.#remoteKey }
   }
 
   /**

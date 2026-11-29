@@ -42,6 +42,20 @@ export {
 } from "./gitdb/index.js"
 export type { GitHubConfig } from "./github/types.js"
 export {
+  type GitDbDatabaseIdentity,
+  GitDbMultiRefConflictError,
+  type GitDbParticipantConflict,
+  type GitDbParticipantObservation,
+  type GitDbRefConflictState,
+  participantConflictState,
+} from "./multi-ref/conflict.js"
+export {
+  type GitDbConflictRefreshOptions,
+  type GitDbConflictRefreshResult,
+  type GitDbParticipantRefresh,
+  refreshConflictedHandles,
+} from "./multi-ref/refresh.js"
+export {
   type GitDbCheckpointDiagnostics,
   type GitDbCheckpointTrust,
   GitDbEngine,

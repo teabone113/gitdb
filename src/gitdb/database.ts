@@ -1,4 +1,5 @@
 import { GitDbRevisionWriteUnavailableError } from "../errors.js"
+import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import {
   GitDbEngine,
   type GitDbEngineOptions,
@@ -119,6 +120,14 @@ export class GitDb {
   /** The revision this handle serves; `undefined` on the legacy store path. */
   getRevision(): GitDbRevisionState | undefined {
     return this.#engine.getRevision()
+  }
+
+  /**
+   * The exact repository, ref and prefix this handle's store serves, or
+   * `undefined` when the store cannot state it. Runs nothing.
+   */
+  getDatabaseIdentity(): GitDbDatabaseIdentity | undefined {
+    return this.#engine.getDatabaseIdentity()
   }
 
   getEngine(): GitDbEngine {
