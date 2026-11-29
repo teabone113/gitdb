@@ -88,8 +88,10 @@ The probe builds on [`scripts/full-ref/probe-github-refs.mjs`](../../scripts/ful
 
 ## Results on GitHub (run `20261129T2026Z-atomic`, 3 reps each)
 
-76 scenario runs. 73 pushes reached the server, and 3 were stopped by the
-fence on purpose.
+The probe ran 76 scenarios. Three were stopped by the fence. Among the 73
+scenarios that reached the server, nine sent two competing pushes. GitHub
+accepted 24 of the 76 fenced pushes and refused 52. It accepted all six
+unfenced controls that demonstrated a skipped lease.
 
 | Scenario (class) | Outcome ×reps | Server message on the refused ref | Per-ref ACK of the other refs |
 | --- | --- | --- | --- |
@@ -170,7 +172,8 @@ ruleset refusals behave inside an atomic push.
 1. **No supported writable custom-ref configuration partially published.**
    This covers fenced, exact-lease groups of custom refs under a dedicated
    non-branch prefix (`refs/gitdb-atomic-probe/…`), including delete, move
-   and write+move. Across 73 server-decided pushes, every outcome was
+   and write+move. Across 67 fenced scenarios that reached the server,
+   including nine cases with two competing pushes, every outcome was
    "nothing applied" or "one group applied whole". This held under:
 
    - injected external advance, delete and create of a participant;
@@ -211,10 +214,10 @@ ruleset refusals behave inside an atomic push.
    - **Deletion.** `-` `[deleted]` with exit 0, then an exact
      `ls-remote` shows the ref absent (REST 404 and a failing fresh fetch
      agreed here).
-   - **Failure.** A nonzero exit is a definite conflict **only** after an
-     exact read-back shows every participant at its lease. The per-ref
-     flags must never be used. Anything else, including `Internal Server
-     Error`, is uncertain and goes to #32 recovery.
+   - **Failure.** A proven client-side refusal before sending can report a
+     conflict. A server-side failure with misleading, mixed, or incomplete
+     flags needs #32 recovery. Reading the original tips shows their current
+     state and cannot rule out an earlier write or an in-flight push by itself.
 
 ## Known unresolved gates
 
