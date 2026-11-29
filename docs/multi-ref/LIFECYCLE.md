@@ -476,6 +476,11 @@ kept indefinitely (one small commit each, as in #32).
 
 ## Provider: GitHub is refused
 
+**Follow-up:** delete, archive and restore are supported on GitHub under the
+`githubAtomicRefPrefix` opt-in, fenced and verified by read-back
+([GITHUB-GROUPS.md](GITHUB-GROUPS.md)). Without it, the refusal below is
+unchanged.
+
 Read-only live check against the private `teabone113/gitdb_store`
 ([`scripts/multi-ref/check-lifecycle-github.mjs`](../../scripts/multi-ref/check-lifecycle-github.mjs)):
 

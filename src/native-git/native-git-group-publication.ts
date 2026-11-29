@@ -23,6 +23,16 @@ import type { GitDbPinnedRevision, GitDbStore } from "../storage/store.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials } from "./native-git-config.js"
 import {
+  directGitHubEndpoint,
+  GITHUB_NETWORK_CONFIG,
+  gitHubCollisions,
+  gitHubGroupNestingProblem,
+  gitHubRefProblem,
+  namesGitHub,
+  reachesGitHubEndpoint,
+  readGitHubRefs,
+} from "./native-git-github-atomic.js"
+import {
   type NativeGitGroupEndpoint,
   NativeGitGroupJournal,
   type NativeGitPendingGroupPublication,
@@ -53,6 +63,14 @@ import {
  * the other; a failed atomic race reported an update that did not land), is
  * refused before the transaction's callback runs, and again under the
  * publication guards right before the push. See docs/multi-ref/PUBLICATION.md.
+ *
+ * The one exception is GitHub under an explicit opt-in: every store of the
+ * group sets the same `githubAtomicRefPrefix` (a caller-owned
+ * `refs/gitdb-<slug>/` namespace every participant ref is under) on the exact
+ * direct HTTPS endpoint. Such a group is always fenced, follows no redirect,
+ * is acknowledged only after an exact server read-back of every participant,
+ * and treats every server-side failure as an unknown outcome. See
+ * docs/multi-ref/GITHUB-GROUPS.md.
  */
 
 /** One group publication attempt, as the durable group recorder (#32) sees it. */
@@ -130,7 +148,11 @@ export function durableGroupRecorder(): NativeGitGroupAttemptRecorder {
 }
 
 /** A certified group transport: where the push goes and what it was verified to be. */
-export type NativeGitCertifiedTransport = {
+export type NativeGitCertifiedTransport = NativeGitLocalTransport | NativeGitGitHubTransport
+
+/** Git's local transport to a certified stock receive-pack (#31). */
+export type NativeGitLocalTransport = {
+  readonly kind: "local"
   /** The verified, credential-free repository key (`resolveRemoteRepository`). */
   readonly repository: string
   /** The exact endpoint Git resolves the remote to; the group push is sent to it, not to the remote name. */
@@ -140,6 +162,45 @@ export type NativeGitCertifiedTransport = {
   /** Device and inode of that directory, so a repository replaced at the same path is told apart. */
   readonly device: string
   readonly inode: string
+}
+
+/**
+ * GitHub under an opted-in custom-ref namespace (see
+ * `native-git-github-atomic.ts`): every push is fenced, never follows a
+ * redirect, and is acknowledged only after an exact server read-back.
+ */
+export type NativeGitGitHubTransport = {
+  readonly kind: "github"
+  /** The verified, credential-free key of the configured remote spelling. */
+  readonly repository: string
+  /** The canonical credential-free endpoint `https://github.com/<owner>/<repo>.git`; every push, read-back and observation goes to it. */
+  readonly endpoint: string
+  /** The `githubAtomicRefPrefix` every participant shares and is under. */
+  readonly refPrefix: string
+}
+
+/** What the durable record keeps of a certified transport. */
+export function recordedEndpoint(transport: NativeGitCertifiedTransport): NativeGitGroupEndpoint {
+  return transport.kind === "github"
+    ? Object.freeze({ kind: "github", refPrefix: transport.refPrefix, url: transport.endpoint })
+    : Object.freeze({ device: transport.device, inode: transport.inode, path: transport.path })
+}
+
+/** Whether two certifications send a group to the same repository the same way. */
+export function sameTransport(
+  a: NativeGitCertifiedTransport,
+  b: NativeGitCertifiedTransport,
+): boolean {
+  if (a.kind === "github" || b.kind === "github") {
+    return (
+      a.kind === "github" &&
+      b.kind === "github" &&
+      a.endpoint === b.endpoint &&
+      a.refPrefix === b.refPrefix &&
+      a.repository === b.repository
+    )
+  }
+  return a.endpoint === b.endpoint && samePhysical(a, b)
 }
 
 /**
@@ -191,6 +252,12 @@ export async function certifyGroupTransport(input: {
   readonly remote: string
   readonly gitBinary: string
   readonly refs: readonly string[]
+  /**
+   * The `githubAtomicRefPrefix` of every store whose ref the group changes
+   * (`null`: not opted in). Consulted only for a GitHub endpoint; omitted or
+   * all `null` keeps GitHub refused (`provider`).
+   */
+  readonly githubAtomicRefPrefixes?: readonly (string | null)[]
 }): Promise<NativeGitCertifiedTransport> {
   const refuse = (requirement: GitDbGroupTransportRequirement, reason: string) =>
     new GitDbGroupTransportUnsupportedError(
@@ -214,11 +281,12 @@ export async function certifyGroupTransport(input: {
   const endpoint = resolved.endpoint
   const local = localTransportPath(endpoint)
   if (local === null) {
+    if (namesGitHub(endpoint)) {
+      return await certifyGitHub(input, resolved.key, refuse)
+    }
     throw refuse(
       "provider",
-      /(^|[/@.])github\.com([:/]|$)/i.test(endpoint)
-        ? "GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub"
-        : "only Git's local transport (a path or file:// URL) to a certified stock receive-pack is supported; hosted providers and network transports are not verified to apply every update of an atomic push or none",
+      "only Git's local transport (a path or file:// URL) to a certified stock receive-pack is supported; hosted providers and network transports are not verified to apply every update of an atomic push or none",
     )
   }
   // Git passes local paths to receive-pack without WHATWG URL or Node path
@@ -347,8 +415,94 @@ export async function certifyGroupTransport(input: {
     device: identity.dev.toString(),
     endpoint,
     inode: identity.ino.toString(),
+    kind: "local",
     path,
     repository: resolved.key,
+  }
+}
+
+/**
+ * The GitHub branch of `certifyGroupTransport`: refused (`provider`, the
+ * default) unless every store opted in with the same
+ * `githubAtomicRefPrefix`; then the remote must be the exact direct
+ * canonical HTTPS endpoint (`githubEndpoint`) and every ref must be under
+ * the prefix, at most 255 bytes, and not nested with or a case variant of
+ * another (`githubRefScope`). Local only: no network operation.
+ */
+async function certifyGitHub(
+  input: {
+    readonly cacheDir: string
+    readonly remote: string
+    readonly gitBinary: string
+    readonly refs: readonly string[]
+    readonly githubAtomicRefPrefixes?: readonly (string | null)[]
+  },
+  repository: string,
+  refuse: (
+    requirement: GitDbGroupTransportRequirement,
+    reason: string,
+  ) => GitDbGroupTransportUnsupportedError,
+): Promise<NativeGitGitHubTransport> {
+  const prefixes = input.githubAtomicRefPrefixes ?? []
+  const opted = prefixes.filter((prefix): prefix is string => prefix !== null)
+  if (opted.length === 0) {
+    throw refuse(
+      "provider",
+      "GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub unless every store opts in with the same githubAtomicRefPrefix (a caller-owned refs/gitdb-<slug>/ namespace)",
+    )
+  }
+  const prefix = opted[0] as string
+  if (opted.length !== prefixes.length || opted.some((other) => other !== prefix)) {
+    throw refuse(
+      "githubRefPrefix",
+      `a GitHub group needs every participant store (move destinations included) to set exactly the same githubAtomicRefPrefix; found ${[
+        ...new Set(prefixes.map((entry) => entry ?? "(none)")),
+      ].join(", ")}`,
+    )
+  }
+  const direct = await directGitHubEndpoint(input)
+  if ("problem" in direct) throw refuse("githubEndpoint", direct.problem)
+  for (const ref of input.refs) {
+    const problem = gitHubRefProblem(prefix, ref)
+    if (problem !== null) throw refuse("githubRefScope", problem)
+  }
+  const nesting = gitHubGroupNestingProblem(input.refs)
+  if (nesting !== null) throw refuse("githubRefScope", nesting)
+  return { endpoint: direct.canonical, kind: "github", refPrefix: prefix, repository }
+}
+
+/**
+ * Refuses a GitHub group (`refCollision`) when a ref it creates is a
+ * directory of, or lies under, a ref the server advertises outside the group
+ * (GitHub refuses such a push as a whole, but its failure is never taken as
+ * proof of no update, so it is never sent). One `ls-remote`, run only for a
+ * group that creates refs; a collision created after it is refused by the
+ * server and stays an unknown outcome for `resolveGroupPublication`.
+ */
+export async function assertNoGitHubCollisions(
+  target: { readonly cacheDir: string; readonly gitBinary: string },
+  transport: NativeGitGitHubTransport,
+  participants: readonly GitDbGroupParticipantAttempt[],
+  transactionId: string,
+): Promise<void> {
+  const creates = participants.filter((entry) => entry.expectedRevision === null)
+  if (creates.length === 0) return
+  const advertised = await readGitHubRefs(target, transport.endpoint)
+  if (advertised === undefined) {
+    throw new GitDbStorageError(
+      `cross-database transaction ${transactionId} could not list GitHub's refs to check the refs it creates for directory/file collisions; nothing was recorded or pushed`,
+    )
+  }
+  const inGroup = new Set(participants.map((entry) => entry.ref))
+  const outside = [...advertised.keys()].filter((ref) => !inGroup.has(ref))
+  for (const entry of creates) {
+    const found = gitHubCollisions(entry.ref, outside)
+    if (found.length > 0) {
+      throw new GitDbGroupTransportUnsupportedError(
+        `cross-database transaction ${transactionId} cannot create ${entry.ref}: it collides with ${found.join(", ")} on GitHub (one ref would be a directory of the other); nothing was recorded or pushed`,
+        "refCollision",
+      )
+    }
   }
 }
 
@@ -362,7 +516,7 @@ export async function certifyGroupTransport(input: {
  */
 export async function stillReaches(
   input: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
-  transport: Pick<NativeGitCertifiedTransport, "endpoint" | "path" | "device" | "inode">,
+  transport: Pick<NativeGitLocalTransport, "endpoint" | "path" | "device" | "inode">,
 ): Promise<boolean> {
   return await reachesRepositoryAt(input, transport, transport.endpoint)
 }
@@ -372,7 +526,7 @@ export async function stillReaches(
  * physical location itself, with no symlink component a concurrent change
  * could re-point. Group recovery (#32) fetches and retries through it.
  */
-export function physicalEndpoint(transport: Pick<NativeGitCertifiedTransport, "path">): string {
+export function physicalEndpoint(transport: Pick<NativeGitLocalTransport, "path">): string {
   return pathToFileURL(transport.path).href
 }
 
@@ -505,7 +659,13 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
     const stores = group.participants.map((participant) => nativeStore(participant.store))
     const target = sharedTarget(stores, group.cache)
     const refs = stores.map((store) => nativeGitGroupAccess().target(store).ref)
-    const transport = await certifyGroupTransport({ ...target, refs })
+    const transport = await certifyGroupTransport({
+      ...target,
+      githubAtomicRefPrefixes: stores.map(
+        (store) => nativeGitGroupAccess().target(store).githubAtomicRefPrefix,
+      ),
+      refs,
+    })
     // Pinned until the publication: the push must reach this same repository.
     this.#admitted.set(admissionKey(target.cacheDir, refs), transport)
   }
@@ -695,28 +855,30 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
           `cross-database transaction ${group.transactionId} cannot delete, move or create ${ref} while it does; nothing was recorded or pushed`,
         )
       }
-      const transport = await certifyGroupTransport({ ...target, refs })
-      if (
-        admitted !== undefined &&
-        (transport.endpoint !== admitted.endpoint || !samePhysical(transport, admitted))
-      ) {
+      const transport = await certifyGroupTransport({
+        ...target,
+        githubAtomicRefPrefixes: participants.map(
+          (participant) => access.target(participant.store).githubAtomicRefPrefix,
+        ),
+        refs,
+      })
+      if (admitted !== undefined && !sameTransport(transport, admitted)) {
         throw new GitDbGroupTransportUnsupportedError(
           `${refs.join(", ")} resolve to another repository than when cross-database transaction ${group.transactionId} was admitted (the remote was re-pointed or rewritten meanwhile); nothing was pushed`,
           "endpoint",
         )
       }
-      if (attempts.some((entry) => entry.operation !== undefined)) {
-        // Before anything is recorded: a lifecycle push is only ever sent
-        // behind the push fence (#39).
+      if (transport.kind === "github" || attempts.some((entry) => entry.operation !== undefined)) {
+        // Before anything is recorded: a lifecycle push (#39) and every
+        // GitHub group push are only ever sent behind the push fence.
         await assertPushFenceRuns(target)
+      }
+      if (transport.kind === "github") {
+        await assertNoGitHubCollisions(target, transport, attempts, group.transactionId)
       }
       attempt = Object.freeze({
         cacheDir: target.cacheDir,
-        endpoint: Object.freeze({
-          device: transport.device,
-          inode: transport.inode,
-          path: transport.path,
-        }),
+        endpoint: recordedEndpoint(transport),
         gitBinary: target.gitBinary,
         participants: attempts,
         remoteKey: target.remoteKey,
@@ -740,6 +902,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         throw await groupConflict(
           target,
           settled,
+          admittedKind(settled),
           `${summary} was refused as a whole because a lease was stale; no participant ref was changed, nothing was installed or retried`,
           outcome.detail,
         )
@@ -761,6 +924,10 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         )
     }
   }
+}
+
+function admittedKind(attempt: NativeGitGroupAttempt): boolean {
+  return "kind" in attempt.endpoint
 }
 
 /** Whether two certifications reach the same physical repository (path, device and inode). */
@@ -975,6 +1142,28 @@ export async function pushGroup(
       stderr: error instanceof Error ? error.message : String(error),
       stdout: Buffer.alloc(0),
     }) as const
+  if (transport.kind === "github") {
+    // GitHub: every group push is fenced (Git skips a participant already at
+    // its new value, or already absent, without checking its lease, and
+    // GitHub reproduced it), never follows a redirect, and is acknowledged
+    // only after an exact read-back of every participant from the server.
+    return await withPushFence(target, participants, async (fence) => {
+      const result = await runGitAllowFailure(
+        [...GITHUB_NETWORK_CONFIG, "-c", `core.hooksPath=${fence.hooks}`, ...args],
+        { env: { ...env, ...fence.env }, gitBinary: target.gitBinary },
+      ).catch(failed)
+      const reported = classifyGitHubGroupPush(result, participants, await fence.result())
+      if (reported.kind !== "verify") return reported
+      return verifyGitHubReadBack(
+        await readGitHubRefs(
+          target,
+          transport.endpoint,
+          participants.map((participant) => participant.ref),
+        ),
+        participants,
+      )
+    })
+  }
   if (!participants.some((participant) => participant.operation !== undefined)) {
     // An ordinary group (#31): unchanged, no client hook.
     const result = await runGitAllowFailure(
@@ -1194,6 +1383,131 @@ export function classifyGroupPush(
   }
 }
 
+/**
+ * Classifies the porcelain report of one fenced GitHub group push. GitHub's
+ * per-ref report is not reliable: in every refused atomic push the live probe
+ * ran, the refs other than the refused one were reported updated, created or
+ * deleted although none landed, so a server-side outcome is never read from
+ * it in either direction.
+ *
+ * - The fence refused (nothing was sent), or the push fence never ran and
+ *   every participant was refused by the client with a stale lease: a
+ *   definite conflict, decided before anything was sent.
+ * - Sent (the fence passed) and exit 0 with exactly one expected flag per
+ *   participant (`*` create, ` ` fast-forward, `-` delete) and no other ref:
+ *   `verify`, an acknowledgement only once the exact read-back agrees.
+ * - Anything else, in particular any nonzero exit after the fence passed
+ *   (a lease lost on the server, a policy refusal, an internal error), a
+ *   missing, duplicated, extra or unexpected flag: unknown.
+ */
+export function classifyGitHubGroupPush(
+  result: { readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer },
+  participants: readonly GitDbGroupParticipantAttempt[],
+  fence: PushFenceResult,
+): GroupPushOutcome | { readonly kind: "verify" } {
+  const stderr = redactCredentials(result.stderr.trim())
+  const detail = `exit ${result.exitCode}${stderr === "" ? "" : `: ${stderr}`}`
+  if (fence === "refused" && result.exitCode !== 0) {
+    return {
+      detail: `the push fence refused it before anything was sent: not every participant would have been sent with its exact lease (exit ${result.exitCode})`,
+      kind: "conflict",
+    }
+  }
+  const statuses = new Map<string, { flag: string; summary: string }>()
+  for (const line of result.stdout.toString("utf8").split("\n")) {
+    const [flag, refs, summary] = line.split("\t")
+    if (flag?.length !== 1 || refs === undefined) continue
+    const destination = refs.slice(refs.indexOf(":") + 1)
+    if (statuses.has(destination)) {
+      return { detail: `the report lists ${destination} twice (${detail})`, kind: "unknown" }
+    }
+    statuses.set(destination, { flag, summary: summary ?? "" })
+  }
+  const reported = participants.map((participant) => statuses.get(participant.ref))
+  if (fence === null) {
+    if (result.exitCode === 0) {
+      return { detail: "the push succeeded without its push fence running", kind: "unknown" }
+    }
+    const client =
+      reported.every(
+        (status) =>
+          status !== undefined &&
+          status.flag === "!" &&
+          (CLIENT_STALE.test(status.summary) || CLIENT_ATOMIC.test(status.summary)),
+      ) && reported.some((status) => CLIENT_STALE.test(status?.summary ?? ""))
+    return client
+      ? { detail, kind: "conflict" }
+      : {
+          detail: `the push failed without its push fence running and without a client-side stale lease for every ref (${detail})`,
+          kind: "unknown",
+        }
+  }
+  if (result.exitCode !== 0) {
+    return {
+      detail: `GitHub did not accept the group (${detail}); a server-side refusal and its per-ref report are never taken as proof that nothing changed`,
+      kind: "unknown",
+    }
+  }
+  const extra = [...statuses.keys()].filter(
+    (ref) => !participants.some((participant) => participant.ref === ref),
+  )
+  if (extra.length > 0) {
+    return {
+      detail: `the push reported refs that are not participants (${extra.join(", ")})`,
+      kind: "unknown",
+    }
+  }
+  const unexpected = participants.filter(
+    (participant, index) => reported[index]?.flag !== updatedFlag(participant),
+  )
+  if (unexpected.length > 0) {
+    return {
+      detail: `the push succeeded without reporting every participant updated (${unexpected
+        .map(
+          (participant) =>
+            `${participant.ref}: ${statuses.get(participant.ref)?.flag ?? "missing"}`,
+        )
+        .join(", ")})`,
+      kind: "unknown",
+    }
+  }
+  return { kind: "verify" }
+}
+
+/**
+ * An acknowledgement of a GitHub group only when the exact server read-back
+ * shows every participant at its candidate (absent for a deletion); any
+ * disagreement, or a read-back that failed, is unknown: never promoted,
+ * never settled as acknowledged.
+ */
+export function verifyGitHubReadBack(
+  read: ReadonlyMap<string, string | null> | undefined,
+  participants: readonly GitDbGroupParticipantAttempt[],
+): GroupPushOutcome {
+  if (read === undefined) {
+    return {
+      detail:
+        "the push was reported applied, but GitHub's refs could not be read back exactly; nothing is taken as acknowledged",
+      kind: "unknown",
+    }
+  }
+  const disagree = participants.filter(
+    (participant) => (read.get(participant.ref) ?? null) !== participant.candidateRevision,
+  )
+  if (disagree.length > 0) {
+    return {
+      detail: `the push was reported applied, but the exact read-back disagrees (${disagree
+        .map(
+          (participant) =>
+            `${participant.ref} is ${read.get(participant.ref) ?? "(absent)"}, expected ${participant.candidateRevision ?? "(absent)"}`,
+        )
+        .join("; ")})`,
+      kind: "unknown",
+    }
+  }
+  return { kind: "acknowledged" }
+}
+
 /** The porcelain flag of a participant that was applied: deleted `-`, created `*`, fast-forward ` `. */
 function updatedFlag(participant: GitDbGroupParticipantAttempt | undefined): string {
   if (participant === undefined) return "?"
@@ -1211,10 +1525,18 @@ function updatedFlag(participant: GitDbGroupParticipantAttempt | undefined): str
 async function groupConflict(
   target: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
   attempt: NativeGitGroupAttempt,
+  github: boolean,
   message: string,
   detail: string,
 ): Promise<GitDbMultiRefConflictError> {
-  const endpoint = await currentEndpoint(target, attempt.repository)
+  // A GitHub group is observed only while its remote is still the exact
+  // recorded canonical endpoint, with no redirect followed.
+  const endpoint =
+    github && "kind" in attempt.endpoint
+      ? (await reachesGitHubEndpoint(target, attempt.endpoint.url))
+        ? await currentEndpoint(target, attempt.repository)
+        : null
+      : await currentEndpoint(target, attempt.repository)
   const participants = attempt.participants.map((participant) => ({
     expectedRevision: participant.expectedRevision,
     prefix: participant.prefix,
@@ -1232,6 +1554,7 @@ async function groupConflict(
           participants,
           remote: endpoint,
           repository: attempt.repository,
+          ...(github ? { gitConfig: GITHUB_NETWORK_CONFIG } : {}),
         })
       ).conflict
     } catch (error: unknown) {
