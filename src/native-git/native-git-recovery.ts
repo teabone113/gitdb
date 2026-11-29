@@ -167,6 +167,8 @@ export type NativeGitPendingPublication = {
   readonly target: NativeGitPublicationTarget
   /** The exact revision the push is conditioned on; `null`: the ref had to be absent. */
   readonly expectedRevision: string | null
+  /** The prior confirmed revision replaced only after a create-only recreation commits. */
+  readonly replacesConfirmed?: string
   /** The exact candidate offered to the remote. */
   readonly candidateRevision: string
   readonly recordedAt: string
@@ -269,6 +271,7 @@ const AttemptRecord = z.object({
   kind: z.literal("gitdb.remotePublicationAttempt"),
   operation: z.enum(["initialize", "write"]),
   recordedAt: z.string(),
+  replacesConfirmed: OID.optional(),
   version: z.literal(1),
 })
 const Violation = z.object({
@@ -500,7 +503,8 @@ export class NativeGitRecoveryJournal {
 
   /**
    * Durably records the attempt before anything is pushed: the record commit
-   * pins the candidate and expected base, and the pending ref is created only
+   * pins the candidate and expected base (or the prior confirmation for a
+   * create-only recreation), and the pending ref is created only
    * if this authority has no pending attempt (create-only). Throws
    * `GitDbPublicationPendingError` naming the attempt that is pending instead.
    */
@@ -509,8 +513,10 @@ export class NativeGitRecoveryJournal {
     readonly candidate: string
     readonly expected: string | null
     readonly operation: "initialize" | "write"
+    readonly replacesConfirmed?: string
   }): Promise<NativeGitPendingPublication> {
     const recordedAt = new Date().toISOString()
+    const previous = input.expected ?? input.replacesConfirmed
     const recordId = await this.#writeRecord(
       ATTEMPT_FILE,
       {
@@ -521,9 +527,12 @@ export class NativeGitRecoveryJournal {
         kind: "gitdb.remotePublicationAttempt",
         operation: input.operation,
         recordedAt,
+        ...(input.replacesConfirmed === undefined
+          ? {}
+          : { replacesConfirmed: input.replacesConfirmed }),
         version: 1,
       } satisfies z.infer<typeof AttemptRecord>,
-      input.expected === null ? [input.candidate] : [input.candidate, input.expected],
+      previous === undefined ? [input.candidate] : [input.candidate, previous],
       `gitdb remote publication attempt ${input.attemptId}`,
     )
     // Create-only, and only while no unresolved group blocks this ref (#32),
@@ -532,6 +541,9 @@ export class NativeGitRecoveryJournal {
       input: [
         `create ${this.refs.pending} ${recordId}`,
         ...this.#blockedBy.map((ref) => `verify ${ref} ${zeroOid(recordId)}`),
+        ...(input.replacesConfirmed === undefined
+          ? []
+          : [`verify ${this.refs.confirmed} ${input.replacesConfirmed}`]),
         "",
       ].join("\n"),
     })
@@ -560,6 +572,9 @@ export class NativeGitRecoveryJournal {
       outcome: null,
       recordId,
       recordedAt,
+      ...(input.replacesConfirmed === undefined
+        ? {}
+        : { replacesConfirmed: input.replacesConfirmed }),
       target: this.target,
     }
   }
@@ -569,7 +584,8 @@ export class NativeGitRecoveryJournal {
    * order). Idempotent: an outcome already recorded for the attempt is kept
    * and returned (it is never replaced), and the remaining bookkeeping is
    * finished. `isAncestor` decides whether the confirmed revision may advance
-   * to a committed candidate (never backwards, never across a rewrite). An
+   * to a committed candidate, except that a confirmed create-only recreation
+   * may replace the exact prior confirmation stored in its attempt. An
    * `excluded` outcome is recorded only if no history violation is recorded
    * for the attempt, checked in the same ref transaction; otherwise it fails
    * with `NativeGitExclusionRefusedError` and the attempt stays pending.
@@ -685,7 +701,8 @@ export class NativeGitRecoveryJournal {
    * compare-and-swap, verifying under the same ref transaction that the
    * attempt is still the pending one (a single ref write). A confirmed
    * revision that already contains the candidate, or that the candidate does
-   * not descend from (a rewrite), is left as it is.
+   * not descend from (a rewrite), is left as it is, except for the exact
+   * confirmed revision superseded by an explicit create-only recreation.
    */
   async #advanceConfirmed(
     attempt: NativeGitPendingPublication,
@@ -695,7 +712,7 @@ export class NativeGitRecoveryJournal {
     for (let round = 0; round < ADVANCE_ATTEMPTS; round += 1) {
       const current = await this.#resolve(this.refs.confirmed)
       if (current === candidate) return
-      if (current !== null) {
+      if (current !== null && current !== attempt.replacesConfirmed) {
         if (await isAncestor(candidate, current)) return
         if (!(await isAncestor(current, candidate))) return
       }
@@ -721,11 +738,17 @@ export class NativeGitRecoveryJournal {
   ): Promise<Omit<NativeGitPendingPublication, "historyViolation" | "outcome">> {
     const record = this.#parse(AttemptRecord, await this.#blob(id, ATTEMPT_FILE), id)
     this.#assertTarget(record, id)
+    if (
+      record.replacesConfirmed !== undefined &&
+      (record.expected !== null || record.operation !== "initialize")
+    ) {
+      throw corrupt(id, "only a create-only initialization can replace the previous confirmation")
+    }
     const parents = await this.#parents(id)
-    const expected =
-      record.expected === null ? [record.candidate] : [record.candidate, record.expected]
+    const previous = record.expected ?? record.replacesConfirmed
+    const expected = previous === undefined ? [record.candidate] : [record.candidate, previous]
     if (parents.join(" ") !== expected.join(" ")) {
-      throw corrupt(id, "its parents do not pin the recorded candidate and expected base")
+      throw corrupt(id, "its parents do not pin the recorded candidate and previous revision")
     }
     return {
       attemptId: record.attemptId,
@@ -734,6 +757,9 @@ export class NativeGitRecoveryJournal {
       operation: record.operation,
       recordId: id,
       recordedAt: record.recordedAt,
+      ...(record.replacesConfirmed === undefined
+        ? {}
+        : { replacesConfirmed: record.replacesConfirmed }),
       target: this.target,
     }
   }

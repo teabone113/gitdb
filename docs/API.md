@@ -593,7 +593,12 @@ const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError whe
   `uninitialized`, `deleted`). It refuses `syncSchema` before contacting
   the remote. `GitDb.create` is the explicit (and the only
   lifecycle-aware) way to create or intentionally recreate a database; it
-  fails with `GitDbDatabaseExistsError` when one exists. `GitDb.open` keeps
+  fails with `GitDbDatabaseExistsError` when one exists. If the cache still
+  holds a deleted database's confirmation, `create` first verifies remote
+  absence and uses a create-only lease. The pending attempt pins the prior
+  confirmation as `replacesConfirmed` and replaces it only after the new
+  root commit is confirmed. Previously opened handles retain their exact
+  leases. `GitDb.open` keeps
   its legacy behavior: an absent ref opens an empty handle, `initialize:
   "ifMissing"` creates it, and a write through such a handle creates the ref.
 - **Readiness.** Refused like any participant while the source or the

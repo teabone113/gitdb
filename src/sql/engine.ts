@@ -220,7 +220,10 @@ export class GitDbEngine {
     const ref = groupParticipantOf(options.store)?.ref ?? "the database ref"
     let pinned: GitDbPinnedRevision
     try {
-      pinned = await store.pinRevision({ freshness })
+      pinned = await store.pinRevision({
+        freshness,
+        ...(existence === "create" ? { recreateIfDeleted: true } : {}),
+      })
     } catch (error: unknown) {
       if (
         existence === "require" &&

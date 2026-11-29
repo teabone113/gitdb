@@ -1235,7 +1235,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           observed: remote,
         }
       }
-      const confirmed = await this.#readLocalStateRef(this.#revisionRefs.confirmed)
+      const known = await this.#readLocalStateRef(this.#revisionRefs.confirmed)
+      const confirmed = known === pending.replacesConfirmed ? null : known
       if (remote === null) {
         if (expected === null && confirmed === null) {
           return {
@@ -1454,6 +1455,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * `GitDbRevisionTargetError`. `confirm()` advances the confirmed ref to the
    * revision (never backwards, never across a rewrite); `release()` only drops
    * the staging ref. Neither changes any other ref.
+   * Explicit recreation can pin a verified absence for initialization only.
+   * Its create-only publication replaces the previous confirmation on commit.
    */
   async pinRevision(input: GitDbPinRevisionInput): Promise<GitDbPinnedRevision> {
     if (this.#mode !== "remoteAuthoritative") {
@@ -1539,14 +1542,24 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
     }
     try {
-      await this.#assertRevisionHistory(revision, confirmed, input)
+      const replacesConfirmed =
+        revision === null &&
+        input.recreateIfDeleted === true &&
+        input.freshness === "validate" &&
+        input.installed === undefined &&
+        input.target === undefined
+          ? (confirmed ?? undefined)
+          : undefined
+      if (replacesConfirmed === undefined) {
+        await this.#assertRevisionHistory(revision, confirmed, input)
+      }
       const view =
         base !== null && base.revision === revision
           ? base
           : await this.#historyView(revision === null ? null : await this.#listTree(revision))
       // Commit ancestry alone accepts an ordinary descendant that deletes or
       // rewrites the database; the confirmed database must be extended too.
-      if (base !== null) {
+      if (base !== null && replacesConfirmed === undefined) {
         assertDatabaseHistoryExtends(base, view, "confirmed")
       }
       const { tree } = view
@@ -1562,7 +1575,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         release,
         revision: view.revision,
         segmentIdentity: view.segmentIdentity,
-        stage: async (candidate) => await this.#stage(view, base, candidate),
+        stage: async (candidate) => await this.#stage(view, base, candidate, replacesConfirmed),
       }
     } catch (error: unknown) {
       await release().catch(() => undefined)
@@ -1693,6 +1706,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     base: PinnedHistoryView,
     confirmed: PinnedHistoryView | null,
     candidate: GitDbRevisionCandidate,
+    replacesConfirmed?: string,
   ): Promise<GitDbStagedRevision> {
     this.#assertNotLifecycleRetired()
     this.#assertNextBatch(base, candidate)
@@ -1713,6 +1727,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     // a writer waiting behind a live publication still gets its typed outcome.
     const attemptId = randomBytes(16).toString("hex")
     const operation = candidate.mutations.length === 0 ? "initialize" : "write"
+    if (
+      replacesConfirmed !== undefined &&
+      (operation !== "initialize" || transaction !== undefined)
+    ) {
+      throw new ConfigError("recreating a deleted database requires explicit initialization")
+    }
     const segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
     const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
     // Recovery must distinguish independent attempts even when their base, files,
@@ -1805,7 +1825,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           )
         }
         offer()
-        await this.#publishExact(base.revision, commit, attemptId, operation)
+        await this.#publishExact(base.revision, commit, attemptId, operation, replacesConfirmed)
         return acknowledged()
       },
       revision: commit,
@@ -1910,6 +1930,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     commit: string,
     attemptId: string,
     operation: "initialize" | "write",
+    replacesConfirmed?: string,
   ): Promise<void> {
     const ref = this.#databaseRef.ref
     let afterRejection: GitDbObservedRevision | undefined
@@ -1920,6 +1941,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           candidate: commit,
           expected,
           operation,
+          ...(replacesConfirmed === undefined ? {} : { replacesConfirmed }),
         })
         try {
           await pushWithLease(this.#gitRunner(), {

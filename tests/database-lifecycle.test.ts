@@ -63,6 +63,7 @@ const FAULTS = {
     pattern: '*" push --porcelain "*',
     script: "exit 128",
   },
+  singleNoPush: { pattern: '*" push --porcelain "*', script: "exit 128" },
 } as const
 
 const ARCHIVE = (index: number) => `refs/gitdb-data/archive/r${index}`
@@ -1133,6 +1134,77 @@ describe("database lifecycle (#39)", { timeout: 600_000 }, () => {
   })
 
   describe("lifecycle-aware open, explicit creation and cache cleanup", () => {
+    it("explicitly recreates a ref deleted by another cache with a create-only lease", async () => {
+      const f = await certified(1)
+      const ref = f.refs[0] as string
+      const original = f.dbs[0] as GitDb
+      const before = original.getRevision()?.revision as string
+      const peer = await f.peer([ref])
+      await deleteDatabase(peer.dbs[0] as GitDb, { expectedRevision: before })
+
+      expect(await caught(GitDb.openExisting({ store: storeOf(f, ref) }))).toMatchObject({
+        reason: "deleted",
+      })
+      expect(
+        await caught(GitDb.open({ initialize: "ifMissing", store: storeOf(f, ref) })),
+      ).toMatchObject({ kind: "deleted" })
+      expect(await confirmedOf(f, ref)).toBe(before)
+      const start = (await f.control.calls()).length
+      const recreated = await GitDb.create({ store: storeOf(f, ref) })
+      const revision = recreated.getRevision()?.revision as string
+      expect(await refAt(f.remote, ref)).toBe(revision)
+      expect(await confirmedOf(f, ref)).toBe(revision)
+      expect(await parentsOf(f.remote, revision)).toEqual([])
+      const pushes = (await networkSince(f, start)).filter((line) => / push /.test(line))
+      expect(pushes).toHaveLength(1)
+      expect(pushes[0]).toContain(`--force-with-lease=${ref}: `)
+      expect(await caught(original.refresh())).toMatchObject({ kind: "rewritten" })
+      expect(
+        await caught(original.table(Item).insert({ id: "stale", owner: "old", qty: 1 })),
+      ).toBeInstanceOf(GitDbRevisionConflictError)
+      expect(await refAt(f.remote, ref)).toBe(revision)
+      expect((await GitDb.openExisting({ store: storeOf(f, ref) })).getRevision()?.revision).toBe(
+        revision,
+      )
+    })
+
+    it.each([
+      "singleLostAck",
+      "singleNoPush",
+    ] as const)("recovers a create-only recreation after %s without clearing the old confirmation first", async (fault) => {
+      const f = await certified(1)
+      const ref = f.refs[0] as string
+      const before = f.dbs[0]?.getRevision()?.revision as string
+      const peer = await f.peer([ref])
+      await deleteDatabase(peer.dbs[0] as GitDb, { expectedRevision: before })
+      await f.control.arm(fault)
+      const error = await caught(GitDb.create({ store: storeOf(f, ref) }))
+      await f.control.disarm(fault)
+      expect(error).toBeInstanceOf(GitDbPublicationUncertainError)
+      expect(await confirmedOf(f, ref)).toBe(before)
+
+      const restarted = storeOf(f, ref)
+      const pending = await restarted.readPendingPublication()
+      expect(pending).toMatchObject({ expectedRevision: null, replacesConfirmed: before })
+      const candidate = pending?.candidateRevision
+      const start = (await f.control.calls()).length
+      if (fault === "singleNoPush") {
+        expect(await restarted.resolvePendingPublication()).toMatchObject({
+          reason: "remoteAtExpected",
+          status: "unknown",
+        })
+        expect(await confirmedOf(f, ref)).toBe(before)
+      }
+      const outcome = await restarted.resolvePendingPublication({ retry: true })
+      expect(outcome).toMatchObject({ candidateRevision: candidate, status: "committed" })
+      expect((await networkSince(f, start)).filter((line) => / push /.test(line))).toHaveLength(
+        fault === "singleNoPush" ? 1 : 0,
+      )
+      expect(await restarted.readPendingPublication()).toBeNull()
+      expect(await confirmedOf(f, ref)).toBe(candidate)
+      expect(await refAt(f.remote, ref)).toBe(candidate)
+    })
+
     it("refuses schema synchronization before opening an existing database", async () => {
       const f = await certified(1)
       const ref = f.refs[0] as string

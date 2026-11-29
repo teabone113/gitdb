@@ -77,6 +77,11 @@ recording, recovery) as grouped lifecycle operations.
   "ifMissing"` creates it, and a write through an empty handle creates the
   ref. Intentional recreation of a deleted database is `GitDb.create` (or
   the legacy `initialize: "ifMissing"`), never a stale handle.
+  When another cache deleted the ref, `GitDb.create` verifies its absence
+  remotely and publishes a new root with a create-only lease. The single-ref
+  recovery record keeps the exact prior confirmation pinned until settlement.
+  Only a committed recreation replaces it. Legacy validation still reports
+  the deletion while that old confirmation exists.
 - **Readiness.** The source authority is checked at the claim and again
   under the guards; the destination authority (same cache, remote spelling
   and prefix, destination ref) under the guards: an unresolved single-ref

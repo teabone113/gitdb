@@ -99,6 +99,8 @@ export type GitDbInitialization = "never" | "ifMissing"
 
 export type GitDbPinRevisionInput = {
   readonly freshness: GitDbRevisionFreshness
+  /** Allow explicit initialization after freshly verifying that a previously confirmed ref is absent. */
+  readonly recreateIfDeleted?: true
   /**
    * The revision the caller has installed (`null`: the absent ref), when
    * refreshing a handle. The pinned revision must be an append-only
