@@ -23,8 +23,27 @@ block. Every retry still verifies that both pending refs are absent.
   The refs were unchanged and the probe sent zero pushes. [Raw retest](../../evidence/verification/20261129T1620Z-f1-retest-github-probe.json)
 
 The original findings and performance measurements follow. The 10-ref
-latency target remains missed on the hermetic proxy, and GitHub still
-rejects atomic multi-ref publication before sending a push.
+latency target was missed on the hermetic proxy. The original gate
+refused atomic multi-ref publication on GitHub before sending a push.
+
+## Follow-up live GitHub capability evidence
+
+The [GitHub probe](GITHUB-ATOMIC.md) exercised exact-lease, fenced atomic
+publication under a fresh custom-ref namespace in the private test
+repository. Across 67 fenced scenarios that reached GitHub, including
+nine with two competing pushes, every audited outcome was a whole group
+or no group. The audited outcomes include lifecycle deletes and moves,
+external writers, out-of-group ref name collisions, and GitHub's file
+size and ref name limits. REST and authenticated Git readback agreed.
+
+| Observed behavior | Deployment implication |
+| --- | --- |
+| 45 scenarios with misleading per-ref success flags on failed pushes | A failed or ambiguous server report requires durable recovery. Confirm clean success against every participant. |
+| Six unfenced controls with leases skipped by Git | Require the pre-push fence for all GitHub groups. |
+| Earlier hidden-ref probe partially applied an atomic push | Scope group publication to an explicitly controlled, writable custom namespace. Managed namespaces are excluded. |
+| Ruleset and protection APIs returned HTTP 403 | The private test plan could not exercise protected-branch or push-ruleset behavior. The hermetic hook refusal is a separate control. |
+
+Raw evidence is in [`20261129T2026Z-atomic-github.json`](../../evidence/multi-ref/20261129T2026Z-atomic-github.json).
 
 ## Original gate verdict on `3752cdc`
 
