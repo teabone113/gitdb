@@ -341,14 +341,22 @@ refreshed and re-evaluated its claim. None was taken as a commit.
 - **Valid results.** The 4-worker throughput and latency are reported only as
   partial (23/24). The 1- and 16-worker results are valid.
 
-Not verified live:
+### Four-worker recovery rerun
 
-- wire bytes;
-- 16 tasks (the factory was capped at 4 tasks to fit the ref budget);
-- more than one run per worker count;
-- a production-API archive/restore/delete smoke. The existing
-  `check-lifecycle-github.mjs` is a read-only refusal check, and a write smoke
-  would need a new, unreviewed script.
+Run `20261129224610-ghfac4` at `7b41942` used four tasks, four workers and
+eight fresh synthetic refs. The runner opted into
+`--retry-unchanged-once`. It completed **24/24** transitions in 64.5 s
+(0.372/s), with median/p95 latency of 5,006/12,649 ms. Recovery excluded six
+races and committed both groups for which the runner requested an exact
+retry. In total the run made 38 pushes and 70 other network operations,
+with 12 conflicts followed by explicit re-evaluation, zero unknown
+outcomes at the end, zero pending groups and zero changed outside refs.
+The [raw run](../../evidence/multi-ref/github-atomic-live/20261129224610-ghfac4-github-factory.json)
+includes each recovery decision.
+
+A separate [live lifecycle smoke run](../../evidence/multi-ref/github-atomic-live/20261129t224532z-lifecycle.json)
+used two fresh refs and verified write-and-archive, restore and exact
+deletion. Each used one atomic push. The namespace was empty at the end.
 
 ## Known limits
 
@@ -357,6 +365,5 @@ Not verified live:
   quantity from the hermetic numbers and must be reported separately.
 - The factory's 16 workers run as async loops in one Node process, as they do
   hermetically.
-- The ordinary single-ref and sequential controls would already work on
-  GitHub today. They are not run alone, because the matched comparison needs
-  the group path.
+- Factory measurements cover four tasks. Only the four-worker case was
+  repeated, with an explicit recovery policy. Actual wire bytes were not measured.

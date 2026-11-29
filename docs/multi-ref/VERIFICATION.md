@@ -45,6 +45,15 @@ size and ref name limits. REST and authenticated Git readback agreed.
 
 Raw evidence is in [`20261129T2026Z-atomic-github.json`](../../evidence/multi-ref/20261129T2026Z-atomic-github.json).
 
+The [live lifecycle API smoke run](../../evidence/multi-ref/github-atomic-live/20261129t224532z-lifecycle.json)
+used two fresh synthetic refs on the private test repository. A transaction
+inserted a row and moved the database into the archive. Reopening the archive
+verified the row. Restoring preserved the exact archived commit, and an
+exact-lease deletion left the namespace empty. Each operation issued one
+atomic push. Archive and restore each used a collision listing and read-back.
+Deletion used one read-back. All 167 out-of-scope refs were unchanged, and
+the cache held no pending groups.
+
 ### Live benchmarks with the GitHub opt-in (`b334a51`, 2026-11-29 UTC)
 
 These runs used the production publisher and the guarded harness against
@@ -72,14 +81,16 @@ Wire bytes were not measured.
 | The 4-worker unknown outcome | Group `9476788548a802acdd6966cb3413cfde` (`w4/runs/w03` and `w4/tasks/t1`) got GitHub exit 1 after the fence passed. Recovery returned `unknown`: neither ref had moved and refusals are never trusted. **A read-only check shows that neither ref carries the transaction**, so the outcome is no group applied and there was **no partial publication**. Not retried: the cache holding the pending record was removed and the ref budget was used. The cause (a transient or concurrent-push refusal from GitHub) is unverified |
 | Outside-ref audits | Both final checks were healthy, with 0 changed outside refs (114, then 134). REST agreed with `ls-remote` |
 
-Open items for review:
-
-- **Transient refusals block.** A transient GitHub refusal that leaves every
-  participant untouched becomes a blocking `unknown`. This is safe, but it
-  needs an explicit `retry: true` to make progress, and the factory harness
-  does not retry by design.
-- **Not verified live.** Wire bytes; 16 factory tasks; repeated runs; a
-  production-API archive/restore/delete write smoke.
+The [four-worker rerun](../../evidence/multi-ref/github-atomic-live/20261129224610-ghfac4-github-factory.json)
+passed its audit on four tasks and eight fresh refs. It completed 24/24
+transitions, including two groups settled after an explicit exact retry
+request, with no missing group commits, unknown outcomes or pending records.
+The harness now preserves unresolved caches by default. With the CLI
+opt-in, it requests one exact retry only when recovery has verified every
+participant at its expected revision. GitDB checks the leases again before
+sending and does not rerun callbacks. The original failed audit remains in
+the evidence. Actual wire bytes and the larger 16-task workload were not
+measured live.
 
 ## Original gate verdict on `3752cdc`
 
