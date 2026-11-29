@@ -224,6 +224,8 @@ new NativeGitPlaintextStore({
 - Every publication mode (`sync`, `localFirst`, `remoteAuthoritative`) works on
   a custom ref. It is fetched and published under its own name with the same
   leases; it is never mapped to a branch and never falls back to one.
+  A fetched ref must point directly to a commit. A non-commit object or an
+  unreadable fetched ref fails the operation before any initialization.
 - `validateDatabaseRef` (also applied by the constructor) accepts only valid,
   writable commit refs of the form `refs/<namespace>/<name>`. It refuses with
   `ConfigError`: short names (`main`), Git-invalid names (`git

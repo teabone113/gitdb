@@ -2547,13 +2547,34 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    */
   async #fetch(
     destination: string,
-    resolve: (ref: string) => Promise<string | null> = async (ref) => await this.#resolveRef(ref),
+    resolve: (ref: string) => Promise<string> = async (ref) => {
+      const { stdout } = await this.#git([
+        "for-each-ref",
+        "--format=%(objectname) %(objecttype) %(refname)",
+        ref,
+      ])
+      return this.#fetchedCommit(stdout.toString("utf8").split("\n"), ref)
+    },
   ): Promise<string | null> {
     if (this.#fetches === null) {
-      await this.#fetchRef(destination)
-      return await resolve(destination)
+      return (await this.#fetchRef(destination)) ? await resolve(destination) : null
     }
     return await this.#fetchWithDiagnostics(this.#fetches, destination, resolve)
+  }
+
+  #fetchedCommit(lines: readonly string[], ref: string): string {
+    for (const line of lines) {
+      const [oid, type, name] = line.split(" ")
+      if (name === ref) {
+        if (type === "commit" && oid) return oid
+        throw new GitDbStorageError(
+          `native Git fetched ${this.ref}, but it does not point directly to a commit`,
+        )
+      }
+    }
+    throw new GitDbStorageError(
+      `native Git fetch of ${this.ref} succeeded but did not leave a readable ref at ${ref}`,
+    )
   }
 
   /**
@@ -2574,68 +2595,53 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const now = Date.now()
     const pin = `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
     const stale: string[] = []
-    // The object the pin holds while it exists; `null` once it is deleted (or was never written).
-    const pin$ = { held: null as string | null }
-    const resolve = async (ref: string): Promise<string | null> => {
-      const listed = await runGitAllowFailure(
-        [
-          "--git-dir",
-          this.#cacheDir,
-          "for-each-ref",
-          "--format=%(objectname) %(objecttype) %(refname)",
-          namespace,
-        ],
-        { gitBinary: this.#gitBinary },
-      )
-      let own: { readonly oid: string; readonly type: string } | null = null
-      for (const line of listed.exitCode === 0 ? listed.stdout.toString("utf8").split("\n") : []) {
-        const [oid, type, name] = line.split(" ")
-        if (oid === undefined || type === undefined || name === undefined) {
-          continue
-        }
-        if (name === ref) {
-          own = { oid, type }
-        } else if (now - Number.parseInt(name.slice(namespace.length), 10) > STAGING_REF_STALE_MS) {
+    const resolve = async (ref: string): Promise<string> => {
+      const { stdout } = await this.#git([
+        "for-each-ref",
+        "--format=%(objectname) %(objecttype) %(refname)",
+        namespace,
+      ])
+      const lines = stdout.toString("utf8").split("\n")
+      const commit = this.#fetchedCommit(lines, ref)
+      for (const line of lines) {
+        const [oid, , name] = line.split(" ")
+        if (
+          oid !== undefined &&
+          name !== undefined &&
+          name !== ref &&
+          now - Number.parseInt(name.slice(namespace.length), 10) > STAGING_REF_STALE_MS
+        ) {
           stale.push(`delete ${name} ${oid}`)
         }
       }
-      pin$.held = own?.oid ?? null
-      // Anything but a plain commit (a fetched annotated tag) is peeled and verified by Git.
-      return own === null ? null : own.type === "commit" ? own.oid : await this.#resolveRef(ref)
+      return commit
     }
     const tracking = this.#trackingRef()
     const git = this.#gitRunner()
+    let needsCleanup = true
     try {
       const commit = await this.#fetch(pin, resolve)
-      const held = pin$.held
+      needsCleanup = commit !== null
       const own =
-        commit === null || held === null
+        commit === null
           ? [`delete ${tracking}`]
-          : [`update ${tracking} ${commit}`, `delete ${pin} ${held}`]
-      const recorded = await updateRefsAtomically(git, [...own, ...stale])
+          : [`update ${tracking} ${commit}`, `delete ${pin} ${commit}`]
+      const record = async (commands: readonly string[]) =>
+        (await updateRefsAtomically(git, commands).catch(() => undefined))?.exitCode === 0
       // On failure, a stale pin may have been removed concurrently: record this fetch on its own.
-      if (
-        recorded.exitCode === 0 ||
-        (stale.length > 0 && (await updateRefsAtomically(git, own)).exitCode === 0)
-      ) {
-        if (held !== null && commit !== null) {
-          pin$.held = null
-        }
+      if ((await record([...own, ...stale])) || (stale.length > 0 && (await record(own)))) {
+        needsCleanup = false
       }
       return commit
     } finally {
-      if (pin$.held !== null) {
-        await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", pin], {
-          gitBinary: this.#gitBinary,
-        }).catch(() => undefined)
-      }
+      if (needsCleanup) await this.#dropRef(pin)
     }
   }
 
   async #fetchWithDiagnostics(
     fetches: NativeGitFetchEvidence[],
     destination: string,
-    resolve: (ref: string) => Promise<string | null>,
+    resolve: (ref: string) => Promise<string>,
   ): Promise<string | null> {
     // The last revision this cache recorded for this remote and database ref.
     const previousCommit = await this.#resolveRef(this.#upstreamRef())
@@ -2644,9 +2650,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const packTrace = join(traceDir, "received.pack")
     try {
       // Git copies the pack exactly as received from the transport into this file.
-      await this.#fetchRef(destination, { GIT_TRACE_PACKFILE: packTrace })
+      const fetched = await this.#fetchRef(destination, { GIT_TRACE_PACKFILE: packTrace })
       const received = await receivedPackStats(packTrace)
-      const commit = await resolve(destination)
+      const commit = fetched ? await resolve(destination) : null
       fetches.push({
         cachedObjectsAfter: await this.#countCachedObjects(),
         cachedObjectsBefore,
@@ -2661,7 +2667,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
   }
 
-  async #fetchRef(destination: string, env: NodeJS.ProcessEnv = {}): Promise<void> {
+  async #fetchRef(destination: string, env: NodeJS.ProcessEnv = {}): Promise<boolean> {
     const result = await runGitAllowFailure(
       [
         "--git-dir",
@@ -2683,14 +2689,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       ],
       { env, gitBinary: this.#gitBinary },
     )
-    if (result.exitCode !== 0) {
-      if (!/couldn't find remote ref/i.test(result.stderr)) {
-        throw new GitDbStorageError(
-          `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
-        )
-      }
-      await this.#git(["update-ref", "-d", destination])
+    if (result.exitCode === 0) return true
+    if (!result.stderr.split("\n").includes(`fatal: couldn't find remote ref ${this.ref}`)) {
+      throw new GitDbStorageError(
+        `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
+      )
     }
+    return false
   }
 
   async #listTree(commit: string): Promise<PinnedTree> {

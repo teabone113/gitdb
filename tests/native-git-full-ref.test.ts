@@ -21,6 +21,7 @@ import {
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { DATABASE_REFS } from "./support/database-refs.js"
+import { gitControl } from "./support/git-control.js"
 
 /**
  * Databases addressed by arbitrary supported Git refs (#27): ref validation,
@@ -868,5 +869,55 @@ describe("custom database refs on a real bare remote", { timeout: 300_000 }, () 
       await expect(failure).rejects.toBeInstanceOf(NativeGitPublicationRejectedError)
       await expect(failure).rejects.toMatchObject({ reason: "hook" })
     })
+  })
+
+  it.each([
+    "sync",
+    "localFirst",
+    "remoteAuthoritative",
+  ] as const)("%s refuses a custom ref pointing at an annotated tag without initializing", async (publication) => {
+    const ref = "refs/gitdb-data/db"
+    const remote = await remoteFor(ref)
+    const git = async (...args: string[]) => await runGit(["--git-dir", remote.gitDir, ...args])
+    const commit = await remote.head()
+    await git("tag", "-a", "tag-target", "-m", "fixture", commit)
+    const tag = (await git("rev-parse", "refs/tags/tag-target")).stdout.toString("utf8").trim()
+    await git("update-ref", ref, tag, commit)
+    const before = await remote.allRefs()
+    const control = await gitControl(await scratch("tag-ref"))
+    const store = new NativeGitPlaintextStore({
+      ...(publication === "localFirst" ? { bootstrap: "remote" } : {}),
+      cacheDir: await cacheDir(),
+      gitBinary: control.binary,
+      publication,
+      ref,
+      remote: remote.url,
+    })
+    await expect(GitDb.open({ store })).rejects.toThrow(/does not point directly to a commit/)
+    expect(await control.pushes()).toEqual([])
+    expect(await remote.allRefs()).toEqual(before)
+  })
+
+  it("fails a sync open if the fetched pin cannot be read, without initializing", async () => {
+    const remote = await remoteFor()
+    const before = await remote.allRefs()
+    const cache = await cacheDir()
+    const control = await gitControl(await scratch("unreadable-pin"), {
+      list: {
+        pattern: '*" for-each-ref "*"/fetch/"*',
+        script: 'echo "cannot read fetched refs" >&2; exit 1',
+      },
+    })
+    await control.arm("list")
+    const store = new NativeGitPlaintextStore({
+      cacheDir: cache,
+      gitBinary: control.binary,
+      remote: remote.url,
+    })
+    await expect(GitDb.open({ store })).rejects.toThrow(/cannot read fetched refs/)
+    expect(await control.pushes()).toEqual([])
+    expect(await remote.allRefs()).toEqual(before)
+    const refs = await runGit(["--git-dir", cache, "for-each-ref", "--format=%(refname)"])
+    expect(refs.stdout.toString("utf8")).not.toContain("/fetch/")
   })
 })
