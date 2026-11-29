@@ -164,7 +164,10 @@ async function cacheStats(cache) {
     .split("\n")
     .filter(Boolean)
   return {
-    confirmedRefs: refs.filter((ref) => ref.includes("/confirmed/")).length,
+    // A branch slot is `.../confirmed/<branch>`, a custom ref slot `.../ref/<key>/confirmed`.
+    confirmedRefs: refs.filter(
+      (ref) => ref.startsWith("refs/gitdb/revisions/") && /\/confirmed(?:\/|$)/.test(ref),
+    ).length,
     diskKiB: Number.parseInt(stdout.split("\t")[0], 10),
     groupRefs: refs.filter((ref) => ref.startsWith("refs/gitdb/groups/")).length,
     looseObjects: field("count"),
