@@ -8,6 +8,7 @@ import {
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
   GitDbDatabaseNotFoundError,
+  GitDbJournalFormatError,
   type GitDbObservedRevision,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
@@ -24,6 +25,14 @@ import {
 } from "../github/github-visible-snapshot.js"
 import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import { GitDbEngine } from "../sql/engine.js"
+import {
+  CHECKPOINT_HEAD_PATH,
+  classifyManifest,
+  type StructuredManifest,
+  segmentName,
+  segmentPath,
+} from "../sql/structured/format.js"
+import { journalPosition } from "../sql/structured/journal.js"
 import {
   type GitDbGroupParticipantStore,
   type GitDbLifecycleRequest,
@@ -53,6 +62,9 @@ import {
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,
+  type GitDbStructuredLayout,
+  type GitDbStructuredPublication,
+  type GitDbStructuredRevisionView,
   storeCapabilities,
 } from "../storage/store.js"
 import { DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES } from "../storage/visible-pages.js"
@@ -316,6 +328,19 @@ export type NativeGitPlaintextStoreConfig = {
    * runs no network operation unless `flush()` or `sync()` is called.
    */
   readonly synchronization?: NativeGitSynchronizationPolicy
+  /**
+   * Journal format, opt-in (#35): `sql` (default) keeps SQL-text journals and
+   * every existing behavior. `structured` makes this store a structured
+   * mutation journal store (docs/structured-journal/SPEC.md,
+   * `capabilities.structuredJournal`) in every publication mode: `GitDb`
+   * records resolved effects, one canonical envelope per logical
+   * transaction, published with the version 3 manifest (and any due
+   * checkpoint and visible snapshot) in one commit or candidate. It creates
+   * a structured database only on a prefix holding no file, opens an
+   * existing one only while it is empty (replay is #36), and refuses SQL
+   * databases and every SQL-journal method.
+   */
+  readonly journal?: "sql" | "structured"
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -590,6 +615,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #lifecycleRetired: GitDbDatabaseNotFoundError | undefined
   /** What a lifecycle move's destination store is built from (#39). */
   readonly #siblingConfig: NativeGitPlaintextStoreConfig
+  /** Opted in to structured journals (`journal: "structured"`, #35). */
+  readonly #structuredJournal: boolean
 
   static {
     groupAccess = {
@@ -640,6 +667,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       pinnedCommit: (store) => store.#pinned?.commit ?? null,
       pinnedPending: (store) => store.#pinnedPending,
       preload: async (store) => {
+        store.#refuseSqlJournal("a batched open")
         const manifest = await store.#manifestAt(await store.#load())
         store.#preloaded = true
         return manifest
@@ -681,6 +709,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     this.#commitEnv = identityEnv(config.identity)
     this.#fetches = config.transferDiagnostics === true ? [] : null
     this.#mode = validatePublicationMode(config.publication ?? "sync")
+    this.#structuredJournal = validateJournal(config.journal ?? "sql") === "structured"
     this.#bootstrap = validateBootstrap(config.bootstrap ?? "none", this.#mode)
     if (config.synchronization !== undefined && this.#mode !== "localFirst") {
       throw new ConfigError(
@@ -712,9 +741,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         remoteKey: this.#remoteKey,
       },
     })
+    const structured = this.#structuredJournal ? { structuredJournal: true } : {}
     this.capabilities =
       this.#mode === "localFirst"
         ? storeCapabilities({
+            ...structured,
             atomicLocal: true,
             atomicVisibleSnapshots: true,
             remote: true,
@@ -723,6 +754,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           })
         : this.#mode === "remoteAuthoritative"
           ? storeCapabilities({
+              ...structured,
               atomicVisibleSnapshots: true,
               conditionalPublication: true,
               pinnedRevisions: true,
@@ -730,7 +762,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
               treeCommits: true,
               visibleSnapshots: true,
             })
-          : storeCapabilities({ remote: true, treeCommits: true, visibleSnapshots: true })
+          : storeCapabilities({
+              ...structured,
+              remote: true,
+              treeCommits: true,
+              visibleSnapshots: true,
+            })
   }
 
   get publication(): NativeGitPublicationMode {
@@ -1576,6 +1613,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         revision: view.revision,
         segmentIdentity: view.segmentIdentity,
         stage: async (candidate) => await this.#stage(view, base, candidate, replacesConfirmed),
+        ...this.#structuredReads(view),
+        ...(this.#structuredJournal
+          ? {
+              stageStructured: async (publication: GitDbStructuredPublication) =>
+                await this.#stage(view, base, { structured: publication }, replacesConfirmed),
+            }
+          : {}),
       }
     } catch (error: unknown) {
       await release().catch(() => undefined)
@@ -1631,6 +1675,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         }
         return await this.#stage(view, confirmed, candidate)
       },
+      ...this.#structuredReads(view),
+      ...(this.#structuredJournal
+        ? {
+            stageStructured: async (publication: GitDbStructuredPublication) => {
+              const current = await this.#unresolvedHere()
+              if (current !== null) {
+                throw current.refusal("nothing was staged or published")
+              }
+              return await this.#stage(view, confirmed, { structured: publication })
+            },
+          }
+        : {}),
     }
   }
 
@@ -1705,12 +1761,26 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   async #stage(
     base: PinnedHistoryView,
     confirmed: PinnedHistoryView | null,
-    candidate: GitDbRevisionCandidate,
+    request: GitDbRevisionCandidate | { readonly structured: GitDbStructuredPublication },
     replacesConfirmed?: string,
   ): Promise<GitDbStagedRevision> {
     this.#assertNotLifecycleRetired()
-    this.#assertNextBatch(base, candidate)
-    const transaction = candidate.transaction
+    const structured = "structured" in request ? request.structured : null
+    if ((structured !== null) !== this.#structuredJournal) {
+      throw new ConfigError(
+        structured === null
+          ? `native Git store for ${this.#branch} was opened with journal "structured"; it never stages a SQL-journal candidate; nothing was staged or published`
+          : `native Git store for ${this.#branch} writes SQL-text journals; open it with journal "structured" to stage a structured candidate; nothing was staged or published`,
+      )
+    }
+    const candidate: GitDbRevisionCandidate | null =
+      structured === null ? (request as GitDbRevisionCandidate) : null
+    if (candidate !== null) {
+      this.#assertNextBatch(base, candidate)
+    } else {
+      this.#assertNextStructured(base, structured as GitDbStructuredPublication)
+    }
+    const transaction = candidate?.transaction ?? structured?.transaction
     if (transaction !== undefined) {
       if (typeof transaction.id !== "string" || !/^[0-9a-f]{32}$/.test(transaction.id)) {
         throw new GitDbStorageError(
@@ -1726,30 +1796,54 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     // durable record in `publish()`, under the same-cache publication lock, so
     // a writer waiting behind a live publication still gets its typed outcome.
     const attemptId = randomBytes(16).toString("hex")
-    const operation = candidate.mutations.length === 0 ? "initialize" : "write"
+    const operation =
+      candidate !== null
+        ? candidate.mutations.length === 0
+          ? "initialize"
+          : "write"
+        : (structured as GitDbStructuredPublication).files.length === 0
+          ? "initialize"
+          : "write"
     if (
       replacesConfirmed !== undefined &&
       (operation !== "initialize" || transaction !== undefined)
     ) {
       throw new ConfigError("recreating a deleted database requires explicit initialization")
     }
-    const segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
     const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
     // Recovery must distinguish independent attempts even when their base, files,
     // author and commit timestamp are identical.
-    const summary =
-      candidate.mutations.length === 0
-        ? "gitdb remote plaintext initialize"
-        : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
-    const entries = this.#batchEntries({ ...candidate }, segments)
+    let summary: string
+    let entries: readonly NativeGitTreeEntry[]
+    let removals: readonly string[] | undefined
+    if (candidate !== null) {
+      const segments = candidate.mutations.map((mutation) =>
+        segmentIdForSequence(mutation.sequence),
+      )
+      summary =
+        candidate.mutations.length === 0
+          ? "gitdb remote plaintext initialize"
+          : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
+      entries = this.#batchEntries({ ...candidate }, segments)
+      removals =
+        candidate.visibleSnapshot === undefined
+          ? undefined
+          : await this.#staleSnapshotPaths(base.tree, entries)
+    } else {
+      const publication = structured as GitDbStructuredPublication
+      summary =
+        operation === "initialize"
+          ? "gitdb remote structured initialize"
+          : `gitdb remote structured batch ${this.#structuredManifest(publication.manifest).sequence}`
+      entries = this.#structuredEntries(publication)
+      removals = await this.#structuredRemovals(base.tree, publication, entries)
+    }
     const commit = await writeCandidateCommit(git, {
       base: base.revision,
       entries,
       env: this.#commitEnv,
       message: `${summary}\n\nGitDB-Attempt: ${attemptId}${transaction === undefined ? "" : `\nGitDB-Transaction: ${transaction.id}`}`,
-      ...(candidate.visibleSnapshot === undefined
-        ? {}
-        : { removals: await this.#staleSnapshotPaths(base.tree, entries) }),
+      ...(removals === undefined || removals.length === 0 ? {} : { removals }),
     })
     let staging: string | null = await this.#stagingRef("candidate", this.#revisionRefs.root)
     const held = await updateRefsAtomically(git, [`create ${staging} ${commit}`])
@@ -1782,6 +1876,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#mutationsAt(view.tree, segments),
       readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
       segmentIdentity: view.segmentIdentity,
+      ...this.#structuredReads(view),
     }
     const offer = () => {
       if (attempted) {
@@ -1803,6 +1898,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         revision: commit,
         // The next write on this handle is built on exactly this revision.
         stage: async (next) => await this.#stage(view, confirmed, next),
+        ...(this.#structuredJournal
+          ? {
+              stageStructured: async (next: GitDbStructuredPublication) =>
+                await this.#stage(view, confirmed, { structured: next }),
+            }
+          : {}),
       }
     }
     const staged: GitDbStagedRevision = {
@@ -2047,6 +2148,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * initialized over.
    */
   async #historyView(tree: PinnedTree | null): Promise<PinnedHistoryView> {
+    if (this.#structuredJournal) {
+      const { bytes, manifest } = await this.#structuredManifestAt(tree)
+      return {
+        manifest: manifest === null ? null : journalPosition(manifest),
+        revision: tree?.commit ?? null,
+        segmentIdentity: (segment) => tree?.blobs.get(`${this.#prefix}/${segmentPath(segment)}`),
+        structuredManifest: bytes,
+        tree,
+      }
+    }
     const manifest = await this.#databaseManifestAt(tree)
     return {
       manifest,
@@ -2054,6 +2165,253 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       segmentIdentity: (segment) => tree?.blobs.get(`${this.#prefix}/log/${segment}.json`),
       tree,
     }
+  }
+
+  /**
+   * Structured mode: the version 3 manifest of a commit's tree and its bytes
+   * (`null` for a tree without any file under the prefix). A SQL-journal
+   * database is refused (`GitDbJournalFormatError`, mixed history); missing
+   * or malformed documents are layout errors. Every listed segment and a
+   * referenced checkpoint head must be present.
+   */
+  async #structuredManifestAt(
+    tree: PinnedTree | null,
+  ): Promise<{ readonly bytes: string | null; readonly manifest: StructuredManifest | null }> {
+    if (tree === null) return { bytes: null, manifest: null }
+    const path = `${this.#prefix}/manifest.json`
+    const bytes = await this.#readNullable(tree, path)
+    if (bytes === null) {
+      if (tree.blobs.size > 0) {
+        throw this.#layout(
+          tree.commit,
+          "manifestMissing",
+          `it has ${tree.blobs.size} file(s) under ${this.#prefix}/ but no manifest.json`,
+        )
+      }
+      return { bytes: null, manifest: null }
+    }
+    let classified: ReturnType<typeof classifyManifest>
+    try {
+      classified = classifyManifest(bytes)
+    } catch (error: unknown) {
+      throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
+    }
+    if (classified.kind === "sql") {
+      throw new GitDbJournalFormatError(
+        `native Git revision ${tree.commit} of ${this.#branch} (prefix ${this.#prefix}) holds a SQL-journal database (manifest version ${classified.version}); this store was opened with journal "structured" and never reads or extends it; nothing was installed or written`,
+        "sqlJournal",
+      )
+    }
+    const manifest = classified.manifest
+    for (const segment of manifest.logSegments) {
+      if (!tree.blobs.has(`${this.#prefix}/${segmentPath(segment)}`)) {
+        throw this.#layout(
+          tree.commit,
+          "journalIncomplete",
+          `its manifest lists structured journal segment ${segment}, which it does not hold`,
+        )
+      }
+    }
+    if (
+      manifest.journal.checkpoint !== null &&
+      !tree.blobs.has(`${this.#prefix}/${CHECKPOINT_HEAD_PATH}`)
+    ) {
+      throw this.#layout(
+        tree.commit,
+        "journalIncomplete",
+        "its manifest names a checkpoint it does not hold",
+      )
+    }
+    return { bytes, manifest }
+  }
+
+  /** Structured mode: the structured documents of a pinned view (see `GitDbRevisionView.structured`). */
+  #structuredReads(view: PinnedHistoryView): {
+    readonly structured?: GitDbStructuredRevisionView
+  } {
+    if (!this.#structuredJournal) return {}
+    const tree = view.tree
+    return {
+      structured: {
+        manifest: view.structuredManifest ?? null,
+        readFile: async (path: string) => {
+          assertDatabaseRelativePath(path)
+          return await this.#readNullable(tree, `${this.#prefix}/${path}`)
+        },
+      },
+    }
+  }
+
+  #structuredManifest(bytes: string): StructuredManifest {
+    const classified = classifyManifest(bytes)
+    if (classified.kind !== "structured") {
+      throw new GitDbStorageError("a structured publication carries a SQL manifest")
+    }
+    return classified.manifest
+  }
+
+  /**
+   * Refuses a structured publication that is not exactly the next
+   * transaction of `base`'s structured database (or its creation): the
+   * manifest continues the base sequence, the publication adds exactly one
+   * envelope, named by the new sequence and new to the tree, the manifest
+   * lists the base journal followed by it (or, with a checkpoint at the new
+   * sequence, nothing), and the visible snapshot is at the new sequence.
+   */
+  #assertNextStructured(base: PinnedHistoryView, publication: GitDbStructuredPublication): void {
+    const refuse = (reason: string) =>
+      new GitDbStorageError(
+        `native Git cannot stage a structured candidate on ${base.revision ?? "(absent)"} of ${this.#branch}: ${reason}; nothing was staged or published`,
+      )
+    let manifest: StructuredManifest
+    try {
+      manifest = this.#structuredManifest(publication.manifest)
+    } catch (error: unknown) {
+      throw refuse(`its manifest is not a canonical version 3 manifest (${String(error)})`)
+    }
+    const { files, segment } = classifyStructuredFiles(publication, refuse)
+    if (publication.expectedSequence === null) {
+      if (base.manifest !== null) throw refuse("it creates a database where one exists")
+    } else if (base.manifest?.sequence !== publication.expectedSequence) {
+      throw refuse(
+        `it is built on sequence ${publication.expectedSequence}, not on the base sequence ${base.manifest?.sequence ?? "(none)"}`,
+      )
+    }
+    const previous = base.manifest?.sequence ?? 0
+    if (segment === null) {
+      if (publication.expectedSequence !== null || manifest.sequence !== 0 || files.length > 0) {
+        throw refuse("only an initialization adds no envelope, at sequence 0 with no files")
+      }
+      if (publication.visibleSnapshot !== undefined || (publication.removals ?? []).length > 0) {
+        throw refuse("an initialization holds no visible snapshot and removes nothing")
+      }
+      return
+    }
+    if (segment !== segmentName(manifest.sequence) || manifest.sequence <= previous) {
+      throw refuse(
+        `its envelope ${segment} does not end at its manifest sequence ${manifest.sequence}`,
+      )
+    }
+    if (base.tree?.blobs.has(`${this.#prefix}/${segmentPath(segment)}`) === true) {
+      throw refuse(`segment ${segment} already exists`)
+    }
+    const checkpoint = manifest.journal.checkpoint
+    const listed = manifest.logSegments.join(",")
+    if (checkpoint !== null && checkpoint.sequence === manifest.sequence) {
+      if (listed !== "" || !files.some((file) => file.path === CHECKPOINT_HEAD_PATH)) {
+        throw refuse("a checkpoint at the new sequence lists no segment and is written with it")
+      }
+    } else {
+      const expected = [...(base.manifest?.logSegments ?? []), segment].join(",")
+      if (listed !== expected) {
+        throw refuse("its manifest does not list the base journal followed by its envelope")
+      }
+      if (files.some((file) => file.path !== segmentPath(segment))) {
+        throw refuse("it writes checkpoint documents without a new checkpoint")
+      }
+    }
+    if (
+      publication.visibleSnapshot !== undefined &&
+      publication.visibleSnapshot.sequence !== manifest.sequence
+    ) {
+      throw refuse("its visible snapshot is not at its manifest sequence")
+    }
+  }
+
+  #structuredEntries(publication: GitDbStructuredPublication): readonly NativeGitTreeEntry[] {
+    return [
+      ...publication.files.map((file) => {
+        assertDatabaseRelativePath(file.path)
+        return { content: file.content, path: `${this.#prefix}/${file.path}` }
+      }),
+      { content: publication.manifest, path: `${this.#prefix}/manifest.json` },
+      ...(publication.visibleSnapshot === undefined
+        ? []
+        : githubVisibleSnapshotEntries(
+            this.#prefix,
+            publication.visibleSnapshot,
+            this.#pageSizeBytes,
+          )),
+    ]
+  }
+
+  async #structuredRemovals(
+    tree: PinnedTree | null,
+    publication: GitDbStructuredPublication,
+    entries: readonly NativeGitTreeEntry[],
+  ): Promise<readonly string[]> {
+    const removals = (publication.removals ?? []).map((path) => {
+      if (!/^log\/checkpoint\/[0-9a-f]{64}\.json$/.test(path)) {
+        throw new GitDbStorageError(
+          `a structured publication removes only superseded checkpoint pages, not ${path}`,
+        )
+      }
+      return `${this.#prefix}/${path}`
+    })
+    const present = removals.filter((path) => tree?.blobs.has(path) === true)
+    return publication.visibleSnapshot === undefined
+      ? present
+      : [...present, ...(await this.#staleSnapshotPaths(tree, entries))]
+  }
+
+  #refuseSqlJournal(operation: string): void {
+    if (this.#structuredJournal) {
+      throw new ConfigError(
+        `native Git store for ${this.#branch} was opened with journal "structured": ${operation} reads or writes SQL-text journals and is refused; nothing was read or written`,
+      )
+    }
+  }
+
+  async readStructuredLayout(): Promise<GitDbStructuredLayout> {
+    if (!this.#structuredJournal) {
+      throw new ConfigError(
+        `native Git store for ${this.#branch} writes SQL-text journals; open it with journal "structured" to read a structured layout`,
+      )
+    }
+    if (this.#mode === "remoteAuthoritative") {
+      throw new ConfigError(
+        'native Git publication "remoteAuthoritative" reads only pinned revisions: open it with GitDb.open, or call pinRevision',
+      )
+    }
+    const tree = await this.#load()
+    try {
+      const { bytes } = await this.#structuredManifestAt(tree)
+      return { manifest: bytes }
+    } catch (error: unknown) {
+      if (this.#mode === "localFirst" && error instanceof GitDbDatabaseLayoutError) {
+        throw this.#corrupt(tree, error.message, error)
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Structured mode, `sync` and `localFirst`: one commit holding the
+   * publication's manifest, journal documents and due visible snapshot,
+   * conditioned on the base manifest sequence at the commit it is built on.
+   */
+  async commitStructured(publication: GitDbStructuredPublication): Promise<void> {
+    if (!this.#structuredJournal) {
+      throw new ConfigError(
+        `native Git store for ${this.#branch} writes SQL-text journals; open it with journal "structured" to commit a structured publication`,
+      )
+    }
+    if (publication.transaction !== undefined) {
+      throw new GitDbStorageError(
+        "a cross-database participant is staged on a pinned revision, never committed directly",
+      )
+    }
+    await this.#publish(async (base) => {
+      const view = await this.#historyView(base)
+      this.#assertNextStructured(view, publication)
+      const entries = this.#structuredEntries(publication)
+      const sequence = this.#structuredManifest(publication.manifest).sequence
+      return {
+        entries,
+        message: `gitdb ${this.#messageMode()} structured ${publication.files.length === 0 ? "initialize" : `batch ${sequence}`}`,
+        removals: await this.#structuredRemovals(base, publication, entries),
+      }
+    })
   }
 
   async #databaseManifestAt(tree: PinnedTree | null): Promise<GitDbManifest | null> {
@@ -2286,6 +2644,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async #manifestAt(tree: PinnedTree | null): Promise<GitDbManifest | null> {
+    this.#refuseSqlJournal("reading a SQL manifest")
     const payload = await this.#readNullable(tree, `${this.#prefix}/manifest.json`)
     if (this.#mode !== "localFirst") {
       return payload === null ? null : parsePlaintextManifest(payload)
@@ -2306,6 +2665,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async readMutations(segments: readonly SegmentId[]): Promise<readonly PersistedMutation[]> {
+    this.#refuseSqlJournal("readMutations")
     return await this.#mutationsAt(await this.#pinnedTree(), segments)
   }
 
@@ -2313,6 +2673,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     tree: PinnedTree | null,
     segments: readonly SegmentId[],
   ): Promise<readonly PersistedMutation[]> {
+    this.#refuseSqlJournal("reading SQL journal segments")
     // Segments resolve to blob IDs in the pinned tree, so a concurrent ref update
     // cannot change which objects replay reads. As in the per-segment reader, the
     // first failure in request order wins: the available prefix up to the first
@@ -2390,6 +2751,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * empty manifest) leaves the local committed ref where it was.
    */
   async writeManifest(manifest: GitDbManifest): Promise<void> {
+    this.#refuseSqlJournal("writeManifest")
     await this.#publish(async (base) => {
       const entry = this.#entry("manifest.json", manifest)
       if (this.#mode === "localFirst") {
@@ -2403,6 +2765,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async appendMutation(mutation: PersistedMutation): Promise<SegmentId> {
+    this.#refuseSqlJournal("appendMutation")
     const id = segmentIdForSequence(mutation.sequence)
     await this.#publish(async () => ({
       entries: [this.#entry(`log/${id}.json`, mutation)],
@@ -2418,6 +2781,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * on, and the ref update is conditioned on that commit.
    */
   async commitBatch(batch: GitDbCommitBatch): Promise<GitDbCommitResult> {
+    this.#refuseSqlJournal("commitBatch")
     if (batch.visibleSnapshot !== undefined && this.#mode !== "localFirst") {
       throw new GitDbStorageError(
         "native Git sync publication writes visible snapshots in a separate commit",
@@ -2437,6 +2801,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async writeVisibleSnapshot(snapshot: VisibleDatabaseSnapshot): Promise<void> {
+    this.#refuseSqlJournal("writeVisibleSnapshot")
     await this.#publish(async () => ({
       entries: githubVisibleSnapshotEntries(this.#prefix, snapshot, this.#pageSizeBytes),
       message: `gitdb ${this.#messageMode()} plaintext snapshot ${snapshot.sequence ?? "latest"}`,
@@ -2559,6 +2924,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     prepare: (base: PinnedTree | null) => Promise<{
       readonly entries: readonly NativeGitTreeEntry[]
       readonly message: string
+      readonly removals?: readonly string[]
     }>,
   ): Promise<void> {
     const run = async () => {
@@ -2569,7 +2935,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       this.#assertNotRetired()
       const base = await this.#pinnedTree()
-      const { entries, message } = await prepare(base)
+      const { entries, message, removals } = await prepare(base)
       if (entries.length === 0) {
         return
       }
@@ -2580,6 +2946,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         entries,
         env: this.#commitEnv,
         message,
+        ...(removals === undefined || removals.length === 0 ? {} : { removals }),
       })
       // The next readable tree is prepared before the ref update, so a confirmed
       // update can advance in-memory state without any further fallible step.
@@ -2941,6 +3308,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         tree = { ...(await this.#listTree(remote)), fetched: true }
       } catch (error: unknown) {
         return this.#invalidRemote(remote, "its tree cannot be listed", error)
+      }
+      if (this.#structuredJournal) {
+        // Adopting a remote structured revision means replaying it (#36).
+        return tree.blobs.size === 0
+          ? null
+          : this.#invalidRemote(
+              remote,
+              "adopting a remote structured-journal revision needs structured replay, which this release does not implement yet (#36)",
+            )
       }
       const manifest = await this.#manifestAt(tree)
       if (manifest === null) {
@@ -3708,6 +4084,53 @@ type AttemptEvidence =
 /** A commit's database as `assertDatabaseHistoryExtends` compares it, with the tree it was read from. */
 type PinnedHistoryView = GitDbRevisionHistoryView & {
   readonly tree: PinnedTree | null
+  /** Structured mode: the stored version 3 manifest bytes; `null` without a database. */
+  readonly structuredManifest?: string | null
+}
+
+/** Journal documents a structured publication may write (SPEC.md §2). */
+const STRUCTURED_FILE =
+  /^log\/(?:[0-9]{20}\.structured\.json|checkpoint\.structured\.json|checkpoint\/[0-9a-f]{64}\.json)$/
+
+function classifyStructuredFiles(
+  publication: GitDbStructuredPublication,
+  refuse: (reason: string) => Error,
+): { readonly files: readonly { readonly path: string }[]; readonly segment: string | null } {
+  let segment: string | null = null
+  const seen = new Set<string>()
+  for (const file of publication.files) {
+    if (!STRUCTURED_FILE.test(file.path)) throw refuse(`it writes ${file.path}, outside log/`)
+    if (seen.has(file.path)) throw refuse(`it writes ${file.path} twice`)
+    seen.add(file.path)
+    const match = /^log\/([0-9]{20})\.structured\.json$/.exec(file.path)
+    if (match !== null) {
+      if (segment !== null) throw refuse("it adds more than one transaction envelope")
+      segment = match[1] as string
+    }
+  }
+  if (segment === null && publication.files.length > 0) {
+    throw refuse("it writes checkpoint documents without a transaction envelope")
+  }
+  return { files: publication.files, segment }
+}
+
+function assertDatabaseRelativePath(path: string): void {
+  if (
+    path.length === 0 ||
+    path.startsWith("/") ||
+    path.split("/").some((part) => part === "" || part === "." || part === "..")
+  ) {
+    throw new GitDbStorageError(
+      `structured path ${JSON.stringify(path)} is not a database file path`,
+    )
+  }
+}
+
+function validateJournal(journal: string): "sql" | "structured" {
+  if (journal !== "sql" && journal !== "structured") {
+    throw new ConfigError(`journal must be "sql" or "structured", got ${JSON.stringify(journal)}`)
+  }
+  return journal
 }
 
 function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] {

@@ -3,6 +3,7 @@ import {
   GitDbDatabaseExistsError,
   GitDbDatabaseNotFoundError,
   GitDbHandleInvalidatedError,
+  GitDbJournalFormatError,
   GitDbParticipantBusyError,
   GitDbRevisionHistoryError,
   GitDbRevisionWriteUnavailableError,
@@ -16,6 +17,7 @@ import {
   type GitDbPinnedRevision,
   type GitDbStagedRevision,
   type GitDbStore,
+  type GitDbStructuredPublication,
 } from "../storage/store.js"
 import {
   type GitDbDurabilityMode,
@@ -35,12 +37,18 @@ import {
   restoreSnapshot,
   snapshotFromDatabase,
   stageDatabase,
+  structuredVisibleSnapshot,
 } from "./database.js"
 import type { GitDbEngineOptions } from "./engine-options.js"
-import { EqualityIndexRuntime, type EqualityIndexStats } from "./equality-index.js"
+import {
+  EqualityIndexRuntime,
+  type EqualityIndexStats,
+  prepareEqualityIndex,
+} from "./equality-index.js"
 import { nextManifestMetadata } from "./manifest-metadata.js"
 import { commandTag, isMutation, isTransactionControl, normalizeGitDbSql } from "./normalize.js"
 import {
+  assertCandidateSnapshot,
   assertDatabaseAppendOnly,
   type GitDbRefreshOptions,
   type GitDbRefreshResult,
@@ -62,6 +70,20 @@ import {
 } from "./revision-materialization.js"
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
+import { type RowIds, StructuredCapture } from "./structured/capture.js"
+import { classifyManifest, logicalStateDigest } from "./structured/format.js"
+import {
+  asCreation,
+  catalogOfSqlDatabase,
+  emptyStructuredState,
+  initializationPublication,
+  initialStructuredState,
+  journalPosition,
+  logicalTables,
+  type PreparedStructuredPublication,
+  prepareStructuredPublication,
+  type StructuredJournalState,
+} from "./structured/journal.js"
 import {
   classifyPinnedSql,
   EngineTransaction,
@@ -129,6 +151,21 @@ export class GitDbEngine {
    * revision. A retired handle never writes or synchronizes again.
    */
   #retired: GitDbDatabaseNotFoundError | null = null
+  /**
+   * Structured-journal mode (#35; the store advertises
+   * `capabilities.structuredJournal`): the committed journal state the next
+   * publication builds on. `null` in SQL mode. Changes only together with
+   * `#db` (see `#commitInstall` and `#commitStructured`).
+   */
+  #structured: StructuredJournalState | null = null
+  /**
+   * Structured mode, revision-aware: the installed revision holds no
+   * database yet, so the first publication creates it (manifest and envelope
+   * together, create-only).
+   */
+  #structuredUninitialized = false
+  /** Row ids of keyless tables across every state of this engine (see `RowIds`). */
+  readonly #rowIds: RowIds = new WeakMap()
 
   static {
     groupAccess = {
@@ -160,6 +197,9 @@ export class GitDbEngine {
         `open ${options.freshness === undefined ? "initialize" : "freshness"} applies only to stores with revision-aware reads (capabilities.pinnedRevisions)`,
       )
     }
+    if (isStructuredStore(options.store)) {
+      return await GitDbEngine.#openStructured(options)
+    }
     const now = new Date().toISOString()
     const manifest =
       (await options.store.readManifest()) ??
@@ -180,6 +220,40 @@ export class GitDbEngine {
     if (manifest.sequence === 0) {
       await options.store.writeManifest(manifest)
     }
+    engine.#rebuildIndexes()
+    return engine
+  }
+
+  /**
+   * Structured-journal open on the legacy store path (#35): a prefix without
+   * any file is created as a structured database by publishing its version 3
+   * manifest alone; an existing structured database is opened only while it
+   * is empty (sequence 0), because replaying a structured journal is #36. A
+   * SQL-journal database, a non-empty structured one, or unreadable
+   * documents fail with `GitDbJournalFormatError` and nothing is written.
+   */
+  static async #openStructured(options: GitDbEngineOptions): Promise<GitDbEngine> {
+    const store = options.store
+    if (store.readStructuredLayout === undefined || store.commitStructured === undefined) {
+      throw new ConfigError(
+        "a store advertising structuredJournal must implement readStructuredLayout and commitStructured",
+      )
+    }
+    const layout = await store.readStructuredLayout()
+    let state: StructuredJournalState
+    if (layout.manifest === null) {
+      state = initialStructuredState()
+      await store.commitStructured(initializationPublication(state))
+    } else {
+      state = openStructuredManifest(layout.manifest, "the store's database")
+    }
+    const engine = new GitDbEngine(
+      store,
+      journalPosition(state.manifest),
+      options.snapshotPolicy ?? { mode: "everyMutation" },
+      options.durability ?? "sync",
+    )
+    engine.#structured = state
     engine.#rebuildIndexes()
     return engine
   }
@@ -258,10 +332,19 @@ export class GitDbEngine {
         pinned.revision,
       )
     }
+    const structured = isStructuredStore(options.store)
+    let structuredState: StructuredJournalState | null = null
     let staged: StagedRevision | undefined
     let published: GitDbPinnedRevision | undefined
     try {
-      if (pinned.manifest === null && initialize === "ifMissing") {
+      if (structured) {
+        ;({
+          published,
+          staged,
+          state: structuredState,
+        } = await openStructuredRevision(pinned, initialize))
+        if (published === undefined) await pinned.confirm()
+      } else if (pinned.manifest === null && initialize === "ifMissing") {
         ;({ published, staged } = await initializeRevision(pinned))
       } else {
         staged = await materializeFull(pinned)
@@ -291,6 +374,10 @@ export class GitDbEngine {
       options.snapshotPolicy ?? { mode: "everyMutation" },
       options.durability ?? "sync",
     )
+    if (structuredState !== null) {
+      engine.#structured = structuredState
+      engine.#structuredUninitialized = pinned.manifest === null && published === undefined
+    }
     engine.#install(
       installed,
       staged,
@@ -345,6 +432,7 @@ export class GitDbEngine {
     const freshness = validateFreshness(options.freshness ?? "validate")
     const target = options.target
     if (this.#retired !== null) throw this.#retired
+    if (this.#structured !== null) throw structuredReplayUnavailable("refresh")
     this.#assertNotHeld("refresh")
     return await this.#enqueueMutation(async () => {
       if (this.#retired !== null) throw this.#retired
@@ -526,6 +614,10 @@ export class GitDbEngine {
     const previous = this.#db
     this.#db = staged.db
     this.#manifest = staged.manifest
+    if (payload.structured !== undefined) {
+      this.#structured = payload.structured
+      this.#structuredUninitialized = false
+    }
     this.#indexes.install(staged.indexes)
     this.#installed = installed
     if (previous !== staged.db) {
@@ -579,7 +671,7 @@ export class GitDbEngine {
   }
 
   async execute(sql: string): Promise<SqlResult> {
-    if (this.#installed !== null) {
+    if (this.#installed !== null || this.#structured !== null) {
       return await this.#executePinned(sql)
     }
     if (isTransactionControl(sql)) {
@@ -618,10 +710,17 @@ export class GitDbEngine {
     }
     if (statement.kind === "read") {
       const normalized = statement.normalized
-      const rows = this.#indexes.lookup(normalized) ?? toRows(execOn(this.#db, normalized, sql))
+      const rows =
+        this.#indexes.lookup(normalized) ??
+        toRows(execOn(this.#db, normalized, sql), { undefinedAsNull: this.#structured !== null })
       return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
     }
     this.#assertNotHeld("write")
+    if (this.#installed === null) {
+      return await this.#structuredTransaction(
+        async (transaction) => await transaction.execute(sql),
+      )
+    }
     if (!this.publishesExactBase) {
       throw this.#writeUnavailable()
     }
@@ -633,6 +732,9 @@ export class GitDbEngine {
       this.#assertUsable()
       this.#assertNotHeld("transaction")
       return await this.#pinnedTransaction(work)
+    }
+    if (this.#structured !== null) {
+      return await this.#structuredTransaction(work)
     }
     if (this.#stagesInIsolation) {
       return await this.#stagedTransaction(work)
@@ -677,12 +779,15 @@ export class GitDbEngine {
    */
   async #pinnedTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
     return await this.#enqueueMutation(async () => {
-      const transaction = new PinnedTransaction({
-        committed: () => this.#db,
-        refuseWrite: this.publishesExactBase ? null : () => this.#writeUnavailable(),
-        stage: async () =>
-          stageDatabase(await this.#writeBasis(), refuseQualifiedSql("staging the write basis")),
-      })
+      const structured = this.#structured === null ? null : this.#structuredSession()
+      const transaction =
+        structured?.transaction ??
+        new PinnedTransaction({
+          committed: () => this.#db,
+          refuseWrite: this.publishesExactBase ? null : () => this.#writeUnavailable(),
+          stage: async () =>
+            stageDatabase(await this.#writeBasis(), refuseQualifiedSql("staging the write basis")),
+        })
       let staged: AlaSqlDatabase | null = null
       try {
         const value = await work(transaction)
@@ -691,15 +796,214 @@ export class GitDbEngine {
         if (staged === null || finished.writes.length === 0) {
           return value
         }
+        if (structured !== null) {
+          await this.#publishPinnedStructured(
+            this.#installed as InstalledRevision,
+            staged,
+            structured.capture(),
+            finished.writes.length,
+          )
+          return value
+        }
         await this.#publishPinned(this.#installed as InstalledRevision, staged, finished.writes)
         return value
       } finally {
         staged ??= transaction.abandon()
+        structured?.release()
         if (staged !== null && this.#db !== staged) {
           disposeDatabase(staged)
         }
       }
     })
+  }
+
+  /**
+   * Structured mode (#35): a transaction whose writes run on an isolated
+   * staged copy of the committed state through a capture session, so the
+   * effects the engine actually applies are recorded as they happen (see
+   * `StructuredCapture`). Writes are classified before they run exactly as
+   * on a revision-aware database (`classifyPinnedSql`): nondeterministic,
+   * external and unparseable SQL is refused before anything executes.
+   */
+  #structuredSession(): {
+    readonly transaction: PinnedTransaction
+    readonly capture: () => StructuredCapture
+    readonly release: () => void
+  } {
+    const state = this.#structured as StructuredJournalState
+    const rowIds = this.#rowIds
+    let capture: StructuredCapture | null = null
+    const transaction = new PinnedTransaction({
+      committed: () => this.#db,
+      undefinedAsNull: true,
+      executeWrite: (_staged, normalized, sql) =>
+        (capture as StructuredCapture).execute(normalized, sql),
+      refuseWrite:
+        this.#installed === null || this.publishesExactBase ? null : () => this.#writeUnavailable(),
+      stage: async () => {
+        const basis = this.#installed === null ? this.#db : await this.#writeBasis()
+        const staged = stageDatabase(
+          basis,
+          refuseQualifiedSql("staging the write basis"),
+          (from, to) => {
+            const rid = rowIds.get(from)
+            if (rid !== undefined) rowIds.set(to, rid)
+          },
+        )
+        capture = new StructuredCapture(staged, state.catalog, rowIds)
+        return staged
+      },
+    })
+    return {
+      capture: () => {
+        if (capture === null)
+          throw new GitDbStorageError("no structured capture session was staged")
+        return capture
+      },
+      release: () => capture?.release(),
+      transaction,
+    }
+  }
+
+  /** Structured mode on the legacy store path: one commit of the store per logical transaction. */
+  async #structuredTransaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T> {
+    return await this.#enqueueMutation(async () => {
+      const session = this.#structuredSession()
+      let staged: AlaSqlDatabase | null = null
+      try {
+        const value = await work(session.transaction)
+        const finished = session.transaction.finish()
+        staged = finished.staged
+        if (staged === null || finished.writes.length === 0) {
+          return value
+        }
+        const prepared = await this.#prepareStructured(
+          staged,
+          session.capture(),
+          finished.writes.length,
+          this.#store.capabilities?.visibleSnapshots === true,
+        )
+        await (
+          this.#store.commitStructured as (publication: GitDbStructuredPublication) => Promise<void>
+        )(prepared.publication)
+        // Acknowledged by the store: state, journal position and indexes change together.
+        const previous = this.#db
+        this.#db = staged
+        this.#structured = prepared.state
+        this.#manifest = journalPosition(prepared.state.manifest)
+        if (previous !== staged) disposeDatabase(previous)
+        this.#rebuildIndexes(prepared.visibleSnapshot)
+        return value
+      } finally {
+        staged ??= session.transaction.abandon()
+        session.release()
+        if (staged !== null && this.#db !== staged) {
+          disposeDatabase(staged)
+        }
+      }
+    })
+  }
+
+  /** The publication of one captured transaction on the committed structured state. */
+  async #prepareStructured(
+    staged: AlaSqlDatabase,
+    capture: StructuredCapture,
+    writes: number,
+    publishesVisibleSnapshot: boolean,
+    group?: { readonly id: string },
+  ): Promise<PreparedStructuredPublication> {
+    if (capture.writeCalls !== writes) {
+      throw new GitDbStorageError(
+        `the structured capture recorded ${capture.writeCalls} write calls for ${writes} executed writes; nothing was published`,
+      )
+    }
+    const state = this.#structured as StructuredJournalState
+    const lastSequence = state.manifest.sequence + writes
+    const prepared = await prepareStructuredPublication({
+      catalog: capture.catalog(),
+      checkpointDue: shouldPersistVisibleSnapshot(this.#snapshotPolicy, lastSequence),
+      db: staged,
+      operations: capture.operations,
+      publishesVisibleSnapshot,
+      rowIds: this.#rowIds,
+      state,
+      writeCalls: writes,
+      ...(group === undefined ? {} : { group }),
+    })
+    return this.#structuredUninitialized ? asCreation(prepared) : prepared
+  }
+
+  /**
+   * Structured mode on a revision-aware store: the captured transaction is
+   * staged as one candidate on exactly the installed revision, checked by
+   * reading its documents back, published by one compare-and-swap and
+   * installed together with its journal state once acknowledged.
+   */
+  async #publishPinnedStructured(
+    installed: InstalledRevision,
+    state: AlaSqlDatabase,
+    capture: StructuredCapture,
+    writes: number,
+  ): Promise<void> {
+    const prepared = await this.#prepareStructured(state, capture, writes, true)
+    const { candidate, staged } = await this.#stageStructured(installed, state, prepared)
+    let published: GitDbPinnedRevision
+    try {
+      published = await candidate.publish()
+    } finally {
+      await candidate.discard().catch(() => undefined)
+    }
+    let payload: InstallPayload
+    try {
+      payload = { ...this.#installPayload(published, staged), structured: prepared.state }
+    } catch (error: unknown) {
+      await published.release().catch(() => undefined)
+      throw error
+    }
+    await published.confirm().catch(async () => await published.release().catch(() => undefined))
+    this.#commitInstall(payload)
+  }
+
+  /** Stages and verifies a structured candidate; discards it when verification fails. */
+  async #stageStructured(
+    installed: InstalledRevision,
+    state: AlaSqlDatabase,
+    prepared: PreparedStructuredPublication,
+  ): Promise<{ readonly candidate: GitDbStagedRevision; readonly staged: StagedRevision }> {
+    const stage = installed.pinned.stageStructured
+    if (stage === undefined) {
+      throw new ConfigError(
+        "structured writes on a revision-aware store require GitDbPinnedRevision.stageStructured",
+      )
+    }
+    const candidate = await stage(prepared.publication)
+    try {
+      await assertStructuredCandidate(candidate, prepared)
+    } catch (error: unknown) {
+      await candidate.discard().catch(() => undefined)
+      throw error
+    }
+    return {
+      candidate,
+      staged: {
+        db: state,
+        faithful: true,
+        indexes: prepareEqualityIndex(prepared.visibleSnapshot),
+        manifest: journalPosition(prepared.state.manifest),
+        materialization: {
+          kind: "published",
+          replayedMutations: 0,
+          ...(prepared.checkpoint
+            ? {
+                checkpoint: {
+                  sequence: prepared.state.manifest.sequence,
+                  trust: "published" as const,
+                },
+              }
+            : {}),
+        },
+      },
+    }
   }
 
   /**
@@ -828,17 +1132,21 @@ export class GitDbEngine {
   #participant(): GitDbEngineParticipant {
     const installed = this.#installed as InstalledRevision
     const installedManifest = this.#manifest
-    const transaction = new PinnedTransaction({
-      committed: () => this.#db,
-      refuseWrite: null,
-      stage: async () =>
-        stageDatabase(await this.#writeBasis(), refuseQualifiedSql("staging the write basis")),
-    })
+    const structured = this.#structured === null ? null : this.#structuredSession()
+    const transaction =
+      structured?.transaction ??
+      new PinnedTransaction({
+        committed: () => this.#db,
+        refuseWrite: null,
+        stage: async () =>
+          stageDatabase(await this.#writeBasis(), refuseQualifiedSql("staging the write basis")),
+      })
     let finished: {
       readonly staged: AlaSqlDatabase | null
       readonly writes: readonly string[]
     } | null = null
     let prepared: PreparedWrites | null = null
+    let structuredState: StructuredJournalState | null = null
     let disposed = false
     return {
       base: installed.revision,
@@ -847,6 +1155,7 @@ export class GitDbEngine {
         if (disposed) return
         disposed = true
         const staged = transaction.abandon()
+        structured?.release()
         if (prepared !== null) {
           await prepared.candidate.discard().catch(() => undefined)
         }
@@ -862,14 +1171,40 @@ export class GitDbEngine {
       install: (payload) => {
         this.#commitInstall(payload)
       },
-      installPayload: (published) =>
-        this.#installPayload(published, (prepared as PreparedWrites).staged),
+      installPayload: (published) => ({
+        ...this.#installPayload(published, (prepared as PreparedWrites).staged),
+        ...(structuredState === null ? {} : { structured: structuredState }),
+      }),
       prepare: async (transactionId) => {
         if (finished === null) {
           throw new GitDbStorageError("a participant is prepared only after its work finished")
         }
         if (finished.staged === null || finished.writes.length === 0) {
           return null
+        }
+        if (structured !== null) {
+          // One envelope carrying the group identity, staged as a participant candidate.
+          const publication = await this.#prepareStructured(
+            finished.staged,
+            structured.capture(),
+            finished.writes.length,
+            true,
+            { id: transactionId },
+          )
+          const stagedStructured = await this.#stageStructured(
+            installed,
+            finished.staged,
+            publication,
+          )
+          prepared = stagedStructured
+          structuredState = publication.state
+          return {
+            candidate: stagedStructured.candidate,
+            manifest: stagedStructured.staged.manifest,
+            sequence: publication.state.manifest.sequence,
+            snapshot: publication.checkpoint,
+            writes: finished.writes.length,
+          }
         }
         const { manifest, mutations } = nextBatch(installedManifest, finished.writes)
         prepared = await prepareWrites({
@@ -1109,7 +1444,26 @@ export class GitDbEngine {
     return this.#indexes.stats()
   }
 
+  /**
+   * The canonical logical-state digest (docs/structured-journal/SPEC.md §13)
+   * of the installed state, for parity checks between SQL and structured
+   * journals (#35–#38). Structured mode describes the rows by its catalog; SQL
+   * mode by its schema statements read through structured capture, which
+   * throws for schema outside the structured subset and is meaningful only
+   * for a state built by journal replay or writes (a state restored from a
+   * visible snapshot has only STRING columns and no keys).
+   */
+  async logicalStateDigest(): Promise<string> {
+    const catalog = this.#structured?.catalog ?? catalogOfSqlDatabase(this.#db)
+    return await logicalStateDigest(logicalTables(this.#db, catalog))
+  }
+
   async compact(): Promise<GitDbCompactionResult> {
+    if (this.#structured !== null) {
+      throw new GitDbRevisionWriteUnavailableError(
+        "compaction of a structured-journal database is not available yet (#36 and #37 define structured compaction); nothing was written",
+      )
+    }
     if (this.#installed !== null) {
       throw new GitDbRevisionWriteUnavailableError(
         "compaction of a revision-aware database is not available: it is not an exact-base write yet; nothing was staged or published",
@@ -1202,7 +1556,12 @@ export class GitDbEngine {
   }
 
   #rebuildIndexes(snapshot?: VisibleDatabaseSnapshot): void {
-    this.#indexes.rebuild(snapshot ?? snapshotFromDatabase(this.#db, this.#manifest.sequence))
+    this.#indexes.rebuild(
+      snapshot ??
+        (this.#structured === null
+          ? snapshotFromDatabase(this.#db, this.#manifest.sequence)
+          : structuredVisibleSnapshot(this.#db, this.#manifest.sequence)),
+    )
   }
 }
 
@@ -1210,6 +1569,8 @@ export class GitDbEngine {
 export type InstallPayload = {
   readonly installed: InstalledRevision
   readonly staged: StagedRevision
+  /** Structured mode: the journal state installed together with `staged`. */
+  readonly structured?: StructuredJournalState
 }
 
 /** A participant candidate prepared for a group publication (#30). */
@@ -1309,4 +1670,138 @@ function nextBatch(
     } satisfies GitDbManifest,
     mutations,
   }
+}
+
+function isStructuredStore(store: GitDbStore): boolean {
+  return store.capabilities?.structuredJournal === true
+}
+
+function structuredReplayUnavailable(operation: string): GitDbJournalFormatError {
+  return new GitDbJournalFormatError(
+    `${operation} of a structured-journal database needs structured replay, which this release does not implement yet (#36); nothing was read, installed or written`,
+    "structuredReplayUnavailable",
+  )
+}
+
+/**
+ * The committed journal state of stored manifest bytes, for an open that
+ * cannot replay a structured journal yet: only an empty structured database
+ * (sequence 0, no checkpoint) is accepted. A SQL-journal manifest is mixed
+ * history and refused, and so is anything malformed.
+ */
+function openStructuredManifest(bytes: string, where: string): StructuredJournalState {
+  let classified: ReturnType<typeof classifyManifest>
+  try {
+    classified = classifyManifest(bytes)
+  } catch (error: unknown) {
+    throw new GitDbJournalFormatError(
+      `${where} holds a manifest a structured-journal store cannot accept (${error instanceof Error ? error.message : String(error)}); nothing was installed or written`,
+      "malformed",
+      { cause: error },
+    )
+  }
+  if (classified.kind === "sql") {
+    throw new GitDbJournalFormatError(
+      `${where} holds a SQL-journal database (manifest version ${classified.version}); a structured-journal store never reads or extends it (mixed history is unsupported; migrate explicitly, #37); nothing was installed or written`,
+      "sqlJournal",
+    )
+  }
+  if (classified.manifest.sequence !== 0) {
+    throw structuredReplayUnavailable(
+      `opening ${where} at sequence ${classified.manifest.sequence}`,
+    )
+  }
+  return emptyStructuredState(classified.manifest)
+}
+
+/**
+ * The structured state a revision-aware open installs: an empty database
+ * (published now for `ifMissing`, or left uninitialized), or an existing
+ * empty structured database. See `openStructuredManifest`.
+ */
+async function openStructuredRevision(
+  pinned: GitDbPinnedRevision,
+  initialize: "never" | "ifMissing",
+): Promise<{
+  readonly published: GitDbPinnedRevision | undefined
+  readonly staged: StagedRevision
+  readonly state: StructuredJournalState
+}> {
+  const empty = (state: StructuredJournalState, kind: "full" | "published"): StagedRevision => ({
+    db: createDatabase(),
+    faithful: true,
+    indexes: prepareEqualityIndex({ sequence: 0, tables: [] }),
+    manifest: journalPosition(state.manifest),
+    materialization:
+      kind === "full"
+        ? { kind, replayedMutations: 0, source: "journal" }
+        : { kind, replayedMutations: 0 },
+  })
+  if (pinned.manifest !== null) {
+    const bytes = pinned.structured?.manifest
+    if (bytes === undefined || bytes === null) {
+      throw new GitDbJournalFormatError(
+        `revision ${pinned.revision ?? "(absent)"} reports a database but no structured manifest; nothing was installed`,
+        "malformed",
+      )
+    }
+    const state = openStructuredManifest(bytes, `revision ${pinned.revision ?? "(absent)"}`)
+    return { published: undefined, staged: empty(state, "full"), state }
+  }
+  const state = initialStructuredState()
+  if (initialize !== "ifMissing") {
+    return { published: undefined, staged: empty(state, "full"), state }
+  }
+  if (pinned.stageStructured === undefined) {
+    throw new ConfigError(
+      "initialize requires a structured store with conditional publication (stageStructured)",
+    )
+  }
+  const candidate = await pinned.stageStructured(initializationPublication(state))
+  try {
+    const written = candidate.structured?.manifest ?? null
+    if (written !== state.manifestBytes || candidate.manifest?.sequence !== 0) {
+      throw new GitDbStorageError(
+        `candidate ${candidate.revision} does not hold the structured initialization manifest; nothing was published`,
+      )
+    }
+    const published = await candidate.publish()
+    return { published, staged: empty(state, "published"), state }
+  } finally {
+    await candidate.discard().catch(() => undefined)
+  }
+}
+
+/**
+ * Reads a staged structured candidate back before it is published: its
+ * manifest, every new document and the due visible snapshot must be
+ * exactly what was prepared, at the prepared sequence.
+ */
+async function assertStructuredCandidate(
+  candidate: GitDbStagedRevision,
+  prepared: PreparedStructuredPublication,
+): Promise<void> {
+  const refuse = (reason: string) =>
+    new GitDbStorageError(
+      `candidate ${candidate.revision} does not hold the staged structured transaction: ${reason}; nothing was published`,
+    )
+  const view = candidate.structured
+  if (view === undefined) throw refuse("its store reports no structured documents")
+  if (view.manifest !== prepared.publication.manifest) throw refuse("its manifest differs")
+  const position = candidate.manifest
+  if (
+    position === null ||
+    position.sequence !== prepared.state.manifest.sequence ||
+    position.logSegments.join(",") !== prepared.state.manifest.logSegments.join(",")
+  ) {
+    throw refuse("its journal position differs")
+  }
+  for (const file of prepared.publication.files) {
+    if ((await view.readFile(file.path)) !== file.content) throw refuse(`${file.path} differs`)
+  }
+  for (const path of prepared.publication.removals ?? []) {
+    if ((await view.readFile(path)) !== null) throw refuse(`${path} was not removed`)
+  }
+  const snapshot = prepared.publication.visibleSnapshot
+  if (snapshot !== undefined) await assertCandidateSnapshot(candidate, snapshot)
 }

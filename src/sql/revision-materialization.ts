@@ -745,7 +745,7 @@ export async function prepareWrites(input: PrepareWritesInput): Promise<Prepared
  * `GitDbStagedRevision.readVisibleSnapshot`), so a due checkpoint that is
  * missing, unreadable or at another sequence is refused before the push.
  */
-async function assertCandidateSnapshot(
+export async function assertCandidateSnapshot(
   candidate: GitDbStagedRevision,
   expected: VisibleDatabaseSnapshot,
 ): Promise<void> {

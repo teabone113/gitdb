@@ -16,6 +16,7 @@ export {
   type GitDbGroupTransportRequirement,
   GitDbGroupTransportUnsupportedError,
   GitDbHandleInvalidatedError,
+  GitDbJournalFormatError,
   type GitDbObservedRevision,
   GitDbParticipantBusyError,
   GitDbParticipantSetError,
@@ -190,6 +191,10 @@ export {
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,
+  type GitDbStructuredFile,
+  type GitDbStructuredLayout,
+  type GitDbStructuredPublication,
+  type GitDbStructuredRevisionView,
   type ManifestCompareAndSwap,
 } from "./storage/store.js"
 export type {

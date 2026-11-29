@@ -36,6 +36,21 @@ export interface GitDbStore {
    * journal and visible snapshot all belong to it. See `GitDbPinnedRevision`.
    */
   pinRevision?(input: GitDbPinRevisionInput): Promise<GitDbPinnedRevision>
+  /**
+   * Structured-journal stores (`capabilities.structuredJournal`, #35): reads
+   * the database prefix as it is now (as `readManifest` would, pinning the
+   * same state for the next publication) and returns its stored manifest
+   * bytes, or `null` when the prefix holds no file at all. A prefix holding
+   * files but no manifest is refused, never reported as empty.
+   */
+  readStructuredLayout?(): Promise<GitDbStructuredLayout>
+  /**
+   * Structured-journal stores: publishes the canonical documents of one
+   * structured publication in one atomic commit of the store, conditioned on
+   * the base manifest's sequence (`expectedSequence`; `null`: the prefix holds
+   * no file). Nothing is written when the condition fails.
+   */
+  commitStructured?(publication: GitDbStructuredPublication): Promise<void>
 }
 
 export interface GitDbStoreV2 extends GitDbStore {
@@ -74,6 +89,58 @@ export type GitDbStoreCapabilities = {
    * false: writes are refused with `GitDbRevisionWriteUnavailableError`.
    */
   readonly conditionalPublication?: boolean
+  /**
+   * The store was opted in to structured mutation journals (#35,
+   * docs/structured-journal/SPEC.md): it reads and writes only version 3
+   * (structured) databases through `readStructuredLayout`/`commitStructured`
+   * or, with `pinnedRevisions`, `GitDbPinnedRevision.stageStructured`, and
+   * refuses every SQL-journal read and write. `GitDb` then records resolved
+   * effects instead of SQL text. Absent means false: SQL-text journals.
+   */
+  readonly structuredJournal?: boolean
+}
+
+/** A journal document of a structured publication, by path relative to the database prefix. */
+export type GitDbStructuredFile = {
+  readonly path: string
+  /** Exact stored bytes (canonical JSON, SPEC.md §3). */
+  readonly content: string
+}
+
+/**
+ * One structured-journal publication (#35): everything one logical
+ * transaction adds, written exactly as given. A structured store publishes it
+ * in one atomic commit (or, staged, one candidate revision).
+ */
+export type GitDbStructuredPublication = {
+  /** Canonical bytes of the version 3 manifest the publication installs. */
+  readonly manifest: string
+  /**
+   * The sequence of the manifest the publication is built on; `null` creates
+   * the database, which requires a prefix holding no file at all.
+   */
+  readonly expectedSequence: number | null
+  /** New journal documents, all under `log/`: at most one transaction envelope, and any checkpoint. */
+  readonly files: readonly GitDbStructuredFile[]
+  /** Superseded checkpoint pages (paths under `log/checkpoint/`) the publication removes. */
+  readonly removals?: readonly string[]
+  /** A due visible snapshot at the new manifest sequence, in its SQL-mode format. */
+  readonly visibleSnapshot?: VisibleDatabaseSnapshot
+  /** Staged candidates only: a participant of cross-database transaction `id` (see `GitDbRevisionCandidate`). */
+  readonly transaction?: { readonly id: string }
+}
+
+export type GitDbStructuredLayout = {
+  /** Stored manifest bytes; `null` when the prefix holds no file. */
+  readonly manifest: string | null
+}
+
+/** The structured-journal documents of one revision (structured stores only). */
+export type GitDbStructuredRevisionView = {
+  /** Stored manifest bytes; `null` when the revision holds no database. */
+  readonly manifest: string | null
+  /** Stored bytes of a database file by path relative to the prefix; `null` when absent. */
+  readFile(path: string): Promise<string | null>
 }
 
 /**
@@ -129,6 +196,12 @@ export interface GitDbRevisionView {
   readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null>
   /** A content identity of a journal segment at this revision, `undefined` when absent. */
   segmentIdentity(segment: SegmentId): string | undefined
+  /**
+   * Structured-journal stores only (#35). `manifest` above is then the
+   * journal position of the version 3 manifest (sequence and listed
+   * segments) and `readMutations` refuses; the stored documents are read here.
+   */
+  readonly structured?: GitDbStructuredRevisionView
 }
 
 /**
@@ -157,6 +230,11 @@ export interface GitDbPinnedRevision extends GitDbRevisionView {
    * write builds on exactly the revision it published.
    */
   stage?(candidate: GitDbRevisionCandidate): Promise<GitDbStagedRevision>
+  /**
+   * Structured-journal stores with conditional publication (#35): like
+   * `stage`, for a structured publication built on exactly this revision.
+   */
+  stageStructured?(publication: GitDbStructuredPublication): Promise<GitDbStagedRevision>
 }
 
 /** Database files a staged revision adds on top of its base revision. */

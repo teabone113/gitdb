@@ -581,3 +581,24 @@ export class GitDbDatabaseExistsError extends GitDbStorageError {
     super(message, options)
   }
 }
+
+/**
+ * A database's journal format does not match what the handle was opened for
+ * (#35): a structured-journal store found a SQL-journal database
+ * (`sqlJournal`: mixed history is unsupported; convert explicitly), a
+ * structured database this release can create and extend in-session but not
+ * yet replay (`structuredReplayUnavailable`: reading a structured journal
+ * back is #36), or stored structured documents it cannot accept
+ * (`malformed`). Nothing was installed, initialized or written.
+ */
+export class GitDbJournalFormatError extends GitDbStorageError {
+  readonly name = "GitDbJournalFormatError"
+
+  constructor(
+    message: string,
+    readonly reason: "sqlJournal" | "structuredReplayUnavailable" | "malformed",
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}

@@ -79,6 +79,8 @@ type AlaSqlDatabaseState = {
 export function stageDatabase(
   source: AlaSqlDatabase,
   check?: (sql: string) => void,
+  /** Called for every copied row with its source and its copy (structured row ids, #35). */
+  onRowCopy?: (from: object, to: object) => void,
 ): AlaSqlDatabase {
   const schema = schemaLogs.get(source) ?? []
   if (check !== undefined) schema.forEach(check)
@@ -87,7 +89,7 @@ export function stageDatabase(
     for (const statement of schema) {
       execOn(staged, statement, "stage schema")
     }
-    copyDatabaseState(source, staged, check)
+    copyDatabaseState(source, staged, check, onRowCopy)
   } catch (error: unknown) {
     disposeDatabase(staged)
     throw error
@@ -99,6 +101,7 @@ function copyDatabaseState(
   source: AlaSqlDatabase,
   staged: AlaSqlDatabase,
   check: ((sql: string) => void) | undefined,
+  onRowCopy: ((from: object, to: object) => void) | undefined,
 ): void {
   const from = source as unknown as AlaSqlDatabaseState
   const to = staged as unknown as AlaSqlDatabaseState
@@ -116,11 +119,15 @@ function copyDatabaseState(
     if (target === undefined) {
       throw new SqlExecutionError(`stage ${name}`, "staged table was not created")
     }
-    copyTableState(table, target)
+    copyTableState(table, target, onRowCopy)
   }
 }
 
-function copyTableState(source: AlaSqlTableState, target: AlaSqlTableState): void {
+function copyTableState(
+  source: AlaSqlTableState,
+  target: AlaSqlTableState,
+  onRowCopy?: (from: object, to: object) => void,
+): void {
   const sameColumns =
     source.columns.length === target.columns.length &&
     source.columns.every((column, index) => column.columnid === target.columns[index]?.columnid)
@@ -135,6 +142,9 @@ function copyTableState(source: AlaSqlTableState, target: AlaSqlTableState): voi
   target.data = source.data.map((row) => {
     const copy = typeof row === "object" && row !== null ? { ...row } : row
     copies.set(row, copy)
+    if (onRowCopy !== undefined && typeof row === "object" && row !== null) {
+      onRowCopy(row, copy as object)
+    }
     return copy
   })
   const copyOf = (row: unknown): unknown => (copies.has(row) ? copies.get(row) : row)
@@ -195,6 +205,45 @@ export function snapshotFromDatabase(
       name,
       rows: table.data,
     })),
+  }
+}
+
+/**
+ * The visible snapshot of a structured-journal database (#35). Unlike
+ * `snapshotFromDatabase`, which SQL mode keeps unchanged, a NULL the engine
+ * stored as a missing or `undefined` property is written as `null` (PG-12),
+ * so NULL-bearing rows never fail the publication. Cell values were already
+ * limited to format version 1 by capture; the visible snapshot keeps its
+ * SQL-mode JSON form (negative zero as `0`, non-finite numbers as `null`).
+ */
+export function structuredVisibleSnapshot(
+  db: AlaSqlDatabase,
+  sequence: number,
+): VisibleDatabaseSnapshot {
+  const tables = db.tables as unknown as Record<string, AlaSqlTableState>
+  return {
+    sequence,
+    tables: Object.entries(tables).map(([name, table]) => {
+      const columns = table.columns.map((column) => column.columnid)
+      return {
+        columns,
+        name,
+        rows: table.data.map((row) => {
+          const source = row as Record<string, unknown>
+          const visible: Record<string, string | number | boolean | null> = {}
+          for (const column of columns) {
+            const value = source[column]
+            visible[column] =
+              value === undefined || (typeof value === "number" && !Number.isFinite(value))
+                ? null
+                : Object.is(value, -0)
+                  ? 0
+                  : (value as string | number | boolean | null)
+          }
+          return visible
+        }),
+      }
+    }),
   }
 }
 

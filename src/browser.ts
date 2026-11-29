@@ -29,6 +29,7 @@ export {
   type GitDbGroupTransportRequirement,
   GitDbGroupTransportUnsupportedError,
   GitDbHandleInvalidatedError,
+  GitDbJournalFormatError,
   type GitDbObservedRevision,
   GitDbParticipantBusyError,
   GitDbParticipantSetError,
