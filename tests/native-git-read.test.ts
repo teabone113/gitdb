@@ -518,6 +518,30 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     await expect(readFile(join(work, "notes.txt"), "utf8")).resolves.toBe("keep me\n")
     await expect(readdir(plain)).resolves.toEqual(["data.txt"])
   })
+
+  it("waits when a concurrent cache initializer made the directory nonempty", async () => {
+    const remote = await bareRemote()
+    await seedDatabase(restStore(remote), EVERY_MUTATION)
+    const cache = await cacheDir()
+    await mkdir(join(cache, "refs"), { recursive: true })
+    const binary = join(await scratchDir("cache-init"), "git")
+    await writeFile(
+      binary,
+      `#!/bin/sh
+if [ "$*" = '--git-dir ${cache} rev-parse --is-bare-repository' ] && [ ! -e '${cache}/HEAD' ]; then
+  git "$@"
+  result=$?
+  git init --bare --quiet -- '${cache}' || exit 1
+  exit "$result"
+fi
+exec git "$@"
+`,
+    )
+    await chmod(binary, 0o755)
+
+    const state = await committedState(nativeStore(remote, cache, { gitBinary: binary }))
+    expect(state).toEqual(await committedState(restStore(remote)))
+  })
 })
 
 async function seedDatabase(store: GitDbStore, snapshotPolicy: SnapshotPolicy): Promise<void> {

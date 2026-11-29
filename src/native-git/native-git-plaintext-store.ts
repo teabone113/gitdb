@@ -183,8 +183,8 @@ const CANONICAL_PAGE_NAME = /^\d{6,}\.json$/
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
 /** Attempts to record a confirmed revision while other handles on the cache record theirs. */
 const CONFIRM_ATTEMPTS = 20
-/** How often (every 20 ms) to look for a new cache another process is creating concurrently. */
-const CACHE_INIT_WAIT_ATTEMPTS = 100
+/** How long to wait for another process to finish initializing a bare cache. */
+const CACHE_INIT_WAIT_MS = 2_000
 /** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
 const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
 /**
@@ -3280,11 +3280,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       // Another process sharing this new cache may be creating it at the same
       // moment; accept the bare repository it creates.
-      for (let attempt = 0; attempt < CACHE_INIT_WAIT_ATTEMPTS; attempt += 1) {
-        if (await this.#isBareCache()) {
-          return
-        }
-        await new Promise((resolve) => setTimeout(resolve, 20))
+      if (await this.#waitForBareCache()) {
+        return
       }
       throw new GitDbStorageError(
         `git init failed with exit code ${created.exitCode}: ${created.stderr.trim()}`,
@@ -3292,19 +3289,28 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     // An existing path is only reused when it is itself a bare repository, so a
     // working repository (or its .git directory) is never converted or written.
-    if (!(await this.#isBareCache())) {
+    // A concurrent initializer can make the directory nonempty before Git
+    // recognizes it as a repository, so wait here as well as after failed init.
+    if (!(await this.#waitForBareCache())) {
       throw new GitDbStorageError(
         `native Git cacheDir ${this.#cacheDir} must be a bare Git repository or an empty directory`,
       )
     }
   }
 
-  async #isBareCache(): Promise<boolean> {
-    const isBare = await runGitAllowFailure(
-      ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
-      { gitBinary: this.#gitBinary },
-    )
-    return isBare.exitCode === 0 && isBare.stdout.toString("utf8").trim() === "true"
+  async #waitForBareCache(): Promise<boolean> {
+    const deadline = Date.now() + CACHE_INIT_WAIT_MS
+    for (;;) {
+      const isBare = await runGitAllowFailure(
+        ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
+        { gitBinary: this.#gitBinary },
+      )
+      if (isBare.exitCode === 0 && isBare.stdout.toString("utf8").trim() === "true") {
+        return true
+      }
+      if (Date.now() >= deadline) return false
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
   }
 
   /**
