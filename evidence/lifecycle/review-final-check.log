@@ -1,0 +1,5 @@
+
+> @3xhaust/gitdb@0.1.0 check /Users/trevor/.t3/worktrees/GitDB/t3-d0d5affe-72c93b9eb62131bf
+> biome check . && tsc --noEmit
+
+Checked 237 files in 267ms. No fixes applied.

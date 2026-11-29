@@ -286,7 +286,7 @@ before, without the hook.
 ## Test matrix
 
 [`tests/database-lifecycle.test.ts`](../../tests/database-lifecycle.test.ts)
-(23 tests; public API only; real temporary reftable bare remotes over
+(23 tests, plus the 11 review-fix tests listed after the table; public API only; real temporary reftable bare remotes over
 `file://`, the shared #30/#31 fleet with a logging Git wrapper; crash cases
 in a separate Node process killed with SIGKILL at an exact Git command,
 [`tests/support/group-recovery-worker.ts`](../../tests/support/group-recovery-worker.ts)
@@ -511,3 +511,87 @@ tests. Logs: [`final-check.log`](../../evidence/lifecycle/final-check.log),
 implementation commit `4e4568c` also passed the full suite (69 files, 1,038
 tests: [`test-4e4568c.log`](../../evidence/lifecycle/test-4e4568c.log)); the
 fence-probe regression test was added in `83eba8d`.
+
+## Review fixes (same-cache readiness, sticky absence)
+
+Two blockers reproduced through the draft's public API (`e17fb23`) on real
+temporary reftable bare remotes, fixed in `60183d6` and `fe1161b`:
+
+1. **Destructive operations missed same-cache work through other spellings
+   and prefixes.** A local-first handle of the same ref on the same cache
+   through the raw path or a symlink of the repository, with an unflushed
+   insert, did not stop `deleteDatabase` (the ref was deleted, the offline
+   commit orphaned); likewise a move's destination and unresolved
+   single-ref attempts under another spelling or prefix. Fixed by the
+   same-cache readiness of lifecycle refs and the lifecycle fence
+   ([Contract](#contract)).
+2. **Recovery forgot a verified absence.** After a lost acknowledgement of a
+   deletion, a resolution observed the source `absent`
+   (`lifecycleUnattributed`); once the source was recreated at exactly the
+   original lease, `retry: true` reported `committed` and deleted the
+   recreated ref again. Fixed by sticky absence evidence
+   ([Recording and recovery](#recording-and-recovery-32-extended)).
+
+**Unchanged caveat:** a same-revision recreation entirely between
+observations (before the first resolution observes the source absent, or
+between two resolutions that both see it at its lease) is still
+indistinguishable from the original ref, so an explicit retry may still
+delete it. Only a recreation **after** a verified absence is detected.
+
+**Red / green.** The new suite
+[`tests/database-lifecycle-safety.test.ts`](../../tests/database-lifecycle-safety.test.ts)
+run against the draft (only its two `observedAbsent` field assertions
+neutralized, since the draft has no such field): 8 of 11 tests fail on
+exactly these defects: no refusal (3 local-first, 1 pending attempt), the
+concurrent local-first commit landing, and `committed` instead of
+`historyViolation` (3 sticky-absence cases). The 3 control tests (clean
+spellings, an ordinary push never delaying local-first, a retry with no
+observed absence) pass there too
+([`review-red-e17fb23.log`](../../evidence/lifecycle/review-red-e17fb23.log)).
+On `fe1161b` all 11 pass.
+
+**Harness change (no assertion changed).** A local-first commit is now one
+`git update-ref --stdin` transaction that also verifies the lifecycle fence
+(still one process). The fault pattern of
+[`tests/native-git-local-first.test.ts`](../../tests/native-git-local-first.test.ts)
+that matched `update-ref refs/gitdb/local/...` in argv now also matches that
+transaction (recognized by the local write configuration
+`core.filesRefLockTimeout=0`); its 52 tests pass unchanged.
+
+**Verification on `fe1161b`.** `corepack pnpm check` and `corepack pnpm
+build` pass
+([`review-final-check.log`](../../evidence/lifecycle/review-final-check.log),
+[`review-final-build.log`](../../evidence/lifecycle/review-final-build.log));
+`corepack pnpm test -- --maxWorkers=4`: 70 files, **1,050 tests**, all passed
+(1,039 before plus the 11 new ones; 1,037 s, Apple Git 2.54.0, Node 22.12.0:
+[`review-final-test.log`](../../evidence/lifecycle/review-final-test.log)).
+No live GitHub run: every lifecycle operation is refused there before
+anything is sent, and the fixes run behind that admission.
+
+**Benchmark impact.** The same corrected 10,000-ref, 50/50 cell as
+`a9c8528`, same machine and command
+([`20261129T191637Z-local-lifecycle.json`](../../evidence/lifecycle/20261129T191637Z-local-lifecycle.json),
+clean worktree, revision `fe1161b`; log
+[`bench-lifecycle-review.log`](../../evidence/lifecycle/bench-lifecycle-review.log)):
+
+| Operation | `a9c8528` median / p95 (ms) | `fe1161b` median / p95 (ms) | Git processes | Pushes / other network |
+| --- | ---: | ---: | ---: | ---: |
+| delete | 1,209.5 / 1,238.6 | 1,126.3 / 1,165.7 | 42 → 45 | 1 / 0 |
+| archive (move) | 1,480.3 / 1,539.0 | 1,425.4 / 1,449.7 | 51 → 57 | 1 / 0 |
+| restore (move) | 1,487.3 / 1,546.1 | 1,434.7 / 1,593.7 | 51 → 57 | 1 / 0 |
+| write + archive + index | 2,431.0 / 2,558.8 | 2,257.6 / 2,510.1 | 99 → 105 | 1 / 0 |
+| control: 1-ref write group | 1,821.9 / 1,876.7 | 1,588.2 / 1,641.4 | 64 → 64 | 1 / 0 |
+| discovery, active / archive prefix | 56.6 / 57.3 | 49.7 / 49.8 | | 1 listing, 0 fetches |
+
+Absolute times fell for **every** cell, the unchanged control included
+(−13%), so the run was simply faster: no speed-up is claimed. Qualified
+impact: process counts are deterministic (identical in every sample). The
+ordinary control is unchanged at 64: ordinary groups, ordinary writes and
+local-first commits gain no process. Each lifecycle ref costs at most 3
+local processes: the same-cache readiness listing at staging, the lifecycle
+fence lock, and the listing again under the guards (a deletion +3, a move
++6 for its two refs). Relative to the control, a deletion rose from 0.664
+to 0.709 of the control's median: about 70 ms at this run's speed,
+consistent with three local Git processes. Pushes stay 1 and other network
+operations 0 in every sample, every remote-state check passed (0 failures),
+and every #39 target is still met.

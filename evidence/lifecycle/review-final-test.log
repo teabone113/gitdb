@@ -1,0 +1,14 @@
+
+> @3xhaust/gitdb@0.1.0 test /Users/trevor/.t3/worktrees/GitDB/t3-d0d5affe-72c93b9eb62131bf
+> vitest run -- --maxWorkers=4
+
+
+ RUN  v4.1.8 /Users/trevor/.t3/worktrees/GitDB/t3-d0d5affe-72c93b9eb62131bf
+
+
+ Test Files  70 passed (70)
+      Tests  1050 passed (1050)
+   Start at  05:56:27
+   Duration  1037.31s (transform 5.35s, setup 0ms, import 19.15s, tests 7199.80s, environment 16ms)
+
+corepack pnpm test -- --maxWorkers=4  2325.63s user 2575.57s system 472% cpu 17:17.84 total
