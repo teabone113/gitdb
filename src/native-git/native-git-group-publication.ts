@@ -34,6 +34,7 @@ import {
 import type { RefLock } from "./native-git-publication.js"
 import { observeMultiRefConflict } from "./native-git-ref-observation.js"
 import {
+  isDirectLocalEndpoint,
   localTransportPath,
   reachesRepositoryAt,
   resolveRemoteRepository,
@@ -225,12 +226,7 @@ export async function certifyGroupTransport(input: {
   // Git passes local paths to receive-pack without WHATWG URL or Node path
   // normalization. In particular, a parent component after a symlink can
   // resolve to a different repository than the normalized path.
-  if (
-    endpoint.startsWith("~") ||
-    endpoint.split("/").includes("..") ||
-    (/^file:\/\//i.test(endpoint) &&
-      (local.startsWith("/~") || pathToFileURL(local).href !== endpoint))
-  ) {
+  if (!isDirectLocalEndpoint(endpoint, local)) {
     throw refuse(
       "endpoint",
       "use a direct local path or canonical file:// URL without parent components",

@@ -1461,14 +1461,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       const own = group.participants.find((entry) => entry.ref === this.#databaseRef.ref)
       return {
         // The group's base is served only for the same prefix of the very
-        // repository the group recorded: the same configured remote spelling
-        // (bookkeeping key), or another spelling that resolves now, locally,
-        // to the recorded physical repository (real path, device, inode). A
+        // repository the group recorded. Every spelling, including the
+        // publishing remote name, must still resolve locally to the
+        // recorded physical repository (real path, device, inode). A
         // group of another repository sharing the cache and the ref name
         // blocks this ref too, but its base is never served here.
         expectedRevision: async () => {
           if (own === undefined || own.prefix !== this.#prefix) return undefined
-          if (group.remoteKey === this.#remoteKey) return own.expectedRevision
           const same = await reachesRepositoryAt(
             { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
             group.endpoint,

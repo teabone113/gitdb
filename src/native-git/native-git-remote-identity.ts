@@ -1,6 +1,6 @@
-import { realpath, stat } from "node:fs/promises"
-import { isAbsolute, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { lstat, realpath, stat } from "node:fs/promises"
+import { isAbsolute, join, resolve } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { ConfigError } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials, remoteIdentityKey, validateRemote } from "./native-git-config.js"
@@ -205,6 +205,15 @@ export function localTransportPath(endpoint: string): string | null {
   return isAbsolute(endpoint) ? endpoint : resolve(endpoint)
 }
 
+/** Whether Git and Node interpret this local path or URL without divergent normalization. */
+export function isDirectLocalEndpoint(endpoint: string, local: string): boolean {
+  if (endpoint.startsWith("~") || endpoint.split("/").includes("..")) return false
+  return (
+    !/^file:\/\//i.test(endpoint) ||
+    (!local.startsWith("/~") && pathToFileURL(local).href === endpoint)
+  )
+}
+
 /**
  * Whether `remote`, resolved now exactly as the cache's Git would fetch from
  * and push to it (and, when `endpoint` is given, to exactly that endpoint),
@@ -216,15 +225,23 @@ export async function reachesRepositoryAt(
   at: { readonly path: string; readonly device: string; readonly inode: string },
   endpoint?: string,
 ): Promise<boolean> {
+  if (process.env["GIT_NAMESPACE"]) return false
   const resolved = await resolveRemoteRepository(input)
   if (resolved.status !== "verified") return false
   if (endpoint !== undefined && resolved.endpoint !== endpoint) return false
   const local = localTransportPath(resolved.endpoint)
-  if (local === null) return false
+  if (local === null || !isDirectLocalEndpoint(resolved.endpoint, local)) return false
   try {
     const path = await realpath(local)
     const info = await stat(path, { bigint: true })
-    return path === at.path && info.dev.toString() === at.device && info.ino.toString() === at.inode
+    if (path !== at.path || info.dev.toString() !== at.device || info.ino.toString() !== at.inode) {
+      return false
+    }
+    // Git can prefer this alternate repository over the bare endpoint.
+    return await lstat(join(path, ".git")).then(
+      () => false,
+      (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+    )
   } catch {
     return false
   }

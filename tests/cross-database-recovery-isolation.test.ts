@@ -138,7 +138,12 @@ describe("#32 review: no cross-repository view, fence, recovery attribution", {
   })
 
   it("never serves an unresolved group's base to another repository's cold authority on the cache", async () => {
-    const f = await certified(2)
+    const f = await fleet(2, {
+      configure: (remote) => [["remote", "add", "origin", remote.url]],
+      faults: FAULTS,
+      refFormat: "reftable",
+      remoteSpelling: () => "origin",
+    })
     const unknown = await unknownGroup(f, "lostAck", "secret")
     const other = await otherRepository(f)
     const [r0, r1] = f.refs as [string, string]
@@ -195,6 +200,15 @@ describe("#32 review: no cross-repository view, fence, recovery attribution", {
     expect(
       (await pendingOwn.query("SELECT id FROM items ORDER BY id")).map((row) => row["id"]),
     ).toEqual(["seed-0"])
+    // A remote spelling is a cache key rather than evidence of where it
+    // currently points. Reusing it for B must not serve A's recorded base.
+    await runGit(["--git-dir", f.cacheDir, "remote", "set-url", "origin", other.url])
+    for (const freshness of ["validate", "cached"] as const) {
+      await expect(GitDb.open({ freshness, store: f.store(r0) })).rejects.toBeInstanceOf(
+        GitDbGroupPublicationPendingError,
+      )
+    }
+    await runGit(["--git-dir", f.cacheDir, "remote", "set-url", "origin", f.remote.url])
     // Another spelling of the recorded repository itself (a symlink, its own
     // bookkeeping key, nothing confirmed): the same physical repository,
     // proven locally, so it gets the same pending view.

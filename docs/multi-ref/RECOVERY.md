@@ -160,9 +160,11 @@ another process during an unresolved group). The block is per cache and
 ref name: a cache that serves two repositories with the same ref name
 blocks that ref for both until the group is resolved (conservative). The
 other repository's authority never sees the group's data: a group's base
-is served only to the authority that recorded it, and only when that
-authority has no confirmed view of its own (#32 review; tested with two
-real repositories holding distinct rows). Other caches are not blocked;
+is served only for the recorded prefix and physical repository, and only
+when the authority has no confirmed view of its own. GitDB checks the
+physical repository even when the remote spelling is unchanged, because a
+named remote can be re-pointed. The regression uses two real repositories
+holding distinct rows. Other caches are not blocked;
 their leases are exact SHAs, so they can never overwrite a landed
 candidate (#31).
 
