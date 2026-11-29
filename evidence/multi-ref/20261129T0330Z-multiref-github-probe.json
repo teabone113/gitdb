@@ -1,0 +1,502 @@
+{
+  "issue": 28,
+  "run": {
+    "command": "node scripts/multi-ref/probe-github-multi-ref.mjs --run-id 20261129T0330Z-multiref --refs 5 --samples 5",
+    "credentialSource": "gh auth token (in-process)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "runId": "20261129T0330Z-multiref",
+    "startedAt": "2026-11-29T03:25:14.331Z",
+    "transport": "https (one credential helper scoped to https://github.com; no user or system Git config)",
+    "gitVersion": "git version 2.54.0 (Apple Git-157)",
+    "finishedAt": "2026-11-29T03:29:00.382Z"
+  },
+  "refs": {
+    "absent": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/never-created",
+    "databases": [
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4"
+    ],
+    "namespace": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/"
+  },
+  "repository": {
+    "before": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "after": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    }
+  },
+  "preflight": {
+    "lsRemote": {},
+    "rest": {}
+  },
+  "seeded": {
+    "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+    "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+    "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+    "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+    "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+  },
+  "readBack": {
+    "lsRemote": {
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+    },
+    "rest": {
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+    }
+  },
+  "discovery": {
+    "advertisement": {
+      "available": false,
+      "bytes": 0,
+      "refs": 0
+    },
+    "exact": true,
+    "advertisedMatchesSeeded": true,
+    "ignored": 0,
+    "msRaw": [
+      897.9095830000006,
+      894.9547500000044,
+      929.0995829999883,
+      917.5300419999985,
+      940.2814999999973
+    ],
+    "ms": {
+      "max": 940.2814999999973,
+      "mean": 915.9550915999978,
+      "median": 917.5300419999985,
+      "min": 894.9547500000044,
+      "n": 5,
+      "p95": 940.2814999999973
+    },
+    "network": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "outsidePrefix": 0
+  },
+  "open": {
+    "refs": 5,
+    "samples": [
+      {
+        "batch": {
+          "cached": {
+            "ms": 933.3272920000018,
+            "network": 0,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "fresh": {
+            "ms": 2404.104124999998,
+            "network": 1,
+            "packBytes": 9369,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "warm": {
+            "ms": 2093.495833000008,
+            "network": 1,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          }
+        },
+        "sequential": {
+          "cached": {
+            "ms": 3443.414875000002,
+            "network": 0
+          },
+          "fresh": {
+            "ms": 10729.009333000009,
+            "network": 5
+          },
+          "warm": {
+            "ms": 8897.334292,
+            "network": 5
+          }
+        }
+      },
+      {
+        "sequential": {
+          "cached": {
+            "ms": 2928.9686250000086,
+            "network": 0
+          },
+          "fresh": {
+            "ms": 10991.974208999993,
+            "network": 5
+          },
+          "warm": {
+            "ms": 8225.866000000009,
+            "network": 5
+          }
+        },
+        "batch": {
+          "cached": {
+            "ms": 754.8819169999915,
+            "network": 0,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "fresh": {
+            "ms": 2163.7458329999936,
+            "network": 1,
+            "packBytes": 9369,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "warm": {
+            "ms": 1997.7533750000002,
+            "network": 1,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          }
+        }
+      },
+      {
+        "batch": {
+          "cached": {
+            "ms": 761.3174579999759,
+            "network": 0,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "fresh": {
+            "ms": 2346.109708999982,
+            "network": 1,
+            "packBytes": 9369,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "warm": {
+            "ms": 2146.6084580000024,
+            "network": 1,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          }
+        },
+        "sequential": {
+          "cached": {
+            "ms": 3297.3671249999898,
+            "network": 0
+          },
+          "fresh": {
+            "ms": 10439.917083999986,
+            "network": 5
+          },
+          "warm": {
+            "ms": 8592.200290999986,
+            "network": 5
+          }
+        }
+      },
+      {
+        "sequential": {
+          "cached": {
+            "ms": 2364.6546659999876,
+            "network": 0
+          },
+          "fresh": {
+            "ms": 11220.547917000018,
+            "network": 5
+          },
+          "warm": {
+            "ms": 7483.142540999979,
+            "network": 5
+          }
+        },
+        "batch": {
+          "cached": {
+            "ms": 807.0002910000039,
+            "network": 0,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "fresh": {
+            "ms": 2085.5741670000134,
+            "network": 1,
+            "packBytes": 9369,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "warm": {
+            "ms": 1993.1681669999962,
+            "network": 1,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          }
+        }
+      },
+      {
+        "batch": {
+          "cached": {
+            "ms": 761.7849170000118,
+            "network": 0,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "fresh": {
+            "ms": 2266.9860000000044,
+            "network": 1,
+            "packBytes": 9369,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          },
+          "warm": {
+            "ms": 2145.327332999994,
+            "network": 1,
+            "packBytes": 0,
+            "statuses": [
+              "opened",
+              "opened",
+              "opened",
+              "opened",
+              "opened"
+            ]
+          }
+        },
+        "sequential": {
+          "cached": {
+            "ms": 2860.0342079999973,
+            "network": 0
+          },
+          "fresh": {
+            "ms": 10548.952083000011,
+            "network": 5
+          },
+          "warm": {
+            "ms": 7842.933790999989,
+            "network": 5
+          }
+        }
+      }
+    ],
+    "summary": {
+      "batch": {
+        "fresh": {
+          "max": 2404.104124999998,
+          "mean": 2253.3039667999983,
+          "median": 2266.9860000000044,
+          "min": 2085.5741670000134,
+          "n": 5,
+          "p95": 2404.104124999998
+        },
+        "warm": {
+          "max": 2146.6084580000024,
+          "mean": 2075.2706332000002,
+          "median": 2093.495833000008,
+          "min": 1993.1681669999962,
+          "n": 5,
+          "p95": 2146.6084580000024
+        },
+        "cached": {
+          "max": 933.3272920000018,
+          "mean": 803.6623749999969,
+          "median": 761.7849170000118,
+          "min": 754.8819169999915,
+          "n": 5,
+          "p95": 933.3272920000018
+        }
+      },
+      "sequential": {
+        "fresh": {
+          "max": 11220.547917000018,
+          "mean": 10786.080125200004,
+          "median": 10729.009333000009,
+          "min": 10439.917083999986,
+          "n": 5,
+          "p95": 11220.547917000018
+        },
+        "warm": {
+          "max": 8897.334292,
+          "mean": 8208.295382999993,
+          "median": 8225.866000000009,
+          "min": 7483.142540999979,
+          "n": 5,
+          "p95": 8897.334292
+        },
+        "cached": {
+          "max": 3443.414875000002,
+          "mean": 2978.8878997999973,
+          "median": 2928.9686250000086,
+          "min": 2364.6546659999876,
+          "n": 5,
+          "p95": 3443.414875000002
+        }
+      }
+    }
+  },
+  "missingRefBatch": {
+    "ms": 4000.009584000014,
+    "network": 3,
+    "remoteOperations": [
+      {
+        "operation": "fetch",
+        "outcome": "missingRefs",
+        "refs": 6
+      },
+      {
+        "operation": "listing",
+        "outcome": "ok",
+        "refs": 6
+      },
+      {
+        "operation": "fetch",
+        "outcome": "ok",
+        "refs": 5
+      }
+    ],
+    "statuses": [
+      {
+        "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0",
+        "status": "opened"
+      },
+      {
+        "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1",
+        "status": "opened"
+      },
+      {
+        "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2",
+        "status": "opened"
+      },
+      {
+        "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3",
+        "status": "opened"
+      },
+      {
+        "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4",
+        "status": "opened"
+      },
+      {
+        "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/never-created",
+        "status": "missing",
+        "reason": "absent"
+      }
+    ]
+  },
+  "final": {
+    "lsRemote": {
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+    },
+    "rest": {
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+    }
+  }
+}
