@@ -648,14 +648,50 @@ export async function initializeRevision(
  * reads back as exactly the generated one. A failure to generate, encode,
  * stage or validate it fails the write the same way, before any push.
  */
-export async function publishWrites(input: {
+export async function publishWrites(input: PrepareWritesInput): Promise<{
+  readonly published: GitDbPinnedRevision
+  readonly staged: StagedRevision
+}> {
+  const prepared = await prepareWrites(input)
+  try {
+    const published = await prepared.candidate.publish()
+    return { published, staged: prepared.staged }
+  } finally {
+    await prepared.candidate.discard().catch(() => undefined)
+  }
+}
+
+export type PrepareWritesInput = {
   readonly installed: InstalledRevision
   readonly installedManifest: GitDbManifest
   readonly manifest: GitDbManifest
   readonly mutations: readonly PersistedMutation[]
   readonly snapshotDue: boolean
   readonly state: AlaSqlDatabase
-}): Promise<{ readonly published: GitDbPinnedRevision; readonly staged: StagedRevision }> {
+  /**
+   * Stages the candidate as a participant of a cross-database transaction
+   * (#30): see `GitDbRevisionCandidate.transaction`. Its single-ref
+   * `publish()` is then refused by the store.
+   */
+  readonly transaction?: { readonly id: string }
+}
+
+/** A candidate built, read back and checked, with the state to install once it is acknowledged. */
+export type PreparedWrites = {
+  /** Offered at most once; the caller must `discard()` it when done. */
+  readonly candidate: GitDbStagedRevision
+  readonly staged: StagedRevision
+}
+
+/**
+ * Exact-base preparation of a write, the part of `publishWrites` before the
+ * push: stages the candidate (with its due visible snapshot), checks that it
+ * holds exactly the installed journal followed by `mutations` and that the
+ * snapshot reads back as generated, and prepares the indexes of `state`.
+ * Nothing is published and nothing visible changes. On failure the
+ * candidate is discarded and the error is thrown; `state` stays the caller's.
+ */
+export async function prepareWrites(input: PrepareWritesInput): Promise<PreparedWrites> {
   const { installed, installedManifest, manifest, mutations, snapshotDue, state } = input
   const stage = installed.pinned.stage
   if (stage === undefined) {
@@ -670,6 +706,7 @@ export async function publishWrites(input: {
     manifest,
     mutations,
     ...(visibleSnapshot === undefined ? {} : { visibleSnapshot }),
+    ...(input.transaction === undefined ? {} : { transaction: input.transaction }),
   })
   try {
     await assertCandidateJournal(installed, installedManifest, candidate, manifest, mutations)
@@ -677,9 +714,8 @@ export async function publishWrites(input: {
       await assertCandidateSnapshot(candidate, visibleSnapshot)
     }
     const indexes = prepareEqualityIndex(snapshot)
-    const published = await candidate.publish()
     return {
-      published,
+      candidate,
       staged: {
         db: state,
         // Staged from the faithful write basis by reproducible writes.
@@ -695,8 +731,9 @@ export async function publishWrites(input: {
         },
       },
     }
-  } finally {
+  } catch (error: unknown) {
     await candidate.discard().catch(() => undefined)
+    throw error
   }
 }
 

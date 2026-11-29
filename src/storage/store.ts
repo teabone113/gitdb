@@ -168,6 +168,17 @@ export type GitDbRevisionCandidate = {
    * visible snapshot in the same revision as its journal and manifest.
    */
   readonly visibleSnapshot?: VisibleDatabaseSnapshot
+  /**
+   * Cross-database transactions (#30): the candidate is one participant of
+   * the group transaction `id` (32 lowercase hexadecimal characters), staged
+   * to be published only together with the other participants by one group
+   * publication. A store that supports it records the identity in the
+   * candidate revision and refuses the candidate's own single-ref
+   * `publish()`, so a participant can never be published individually; a
+   * store that does not support it refuses to stage it. Absent: an ordinary
+   * single-ref candidate.
+   */
+  readonly transaction?: { readonly id: string }
 }
 
 /**

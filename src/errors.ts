@@ -249,3 +249,120 @@ export class GitDbPublicationPendingError extends GitDbStorageError {
 export class GitDbBatchOpenRetryError extends GitDbStorageError {
   readonly name = "GitDbBatchOpenRetryError"
 }
+
+/** Why a cross-database transaction's declared participant set was refused (#30). */
+export type GitDbParticipantSetProblem =
+  /** No participant, or more than the supported maximum. */
+  | "size"
+  /** A participant alias is not a usable name. */
+  | "alias"
+  /** A participant is not a `GitDb` handle. */
+  | "handle"
+  /** The same handle is declared under two aliases. */
+  | "duplicateHandle"
+  /**
+   * The handle cannot participate: it is not a remote-authoritative,
+   * revision-aware database with exact-base publication on a store that
+   * supports cross-database staging.
+   */
+  | "unsupported"
+  /** Participants are in different remote repositories (or providers). */
+  | "mixedRepository"
+  /** Participants stage candidates into different local caches. */
+  | "mixedCache"
+  /** Two participants address the same database ref (with the same or different prefixes). */
+  | "duplicateRef"
+  /**
+   * Two participants address refs that cannot be told apart or updated
+   * together: equal except for letter case, or one nested below the other.
+   */
+  | "ambiguousRef"
+
+/**
+ * A cross-database transaction's participant set was refused before
+ * anything was claimed, executed, staged or published (#30).
+ */
+export class GitDbParticipantSetError extends Error {
+  readonly name = "GitDbParticipantSetError"
+
+  constructor(
+    message: string,
+    readonly problem: GitDbParticipantSetProblem,
+    /** The aliases of the participants concerned. */
+    readonly participants: readonly string[],
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * A revision-aware handle is held by a cross-database transaction (#30) and
+ * refused this call instead of queueing behind it, so a callback that uses a
+ * participant handle directly (rather than its participant transaction)
+ * fails at once instead of waiting for its own transaction. Ordinary reads
+ * are never refused. Nothing was executed, staged or installed; call again
+ * once that transaction has finished.
+ */
+export class GitDbParticipantBusyError extends GitDbStorageError {
+  readonly name = "GitDbParticipantBusyError"
+}
+
+/**
+ * A cross-database transaction declared participants it only read (#30).
+ * Exact-base publication guards only refs it updates: a read-only
+ * participant would not be validated by the group publication (no no-op
+ * refspec or preflight read protects it), so such a transaction is refused
+ * as unsupported instead of publishing writes based on unguarded reads.
+ * Write to each declared participant (for example a version row the
+ * invariant depends on), or leave read-only databases out of the set.
+ * Nothing was published or installed.
+ */
+export class GitDbReadDependencyUnsupportedError extends GitDbStorageError {
+  readonly name = "GitDbReadDependencyUnsupportedError"
+
+  constructor(
+    message: string,
+    /** Aliases of the participants that were not written. */
+    readonly readOnly: readonly string[],
+    /** Their database refs, in the same order. */
+    readonly refs: readonly string[],
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * A cross-database transaction was acknowledged by its group publication,
+ * but its participants' local states could not all be installed safely, so
+ * none was: every participant handle was invalidated as a group (#30). The
+ * remote may hold the published candidates. Each handle refuses queries and
+ * writes with `GitDbHandleInvalidatedError` until a validating `refresh()`
+ * installs the acknowledged candidate or a verified descendant.
+ */
+export class GitDbGroupPromotionError extends GitDbStorageError {
+  readonly name = "GitDbGroupPromotionError"
+
+  constructor(
+    message: string,
+    readonly transactionId: string,
+    /** The refs of the invalidated participants, in group order. */
+    readonly refs: readonly string[],
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * This handle was invalidated together with the other participants of a
+ * cross-database transaction whose acknowledged result could not be
+ * installed (see `GitDbGroupPromotionError`). It serves nothing until a
+ * validating `refresh()` installs the acknowledged candidate or a verified
+ * descendant of it; a refresh that cannot prove that (a `cached` refresh,
+ * another `target`, or a result still at the installed base) fails with this
+ * error (its `cause` the group's) and changes nothing. `getRevision()` keeps
+ * reporting the installed base.
+ */
+export class GitDbHandleInvalidatedError extends GitDbStorageError {
+  readonly name = "GitDbHandleInvalidatedError"
+}

@@ -11,6 +11,9 @@ Not in scope (later Phase 4 issues): multi-ref transactions, staging and
 atomic publication (#29-#32), a group transaction API, factory integration,
 deletion and archival (#39).
 
+Cross-database transaction staging (#30) is described in
+[STAGING.md](STAGING.md).
+
 ## Design
 
 - **Discovery** (`discoverNativeGitRefs`) is one `git ls-remote --refs

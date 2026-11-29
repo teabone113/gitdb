@@ -389,6 +389,83 @@ for (const entry of entries) {
 - Store `fetchEvidence()` does not include the batch fetch; use
   `remoteOperations` with `transferDiagnostics`.
 
+#### Cross-database transactions over an explicit ref set (#30, staging)
+
+```ts
+import { transactAcross } from "@3xhaust/gitdb"
+
+const result = await transactAcross({ run: runDb, lease: leaseDb }, async (tx) => {
+  const [lease] = await tx.lease.query("SELECT * FROM leases WHERE id = 'l1'")
+  if (lease?.holder !== "") return "taken"
+  await tx.lease.execute("UPDATE leases SET holder = 'worker-7' WHERE id = 'l1'")
+  await tx.run.table(Run).insert({ id: "r42", lease: "l1", status: "claimed" })
+  return "claimed"
+})
+// result.value, result.transactionId, result.participants (ref, base, revision, sequence, writes)
+```
+
+Every participant is declared up front, by alias, as a `GitDb` handle. The
+set must be remote-authoritative handles (`publication:
+"remoteAuthoritative"`) of **one remote repository on one shared cache**, one
+handle per **distinct database ref**. Refused before anything is claimed or
+run (`GitDbParticipantSetError`, with `problem`): no participants or more than
+100 (`size`), a bad alias (`alias`), a non-handle (`handle`), the same handle
+twice (`duplicateHandle`), any other store, mode or a handle without
+exact-base publication (`unsupported`), different repositories
+(`mixedRepository`; cross-repository transactions do not exist) or caches
+(`mixedCache`), two handles on one ref whatever their prefixes
+(`duplicateRef`, including `branch: "main"` and `ref: "refs/heads/main"`),
+and refs equal except for case or nested below one another (`ambiguousRef`).
+
+**Status: the atomic group publication (#31) is not available yet.** Until
+it is, `transactAcross` validates the set and then fails closed with
+`GitDbRevisionWriteUnavailableError` before running the callback; it never
+publishes participants one after another. The staging semantics below are
+implemented and tested behind an injected group publisher.
+
+- **Claims, not queues.** All handles are claimed at once; work queued on
+  them before the claim finishes first. While claimed, writes, transactions,
+  `refresh()` and other group transactions on those handles are **refused**
+  with `GitDbParticipantBusyError` rather than queued, so a callback that
+  uses a participant handle directly fails at once instead of deadlocking,
+  and overlapping groups never wait on each other. Ordinary reads of the
+  handles continue and see their installed state. Each participant is then
+  checked for an unresolved publication attempt
+  (`GitDbPublicationPendingError`) or unpublished local-first work on its
+  authority (`NativeGitModeConflictError`).
+- **Reads inside the callback** run on each participant's installed
+  revision plus its own staged writes (`tx.<alias>.execute/query/table`).
+  Refs are independent observations: there is **no consistent snapshot
+  across refs**.
+- **Read-only participants are refused.** A transaction that writes must
+  write every declared participant, otherwise
+  `GitDbReadDependencyUnsupportedError` (nothing published): exact-base
+  leases guard only refs that are updated, and a no-op refspec or preflight
+  read does not protect a read. To guard a read dependency, make a real
+  write to it (for example a version row the invariant depends on); its
+  lease then fails the whole group if that ref moved. A transaction that
+  writes nothing publishes nothing (`transactionId: null`).
+- **Candidates** are staged exactly as single-ref writes are (exact base,
+  journal and manifest checked, the due visible snapshot in the same
+  candidate and read back, unrelated files preserved), each carrying a
+  `GitDB-Transaction: <id>` trailer; the store refuses to publish such a
+  candidate on its own.
+- **Visibility.** Handles keep their committed rows, revision and indexes
+  until the group publication acknowledged every candidate; then all are
+  promoted in one synchronous step. If that cannot be done safely, none is
+  installed and every participant is invalidated as a group
+  (`GitDbGroupPromotionError`; the handles throw
+  `GitDbHandleInvalidatedError` until a validating `refresh()` reaches the
+  acknowledged candidate or a descendant; a `cached` refresh, a different
+  `target`, or a result still at the base is refused and changes nothing;
+  `getRevision()` keeps the installed base). A callback
+  error, failed write, preparation failure or refused publication changes
+  no handle and no ref, discards every candidate and releases the claim.
+  The callback is never retried.
+
+Details, test matrix and preparation benchmark:
+[docs/multi-ref/STAGING.md](multi-ref/STAGING.md).
+
 Each publication (batch, manifest, segment or visible snapshot) is one commit
 built on the exact ref commit this store last read or published, keeping every
 other file in that tree. When a batch carries an expected manifest sequence it

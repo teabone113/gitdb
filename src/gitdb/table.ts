@@ -1,4 +1,4 @@
-import type { GitDbEngine } from "../sql/engine.js"
+import type { GitDbTransaction } from "../sql/transaction.js"
 import type { SqlResult } from "../types.js"
 import {
   deleteSql,
@@ -18,11 +18,21 @@ export type GitDbUpsertResult = {
   readonly upserted: number
 }
 
+/**
+ * What a table handle runs its SQL through: a database engine, or one
+ * participant of a cross-database transaction (#30), whose `transaction`
+ * runs the work inside that participant's transaction.
+ */
+export type GitDbTableExecutor = {
+  execute(sql: string): Promise<SqlResult>
+  transaction<T>(work: (transaction: GitDbTransaction) => Promise<T>): Promise<T>
+}
+
 export class GitDbTable<Row extends object> {
-  readonly #engine: GitDbEngine
+  readonly #engine: GitDbTableExecutor
   readonly #definition: GitDbTableDefinition<Row>
 
-  constructor(engine: GitDbEngine, definition: GitDbTableDefinition<Row>) {
+  constructor(engine: GitDbTableExecutor, definition: GitDbTableDefinition<Row>) {
     this.#engine = engine
     this.#definition = definition
   }
