@@ -33,13 +33,43 @@ the repository on disk): no network operation.
 | 4 | A bare repository with **reftable** ref storage | `repository`, `refStorage` | One reftable transaction is one table appended atomically. The files backend renames ref locks one after another, so an interrupted commit or a concurrent reader sees part of the group (the existing note on `updateRefsAtomically` says the same for local ref transactions) |
 | 5 | No `receive.hideRefs` / `transfer.hideRefs` | `hiddenRefs` | **Reproduced locally** (test "stock receive-pack applies part of an atomic push with a hidden ref"): stock Git 2.54 refuses the hidden ref and applies the other update of the same `--atomic` push, exactly GitHub's probe 11 |
 | 6 | No `receive.procReceiveRefs`; atomic pushes advertised | `procReceive`, `atomicDisabled` | A proc-receive hook updates refs outside the atomic transaction |
-| 7 | Neither cache nor repository shallow; no participant is a symbolic ref there | `shallow`, `symbolicRef` | receive-pack refuses shallow and aliased updates one by one before its atomic transaction |
+| 7 | Neither cache nor repository shallow; no participant is a symbolic ref there, **reachable or dangling** | `shallow`, `symbolicRef` | receive-pack refuses shallow and aliased updates one by one before its atomic transaction. A *dangling* symbolic ref (referent absent) is omitted by `for-each-ref`, and stock Git 2.54 then "creates" it by writing the undeclared referent while reporting the alias created (reproduced, #31 review). Every participant the batch `for-each-ref` does not list (normally only the absent refs of create-only leases) is therefore read raw with `git symbolic-ref --quiet --no-recurse`: exit 0 is refused as `symbolicRef`, any lookup failure other than "not a symbolic ref" as `repository`. Listed (existing) refs cost no extra process |
+| 8 | No nondefault `GIT_NAMESPACE` in this process's environment | `namespace` | Git's local transport passes `GIT_NAMESPACE` to receive-pack, which then writes `refs/namespaces/<ns>/refs/...` while reporting the plain names created (reproduced with stock Git 2.54, #31 review); the certified ref set and the attempt's repository key do not name a namespace. The push itself is run with `GIT_NAMESPACE` removed, so a namespace that appears after the check under the guards is not passed on: receive-pack writes exactly the verified names |
+
+**The environment receive-pack sees.** Git's local transport clears its
+repository-local variables (`local_repo_env`: `GIT_CONFIG`,
+`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_DIR`, `GIT_COMMON_DIR`,
+`GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, …) before it
+runs receive-pack. Requirements 4–7 inspect the repository with exactly
+those variables removed, so the inspection reads the configuration
+receive-pack reads (the repository's own file plus global/system files,
+`GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM`/`GIT_CONFIG_NOSYSTEM`/`HOME`, which
+receive-pack inherits too). Reproduced with stock Git 2.54 (#31 review):
+with an ambient `GIT_CONFIG=/dev/null`, `git config --get-regexp` on the
+repository exits 1 (no configuration) while receive-pack still honors its
+`receive.hideRefs` and splits the push; a `GIT_CONFIG_COUNT`/`git -c`
+`receive.hideRefs` reaches `git config` but not receive-pack. The cache
+side (requirements 1–2) uses the #29 resolver, which now reads
+`url.<base>.insteadOf` rules with `GIT_CONFIG` removed: `GIT_CONFIG`
+redirects only `git config` itself, so an explicit-URL remote is keyed and
+pushed through the rewrite Git really applies (before, the override hid
+the rule from the resolver while `git push` still followed it). Named
+remotes were already resolved by `git remote get-url`, which ignores
+`GIT_CONFIG`. An ambient `GIT_CONFIG` is otherwise harmless and a group
+publishes normally under it (tested).
 
 Server hooks (`pre-receive`, `update`, `reference-transaction`) are allowed
 and tested: each refusal fails the whole atomic push. A hook that itself
 writes refs, a repository reconfigured between the check under the guards
-and receive-pack reading its configuration, or a `GIT_EXEC_PATH` pointing
-at a non-stock receive-pack, is outside the guarantee. A re-pointed remote
+and receive-pack reading its configuration (including a symbolic ref
+created there in that window), or a `GIT_EXEC_PATH` pointing at a
+non-stock receive-pack, is outside the guarantee. So are other ambient
+variables that change what the *cache side* runs (`GIT_DIR`,
+`GIT_COMMON_DIR`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG_PARAMETERS` and the
+like): they apply equally to the stores' own Git commands and to the group
+push, and were not reviewed as group-specific mismatches beyond
+`GIT_CONFIG`. A `GIT_NAMESPACE` introduced after a refused push could
+skew the #29 conflict *observation* (an ordinary fetch), never the push. A re-pointed remote
 is detected between admission and the push; one re-pointed between opening
 the handles and the transaction is not (as for single-ref writes), but the
 leases are exact SHAs.
@@ -165,6 +195,7 @@ no observation, ls-remote or fetch (asserted for 2/5/10 refs).
 | Unknown outcomes | lost acknowledgement after a landed push (mixed report), no report with nothing landed, receive-pack dying in `reference-transaction`: all `GitDbGroupPublicationUncertainError`, nothing installed; a stale writer cannot overwrite; report classification unit cases (GitHub probes 11/12 shapes, `[remote failure]`, missing lines, `=`) |
 | Same-cache guards | a pending single-ref attempt recorded after the claim; local-first commits after the claim; a concurrent single-ref publication on the same cache serializes and loses its lease |
 | Uncertified transports (before the callback, 0 network operations, never claimed) | files backend, `receive.hideRefs`, `transfer.hideRefs`, `receive.procReceiveRefs`, `receive.advertiseAtomic=false`, symbolic participant ref, shallow repository, `pushurl` split; GitHub HTTPS/SSH/scp-like and another hosted URL (admission only, zero Git network operations) |
+| Ambient environment and raw symbolic refs (#31 review; every public case writes in its callback, so an admitted group would push) | `GIT_CONFIG=/dev/null` with the repository's `receive.hideRefs` (visible ref at its exact base + create-only hidden ref): `hiddenRefs` at admission, callback never run, 0 network operations, every remote ref unchanged; the same override hiding an explicit-endpoint `insteadOf` that routes a certified decoy to a hiding repository: `hiddenRefs`, both repositories unchanged; `GIT_CONFIG` + `hideRefs` introduced during the callback: `hiddenRefs` under the guards, 0 pushes; a valid group under `GIT_CONFIG` publishes in 1 push. Symbolic participant to an unselected existing ref and a **dangling** one (both participants absent): `symbolicRef` at admission, referent still absent/unchanged, alias still symbolic; a dangling alias created during staging: `symbolicRef`, 0 pushes. Process smoke: 0 `symbolic-ref` processes for existing participants, exactly 2 per absent participant per transaction (admission + guards) with absent refs still created. `GIT_NAMESPACE=fixture` at admission (two create-only refs): `namespace`, no `refs/namespaces/` ref, nothing changed; introduced during the callback: `namespace`, 0 pushes; introduced after the check under the guards (recorder seam): the push writes the exact verified names, no namespaced ref. On `e4310b2` 9 of these 11 fail (split pushes reported uncertain, an undeclared referent or namespaced refs "created" and reported success); the reachable-symref and valid-`GIT_CONFIG` cases already passed. The #29 suite adds: an explicit URL rewritten by `insteadOf` keeps its repository identity (and conflict repository) under `GIT_CONFIG=/dev/null` (fails on `e4310b2`) |
 | Endpoint routing | a named remote rewritten by `insteadOf` publishes to the resolved endpoint; re-pointing `origin` to a mirror with identical refs after admission refuses before the push (both repositories unchanged); an endpoint rewritten again is refused; re-pointing after a refusal makes every observation `unavailable` with no fetch |
 | Candidate integrity | a publisher offering swapped candidates is refused before any network operation |
 
@@ -242,7 +273,18 @@ Readings and limits:
 - The transport certification costs about 160 ms of local Git processes
   per check (two `resolveRemoteRepository` resolutions, `rev-parse`,
   `config` and `for-each-ref` on the repository) and runs twice per
-  transaction (admission and under the guards). It was not cached on
+  transaction (admission and under the guards). **Changed by the #31
+  review fixes:** the inspection now runs with receive-pack's environment
+  (no extra process), and every participant absent from the `for-each-ref`
+  listing adds one local `git symbolic-ref` process per check. The
+  benchmark's refs all exist, so its group path runs the same Git
+  processes as measured above; the timings above remain the `083eef0`
+  measurement and were not rerun. Create-only groups (not benchmarked) pay
+  two extra local processes per absent participant per transaction
+  (asserted by the process smoke test). The guard-check evidence above
+  predates the fixes as well: its certified local control (two absent
+  refs) would now also log two `symbolic-ref` processes; the GitHub
+  spellings are refused before any of them. It was not cached on
   purpose: it must reflect the configuration at the push. Group publication
   grows by about 109 ms per additional ref (guards, readiness and the
   larger pack), mostly per-participant Git processes (≈30 per ref, total).
@@ -264,6 +306,18 @@ browser import-graph check (`package-metadata.test.ts`) matching the text
 `src/gitdb/cross-database.ts` (no import). After rewording that comment,
 `package-metadata`, `cross-database-staging` (21) and
 `cross-database-publication` (33) pass: 64 tests.
+
+### #31 review fixes
+
+On the review-fix commits (on top of `e4310b2`; fix commit `18b9cba`):
+`corepack pnpm check` and `corepack pnpm build` pass; focused
+`cross-database-publication`, `cross-database-staging`, `package-metadata`
+and `multi-ref-conflict-refresh` (#29): 4 files, 89 tests, all passed;
+`corepack pnpm test -- --maxWorkers=4`: 65 files, 952 tests, all passed
+(Apple Git 2.54.0). The 12 new regressions were run against the `e4310b2`
+sources (`git checkout e4310b2 -- src/`): 10 fail there, the 2 expected
+(reachable symbolic ref, valid group under `GIT_CONFIG`) pass. No
+benchmark was rerun.
 
 ## Follow-ups
 

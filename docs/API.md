@@ -423,7 +423,10 @@ exact lease per ref ([multi-ref/PUBLICATION.md](multi-ref/PUBLICATION.md)),
 but only through a transport whose all-or-nothing behavior GitDB can
 establish: Git's local transport (path or `file://`) to stock `git
 receive-pack` on a bare repository with **reftable** ref storage, without
-`receive.hideRefs`/`transfer.hideRefs`/`receive.procReceiveRefs`. Any other
+`receive.hideRefs`/`transfer.hideRefs`/`receive.procReceiveRefs` (inspected
+as receive-pack itself reads them, whatever an ambient `GIT_CONFIG` says),
+without a symbolic participant ref (reachable or dangling), and without a
+nondefault `GIT_NAMESPACE` (`requirement: "namespace"`). Any other
 remote, **including GitHub**, fails closed with
 `GitDbGroupTransportUnsupportedError` (a `GitDbRevisionWriteUnavailableError`,
 with `requirement`) before anything is claimed or the callback runs; it never

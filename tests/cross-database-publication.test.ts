@@ -922,9 +922,15 @@ describe("atomic cross-database publication (#31)", { timeout: 600_000 }, () => 
       }
     }
 
+    /** A real write to every participant: `visible` gets a row, every other (absent) one a table. */
     async function writeBoth(tx: Readonly<Record<string, GitDbParticipantTransaction>>) {
-      await tx["visible"]?.table(Item).insert({ id: "v", owner: "group", qty: 1 })
-      await tx["absent"]?.execute("CREATE TABLE notes (id STRING PRIMARY KEY, body STRING)")
+      for (const [alias, participant] of Object.entries(tx)) {
+        if (alias === "visible") {
+          await participant.table(Item).insert({ id: "v", owner: "group", qty: 1 })
+        } else {
+          await participant.execute("CREATE TABLE notes (id STRING PRIMARY KEY, body STRING)")
+        }
+      }
     }
 
     /**
@@ -941,8 +947,11 @@ describe("atomic cross-database publication (#31)", { timeout: 600_000 }, () => 
       const symbolic = await symbolicRefs(f.remote)
       const start = (await f.control.calls()).length
       let called = false
-      const error = await transactAcross(group, async () => {
+      // A real write: were the group admitted, its push would show what the
+      // transport does with it (stock Git splits it in every case below).
+      const error = await transactAcross(group, async (tx) => {
         called = true
+        await writeBoth(tx)
       }).catch((caught: unknown) => caught)
       expect(error).toBeInstanceOf(GitDbGroupTransportUnsupportedError)
       expect((error as GitDbGroupTransportUnsupportedError).requirement).toBe(requirement)
@@ -1115,7 +1124,12 @@ describe("atomic cross-database publication (#31)", { timeout: 600_000 }, () => 
 
     it("a nondefault GIT_NAMESPACE is refused at admission: no namespaced or original ref changes", async () => {
       const f = await certified(1)
-      const group = await visibleAndAbsent(f, "refs/gitdb-data/new/b")
+      // Two create-only participants: stock Git would report both created
+      // while writing only refs/namespaces/fixture/refs/gitdb-data/new/*.
+      const group = {
+        a: await GitDb.open({ store: f.store("refs/gitdb-data/new/a") }),
+        b: await GitDb.open({ store: f.store("refs/gitdb-data/new/b") }),
+      }
       ambient("GIT_NAMESPACE", "fixture")
       await refusedAtAdmission(f, group, "namespace")
       expect(
