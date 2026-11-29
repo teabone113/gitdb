@@ -2196,7 +2196,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     } catch (error: unknown) {
       throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
     }
+    const logFiles = this.#logFiles(tree)
     if (classified.kind === "sql") {
+      // M5: a SQL manifest beside structured artifacts is corrupt, never a
+      // SQL database (nor an empty structured one).
+      const structured = logFiles.filter((path) => STRUCTURED_ARTIFACT.test(path))
+      if (structured.length > 0) {
+        throw this.#layout(
+          tree.commit,
+          "journalMalformed",
+          `its manifest version ${classified.version} is a SQL-journal manifest beside structured journal artifacts (${describePaths(structured)}); mixed history is unsupported`,
+        )
+      }
       throw new GitDbJournalFormatError(
         `native Git revision ${tree.commit} of ${this.#branch} (prefix ${this.#prefix}) holds a SQL-journal database (manifest version ${classified.version}); this store was opened with journal "structured" and never reads or extends it; nothing was installed or written`,
         "sqlJournal",
@@ -2222,7 +2233,66 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         "its manifest names a checkpoint it does not hold",
       )
     }
+    this.#assertStructuredLogFiles(tree.commit, manifest, logFiles)
     return { bytes, manifest }
+  }
+
+  /** Paths under the prefix's `log/` directory of a tree, relative to the prefix. */
+  #logFiles(tree: PinnedTree): readonly string[] {
+    const root = `${this.#prefix}/`
+    const files: string[] = []
+    for (const path of tree.blobs.keys()) {
+      if (path.startsWith(`${root}log/`)) files.push(path.slice(root.length))
+    }
+    return files
+  }
+
+  /**
+   * M1–M5: every document under `log/` belongs to the manifest's journal. A
+   * SQL-journal segment is mixed history; a structured envelope the manifest
+   * neither lists nor retains at or before its checkpoint, checkpoint
+   * documents without a checkpoint (an empty database has neither, M3) and
+   * any other file are refused, so the database is never opened as one that
+   * omits them.
+   */
+  #assertStructuredLogFiles(
+    commit: string,
+    manifest: StructuredManifest,
+    logFiles: readonly string[],
+  ): void {
+    const listed = new Set(manifest.logSegments)
+    const checkpoint = manifest.journal.checkpoint
+    const retainedThrough = checkpoint === null ? null : segmentName(checkpoint.sequence)
+    const sql: string[] = []
+    const orphans: string[] = []
+    for (const path of logFiles) {
+      const envelope = /^log\/([0-9]{20})\.structured\.json$/.exec(path)?.[1]
+      if (envelope !== undefined) {
+        // Zero-padded 20-digit names compare in sequence order.
+        const retained = retainedThrough !== null && envelope <= retainedThrough
+        if (!listed.has(envelope) && !retained) orphans.push(path)
+      } else if (path === CHECKPOINT_HEAD_PATH || CHECKPOINT_PAGE.test(path)) {
+        if (checkpoint === null) orphans.push(path)
+      } else if (/^log\/[0-9]{20}\.json$/.test(path)) {
+        sql.push(path)
+      } else {
+        orphans.push(path)
+      }
+    }
+    if (sql.length > 0) {
+      throw this.#layout(
+        commit,
+        "journalMalformed",
+        `its version 3 manifest sits beside SQL-journal segments (${describePaths(sql)}); mixed history is unsupported`,
+      )
+    }
+    if (orphans.length > 0) {
+      throw this.#layout(
+        commit,
+        "journalMalformed",
+        `it holds journal files its version 3 manifest (sequence ${manifest.sequence}) does not account for (${describePaths(orphans)})`,
+      )
+    }
   }
 
   /** Structured mode: the structured documents of a pinned view (see `GitDbRevisionView.structured`). */
@@ -3543,6 +3613,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           `the remote has no branch ${this.#branch} to bootstrap from; open it with bootstrap: "initialize" to start a new local database`,
         )
       }
+      if (this.#structuredJournal) {
+        // The shared structured layout check runs on the fetched tree before
+        // anything is installed, so a corrupt or mixed layout leaves no local
+        // state behind.
+        await this.#structuredManifestAt({ ...(await this.#listTree(fetched)), fetched: true })
+      }
       return await this.#installBootstrap(fetched)
     } finally {
       await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", staging], {
@@ -4091,6 +4167,17 @@ type PinnedHistoryView = GitDbRevisionHistoryView & {
 /** Journal documents a structured publication may write (SPEC.md §2). */
 const STRUCTURED_FILE =
   /^log\/(?:[0-9]{20}\.structured\.json|checkpoint\.structured\.json|checkpoint\/[0-9a-f]{64}\.json)$/
+
+/** Structured artifacts a SQL-journal manifest never sits beside (SPEC.md §10 M5). */
+const STRUCTURED_ARTIFACT = /^log\/(?:[0-9]{20}\.structured\.json$|checkpoint)/
+
+const CHECKPOINT_PAGE = /^log\/checkpoint\/[0-9a-f]{64}\.json$/
+
+function describePaths(paths: readonly string[]): string {
+  const sorted = [...paths].sort()
+  const shown = sorted.slice(0, 3).join(", ")
+  return sorted.length > 3 ? `${shown} and ${sorted.length - 3} more` : shown
+}
 
 function classifyStructuredFiles(
   publication: GitDbStructuredPublication,
