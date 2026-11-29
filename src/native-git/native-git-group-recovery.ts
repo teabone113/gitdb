@@ -233,6 +233,15 @@ export async function resolveGroupPublication(
       return await journal.settle(current, { evidence: "notSent", observed: null })
     })
   }
+  if (group.participants.some((participant) => participant.operation !== undefined)) {
+    // A verified absence is sticky for lifecycle recovery. Keep observing
+    // and recording that evidence under the same guards as an exact retry.
+    return await underGuards(context, group, async (current) =>
+      input.retry === true
+        ? await retry(context, current)
+        : await decideObserved(context, current, false),
+    )
+  }
   const found = await observe(context, group)
   if (found.kind === "unknown" && found.reason === "remoteAtExpected" && input.retry === true) {
     return await underGuards(context, group, async (current) => await retry(context, current))

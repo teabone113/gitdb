@@ -55,11 +55,17 @@ export class GitDb {
    * had verified and the remote no longer has fail with
    * `GitDbDatabaseNotFoundError` (`absent`, `uninitialized`, `deleted`),
    * having written nothing. Revision-aware stores only; `initialize` is not
-   * accepted (create explicitly with `GitDb.create`). `GitDb.open` keeps its
+   * accepted (create explicitly with `GitDb.create`). Schema sync is also
+   * refused here. `GitDb.open` keeps its
    * legacy behavior: an absent ref opens empty (and `initialize: "ifMissing"`
    * creates it).
    */
-  static async openExisting(options: Omit<GitDbOpenOptions, "initialize">): Promise<GitDb> {
+  static async openExisting(
+    options: Omit<GitDbOpenOptions, "initialize" | "syncSchema">,
+  ): Promise<GitDb> {
+    if ((options as GitDbOpenOptions).syncSchema === true) {
+      throw new ConfigError("GitDb.openExisting is read-only and does not accept syncSchema")
+    }
     return await GitDb.#openLifecycle(options, "require")
   }
 

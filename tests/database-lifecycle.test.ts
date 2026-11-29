@@ -1133,6 +1133,18 @@ describe("database lifecycle (#39)", { timeout: 600_000 }, () => {
   })
 
   describe("lifecycle-aware open, explicit creation and cache cleanup", () => {
+    it("refuses schema synchronization before opening an existing database", async () => {
+      const f = await certified(1)
+      const ref = f.refs[0] as string
+      const before = await refAt(f.remote, ref)
+      const start = (await f.control.calls()).length
+      const options = { store: storeOf(f, ref), syncSchema: true, tables: [Item] }
+
+      await expect(GitDb.openExisting(options)).rejects.toThrow(ConfigError)
+      expect(await networkSince(f, start)).toEqual([])
+      expect(await refAt(f.remote, ref)).toBe(before)
+    })
+
     it("distinguishes not found from explicit creation; the legacy open stays compatible", async () => {
       const f = await certified(1)
       const ref = "refs/gitdb-data/runs/new"

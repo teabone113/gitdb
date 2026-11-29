@@ -70,7 +70,8 @@ recording, recovery) as grouped lifecycle operations.
 - **Lifecycle-aware open vs legacy open.** `GitDb.openExisting` fails with
   `GitDbDatabaseNotFoundError` for an absent ref, a ref without a database
   (`uninitialized`), and a ref this cache had verified that the remote no
-  longer has (`deleted`); it never writes. `GitDb.create` creates explicitly
+  longer has (`deleted`). It refuses `syncSchema` before contacting the
+  remote. `GitDb.create` creates explicitly
   (`GitDbDatabaseExistsError` when a database exists). `GitDb.open` is
   unchanged: an absent ref opens as an empty handle, `initialize:
   "ifMissing"` creates it, and a write through an empty handle creates the
@@ -179,7 +180,9 @@ before, without the hook.
   (`refs/gitdb/groups/absences/<id>`: the attempt record id and, per ref,
   the exact lease it was deleted at and the observation time; only ever
   added to while the group is unresolved, removed on settlement). It is
-  exposed as `group.observedAbsent`. From then on the ref seen **present
+  exposed as `group.observedAbsent`. Observation and retry share the same
+  publication guards so a retry sees any absence already recorded. From
+  then on the ref seen **present
   again** (at exactly its lease, past it, or rewritten) cannot be the
   original incarnation still at its lease: the deletion may have landed
   before someone recreated it. That is a recorded `historyViolation`

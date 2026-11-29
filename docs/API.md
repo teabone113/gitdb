@@ -590,7 +590,8 @@ const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError whe
 - **Lifecycle-aware open.** `GitDb.openExisting` never creates: an absent
   ref, a ref without a database, and a ref the cache had verified but the
   remote no longer has fail with `GitDbDatabaseNotFoundError` (`absent`,
-  `uninitialized`, `deleted`). `GitDb.create` is the explicit (and the only
+  `uninitialized`, `deleted`). It refuses `syncSchema` before contacting
+  the remote. `GitDb.create` is the explicit (and the only
   lifecycle-aware) way to create or intentionally recreate a database; it
   fails with `GitDbDatabaseExistsError` when one exists. `GitDb.open` keeps
   its legacy behavior: an absent ref opens an empty handle, `initialize:
@@ -617,7 +618,9 @@ const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError whe
   resolution verified absent is recorded (`group.observedAbsent`, durable
   across restarts); if it is later seen present again, even at exactly its
   lease, the group is a `historyViolation` (`kind: "recreated"`) and is
-  never retried or settled by exclusion. A recreation entirely between two
+  never retried or settled by exclusion. Observation and retry share the
+  same publication guards so a retry sees any absence already recorded.
+  A recreation entirely between two
   observations (or before the first) remains undetectable.
 - **Cleanup.** Only a confirmed outcome releases the deleted source's
   confirmed revision in the cache (and confirms a move's destination);
