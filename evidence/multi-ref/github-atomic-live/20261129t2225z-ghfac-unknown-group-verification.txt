@@ -1,0 +1,50 @@
+# Read-only durable verification of unknown group 9476788548a802acdd6966cb3413cfde (run 20261129t2225z-ghfac, w=4)
+# 2026-11-29T22:40:10Z, revision b334a51, Apple Git 2.54.0, HTTPS, credential via 'gh auth git-credential' helper (not in args/output)
+# commands:
+#   git ls-remote https://github.com/teabone113/gitdb_store.git 'refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/*'
+#   git fetch --no-tags <same url> '+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/*:refs/v/w4/*'   (into a fresh temporary bare repo)
+#   git log --format='%H %(trailers:key=GitDB-Transaction,valueonly,separator=) %s' refs/v/w4/<ref>
+#   gh api repos/teabone113/gitdb_store/git/matching-refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4
+
+## ls-remote
+9fb15b58d310953ba3f2a709126bf0fbca4eb517	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w00
+7efd05895bec711cbb92675b1171cfcadded266e	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w01
+dd0a0e819475eff2341aba04102753ae1ebdc3c3	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w02
+4d012901dc6d72c5ac92bf62d6dfc4412c378ea6	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w03
+287374d87bfffb079dc69c3d03da54952bcbb062	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t0
+6db97e82b88f316ea4899ae415718c5999f8698c	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t1
+8938c6e27fcdb79d7a524fb7b8770e15b0874409	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t2
+65cb43b26b3b8269081c1aa4415633b5b51cbd56	refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t3
+
+## REST matching-refs (ref sha)
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w00 9fb15b58d310953ba3f2a709126bf0fbca4eb517
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w01 7efd05895bec711cbb92675b1171cfcadded266e
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w02 dd0a0e819475eff2341aba04102753ae1ebdc3c3
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w03 4d012901dc6d72c5ac92bf62d6dfc4412c378ea6
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t0 287374d87bfffb079dc69c3d03da54952bcbb062
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t1 6db97e82b88f316ea4899ae415718c5999f8698c
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t2 8938c6e27fcdb79d7a524fb7b8770e15b0874409
+refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t3 65cb43b26b3b8269081c1aa4415633b5b51cbd56
+
+## ls-remote == REST: yes
+
+## history of tasks/t1 (sha txn subject)
+6db97e82b88f316ea4899ae415718c5999f8698c d831f242ead9c8bf8a29be528abdd3ef gitdb remote plaintext batch 13
+a3795cde4926e2c6710ef6646c7f002bfc03b7e5 a09e20f0e5434bd08b4b569e25e40eda gitdb remote plaintext batch 11
+f1a077e2133af9d12102a72c2721bbc1ee094544 ef8799a2e991ac323cc6fcfa9ff4362f gitdb remote plaintext batch 9
+7dc19178ee8b3bf10135c955eed67c25f487079d 359f1d1d82bd3199d7550be4bb1db8d5 gitdb remote plaintext batch 7
+7319a65aa87eaf9a993356ea9497ab4ac61a76a3 3424d9e79b5027d46b4111febaab90b8 gitdb remote plaintext batch 5
+5ec4d73e023dd94c8b435243674cadc5b2b0eb4f  gitdb remote plaintext batch 3
+336d2c1bbc5808f2d5458797607c3998763724c6  gitdb remote plaintext batch 2
+fb0104065b020a2ddfce622255b8a4eba7ac9743  gitdb remote plaintext initialize
+
+## history of runs/w03 (sha txn subject)
+4d012901dc6d72c5ac92bf62d6dfc4412c378ea6 d831f242ead9c8bf8a29be528abdd3ef gitdb remote plaintext batch 12
+ed90962414f415d34a47d01c1df3d914e30b675b a09e20f0e5434bd08b4b569e25e40eda gitdb remote plaintext batch 10
+259ff8a2401766dba263b62d8c970b9b75e9de30 ef8799a2e991ac323cc6fcfa9ff4362f gitdb remote plaintext batch 8
+272c8a01e98b0f05d5e3b3867e92f1a4cac1aca3 359f1d1d82bd3199d7550be4bb1db8d5 gitdb remote plaintext batch 6
+31e42a45611978731508cd645ac964b2398f683e 3424d9e79b5027d46b4111febaab90b8 gitdb remote plaintext batch 4
+c3fc7a75fcbb313ab6f1b5486200150008313af1  gitdb remote plaintext batch 2
+4885df7408706221b8fe5262906b49d950afce6f  gitdb remote plaintext initialize
+
+## commits carrying 9476788548a802acdd6966cb3413cfde across all 8 w4 refs: 0

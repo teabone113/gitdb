@@ -76,6 +76,11 @@ import {
   validateRemote,
 } from "./native-git-config.js"
 import {
+  gitHubRefProblem,
+  reachesGitHubEndpoint,
+  validateGitHubAtomicRefPrefix,
+} from "./native-git-github-atomic.js"
+import {
   acquireGroupFence,
   groupBlockRef,
   groupPendingError,
@@ -316,6 +321,20 @@ export type NativeGitPlaintextStoreConfig = {
    * runs no network operation unless `flush()` or `sync()` is called.
    */
   readonly synchronization?: NativeGitSynchronizationPolicy
+  /**
+   * Explicit opt-in to atomic cross-database groups (#31/#32/#39) on GitHub,
+   * off by default (GitHub groups are then refused with requirement
+   * `provider`). A caller-owned ref namespace `refs/gitdb-<slug>/`, optionally
+   * scoped deeper (`refs/gitdb-<slug>/<scope>/`), lowercase and ending in `/`
+   * (see `validateGitHubAtomicRefPrefix`). The store's `ref` must be under it.
+   * A group is sent to GitHub only when the remote is the exact direct
+   * `https://github.com/<owner>/<repo>` URL and every store of the group
+   * (and every move destination) has exactly the same prefix; every ref the
+   * group writes, deletes or creates must be under it, at most 255 bytes long
+   * and not nested with another. Nothing else of the store changes, and
+   * local transports ignore it. See docs/multi-ref/GITHUB-GROUPS.md.
+   */
+  readonly githubAtomicRefPrefix?: string
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -471,6 +490,8 @@ export type NativeGitGroupAccess = {
     readonly prefix: string
     /** The credential-free key of the configured remote spelling (the cache bookkeeping key). */
     readonly remoteKey: string
+    /** The store's GitHub group namespace (`githubAtomicRefPrefix`); `null` when it did not opt in. */
+    readonly githubAtomicRefPrefix: string | null
   }
   /** The staged group candidate `staged` of `store`; throws for anything else. */
   candidate(store: NativeGitPlaintextStore, staged: GitDbStagedRevision): NativeGitGroupCandidate
@@ -555,6 +576,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #prefix: string
   readonly #remote: string
   readonly #remoteKey: string
+  /** The GitHub group namespace this store opted in to (`null`: GitHub groups are refused). */
+  readonly #githubAtomicRefPrefix: string | null
   readonly #fetches: NativeGitFetchEvidence[] | null
   readonly #syncRefs: NativeGitSyncRefs
   readonly #revisionRefs: NativeGitRevisionRefs
@@ -620,6 +643,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       target: (store) => ({
         cacheDir: store.#cacheDir,
         gitBinary: store.#gitBinary,
+        githubAtomicRefPrefix: store.#githubAtomicRefPrefix,
         prefix: store.#prefix,
         ref: store.#databaseRef.ref,
         remote: store.#remote,
@@ -653,6 +677,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     this.#siblingConfig = Object.freeze({
       cacheDir: config.cacheDir,
       ...(config.gitBinary === undefined ? {} : { gitBinary: config.gitBinary }),
+      ...(config.githubAtomicRefPrefix === undefined
+        ? {}
+        : { githubAtomicRefPrefix: config.githubAtomicRefPrefix }),
       ...(config.identity === undefined ? {} : { identity: config.identity }),
       ...(config.prefix === undefined ? {} : { prefix: config.prefix }),
       ...(config.visibleSnapshotPageSizeBytes === undefined
@@ -667,6 +694,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     this.#prefix = validatePrefix(config.prefix ?? DEFAULT_PREFIX)
     this.#remote = validateRemote(config.remote)
     this.#remoteKey = remoteIdentityKey(this.#remote)
+    this.#githubAtomicRefPrefix =
+      config.githubAtomicRefPrefix === undefined
+        ? null
+        : validateGitHubAtomicRefPrefix(config.githubAtomicRefPrefix)
+    if (this.#githubAtomicRefPrefix !== null) {
+      const problem = gitHubRefProblem(this.#githubAtomicRefPrefix, this.#databaseRef.ref)
+      if (problem !== null) {
+        throw new ConfigError(
+          `native Git ref ${JSON.stringify(this.#databaseRef.ref)} cannot be used with githubAtomicRefPrefix ${JSON.stringify(this.#githubAtomicRefPrefix)}: ${problem}`,
+        )
+      }
+    }
     this.#syncRefs = nativeGitSyncRefs(this.#remoteKey, this.#databaseRef)
     this.#syncState = new NativeGitSyncState({
       cacheDir: this.#cacheDir,
@@ -1665,10 +1704,19 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         // blocks this ref too, but its base is never served here.
         expectedRevision: async () => {
           if (own === undefined || own.prefix !== this.#prefix) return undefined
-          const same = await reachesRepositoryAt(
-            { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
-            group.endpoint,
-          )
+          const target = {
+            cacheDir: this.#cacheDir,
+            gitBinary: this.#gitBinary,
+            remote: this.#remote,
+          }
+          const endpoint = group.endpoint
+          // A GitHub group: this store's remote must be the exact recorded
+          // canonical endpoint, unrewritten, in the same opted-in namespace.
+          const same =
+            "kind" in endpoint
+              ? endpoint.refPrefix === this.#githubAtomicRefPrefix &&
+                (await reachesGitHubEndpoint(target, endpoint.url))
+              : await reachesRepositoryAt(target, endpoint)
           return same ? own.expectedRevision : undefined
         },
         refusal: (detail) => groupPendingError(group, this.#databaseRef.ref, detail),

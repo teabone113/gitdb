@@ -6,6 +6,7 @@ import {
   GitDbStorageError,
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
+import { gitHubRefProblem } from "./native-git-github-atomic.js"
 import {
   lockRefAt,
   NativeGitLocalRefConflictError,
@@ -161,15 +162,30 @@ export async function acquireGroupFence(
 export const GROUP_BLOCK_NAMESPACE = `${GROUP_NAMESPACE}/blocks/`
 
 /**
- * The physical repository a certified group push reaches: the real path of
- * the bare repository and its device and inode, so a re-pointed symlink or a
- * repository replaced at the same path is never taken for the recorded one.
+ * The repository a certified group push reaches.
+ *
+ * - Git's local transport (#31): the real path of the bare repository and
+ *   its device and inode, so a re-pointed symlink or a repository replaced
+ *   at the same path is never taken for the recorded one. Records written
+ *   before GitHub groups existed have exactly this shape.
+ * - GitHub (`kind: "github"`): the canonical credential-free endpoint
+ *   `https://github.com/<owner>/<repo>.git` and the opted-in ref namespace
+ *   (`githubAtomicRefPrefix`) every participant was checked against.
+ *   Recovery and retries use exactly these, never another spelling.
  */
-export type NativeGitGroupEndpoint = {
-  readonly path: string
-  readonly device: string
-  readonly inode: string
-}
+export type NativeGitGroupEndpoint =
+  | {
+      readonly path: string
+      readonly device: string
+      readonly inode: string
+    }
+  | {
+      readonly kind: "github"
+      /** The canonical endpoint, credential-free. */
+      readonly url: string
+      /** The `githubAtomicRefPrefix` of every participant. */
+      readonly refPrefix: string
+    }
 
 /**
  * Durable evidence (#39) that a verified observation found a deleted
@@ -282,7 +298,16 @@ const Participant = z.object({
   ref: z.string(),
 })
 const AttemptRecord = z.object({
-  endpoint: z.object({ device: z.string(), inode: z.string(), path: z.string() }),
+  endpoint: z.union([
+    z
+      .object({
+        kind: z.literal("github"),
+        refPrefix: z.string().startsWith("refs/gitdb-").endsWith("/"),
+        url: z.string().regex(/^https:\/\/github\.com\/[a-z0-9-]+\/[a-z0-9._-]+\.git$/),
+      })
+      .strict(),
+    z.object({ device: z.string(), inode: z.string(), path: z.string() }),
+  ]),
   kind: z.literal("gitdb.groupPublicationAttempt"),
   participants: z.array(Participant).min(1),
   recordedAt: z.string(),
@@ -478,6 +503,14 @@ export class NativeGitGroupJournal {
     }
     if (new Set(participants.map((entry) => entry.ref)).size !== participants.length) {
       throw corrupt(recordId, "it lists a ref twice")
+    }
+    const endpoint = record.endpoint
+    if ("kind" in endpoint) {
+      // A GitHub group: every participant was admitted under its namespace.
+      for (const entry of participants) {
+        const outside = gitHubRefProblem(endpoint.refPrefix, entry.ref)
+        if (outside !== null) throw corrupt(recordId, outside)
+      }
     }
     return {
       endpoint: record.endpoint,

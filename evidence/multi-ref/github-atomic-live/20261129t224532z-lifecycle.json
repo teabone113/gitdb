@@ -1,0 +1,51 @@
+{
+  "run": "20261129t224532z-lifecycle",
+  "prefix": "refs/gitdb-bench-live/20261129t224532z-lifecycle/",
+  "revision": "7b41942373969e36b0b053799f081616cf254654",
+  "beforeRepository": {
+    "fullName": "teabone113/gitdb_store",
+    "private": true
+  },
+  "afterRepository": {
+    "fullName": "teabone113/gitdb_store",
+    "private": true
+  },
+  "refsInitiallyAbsent": true,
+  "outsideRefs": 167,
+  "outsideChanged": 0,
+  "seeded": "3ce95debc7f70cde7a77989e5323620c7e3b6b5d",
+  "archivedSHA": "f5a8cbfeb40d87e8571e0a1738a1c4805b54d68e",
+  "verifiedRows": [
+    {
+      "id": "verified"
+    }
+  ],
+  "operations": [
+    {
+      "operation": "write-and-archive",
+      "ms": 5454.764000000001,
+      "network": 3,
+      "pushes": 1,
+      "refs": {
+        "refs/gitdb-bench-live/20261129t224532z-lifecycle/archive": "f5a8cbfeb40d87e8571e0a1738a1c4805b54d68e"
+      }
+    },
+    {
+      "operation": "restore",
+      "ms": 4782.122417000002,
+      "network": 3,
+      "pushes": 1,
+      "refs": {
+        "refs/gitdb-bench-live/20261129t224532z-lifecycle/active": "f5a8cbfeb40d87e8571e0a1738a1c4805b54d68e"
+      }
+    },
+    {
+      "operation": "delete",
+      "ms": 3577.2374579999996,
+      "network": 2,
+      "pushes": 1,
+      "refs": {}
+    }
+  ],
+  "pendingGroups": 0
+}

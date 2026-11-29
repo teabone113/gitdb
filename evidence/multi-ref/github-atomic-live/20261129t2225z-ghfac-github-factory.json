@@ -1,0 +1,2313 @@
+{
+  "command": "node scripts/multi-ref/bench-factory.mjs --target github --run-id 20261129t2225z-ghfac --workers 1,4,16 --tasks 4 --max-live-refs 33 --out evidence/multi-ref/github-atomic-live",
+  "durability": "remoteAuthoritative: one atomic push plus any required confirmation and recovery",
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0",
+    "transport": "https://github.com/teabone113/gitdb_store.git (github)"
+  },
+  "final": {
+    "changedOutside": 0,
+    "createdRefs": 33,
+    "healthy": true,
+    "missingRefs": 0,
+    "problems": [],
+    "repository": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "unexpectedRefs": 0
+  },
+  "gate": {
+    "certified": true,
+    "networkOperations": 0,
+    "pushes": 0,
+    "githubAtomicRefPrefix": "refs/gitdb-bench-live/20261129t2225z-ghfac/factory/"
+  },
+  "namespace": {
+    "bench": "refs/gitdb-bench-live/20261129t2225z-ghfac/factory/",
+    "run": "refs/gitdb-bench-live/20261129t2225z-ghfac/"
+  },
+  "plannedRefs": 33,
+  "preflight": {
+    "namespaceEmpty": true,
+    "outsideRefs": 134,
+    "repository": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    }
+  },
+  "runId": "20261129t2225z-ghfac",
+  "results": [
+    {
+      "audit": {
+        "healthy": true,
+        "pendingGroupRecords": 0,
+        "problems": []
+      },
+      "callbacks": 24,
+      "attemptsTotal": 24,
+      "confirmedTransitions": 24,
+      "confirmedTransitionsPerSecond": 0.17161210822846168,
+      "conflicts": 0,
+      "conflictRate": 0,
+      "abandonedClaims": 0,
+      "elapsedMs": 139850.271917,
+      "explicitRetries": 0,
+      "failed": 0,
+      "gitProcesses": 2525,
+      "recovery": {
+        "calls": 0,
+        "latency": {
+          "max": null,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "n": 0,
+          "p95": null
+        },
+        "verifiedCommitted": 0,
+        "excluded": 0
+      },
+      "latency": {
+        "confirmedTransition": {
+          "max": 7872.838000000018,
+          "mean": 5826.940395833331,
+          "median": 5532.5342705,
+          "min": 5072.677957999993,
+          "n": 24,
+          "p95": 6690.156416999991
+        },
+        "claim": {
+          "max": 6282.02333299999,
+          "mean": 5551.800073,
+          "median": 5404.2724585,
+          "min": 5116.632042000012,
+          "n": 4,
+          "p95": 6282.02333299999
+        },
+        "step": {
+          "max": 7872.838000000018,
+          "mean": 5900.4141588124985,
+          "median": 5837.250207999998,
+          "min": 5072.677957999993,
+          "n": 16,
+          "p95": 7872.838000000018
+        },
+        "completion": {
+          "max": 6690.156416999991,
+          "mean": 5808.185666749996,
+          "median": 5708.403082999997,
+          "min": 5125.780083999998,
+          "n": 4,
+          "p95": 6690.156416999991
+        },
+        "conflict": {
+          "max": null,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "n": 0,
+          "p95": null
+        },
+        "refresh": {
+          "max": null,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "n": 0,
+          "p95": null
+        }
+      },
+      "network": {
+        "other": 24,
+        "pushes": 24
+      },
+      "groupTransactions": 24,
+      "misplacedTransactions": 0,
+      "refRoot": "refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w1/",
+      "remoteGrowthKiB": null,
+      "tasks": 4,
+      "unknown": 0,
+      "workers": 1,
+      "perWorker": [
+        {
+          "abandoned": 0,
+          "attempts": [
+            {
+              "at": 1.3300420000014128,
+              "kind": "claim",
+              "ms": 5388.831666999999,
+              "outcome": "claimed"
+            },
+            {
+              "at": 5390.169958999999,
+              "kind": "step",
+              "ms": 5072.677957999993,
+              "outcome": "stepped"
+            },
+            {
+              "at": 10462.8505,
+              "kind": "step",
+              "ms": 5215.232791999995,
+              "outcome": "stepped"
+            },
+            {
+              "at": 15678.085959000004,
+              "kind": "step",
+              "ms": 5136.25495799999,
+              "outcome": "stepped"
+            },
+            {
+              "at": 20814.343834,
+              "kind": "step",
+              "ms": 5645.355291,
+              "outcome": "stepped"
+            },
+            {
+              "at": 26459.702334,
+              "kind": "step",
+              "ms": 5195.377165999991,
+              "outcome": "completed"
+            },
+            {
+              "at": 31655.821624999997,
+              "kind": "claim",
+              "ms": 5419.713250000001,
+              "outcome": "claimed"
+            },
+            {
+              "at": 37075.540334000005,
+              "kind": "step",
+              "ms": 5291.316665999999,
+              "outcome": "stepped"
+            },
+            {
+              "at": 42366.86079199999,
+              "kind": "step",
+              "ms": 5243.83329200001,
+              "outcome": "stepped"
+            },
+            {
+              "at": 47610.697834000006,
+              "kind": "step",
+              "ms": 5229.874291,
+              "outcome": "stepped"
+            },
+            {
+              "at": 52840.705709,
+              "kind": "step",
+              "ms": 5366.925999999992,
+              "outcome": "stepped"
+            },
+            {
+              "at": 58207.636375,
+              "kind": "step",
+              "ms": 5125.780083999998,
+              "outcome": "completed"
+            },
+            {
+              "at": 63333.86541699999,
+              "kind": "claim",
+              "ms": 5116.632042000012,
+              "outcome": "claimed"
+            },
+            {
+              "at": 68450.507709,
+              "kind": "step",
+              "ms": 6029.1451249999955,
+              "outcome": "stepped"
+            },
+            {
+              "at": 74479.662917,
+              "kind": "step",
+              "ms": 6643.028917000018,
+              "outcome": "stepped"
+            },
+            {
+              "at": 81122.70395899999,
+              "kind": "step",
+              "ms": 6364.111208000017,
+              "outcome": "stepped"
+            },
+            {
+              "at": 87486.817375,
+              "kind": "step",
+              "ms": 6097.723208999989,
+              "outcome": "stepped"
+            },
+            {
+              "at": 93584.542542,
+              "kind": "step",
+              "ms": 6690.156416999991,
+              "outcome": "completed"
+            },
+            {
+              "at": 100275.283709,
+              "kind": "claim",
+              "ms": 6282.02333299999,
+              "outcome": "claimed"
+            },
+            {
+              "at": 106557.31679200001,
+              "kind": "step",
+              "ms": 6608.16291699998,
+              "outcome": "stepped"
+            },
+            {
+              "at": 113165.48099999999,
+              "kind": "step",
+              "ms": 7872.838000000018,
+              "outcome": "stepped"
+            },
+            {
+              "at": 121038.323625,
+              "kind": "step",
+              "ms": 6548.959166999994,
+              "outcome": "stepped"
+            },
+            {
+              "at": 127587.28541699999,
+              "kind": "step",
+              "ms": 6041.1867499999935,
+              "outcome": "stepped"
+            },
+            {
+              "at": 133628.51374999998,
+              "kind": "step",
+              "ms": 6221.429000000004,
+              "outcome": "completed"
+            }
+          ],
+          "callbacks": 24,
+          "conflicts": 0,
+          "name": "w00",
+          "recoveries": [],
+          "refreshes": [],
+          "retries": 0
+        }
+      ]
+    },
+    {
+      "audit": {
+        "healthy": false,
+        "pendingGroupRecords": 1,
+        "problems": [
+          "t1: {\"holder\":\"w03\",\"id\":\"t1\",\"lease\":1,\"state\":\"review\",\"step\":5}",
+          "t1: events claimed,planning,implementing,testing,review",
+          "t1: runs [{\"id\":\"w03:t1\",\"state\":\"running\",\"steps\":5,\"task\":\"t1\"}]",
+          "t1: commits d831f242ead9c8bf8a29be528abdd3ef,a09e20f0e5434bd08b4b569e25e40eda,ef8799a2e991ac323cc6fcfa9ff4362f,359f1d1d82bd3199d7550be4bb1db8d5,3424d9e79b5027d46b4111febaab90b8",
+          "23 group commits, expected 24",
+          "1 pending group records",
+          "worker failed: cross-database transaction 9476788548a802acdd6966cb3413cfde over refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/runs/w03, refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/tasks/t1 has an unknown outcome (GitHub did not accept the group (exit 1: error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'); a server-side refusal and its per-ref report are never taken as proof that nothing changed); nothing was installed, confirmed or retried. Resolve the group with resolveGroupPublication() before refreshing the participants"
+        ]
+      },
+      "callbacks": 44,
+      "attemptsTotal": 44,
+      "confirmedTransitions": 23,
+      "confirmedTransitionsPerSecond": 0.25826544954656855,
+      "conflicts": 10,
+      "conflictRate": 0.22727272727272727,
+      "abandonedClaims": 10,
+      "elapsedMs": 89055.65974999999,
+      "explicitRetries": 10,
+      "failed": 0,
+      "gitProcesses": 4254,
+      "recovery": {
+        "calls": 6,
+        "latency": {
+          "max": 6224.712375000003,
+          "mean": 5144.145972166657,
+          "median": 5687.806666999968,
+          "min": 2141.3164579999866,
+          "n": 6,
+          "p95": 6224.712375000003
+        },
+        "verifiedCommitted": 0,
+        "excluded": 5
+      },
+      "latency": {
+        "confirmedTransition": {
+          "max": 8030.7760409999755,
+          "mean": 7023.295643043479,
+          "median": 6929.622750000039,
+          "min": 5925.196457999991,
+          "n": 23,
+          "p95": 7840.601125000045
+        },
+        "claim": {
+          "max": 7840.601125000045,
+          "mean": 7307.866218500014,
+          "median": 7391.698604000005,
+          "min": 6607.466541000002,
+          "n": 4,
+          "p95": 7840.601125000045
+        },
+        "step": {
+          "max": 8030.7760409999755,
+          "mean": 7018.309710937498,
+          "median": 6887.466062500025,
+          "min": 6435.928124999977,
+          "n": 16,
+          "p95": 8030.7760409999755
+        },
+        "completion": {
+          "max": 7157.123541000008,
+          "mean": 6670.459847000001,
+          "median": 6929.059542000003,
+          "min": 5925.196457999991,
+          "n": 3,
+          "p95": 7157.123541000008
+        },
+        "conflict": {
+          "max": 21322.04774999997,
+          "mean": 10180.462550099997,
+          "median": 8863.381291500002,
+          "min": 6102.883417000005,
+          "n": 10,
+          "p95": 21322.04774999997
+        },
+        "refresh": {
+          "max": 2700.6739170000073,
+          "mean": 2263.961274999997,
+          "median": 2308.3702495000034,
+          "min": 1621.5842500000144,
+          "n": 10,
+          "p95": 2700.6739170000073
+        }
+      },
+      "network": {
+        "other": 54,
+        "pushes": 34
+      },
+      "groupTransactions": 23,
+      "misplacedTransactions": 0,
+      "refRoot": "refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w4/",
+      "remoteGrowthKiB": null,
+      "tasks": 4,
+      "unknown": 1,
+      "workers": 4,
+      "perWorker": [
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 0.3047089999890886,
+              "kind": "claim",
+              "ms": 12457.092332999979,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 15158.084792000009,
+              "kind": "claim",
+              "ms": 727.7900829999708,
+              "outcome": "taken"
+            },
+            {
+              "at": 15886.088292,
+              "kind": "claim",
+              "ms": 11271.876457999984,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 28779.561624999973,
+              "kind": "claim",
+              "ms": 310.1483340000268,
+              "outcome": "taken"
+            },
+            {
+              "at": 29089.784333999967,
+              "kind": "claim",
+              "ms": 6607.466541000002,
+              "outcome": "claimed"
+            },
+            {
+              "at": 35697.25362500001,
+              "kind": "step",
+              "ms": 6824.550916999986,
+              "outcome": "stepped"
+            },
+            {
+              "at": 42521.806667,
+              "kind": "step",
+              "ms": 7359.151458000008,
+              "outcome": "stepped"
+            },
+            {
+              "at": 49880.960792,
+              "kind": "step",
+              "ms": 7151.191249999974,
+              "outcome": "stepped"
+            },
+            {
+              "at": 57032.15474999999,
+              "kind": "step",
+              "ms": 6670.454583999992,
+              "outcome": "stepped"
+            },
+            {
+              "at": 63702.611083999975,
+              "kind": "step",
+              "ms": 7157.123541000008,
+              "outcome": "completed"
+            },
+            {
+              "at": 70859.860125,
+              "kind": "claim",
+              "ms": 6102.883417000005,
+              "outcome": "conflict"
+            },
+            {
+              "at": 79080.97287499998,
+              "kind": "claim",
+              "ms": 315.4208750000107,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w00",
+          "recoveries": [
+            {
+              "ms": 6132.243625000003,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 4990.990041000012,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 2700.6739170000073
+            },
+            {
+              "failed": 0,
+              "ms": 1621.5842500000144
+            },
+            {
+              "failed": 0,
+              "ms": 2118.221833999967
+            }
+          ],
+          "retries": 3
+        },
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 2.2372919999761507,
+              "kind": "claim",
+              "ms": 7757.958666999999,
+              "outcome": "claimed"
+            },
+            {
+              "at": 7760.198583999998,
+              "kind": "step",
+              "ms": 8030.7760409999755,
+              "outcome": "stepped"
+            },
+            {
+              "at": 15790.978416999977,
+              "kind": "step",
+              "ms": 7641.3841250000405,
+              "outcome": "stepped"
+            },
+            {
+              "at": 23432.36487499997,
+              "kind": "step",
+              "ms": 6929.622750000039,
+              "outcome": "stepped"
+            },
+            {
+              "at": 30361.993625000003,
+              "kind": "step",
+              "ms": 6786.923499999975,
+              "outcome": "stepped"
+            },
+            {
+              "at": 37148.918917,
+              "kind": "step",
+              "ms": 6929.059542000003,
+              "outcome": "completed"
+            },
+            {
+              "at": 44078.057875,
+              "kind": "claim",
+              "ms": 6440.6777090000105,
+              "outcome": "conflict"
+            },
+            {
+              "at": 52894.509416999994,
+              "kind": "claim",
+              "ms": 346.46329200000037,
+              "outcome": "taken"
+            },
+            {
+              "at": 53241.02462499996,
+              "kind": "claim",
+              "ms": 6403.697417000018,
+              "outcome": "conflict"
+            },
+            {
+              "at": 61518.03279199998,
+              "kind": "claim",
+              "ms": 277.11216700001387,
+              "outcome": "taken"
+            },
+            {
+              "at": 61795.543917,
+              "kind": "claim",
+              "ms": 6453.556042000011,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70725.62437500001,
+              "kind": "claim",
+              "ms": 345.5467499999795,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w01",
+          "recoveries": [],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 2375.7554579999996
+            },
+            {
+              "failed": 0,
+              "ms": 1873.3015420000302
+            },
+            {
+              "failed": 0,
+              "ms": 2476.5174579999875
+            }
+          ],
+          "retries": 3
+        },
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 2.9850420000148006,
+              "kind": "claim",
+              "ms": 12620.765124999976,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 15223.628792000003,
+              "kind": "claim",
+              "ms": 814.7949580000131,
+              "outcome": "taken"
+            },
+            {
+              "at": 16038.462916999997,
+              "kind": "claim",
+              "ms": 21322.04774999997,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 39601.502749999985,
+              "kind": "claim",
+              "ms": 365.88179200002924,
+              "outcome": "taken"
+            },
+            {
+              "at": 39967.434708999994,
+              "kind": "claim",
+              "ms": 6454.886125000019,
+              "outcome": "conflict"
+            },
+            {
+              "at": 48355.633709000016,
+              "kind": "claim",
+              "ms": 276.5686659999774,
+              "outcome": "taken"
+            },
+            {
+              "at": 48632.323584,
+              "kind": "claim",
+              "ms": 7025.43854100001,
+              "outcome": "claimed"
+            },
+            {
+              "at": 55657.76449999999,
+              "kind": "step",
+              "ms": 7262.027667000017,
+              "outcome": "stepped"
+            },
+            {
+              "at": 62919.79395899997,
+              "kind": "step",
+              "ms": 7106.09375,
+              "outcome": "stepped"
+            },
+            {
+              "at": 70025.89037500002,
+              "kind": "step",
+              "ms": 6668.49991699995,
+              "outcome": "stepped"
+            },
+            {
+              "at": 76694.39266700001,
+              "kind": "step",
+              "ms": 6435.928124999977,
+              "outcome": "stepped"
+            },
+            {
+              "at": 83130.32370900002,
+              "kind": "step",
+              "ms": 5925.196457999991,
+              "outcome": "completed"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w02",
+          "recoveries": [
+            {
+              "ms": 6224.712375000003,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 5282.781666999974,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 2599.8691249999683
+            },
+            {
+              "failed": 0,
+              "ms": 2240.985041000007
+            },
+            {
+              "failed": 0,
+              "ms": 1933.273749999993
+            }
+          ],
+          "retries": 3
+        },
+        {
+          "abandoned": 1,
+          "attempts": [
+            {
+              "at": 7.360791999963112,
+              "kind": "claim",
+              "ms": 12277.143125000002,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 14983.979999999981,
+              "kind": "claim",
+              "ms": 721.2940839999937,
+              "outcome": "taken"
+            },
+            {
+              "at": 15705.377999999968,
+              "kind": "claim",
+              "ms": 7840.601125000045,
+              "outcome": "claimed"
+            },
+            {
+              "at": 23545.981709000014,
+              "kind": "step",
+              "ms": 6710.894499999995,
+              "outcome": "stepped"
+            },
+            {
+              "at": 30256.87829199998,
+              "kind": "step",
+              "ms": 6790.225749999983,
+              "outcome": "stepped"
+            },
+            {
+              "at": 37047.10620899999,
+              "kind": "step",
+              "ms": 6845.309375000012,
+              "outcome": "stepped"
+            },
+            {
+              "at": 43892.41820899997,
+              "kind": "step",
+              "ms": 7079.921666000038,
+              "outcome": "stepped"
+            },
+            {
+              "at": 50972.34237500001,
+              "kind": "step",
+              "ms": 5073.2772089999635,
+              "outcome": "unknown"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 1,
+          "name": "w03",
+          "recoveries": [
+            {
+              "ms": 6092.831666999962,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 2141.3164579999866,
+              "status": "unknown"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 2699.4303749999963
+            }
+          ],
+          "retries": 1
+        }
+      ]
+    },
+    {
+      "audit": {
+        "healthy": true,
+        "pendingGroupRecords": 0,
+        "problems": []
+      },
+      "callbacks": 144,
+      "attemptsTotal": 144,
+      "confirmedTransitions": 24,
+      "confirmedTransitionsPerSecond": 0.19676403897517322,
+      "conflicts": 60,
+      "conflictRate": 0.4166666666666667,
+      "abandonedClaims": 60,
+      "elapsedMs": 121973.507583,
+      "explicitRetries": 60,
+      "failed": 0,
+      "gitProcesses": 12572,
+      "recovery": {
+        "calls": 24,
+        "latency": {
+          "max": 13515.616042000009,
+          "mean": 11565.37111633333,
+          "median": 12536.102520999964,
+          "min": 7536.918250000104,
+          "n": 24,
+          "p95": 13349.753832999966
+        },
+        "verifiedCommitted": 0,
+        "excluded": 24
+      },
+      "latency": {
+        "confirmedTransition": {
+          "max": 17944.968333000084,
+          "mean": 11222.62252262498,
+          "median": 11252.139624999953,
+          "min": 6275.657917000004,
+          "n": 24,
+          "p95": 17158.464707999956
+        },
+        "claim": {
+          "max": 17944.968333000084,
+          "mean": 14880.819125250011,
+          "median": 14121.690875499975,
+          "min": 13334.92641700001,
+          "n": 4,
+          "p95": 17944.968333000084
+        },
+        "step": {
+          "max": 17158.464707999956,
+          "mean": 10908.761997374968,
+          "median": 10809.065354499908,
+          "min": 6799.438416999998,
+          "n": 16,
+          "p95": 17158.464707999956
+        },
+        "completion": {
+          "max": 14128.203709000023,
+          "mean": 8819.868021000002,
+          "median": 7437.8052289999905,
+          "min": 6275.657917000004,
+          "n": 4,
+          "p95": 14128.203709000023
+        },
+        "conflict": {
+          "max": 27597.069666999974,
+          "mean": 17649.036119466655,
+          "median": 17082.19972949999,
+          "min": 6374.845291999984,
+          "n": 60,
+          "p95": 27209.02549999999
+        },
+        "refresh": {
+          "max": 4634.749290999956,
+          "mean": 3617.187166050001,
+          "median": 3668.1913124999846,
+          "min": 2000.5902500000084,
+          "n": 60,
+          "p95": 4503.7963750000345
+        }
+      },
+      "network": {
+        "other": 192,
+        "pushes": 84
+      },
+      "groupTransactions": 24,
+      "misplacedTransactions": 0,
+      "refRoot": "refs/gitdb-bench-live/20261129t2225z-ghfac/factory/w16/",
+      "remoteGrowthKiB": null,
+      "tasks": 4,
+      "unknown": 0,
+      "workers": 16,
+      "perWorker": [
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 1.1027920000487939,
+              "kind": "claim",
+              "ms": 27238.59733300004,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 31829.161708,
+              "kind": "claim",
+              "ms": 1520.8706670000684,
+              "outcome": "taken"
+            },
+            {
+              "at": 33353.07475000003,
+              "kind": "claim",
+              "ms": 16459.330000000075,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53960.31833300006,
+              "kind": "claim",
+              "ms": 900.2434170000488,
+              "outcome": "taken"
+            },
+            {
+              "at": 54860.60795800004,
+              "kind": "claim",
+              "ms": 12270.766874999972,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70652.18137500004,
+              "kind": "claim",
+              "ms": 839.5839580000611,
+              "outcome": "taken"
+            },
+            {
+              "at": 71491.81770800008,
+              "kind": "claim",
+              "ms": 20357.524958999944,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 95101.79733300011,
+              "kind": "claim",
+              "ms": 398.2654999999795,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w00",
+          "recoveries": [
+            {
+              "ms": 13237.006832999992,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 10100.365292000002,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4589.450667000026
+            },
+            {
+              "failed": 0,
+              "ms": 4147.907041999977
+            },
+            {
+              "failed": 0,
+              "ms": 3520.7962910000933
+            },
+            {
+              "failed": 0,
+              "ms": 3252.4494580000173
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 2.568667000043206,
+              "kind": "claim",
+              "ms": 25852.18225000007,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 29859.765375000075,
+              "kind": "claim",
+              "ms": 976.7110419999808,
+              "outcome": "taken"
+            },
+            {
+              "at": 30836.51266700006,
+              "kind": "claim",
+              "ms": 17298.223332999973,
+              "outcome": "conflict"
+            },
+            {
+              "at": 51803.31112500001,
+              "kind": "claim",
+              "ms": 736.5,
+              "outcome": "taken"
+            },
+            {
+              "at": 52539.854583000066,
+              "kind": "claim",
+              "ms": 19657.88049999997,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 76362.58166700008,
+              "kind": "claim",
+              "ms": 880.4078750000335,
+              "outcome": "taken"
+            },
+            {
+              "at": 77243.151083,
+              "kind": "claim",
+              "ms": 12545.981209000107,
+              "outcome": "conflict"
+            },
+            {
+              "at": 93142.08550000004,
+              "kind": "claim",
+              "ms": 715.6373329999624,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w01",
+          "recoveries": [
+            {
+              "ms": 12802.039459000109,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 8873.036457999959,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4005.0058339999523
+            },
+            {
+              "failed": 0,
+              "ms": 3668.5683750000317
+            },
+            {
+              "failed": 0,
+              "ms": 4164.840334000066
+            },
+            {
+              "failed": 0,
+              "ms": 3352.9449170000153
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 7.590000000083819,
+              "kind": "claim",
+              "ms": 26530.096416999935,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 30331.992958000046,
+              "kind": "claim",
+              "ms": 1294.6693339999765,
+              "outcome": "taken"
+            },
+            {
+              "at": 31626.891250000102,
+              "kind": "claim",
+              "ms": 16764.919999999925,
+              "outcome": "conflict"
+            },
+            {
+              "at": 52059.6329170001,
+              "kind": "claim",
+              "ms": 832.4711249999236,
+              "outcome": "taken"
+            },
+            {
+              "at": 52892.150333000114,
+              "kind": "claim",
+              "ms": 20298.146958999918,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 76791.09891700011,
+              "kind": "claim",
+              "ms": 911.575499999919,
+              "outcome": "taken"
+            },
+            {
+              "at": 77702.74712500011,
+              "kind": "claim",
+              "ms": 12472.654666999937,
+              "outcome": "conflict"
+            },
+            {
+              "at": 94015.526542,
+              "kind": "claim",
+              "ms": 814.6032080000732,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w02",
+          "recoveries": [
+            {
+              "ms": 13341.37720899994,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 9709.447999999975,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 3794.2958339999896
+            },
+            {
+              "failed": 0,
+              "ms": 3667.8142499999376
+            },
+            {
+              "failed": 0,
+              "ms": 3600.795334000024
+            },
+            {
+              "failed": 0,
+              "ms": 3840.1156669999473
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 9.931125000002794,
+              "kind": "claim",
+              "ms": 27174.371375000104,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 31688.112458000076,
+              "kind": "claim",
+              "ms": 1419.6095000000205,
+              "outcome": "taken"
+            },
+            {
+              "at": 33107.76041700004,
+              "kind": "claim",
+              "ms": 16539.009500000044,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53737.23466700001,
+              "kind": "claim",
+              "ms": 921.4944160000887,
+              "outcome": "taken"
+            },
+            {
+              "at": 54658.77104200004,
+              "kind": "claim",
+              "ms": 12232.184458000003,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70073.4030830001,
+              "kind": "claim",
+              "ms": 832.0056669999612,
+              "outcome": "taken"
+            },
+            {
+              "at": 70905.4596670001,
+              "kind": "claim",
+              "ms": 20275.659832999925,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 94029.18162500008,
+              "kind": "claim",
+              "ms": 817.999582999968,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w03",
+          "recoveries": [
+            {
+              "ms": 12996.870417000027,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 9834.089625000022,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4503.7963750000345
+            },
+            {
+              "failed": 0,
+              "ms": 4090.454958999995
+            },
+            {
+              "failed": 0,
+              "ms": 3182.4412500000326
+            },
+            {
+              "failed": 0,
+              "ms": 2848.053709
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 13.466375000076368,
+              "kind": "claim",
+              "ms": 27101.384416999994,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 31748.993042000104,
+              "kind": "claim",
+              "ms": 1663.845708000008,
+              "outcome": "taken"
+            },
+            {
+              "at": 33412.874792000046,
+              "kind": "claim",
+              "ms": 16409.070833000005,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53839.81162500009,
+              "kind": "claim",
+              "ms": 969.4126669999678,
+              "outcome": "taken"
+            },
+            {
+              "at": 54809.27945800009,
+              "kind": "claim",
+              "ms": 12405.012041999958,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70628.00283300004,
+              "kind": "claim",
+              "ms": 941.9359170000535,
+              "outcome": "taken"
+            },
+            {
+              "at": 71569.9942500001,
+              "kind": "claim",
+              "ms": 13979.622082999907,
+              "outcome": "conflict"
+            },
+            {
+              "at": 89101.95833300008,
+              "kind": "claim",
+              "ms": 691.0396669999463,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w04",
+          "recoveries": [
+            {
+              "ms": 12954.733375000069,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4634.133000000031
+            },
+            {
+              "failed": 0,
+              "ms": 4017.857874999987
+            },
+            {
+              "failed": 0,
+              "ms": 3413.7050419999287
+            },
+            {
+              "failed": 0,
+              "ms": 3552.330333000049
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 15.68058300006669,
+              "kind": "claim",
+              "ms": 25243.352291999967,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 29294.204333,
+              "kind": "claim",
+              "ms": 1033.8737919999985,
+              "outcome": "taken"
+            },
+            {
+              "at": 30328.112333000056,
+              "kind": "claim",
+              "ms": 17503.394250000012,
+              "outcome": "conflict"
+            },
+            {
+              "at": 51350.769875000115,
+              "kind": "claim",
+              "ms": 666.1279169999762,
+              "outcome": "taken"
+            },
+            {
+              "at": 52016.95970800007,
+              "kind": "claim",
+              "ms": 18337.02604200004,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 73779.51987500011,
+              "kind": "claim",
+              "ms": 934.3482499999227,
+              "outcome": "taken"
+            },
+            {
+              "at": 74713.95066700003,
+              "kind": "claim",
+              "ms": 12434.624208000023,
+              "outcome": "conflict"
+            },
+            {
+              "at": 90737.18229200004,
+              "kind": "claim",
+              "ms": 755.6317079999717,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w05",
+          "recoveries": [
+            {
+              "ms": 12315.13491699996,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 7536.918250000104,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4035.165500000003
+            },
+            {
+              "failed": 0,
+              "ms": 3519.253291999921
+            },
+            {
+              "failed": 0,
+              "ms": 3425.520666999975
+            },
+            {
+              "failed": 0,
+              "ms": 3588.600999999908
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 16.8707080000313,
+              "kind": "claim",
+              "ms": 26854.586834000074,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 30847.24445800006,
+              "kind": "claim",
+              "ms": 1427.090709000011,
+              "outcome": "taken"
+            },
+            {
+              "at": 32274.378750000033,
+              "kind": "claim",
+              "ms": 17382.57245800004,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53437.71666700009,
+              "kind": "claim",
+              "ms": 1012.109832999995,
+              "outcome": "taken"
+            },
+            {
+              "at": 54449.87120800011,
+              "kind": "claim",
+              "ms": 12473.270541999955,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70453.58458300005,
+              "kind": "claim",
+              "ms": 978.3263750000624,
+              "outcome": "taken"
+            },
+            {
+              "at": 71432.01233300008,
+              "kind": "claim",
+              "ms": 20258.534041999956,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 94672.06425000005,
+              "kind": "claim",
+              "ms": 491.0641250000335,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w06",
+          "recoveries": [
+            {
+              "ms": 13341.113125000033,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 9969.626042000018,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 3975.7789160000393
+            },
+            {
+              "failed": 0,
+              "ms": 3780.7567920000292
+            },
+            {
+              "failed": 0,
+              "ms": 3530.4337920000544
+            },
+            {
+              "failed": 0,
+              "ms": 2981.5121250000084
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 20.31366700003855,
+              "kind": "claim",
+              "ms": 26555.954790999996,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 30220.926208000048,
+              "kind": "claim",
+              "ms": 1415.4562089999672,
+              "outcome": "taken"
+            },
+            {
+              "at": 31636.52825000009,
+              "kind": "claim",
+              "ms": 16942.065375000006,
+              "outcome": "conflict"
+            },
+            {
+              "at": 52329.27175000007,
+              "kind": "claim",
+              "ms": 1073.9747920000227,
+              "outcome": "taken"
+            },
+            {
+              "at": 53403.33879200008,
+              "kind": "claim",
+              "ms": 19621.49279099994,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 76585.35162500001,
+              "kind": "claim",
+              "ms": 1122.1324170000153,
+              "outcome": "taken"
+            },
+            {
+              "at": 77707.53262500011,
+              "kind": "claim",
+              "ms": 12560.758999999962,
+              "outcome": "conflict"
+            },
+            {
+              "at": 94069.08370800002,
+              "kind": "claim",
+              "ms": 762.1214590000454,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w07",
+          "recoveries": [
+            {
+              "ms": 13200.715708000003,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 9249.856707999948,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 3644.650082999957
+            },
+            {
+              "failed": 0,
+              "ms": 3750.67179199995
+            },
+            {
+              "failed": 0,
+              "ms": 3560.5134580000304
+            },
+            {
+              "failed": 0,
+              "ms": 3800.782499999972
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 23.663500000024214,
+              "kind": "claim",
+              "ms": 22933.988332999987,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 26519.050500000012,
+              "kind": "claim",
+              "ms": 1011.937125000055,
+              "outcome": "taken"
+            },
+            {
+              "at": 27531.057042,
+              "kind": "claim",
+              "ms": 17944.968333000084,
+              "outcome": "claimed"
+            },
+            {
+              "at": 45476.030042000115,
+              "kind": "step",
+              "ms": 12543.28529099992,
+              "outcome": "stepped"
+            },
+            {
+              "at": 58019.31791700004,
+              "kind": "step",
+              "ms": 10628.458375000046,
+              "outcome": "stepped"
+            },
+            {
+              "at": 68647.7780830001,
+              "kind": "step",
+              "ms": 12632.52562500001,
+              "outcome": "stepped"
+            },
+            {
+              "at": 81280.30562500004,
+              "kind": "step",
+              "ms": 11576.855457999976,
+              "outcome": "stepped"
+            },
+            {
+              "at": 92857.16316700005,
+              "kind": "step",
+              "ms": 7800.690749999951,
+              "outcome": "completed"
+            },
+            {
+              "at": 100657.95991700003,
+              "kind": "claim",
+              "ms": 6713.2038750000065,
+              "outcome": "conflict"
+            },
+            {
+              "at": 109716.89416700008,
+              "kind": "claim",
+              "ms": 372.67820800002664,
+              "outcome": "taken"
+            },
+            {
+              "at": 110089.76687500009,
+              "kind": "claim",
+              "ms": 6522.470708000008,
+              "outcome": "conflict"
+            },
+            {
+              "at": 118640.19229200005,
+              "kind": "claim",
+              "ms": 320.93425000004936,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w08",
+          "recoveries": [
+            {
+              "ms": 10816.166374999913,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 3561.3793340000557
+            },
+            {
+              "failed": 0,
+              "ms": 2345.7137920000823
+            },
+            {
+              "failed": 0,
+              "ms": 2027.9497919999994
+            }
+          ],
+          "retries": 3
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 24.61637500009965,
+              "kind": "claim",
+              "ms": 26074.574291999917,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 29989.082333000028,
+              "kind": "claim",
+              "ms": 1084.032041999977,
+              "outcome": "taken"
+            },
+            {
+              "at": 31073.16308300011,
+              "kind": "claim",
+              "ms": 17222.334083999973,
+              "outcome": "conflict"
+            },
+            {
+              "at": 51902.759708000114,
+              "kind": "claim",
+              "ms": 987.5520419999957,
+              "outcome": "taken"
+            },
+            {
+              "at": 52890.367125000106,
+              "kind": "claim",
+              "ms": 20328.310749999946,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 76949.67770800006,
+              "kind": "claim",
+              "ms": 973.9257920000236,
+              "outcome": "taken"
+            },
+            {
+              "at": 77923.70616700011,
+              "kind": "claim",
+              "ms": 12408.81783299998,
+              "outcome": "conflict"
+            },
+            {
+              "at": 94012.59216700005,
+              "kind": "claim",
+              "ms": 753.1317910000216,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w09",
+          "recoveries": [
+            {
+              "ms": 12937.568374999915,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 9550.753666999983,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 3889.8715830000583
+            },
+            {
+              "failed": 0,
+              "ms": 3607.2503750000615
+            },
+            {
+              "failed": 0,
+              "ms": 3730.994834000012
+            },
+            {
+              "failed": 0,
+              "ms": 3680.0524999999907
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 27.45400000002701,
+              "kind": "claim",
+              "ms": 27209.02549999999,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 31871.24116700003,
+              "kind": "claim",
+              "ms": 1591.1852910000598,
+              "outcome": "taken"
+            },
+            {
+              "at": 33462.46183300007,
+              "kind": "claim",
+              "ms": 16278.10841700004,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53915.746167000034,
+              "kind": "claim",
+              "ms": 900.9387910000514,
+              "outcome": "taken"
+            },
+            {
+              "at": 54816.72533300007,
+              "kind": "claim",
+              "ms": 12352.790833999985,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70686.64541700005,
+              "kind": "claim",
+              "ms": 792.8792080000276,
+              "outcome": "taken"
+            },
+            {
+              "at": 71479.57562500006,
+              "kind": "claim",
+              "ms": 14121.851167000015,
+              "outcome": "conflict"
+            },
+            {
+              "at": 89370.22870800004,
+              "kind": "claim",
+              "ms": 696.2912090000464,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w10",
+          "recoveries": [
+            {
+              "ms": 13349.753832999966,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4634.749290999956
+            },
+            {
+              "failed": 0,
+              "ms": 4175.165499999886
+            },
+            {
+              "failed": 0,
+              "ms": 3517.1224580000853
+            },
+            {
+              "failed": 0,
+              "ms": 3768.788540999987
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 31.05408300005365,
+              "kind": "claim",
+              "ms": 27597.069666999974,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 31774.927083000075,
+              "kind": "claim",
+              "ms": 1695.1144589999458,
+              "outcome": "taken"
+            },
+            {
+              "at": 33470.103792000096,
+              "kind": "claim",
+              "ms": 16267.108540999936,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53559.57287500007,
+              "kind": "claim",
+              "ms": 1074.1270419999491,
+              "outcome": "taken"
+            },
+            {
+              "at": 54633.74366700009,
+              "kind": "claim",
+              "ms": 12286.642832999933,
+              "outcome": "conflict"
+            },
+            {
+              "at": 69852.23162500001,
+              "kind": "claim",
+              "ms": 806.2796670000535,
+              "outcome": "taken"
+            },
+            {
+              "at": 70658.56337500003,
+              "kind": "claim",
+              "ms": 13352.045541999978,
+              "outcome": "claimed"
+            },
+            {
+              "at": 84010.61195800011,
+              "kind": "step",
+              "ms": 10927.423791999929,
+              "outcome": "stepped"
+            },
+            {
+              "at": 94938.03862500004,
+              "kind": "step",
+              "ms": 6799.438416999998,
+              "outcome": "stepped"
+            },
+            {
+              "at": 101737.47929200006,
+              "kind": "step",
+              "ms": 7012.099415999954,
+              "outcome": "stepped"
+            },
+            {
+              "at": 108749.58150000009,
+              "kind": "step",
+              "ms": 6948.118874999927,
+              "outcome": "stepped"
+            },
+            {
+              "at": 115697.70370800002,
+              "kind": "step",
+              "ms": 6275.657917000004,
+              "outcome": "completed"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w11",
+          "recoveries": [
+            {
+              "ms": 13515.616042000009,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4146.79462499998
+            },
+            {
+              "failed": 0,
+              "ms": 3822.3491670000367
+            },
+            {
+              "failed": 0,
+              "ms": 2931.8378749999683
+            }
+          ],
+          "retries": 3
+        },
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 32.855583000113256,
+              "kind": "claim",
+              "ms": 14891.336208999972,
+              "outcome": "claimed"
+            },
+            {
+              "at": 14924.19533300004,
+              "kind": "step",
+              "ms": 15405.300667000003,
+              "outcome": "stepped"
+            },
+            {
+              "at": 30329.497750000097,
+              "kind": "step",
+              "ms": 17158.464707999956,
+              "outcome": "stepped"
+            },
+            {
+              "at": 47487.96495800011,
+              "kind": "step",
+              "ms": 12570.395291999914,
+              "outcome": "stepped"
+            },
+            {
+              "at": 60058.36200000008,
+              "kind": "step",
+              "ms": 9956.030999999959,
+              "outcome": "stepped"
+            },
+            {
+              "at": 70014.39908300003,
+              "kind": "step",
+              "ms": 14128.203709000023,
+              "outcome": "completed"
+            },
+            {
+              "at": 84144.544292,
+              "kind": "claim",
+              "ms": 11378.110333000077,
+              "outcome": "conflict"
+            },
+            {
+              "at": 97523.257583,
+              "kind": "claim",
+              "ms": 323.9137500000652,
+              "outcome": "taken"
+            },
+            {
+              "at": 97847.23325000005,
+              "kind": "claim",
+              "ms": 6724.5617499999935,
+              "outcome": "conflict"
+            },
+            {
+              "at": 106616.20758300007,
+              "kind": "claim",
+              "ms": 336.80979199998546,
+              "outcome": "taken"
+            },
+            {
+              "at": 106953.07000000007,
+              "kind": "claim",
+              "ms": 7042.050208000001,
+              "outcome": "conflict"
+            },
+            {
+              "at": 116611.58316700009,
+              "kind": "claim",
+              "ms": 386.53537499997765,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w12",
+          "recoveries": [],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 2000.5902500000084
+            },
+            {
+              "failed": 0,
+              "ms": 2044.4040830000304
+            },
+            {
+              "failed": 0,
+              "ms": 2616.454625000013
+            }
+          ],
+          "retries": 3
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 34.13383300008718,
+              "kind": "claim",
+              "ms": 27371.191041999962,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 31564.32370800001,
+              "kind": "claim",
+              "ms": 1372.6121250001015,
+              "outcome": "taken"
+            },
+            {
+              "at": 32936.973958000075,
+              "kind": "claim",
+              "ms": 16550.17604199995,
+              "outcome": "conflict"
+            },
+            {
+              "at": 53778.470625000075,
+              "kind": "claim",
+              "ms": 1000.6178330000257,
+              "outcome": "taken"
+            },
+            {
+              "at": 54779.14204200008,
+              "kind": "claim",
+              "ms": 12542.843125000014,
+              "outcome": "conflict"
+            },
+            {
+              "at": 70827.6327500001,
+              "kind": "claim",
+              "ms": 900.8162499999162,
+              "outcome": "taken"
+            },
+            {
+              "at": 71728.51416700007,
+              "kind": "claim",
+              "ms": 14025.307291000034,
+              "outcome": "conflict"
+            },
+            {
+              "at": 89493.85175000003,
+              "kind": "claim",
+              "ms": 775.5835420000367,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w13",
+          "recoveries": [
+            {
+              "ms": 13318.438375000027,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4158.987874999992
+            },
+            {
+              "failed": 0,
+              "ms": 4291.31333299994
+            },
+            {
+              "failed": 0,
+              "ms": 3505.6408339999616
+            },
+            {
+              "failed": 0,
+              "ms": 3740.021833000006
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 4,
+          "attempts": [
+            {
+              "at": 35.27325000008568,
+              "kind": "claim",
+              "ms": 25425.336249999935,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 29620.446333000087,
+              "kind": "claim",
+              "ms": 1129.3194999999832,
+              "outcome": "taken"
+            },
+            {
+              "at": 30749.854625000036,
+              "kind": "claim",
+              "ms": 17431.87516699999,
+              "outcome": "conflict"
+            },
+            {
+              "at": 51827.025667000096,
+              "kind": "claim",
+              "ms": 725.2457909999648,
+              "outcome": "taken"
+            },
+            {
+              "at": 52552.3308750001,
+              "kind": "claim",
+              "ms": 20387.43633299996,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 76746.84170800005,
+              "kind": "claim",
+              "ms": 877.3354169999948,
+              "outcome": "taken"
+            },
+            {
+              "at": 77624.23087500001,
+              "kind": "claim",
+              "ms": 12795.530792000005,
+              "outcome": "conflict"
+            },
+            {
+              "at": 94074.18375000008,
+              "kind": "claim",
+              "ms": 756.1519579999149,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 8,
+          "conflicts": 4,
+          "name": "w14",
+          "recoveries": [
+            {
+              "ms": 12757.07012499997,
+              "status": "notCommitted"
+            },
+            {
+              "ms": 9560.086040999973,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4159.826708999928
+            },
+            {
+              "failed": 0,
+              "ms": 3645.2880000000587
+            },
+            {
+              "failed": 0,
+              "ms": 3807.068708000006
+            },
+            {
+              "failed": 0,
+              "ms": 3654.4147080000257
+            }
+          ],
+          "retries": 4
+        },
+        {
+          "abandoned": 3,
+          "attempts": [
+            {
+              "at": 36.82762500003446,
+              "kind": "claim",
+              "ms": 25080.643708000076,
+              "outcome": "conflict",
+              "verification": "excluded"
+            },
+            {
+              "at": 29195.470792000066,
+              "kind": "claim",
+              "ms": 1095.8065410000272,
+              "outcome": "taken"
+            },
+            {
+              "at": 30291.312542000087,
+              "kind": "claim",
+              "ms": 17465.711332999985,
+              "outcome": "conflict"
+            },
+            {
+              "at": 51347.73870800005,
+              "kind": "claim",
+              "ms": 598.1471669999883,
+              "outcome": "taken"
+            },
+            {
+              "at": 51945.97137500008,
+              "kind": "claim",
+              "ms": 13334.92641700001,
+              "outcome": "claimed"
+            },
+            {
+              "at": 65280.900333000114,
+              "kind": "step",
+              "ms": 10690.706916999887,
+              "outcome": "stepped"
+            },
+            {
+              "at": 75971.61116700002,
+              "kind": "step",
+              "ms": 12685.48125000007,
+              "outcome": "stepped"
+            },
+            {
+              "at": 88657.09537500003,
+              "kind": "step",
+              "ms": 9839.474208,
+              "outcome": "stepped"
+            },
+            {
+              "at": 98496.57133300009,
+              "kind": "step",
+              "ms": 7166.13266699994,
+              "outcome": "stepped"
+            },
+            {
+              "at": 105662.70625000005,
+              "kind": "step",
+              "ms": 7074.91970800003,
+              "outcome": "completed"
+            },
+            {
+              "at": 112737.7265000001,
+              "kind": "claim",
+              "ms": 6374.845291999984,
+              "outcome": "conflict"
+            },
+            {
+              "at": 121569.68429200002,
+              "kind": "claim",
+              "ms": 341.3442910000449,
+              "outcome": "taken"
+            }
+          ],
+          "callbacks": 12,
+          "conflicts": 3,
+          "name": "w15",
+          "recoveries": [
+            {
+              "ms": 12301.122541000019,
+              "status": "notCommitted"
+            }
+          ],
+          "refreshes": [
+            {
+              "failed": 0,
+              "ms": 4077.9895839999663
+            },
+            {
+              "failed": 0,
+              "ms": 3590.7087909999536
+            },
+            {
+              "failed": 0,
+              "ms": 2457.104500000016
+            }
+          ],
+          "retries": 3
+        }
+      ]
+    }
+  ],
+  "revision": "b334a51d79ea9146b5beb76e21b26e23e76aab0f",
+  "snapshotPolicy": "store default (everyMutation)",
+  "status": "auditFailed",
+  "target": "github",
+  "wireBytes": "not measured: no wire counter for file://; live HTTPS byte counts would need packet or curl tracing",
+  "worktreeDirty": true
+}

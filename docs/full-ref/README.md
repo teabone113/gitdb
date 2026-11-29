@@ -87,6 +87,18 @@ client-side `stale info` rejections), `20261129T0112Z-fullref` and
 - These are inputs for #31/#32; #27 itself publishes one ref per push and
   implements no multi-ref transaction.
 
+## Atomic group capability matrix
+
+| Provider and ref scope | Updates and creates | Deletion and atomic moves | Verification |
+| --- | --- | --- | --- |
+| GitHub.com HTTPS, explicitly opted-in writable `refs/gitdb-<slug>/` namespace | Supported with exact leases and the mandatory push fence | Supported in the same namespace. The destination lease requires absence. | A clean report requires exact batched read-back before acknowledgement. Durable recovery checks candidate ancestry when a later writer advances a ref. |
+| GitHub managed refs, branches, tags, or remote without opt-in | Group admission refused | Group admission refused | The managed-ref probe demonstrated partial publication. Protected branches and repository-wide push rulesets remain outside the verified configuration. |
+| Local stock Git receive-pack, bare reftable remote that meets the transport requirements | Supported | Supported | Existing local certification and recovery. |
+| Local files ref backend, GitHub SSH or Enterprise, other hosted transports | Group admission refused | Group admission refused | Outside the verified transport scope. |
+
+See the [GitHub implementation contract](../multi-ref/GITHUB-GROUPS.md)
+and the [follow-up live probes](../multi-ref/GITHUB-ATOMIC.md).
+
 ## Design
 
 - `resolveDatabaseRef` (`src/native-git/native-git-ref.ts`): `branch`, or a

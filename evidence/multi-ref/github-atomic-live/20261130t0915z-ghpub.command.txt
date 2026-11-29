@@ -1,0 +1,1 @@
+GITDB_BASELINE_OWNER=teabone113 GITDB_BASELINE_REPO=gitdb_store node scripts/multi-ref/bench-group-publication.mjs --target github --run-id 20261130t0915z-ghpub --refs 1,2,5,10 --samples 3 --warmup 1 --max-live-refs 20 --out evidence/multi-ref/github-atomic-live

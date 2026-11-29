@@ -18,6 +18,8 @@ Cross-database transaction staging (#30) is described in
 and target audit (#33) are in [VERIFICATION.md](VERIFICATION.md). Database
 lifecycle (#39: conditional deletion, atomic archive/restore, lifecycle
 participants and the lifecycle-aware open) is in [LIFECYCLE.md](LIFECYCLE.md).
+The GitHub follow-up has [live atomic capability probes](GITHUB-ATOMIC.md)
+and [publication and factory benchmark instructions](LIVE-GITHUB-BENCH.md).
 
 ## Design
 

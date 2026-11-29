@@ -1,0 +1,1117 @@
+{
+  "audit": {
+    "controlRefsWithGroupId": 0,
+    "groupTransactions": 24,
+    "healthy": true,
+    "pendingGroupRecords": 0,
+    "problems": []
+  },
+  "command": "node scripts/multi-ref/bench-group-publication.mjs --target rehearsal --run-id 20261130-harness-pub --refs 1,2,5,10 --samples 5 --warmup 1 --max-live-refs 20 --out evidence/multi-ref/github-atomic-harness",
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0",
+    "transport": "file://<scratch>/rehearsal-remote.git (rehearsal)"
+  },
+  "fixture": {
+    "groupRefs": 10,
+    "refBase": "GitDB conditional initialization (create-only lease)",
+    "refNamespace": "refs/gitdb-bench-live/20261130-harness-pub/publication/",
+    "sequentialRefs": 10,
+    "seedRowsPerRef": 20,
+    "snapshotPolicy": "everyMutation",
+    "untouchedRemoteRefs": 21
+  },
+  "final": {
+    "changedOutside": 0,
+    "createdRefs": 20,
+    "healthy": true,
+    "problems": [],
+    "repository": null,
+    "unexpectedRefs": 0
+  },
+  "gate": {
+    "certified": true,
+    "networkOperations": 0,
+    "pushes": 0,
+    "optInWired": {
+      "publisherOptions": false,
+      "storeOptions": false,
+      "transactAcrossOptions": false
+    }
+  },
+  "namespace": {
+    "bench": "refs/gitdb-bench-live/20261130-harness-pub/publication/",
+    "run": "refs/gitdb-bench-live/20261130-harness-pub/"
+  },
+  "preflight": {
+    "namespaceEmpty": true,
+    "outsideRefs": 21,
+    "repository": null
+  },
+  "runId": "20261130-harness-pub",
+  "groupRefCommits": [
+    24,
+    18,
+    12,
+    12,
+    12,
+    6,
+    6,
+    6,
+    6,
+    6
+  ],
+  "leftoverCandidateRefs": 0,
+  "results": [
+    {
+      "refs": 1,
+      "samples": {
+        "group": [
+          {
+            "admitMs": 274.77108299999963,
+            "gitProcesses": 63,
+            "network": 1,
+            "packBytes": 1208,
+            "publicationMs": 1410.747583999997,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3007.211416999984,
+            "transactions": 1,
+            "transactionId": "94b7f4fc8afb9c65ebade1b90c1ac92c"
+          },
+          {
+            "admitMs": 285.04374999998254,
+            "gitProcesses": 63,
+            "network": 1,
+            "packBytes": 1197,
+            "publicationMs": 1618.8674170000013,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2902.8214579999913,
+            "transactions": 1,
+            "transactionId": "cd27ddf3acd6899abde405809d6f1c1b"
+          },
+          {
+            "admitMs": 359.9985829999787,
+            "gitProcesses": 63,
+            "network": 1,
+            "packBytes": 1210,
+            "publicationMs": 2127.522082999989,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3698.2267920000013,
+            "transactions": 1,
+            "transactionId": "2a28d5b0dad7466fec4c220d1f24889f"
+          },
+          {
+            "admitMs": 301.40770799998427,
+            "gitProcesses": 63,
+            "network": 1,
+            "packBytes": 1209,
+            "publicationMs": 1657.5611659999995,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3183.2428749999963,
+            "transactions": 1,
+            "transactionId": "de565cabb7c74ec9167ae41580f6bb09"
+          },
+          {
+            "admitMs": 248.22829200001433,
+            "gitProcesses": 63,
+            "network": 1,
+            "packBytes": 1225,
+            "publicationMs": 1572.712165999983,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2778.5013749999925,
+            "transactions": 1,
+            "transactionId": "04efaa8b9a33db9f55bc1e77f7eea5c3"
+          }
+        ],
+        "single": [
+          {
+            "admitMs": 0,
+            "gitProcesses": 45,
+            "network": 1,
+            "packBytes": 1172,
+            "publicationMs": 843.070000000007,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 1577.6437089999963,
+            "transactions": 1
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 45,
+            "network": 1,
+            "packBytes": 1169,
+            "publicationMs": 1144.607250000001,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2217.889208000008,
+            "transactions": 1
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 45,
+            "network": 1,
+            "packBytes": 1183,
+            "publicationMs": 1299.2017080000078,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2414.8552499999932,
+            "transactions": 1
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 45,
+            "network": 1,
+            "packBytes": 1183,
+            "publicationMs": 1074.3383750000212,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2206.617667000013,
+            "transactions": 1
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 45,
+            "network": 1,
+            "packBytes": 1188,
+            "publicationMs": 1185.7744999999995,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2218.393167000002,
+            "transactions": 1
+          }
+        ]
+      },
+      "summary": {
+        "group": {
+          "publicationMs": {
+            "max": 2127.522082999989,
+            "mean": 1677.482083199994,
+            "median": 1618.8674170000013,
+            "min": 1410.747583999997,
+            "n": 5,
+            "p95": 2127.522082999989
+          },
+          "totalMs": {
+            "max": 3698.2267920000013,
+            "mean": 3114.000783399993,
+            "median": 3007.211416999984,
+            "min": 2778.5013749999925,
+            "n": 5,
+            "p95": 3698.2267920000013
+          },
+          "admitMs": {
+            "max": 359.9985829999787,
+            "mean": 293.8898831999919,
+            "median": 285.04374999998254,
+            "min": 248.22829200001433,
+            "n": 5,
+            "p95": 359.9985829999787
+          },
+          "gitProcesses": {
+            "max": 63,
+            "mean": 63,
+            "median": 63,
+            "min": 63,
+            "n": 5,
+            "p95": 63
+          },
+          "network": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "pushes": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 1225,
+            "mean": 1209.8,
+            "median": 1209,
+            "min": 1197,
+            "n": 5,
+            "p95": 1225
+          },
+          "transactions": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          }
+        },
+        "single": {
+          "publicationMs": {
+            "max": 1299.2017080000078,
+            "mean": 1109.3983666000072,
+            "median": 1144.607250000001,
+            "min": 843.070000000007,
+            "n": 5,
+            "p95": 1299.2017080000078
+          },
+          "totalMs": {
+            "max": 2414.8552499999932,
+            "mean": 2127.0798002000024,
+            "median": 2217.889208000008,
+            "min": 1577.6437089999963,
+            "n": 5,
+            "p95": 2414.8552499999932
+          },
+          "admitMs": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 5,
+            "p95": 0
+          },
+          "gitProcesses": {
+            "max": 45,
+            "mean": 45,
+            "median": 45,
+            "min": 45,
+            "n": 5,
+            "p95": 45
+          },
+          "network": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "pushes": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 1188,
+            "mean": 1179,
+            "median": 1183,
+            "min": 1169,
+            "n": 5,
+            "p95": 1188
+          },
+          "transactions": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          }
+        }
+      }
+    },
+    {
+      "refs": 2,
+      "samples": {
+        "group": [
+          {
+            "admitMs": 202.64529100002255,
+            "gitProcesses": 92,
+            "network": 1,
+            "packBytes": 2331,
+            "publicationMs": 1518.6833329999936,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2669.774875000003,
+            "transactions": 1,
+            "transactionId": "0b4b2b5bf5cd112de9453dd43e8cb720"
+          },
+          {
+            "admitMs": 218.90704099999857,
+            "gitProcesses": 92,
+            "network": 1,
+            "packBytes": 2204,
+            "publicationMs": 1513.5074169999862,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2627.1160420000087,
+            "transactions": 1,
+            "transactionId": "eb7fc9dfbf722e04ff757ebce81252be"
+          },
+          {
+            "admitMs": 233.87545799999498,
+            "gitProcesses": 92,
+            "network": 1,
+            "packBytes": 2217,
+            "publicationMs": 1768.2077080000017,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3187.5894160000025,
+            "transactions": 1,
+            "transactionId": "e2780b5a1282e8e0274bf30f1e277fdd"
+          },
+          {
+            "admitMs": 220.64429199998267,
+            "gitProcesses": 92,
+            "network": 1,
+            "packBytes": 2288,
+            "publicationMs": 1669.606832999998,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2941.8652500000026,
+            "transactions": 1,
+            "transactionId": "16f62f80814d2445c004f143f1c285fa"
+          },
+          {
+            "admitMs": 206.42383300000802,
+            "gitProcesses": 92,
+            "network": 1,
+            "packBytes": 2344,
+            "publicationMs": 1576.420833000011,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2728.673999999999,
+            "transactions": 1,
+            "transactionId": "e44ba438970f7534facee8571295e86e"
+          }
+        ],
+        "sequential": [
+          {
+            "admitMs": 0,
+            "gitProcesses": 90,
+            "network": 2,
+            "packBytes": 2366,
+            "publicationMs": 1751.1980410000251,
+            "pushes": 2,
+            "remoteKiB": null,
+            "totalMs": 3531.716375000018,
+            "transactions": 2
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 90,
+            "network": 2,
+            "packBytes": 2347,
+            "publicationMs": 1906.5919580000045,
+            "pushes": 2,
+            "remoteKiB": null,
+            "totalMs": 3647.7846250000002,
+            "transactions": 2
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 90,
+            "network": 2,
+            "packBytes": 2342,
+            "publicationMs": 2343.547667000006,
+            "pushes": 2,
+            "remoteKiB": null,
+            "totalMs": 4456.803374999989,
+            "transactions": 2
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 90,
+            "network": 2,
+            "packBytes": 2370,
+            "publicationMs": 1988.855958,
+            "pushes": 2,
+            "remoteKiB": null,
+            "totalMs": 3885.7359999999753,
+            "transactions": 2
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 90,
+            "network": 2,
+            "packBytes": 2373,
+            "publicationMs": 1886.457624999981,
+            "pushes": 2,
+            "remoteKiB": null,
+            "totalMs": 3618.6935419999936,
+            "transactions": 2
+          }
+        ]
+      },
+      "summary": {
+        "group": {
+          "publicationMs": {
+            "max": 1768.2077080000017,
+            "mean": 1609.285224799998,
+            "median": 1576.420833000011,
+            "min": 1513.5074169999862,
+            "n": 5,
+            "p95": 1768.2077080000017
+          },
+          "totalMs": {
+            "max": 3187.5894160000025,
+            "mean": 2831.0039166000033,
+            "median": 2728.673999999999,
+            "min": 2627.1160420000087,
+            "n": 5,
+            "p95": 3187.5894160000025
+          },
+          "admitMs": {
+            "max": 233.87545799999498,
+            "mean": 216.49918300000135,
+            "median": 218.90704099999857,
+            "min": 202.64529100002255,
+            "n": 5,
+            "p95": 233.87545799999498
+          },
+          "gitProcesses": {
+            "max": 92,
+            "mean": 92,
+            "median": 92,
+            "min": 92,
+            "n": 5,
+            "p95": 92
+          },
+          "network": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "pushes": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 2344,
+            "mean": 2276.8,
+            "median": 2288,
+            "min": 2204,
+            "n": 5,
+            "p95": 2344
+          },
+          "transactions": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          }
+        },
+        "sequential": {
+          "publicationMs": {
+            "max": 2343.547667000006,
+            "mean": 1975.3302498000035,
+            "median": 1906.5919580000045,
+            "min": 1751.1980410000251,
+            "n": 5,
+            "p95": 2343.547667000006
+          },
+          "totalMs": {
+            "max": 4456.803374999989,
+            "mean": 3828.146783399995,
+            "median": 3647.7846250000002,
+            "min": 3531.716375000018,
+            "n": 5,
+            "p95": 4456.803374999989
+          },
+          "admitMs": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 5,
+            "p95": 0
+          },
+          "gitProcesses": {
+            "max": 90,
+            "mean": 90,
+            "median": 90,
+            "min": 90,
+            "n": 5,
+            "p95": 90
+          },
+          "network": {
+            "max": 2,
+            "mean": 2,
+            "median": 2,
+            "min": 2,
+            "n": 5,
+            "p95": 2
+          },
+          "pushes": {
+            "max": 2,
+            "mean": 2,
+            "median": 2,
+            "min": 2,
+            "n": 5,
+            "p95": 2
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 2373,
+            "mean": 2359.6,
+            "median": 2366,
+            "min": 2342,
+            "n": 5,
+            "p95": 2373
+          },
+          "transactions": {
+            "max": 2,
+            "mean": 2,
+            "median": 2,
+            "min": 2,
+            "n": 5,
+            "p95": 2
+          }
+        }
+      }
+    },
+    {
+      "refs": 5,
+      "samples": {
+        "group": [
+          {
+            "admitMs": 258.50762499999837,
+            "gitProcesses": 179,
+            "network": 1,
+            "packBytes": 4628,
+            "publicationMs": 2087.4014580000076,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3481.6347499999974,
+            "transactions": 1,
+            "transactionId": "0e86b8be30e2f9965fb5a1e47eac39e4"
+          },
+          {
+            "admitMs": 192.2836659999739,
+            "gitProcesses": 179,
+            "network": 1,
+            "packBytes": 4539,
+            "publicationMs": 1948.4544999999925,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3289.7010840000003,
+            "transactions": 1,
+            "transactionId": "01eb5d075a7f131d711a57db64a4b2c7"
+          },
+          {
+            "admitMs": 199.8025000000198,
+            "gitProcesses": 179,
+            "network": 1,
+            "packBytes": 4655,
+            "publicationMs": 2406.9635410000046,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3890.2275840000075,
+            "transactions": 1,
+            "transactionId": "bdb2bd05ee8a9f6951629f94dfec2f68"
+          },
+          {
+            "admitMs": 263.8262500000128,
+            "gitProcesses": 179,
+            "network": 1,
+            "packBytes": 4629,
+            "publicationMs": 2180.310792000004,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 3776.226624999981,
+            "transactions": 1,
+            "transactionId": "098ebaa5ef68b57cd95dde5ecee344c8"
+          },
+          {
+            "admitMs": 156.3859999999986,
+            "gitProcesses": 179,
+            "network": 1,
+            "packBytes": 4611,
+            "publicationMs": 1511.8712500000256,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 2617.6679170000134,
+            "transactions": 1,
+            "transactionId": "e2ec2d1679012e7f1831a8fafd11346b"
+          }
+        ],
+        "sequential": [
+          {
+            "admitMs": 0,
+            "gitProcesses": 225,
+            "network": 5,
+            "packBytes": 5960,
+            "publicationMs": 4536.043997999979,
+            "pushes": 5,
+            "remoteKiB": null,
+            "totalMs": 8636.98658299999,
+            "transactions": 5
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 225,
+            "network": 5,
+            "packBytes": 5908,
+            "publicationMs": 4887.176415999973,
+            "pushes": 5,
+            "remoteKiB": null,
+            "totalMs": 9178.822416999988,
+            "transactions": 5
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 225,
+            "network": 5,
+            "packBytes": 5960,
+            "publicationMs": 4202.511917999975,
+            "pushes": 5,
+            "remoteKiB": null,
+            "totalMs": 7698.809917000006,
+            "transactions": 5
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 225,
+            "network": 5,
+            "packBytes": 5916,
+            "publicationMs": 3431.4481249999662,
+            "pushes": 5,
+            "remoteKiB": null,
+            "totalMs": 6599.362541999988,
+            "transactions": 5
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 225,
+            "network": 5,
+            "packBytes": 5917,
+            "publicationMs": 3347.9375840000575,
+            "pushes": 5,
+            "remoteKiB": null,
+            "totalMs": 6342.42074999999,
+            "transactions": 5
+          }
+        ]
+      },
+      "summary": {
+        "group": {
+          "publicationMs": {
+            "max": 2406.9635410000046,
+            "mean": 2027.0003082000069,
+            "median": 2087.4014580000076,
+            "min": 1511.8712500000256,
+            "n": 5,
+            "p95": 2406.9635410000046
+          },
+          "totalMs": {
+            "max": 3890.2275840000075,
+            "mean": 3411.0915919999998,
+            "median": 3481.6347499999974,
+            "min": 2617.6679170000134,
+            "n": 5,
+            "p95": 3890.2275840000075
+          },
+          "admitMs": {
+            "max": 263.8262500000128,
+            "mean": 214.1612082000007,
+            "median": 199.8025000000198,
+            "min": 156.3859999999986,
+            "n": 5,
+            "p95": 263.8262500000128
+          },
+          "gitProcesses": {
+            "max": 179,
+            "mean": 179,
+            "median": 179,
+            "min": 179,
+            "n": 5,
+            "p95": 179
+          },
+          "network": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "pushes": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 4655,
+            "mean": 4612.4,
+            "median": 4628,
+            "min": 4539,
+            "n": 5,
+            "p95": 4655
+          },
+          "transactions": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          }
+        },
+        "sequential": {
+          "publicationMs": {
+            "max": 4887.176415999973,
+            "mean": 4081.02360819999,
+            "median": 4202.511917999975,
+            "min": 3347.9375840000575,
+            "n": 5,
+            "p95": 4887.176415999973
+          },
+          "totalMs": {
+            "max": 9178.822416999988,
+            "mean": 7691.280441799992,
+            "median": 7698.809917000006,
+            "min": 6342.42074999999,
+            "n": 5,
+            "p95": 9178.822416999988
+          },
+          "admitMs": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 5,
+            "p95": 0
+          },
+          "gitProcesses": {
+            "max": 225,
+            "mean": 225,
+            "median": 225,
+            "min": 225,
+            "n": 5,
+            "p95": 225
+          },
+          "network": {
+            "max": 5,
+            "mean": 5,
+            "median": 5,
+            "min": 5,
+            "n": 5,
+            "p95": 5
+          },
+          "pushes": {
+            "max": 5,
+            "mean": 5,
+            "median": 5,
+            "min": 5,
+            "n": 5,
+            "p95": 5
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 5960,
+            "mean": 5932.2,
+            "median": 5917,
+            "min": 5908,
+            "n": 5,
+            "p95": 5960
+          },
+          "transactions": {
+            "max": 5,
+            "mean": 5,
+            "median": 5,
+            "min": 5,
+            "n": 5,
+            "p95": 5
+          }
+        }
+      }
+    },
+    {
+      "refs": 10,
+      "samples": {
+        "group": [
+          {
+            "admitMs": 292.25062500004424,
+            "gitProcesses": 324,
+            "network": 1,
+            "packBytes": 14399,
+            "publicationMs": 4729.286124999984,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 7491.660499999998,
+            "transactions": 1,
+            "transactionId": "7d26c56f9dbcc5af7395cb57683e7599"
+          },
+          {
+            "admitMs": 331.1207080000313,
+            "gitProcesses": 324,
+            "network": 1,
+            "packBytes": 13436,
+            "publicationMs": 4797.332500000019,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 7424.660417000006,
+            "transactions": 1,
+            "transactionId": "9bddf34953deb6126ad0deaf1793ed09"
+          },
+          {
+            "admitMs": 287.07641599996714,
+            "gitProcesses": 324,
+            "network": 1,
+            "packBytes": 13562,
+            "publicationMs": 4198.68295799999,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 6526.13170800003,
+            "transactions": 1,
+            "transactionId": "0a3388d08e0452a98a33c69b3c66e0fb"
+          },
+          {
+            "admitMs": 244.89662499999395,
+            "gitProcesses": 324,
+            "network": 1,
+            "packBytes": 13589,
+            "publicationMs": 4664.1312920000055,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 7032.868583000032,
+            "transactions": 1,
+            "transactionId": "9fc25738a8f789249a71c7ad84eac6c8"
+          },
+          {
+            "admitMs": 398.71462500002235,
+            "gitProcesses": 324,
+            "network": 1,
+            "packBytes": 15197,
+            "publicationMs": 5125.21987500001,
+            "pushes": 1,
+            "remoteKiB": null,
+            "totalMs": 7976.589083000028,
+            "transactions": 1,
+            "transactionId": "90bf45ba82c01f731fedec387ab3125d"
+          }
+        ],
+        "sequential": [
+          {
+            "admitMs": 0,
+            "gitProcesses": 450,
+            "network": 10,
+            "packBytes": 11910,
+            "publicationMs": 9171.728500000085,
+            "pushes": 10,
+            "remoteKiB": null,
+            "totalMs": 17331.051666999992,
+            "transactions": 10
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 450,
+            "network": 10,
+            "packBytes": 11825,
+            "publicationMs": 12430.452415000065,
+            "pushes": 10,
+            "remoteKiB": null,
+            "totalMs": 23123.92479099997,
+            "transactions": 10
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 450,
+            "network": 10,
+            "packBytes": 11892,
+            "publicationMs": 12049.661997999996,
+            "pushes": 10,
+            "remoteKiB": null,
+            "totalMs": 23011.594584000006,
+            "transactions": 10
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 450,
+            "network": 10,
+            "packBytes": 11804,
+            "publicationMs": 12698.851793000067,
+            "pushes": 10,
+            "remoteKiB": null,
+            "totalMs": 23875.76654099999,
+            "transactions": 10
+          },
+          {
+            "admitMs": 0,
+            "gitProcesses": 450,
+            "network": 10,
+            "packBytes": 11873,
+            "publicationMs": 13159.346251999843,
+            "pushes": 10,
+            "remoteKiB": null,
+            "totalMs": 23443.465415999992,
+            "transactions": 10
+          }
+        ]
+      },
+      "summary": {
+        "group": {
+          "publicationMs": {
+            "max": 5125.21987500001,
+            "mean": 4702.930550000002,
+            "median": 4729.286124999984,
+            "min": 4198.68295799999,
+            "n": 5,
+            "p95": 5125.21987500001
+          },
+          "totalMs": {
+            "max": 7976.589083000028,
+            "mean": 7290.382058200019,
+            "median": 7424.660417000006,
+            "min": 6526.13170800003,
+            "n": 5,
+            "p95": 7976.589083000028
+          },
+          "admitMs": {
+            "max": 398.71462500002235,
+            "mean": 310.8117998000118,
+            "median": 292.25062500004424,
+            "min": 244.89662499999395,
+            "n": 5,
+            "p95": 398.71462500002235
+          },
+          "gitProcesses": {
+            "max": 324,
+            "mean": 324,
+            "median": 324,
+            "min": 324,
+            "n": 5,
+            "p95": 324
+          },
+          "network": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "pushes": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 15197,
+            "mean": 14036.6,
+            "median": 13589,
+            "min": 13436,
+            "n": 5,
+            "p95": 15197
+          },
+          "transactions": {
+            "max": 1,
+            "mean": 1,
+            "median": 1,
+            "min": 1,
+            "n": 5,
+            "p95": 1
+          }
+        },
+        "sequential": {
+          "publicationMs": {
+            "max": 13159.346251999843,
+            "mean": 11902.00819160001,
+            "median": 12430.452415000065,
+            "min": 9171.728500000085,
+            "n": 5,
+            "p95": 13159.346251999843
+          },
+          "totalMs": {
+            "max": 23875.76654099999,
+            "mean": 22157.16059979999,
+            "median": 23123.92479099997,
+            "min": 17331.051666999992,
+            "n": 5,
+            "p95": 23875.76654099999
+          },
+          "admitMs": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 5,
+            "p95": 0
+          },
+          "gitProcesses": {
+            "max": 450,
+            "mean": 450,
+            "median": 450,
+            "min": 450,
+            "n": 5,
+            "p95": 450
+          },
+          "network": {
+            "max": 10,
+            "mean": 10,
+            "median": 10,
+            "min": 10,
+            "n": 5,
+            "p95": 10
+          },
+          "pushes": {
+            "max": 10,
+            "mean": 10,
+            "median": 10,
+            "min": 10,
+            "n": 5,
+            "p95": 10
+          },
+          "remoteKiB": null,
+          "packBytes": {
+            "max": 11910,
+            "mean": 11860.8,
+            "median": 11873,
+            "min": 11804,
+            "n": 5,
+            "p95": 11910
+          },
+          "transactions": {
+            "max": 10,
+            "mean": 10,
+            "median": 10,
+            "min": 10,
+            "n": 5,
+            "p95": 10
+          }
+        }
+      }
+    }
+  ],
+  "revision": "6f33cf230b40b7f56841c4382bd8097adcf1a4bf",
+  "samples": 5,
+  "status": "completed",
+  "target": "rehearsal",
+  "warmup": 1,
+  "worktreeDirty": false
+}
