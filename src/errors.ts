@@ -238,3 +238,14 @@ export class GitDbPublicationPendingError extends GitDbStorageError {
     super(message, options)
   }
 }
+
+/**
+ * A batched open (#28) observed this ref's state change between its
+ * pre-network check and its open, so the revision it would install is not
+ * the one its phases agreed on (for example a publication attempt pending at
+ * the check settled before the open, and the batch fetched nothing for the
+ * ref). Nothing was fetched for the ref, installed or changed; open it again.
+ */
+export class GitDbBatchOpenRetryError extends GitDbStorageError {
+  readonly name = "GitDbBatchOpenRetryError"
+}

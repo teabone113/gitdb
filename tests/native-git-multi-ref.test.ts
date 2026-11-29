@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs"
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { z } from "zod"
 import { ConfigError } from "../src/errors.js"
@@ -9,6 +10,7 @@ import {
   defineTable,
   discoverNativeGitRefs,
   GitDb,
+  GitDbBatchOpenRetryError,
   GitDbRevisionCacheMissError,
   GitDbRevisionHistoryError,
   type NativeGitBatchOpenEntry,
@@ -20,7 +22,7 @@ import {
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
-import { gitControl, supportProcess } from "./support/git-control.js"
+import { disconnect, gitControl, supportProcess } from "./support/git-control.js"
 
 /**
  * Prefix discovery and batched selective open of many ref-backed databases
@@ -806,6 +808,307 @@ describe("batched selective open", { timeout: 300_000 }, () => {
       const ids = (await entry.db.query(ROWS)).map((row) => row["id"])
       expect(ids, ref).toEqual(writtenBy === -1 ? [ref] : [ref, `w-w${writtenBy}`].sort())
       expect(entry.revision).toBe(await remote.refAt(ref))
+    }
+  })
+})
+
+describe("batched open read-only and race boundaries", { timeout: 300_000 }, () => {
+  const [A, B] = [`${PREFIX}race/a`, `${PREFIX}race/b`]
+  const settle = async (ms = 250) => await new Promise((resolve) => setTimeout(resolve, ms))
+
+  /** A Git wrapper whose pushes never reach the remote, so a write leaves a pending attempt. */
+  async function pushDownBinary(): Promise<string> {
+    const binary = join(await scratch("push-down"), "git")
+    const real = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+    await writeFile(
+      binary,
+      [
+        "#!/bin/sh",
+        'case " $* " in',
+        `  *" push "*) echo "fatal: the remote end hung up unexpectedly" >&2; exit 128 ;;`,
+        "esac",
+        `exec '${real}' "$@"`,
+        "",
+      ].join("\n"),
+    )
+    await chmod(binary, 0o755)
+    return binary
+  }
+
+  /** A remote with databases at A and B, confirmed in `cache` by one batched open. */
+  async function confirmed() {
+    const remote = await remoteFixture()
+    await seedDatabases(remote, [A, B])
+    const cache = await cacheDir()
+    const first = await openNativeGitDatabases({
+      cacheDir: cache,
+      refs: [A, B],
+      remote: remote.url,
+    })
+    expect(first.entries.map((entry) => entry.status)).toEqual(["opened", "opened"])
+    const store = new NativeGitPlaintextStore({
+      cacheDir: cache,
+      publication: "remoteAuthoritative",
+      ref: A,
+      remote: remote.url,
+    })
+    return { cache, remote, store }
+  }
+
+  /** Opens A with a push-down binary; its next write leaves a pending attempt. */
+  async function pendingWriter(remote: BareGitHubRemote, cache: string) {
+    return await GitDb.open({
+      store: new NativeGitPlaintextStore({
+        cacheDir: cache,
+        gitBinary: await pushDownBinary(),
+        publication: "remoteAuthoritative",
+        ref: A,
+        remote: remote.url,
+      }),
+    })
+  }
+
+  /** A wrapper whose `fetch` waits at a gate until released. */
+  async function gatedControl() {
+    const root = await scratch("gate")
+    const entered = join(root, "entered")
+    const release = join(root, "release")
+    const control = await gitControl(root, {
+      gate: {
+        pattern: "*' fetch '*",
+        script: `touch '${entered}'; while [ ! -e '${release}' ]; do sleep 0.02; done`,
+      },
+    })
+    await control.arm("gate")
+    return {
+      control,
+      entered: async () => {
+        for (const deadline = Date.now() + 60_000; Date.now() < deadline; await settle(20)) {
+          if (existsSync(entered)) return
+        }
+        throw new Error("the gated fetch never started")
+      },
+      release: async () => await writeFile(release, ""),
+    }
+  }
+
+  it("refuses automatic synchronization before any effect and never pushes pending local-first work", async () => {
+    const remote = await remoteFixture()
+    const cache = await cacheDir()
+    const ref = `${PREFIX}offline`
+    // A manual local-first database created offline, with an unpublished CREATE and INSERT.
+    const reconnect = await disconnect(remote)
+    const local = await GitDb.open({
+      store: new NativeGitPlaintextStore({
+        bootstrap: "initialize",
+        cacheDir: cache,
+        publication: "localFirst",
+        ref,
+        remote: remote.url,
+      }),
+      syncSchema: true,
+      tables: [Task],
+    })
+    await local.table(Task).insert({ id: "offline", owner: "l", status: "open" })
+    await reconnect()
+    const probe = new NativeGitPlaintextStore({
+      cacheDir: cache,
+      publication: "localFirst",
+      ref,
+      remote: remote.url,
+    })
+    const revisions = await probe.readRevisions()
+    expect(revisions.local).not.toBeNull()
+    const remoteRefs = await remote.allRefs()
+
+    const control = await gitControl(await scratch("git"))
+    for (const publication of ["localFirst", "remoteAuthoritative", "sync"] as const) {
+      await expect(
+        openNativeGitDatabases({
+          cacheDir: cache,
+          gitBinary: control.binary,
+          publication,
+          ...(publication === "localFirst" ? {} : { freshness: "validate" }),
+          refs: [ref],
+          remote: remote.url,
+          synchronization: { delayMs: 0, mode: "automatic" },
+        }),
+        publication,
+      ).rejects.toThrow(ConfigError)
+    }
+    await settle()
+    expect(await control.calls()).toEqual([])
+
+    // A manual batch opens the pending local view and never arms publication.
+    const manual = await openNativeGitDatabases({
+      cacheDir: cache,
+      gitBinary: control.binary,
+      publication: "localFirst",
+      refs: [ref],
+      remote: remote.url,
+      synchronization: { mode: "manual" },
+    })
+    const entry = opened(manual.entries[0])
+    expect(entry.revision).toBe(revisions.local)
+    expect((await entry.db.query(ROWS)).map((row) => row["id"])).toEqual(["offline"])
+    await settle()
+    expect(await control.networkCalls()).toEqual([])
+    expect(await control.pushes()).toEqual([])
+    expect(manual.remoteOperations).toEqual([])
+    expect(await remote.allRefs()).toEqual(remoteRefs)
+    expect(await remote.refAt(ref)).toBeNull()
+    await expect(probe.readRevisions()).resolves.toEqual(revisions)
+  })
+
+  it("reports a pending view on cached opens with no network operation", async () => {
+    const { cache, remote, store } = await confirmed()
+    const before = await remote.refAt(A)
+    const writer = await pendingWriter(remote, cache)
+    await expect(
+      writer.table(Task).insert({ id: "p", owner: "p", status: "open" }),
+    ).rejects.toThrow()
+    const pending = await store.readPendingPublication()
+    expect(pending).not.toBeNull()
+    const control = await gitControl(await scratch("git"))
+    const result = await openNativeGitDatabases({
+      cacheDir: cache,
+      freshness: "cached",
+      gitBinary: control.binary,
+      refs: [A, B],
+      remote: remote.url,
+    })
+    expect(await control.networkCalls()).toEqual([])
+    expect(result.remoteOperations).toEqual([])
+    const [a, b] = [opened(result.entries[0]), opened(result.entries[1])]
+    expect([a.pendingPublication, b.pendingPublication]).toEqual([true, false])
+    expect(a.revision).toBe(before)
+    expect((await a.db.query(ROWS)).map((row) => row["id"])).toEqual([A])
+    expect(await store.readPendingPublication()).toEqual(pending)
+    expect(await remote.refAt(A)).toBe(before)
+  })
+
+  it("reports the pending view a pin installed when an attempt starts during the batch fetch", async () => {
+    const { cache, remote, store } = await confirmed()
+    const before = await remote.refAt(A)
+    const writer = await pendingWriter(remote, cache)
+    const gate = await gatedControl()
+    const running = openNativeGitDatabases({
+      cacheDir: cache,
+      gitBinary: gate.control.binary,
+      refs: [A, B],
+      remote: remote.url,
+    })
+    await gate.entered()
+    await expect(
+      writer.table(Task).insert({ id: "p", owner: "p", status: "open" }),
+    ).rejects.toThrow()
+    const pending = await store.readPendingPublication()
+    expect(pending).not.toBeNull()
+    await gate.release()
+    const result = await running
+    // One batch fetch of both refs, and no further network operation.
+    expect(await gate.control.networkCalls()).toHaveLength(1)
+    expect(result.remoteOperations.map((operation) => operation.refs)).toEqual([2])
+    const [a, b] = [opened(result.entries[0]), opened(result.entries[1])]
+    expect([a.pendingPublication, b.pendingPublication]).toEqual([true, false])
+    expect(a.revision).toBe(before)
+    expect((await a.db.query(ROWS)).map((row) => row["id"])).toEqual([A])
+    expect(await store.readPendingPublication()).toEqual(pending)
+    expect(await remote.refAt(A)).toBe(before)
+    expect((await cacheRefs(cache)).filter((ref) => ref.includes("/fetch/"))).toEqual([])
+  })
+
+  it("fails a ref whose pending attempt settles between phases instead of fetching it alone", async () => {
+    const { cache, remote, store } = await confirmed()
+    const writer = await pendingWriter(remote, cache)
+    await expect(
+      writer.table(Task).insert({ id: "p", owner: "p", status: "open" }),
+    ).rejects.toThrow()
+    expect(await store.readPendingPublication()).not.toBeNull()
+    const gate = await gatedControl()
+    const running = openNativeGitDatabases({
+      cacheDir: cache,
+      gitBinary: gate.control.binary,
+      refs: [A, B],
+      remote: remote.url,
+    })
+    // A is not fetched (pending at its pre-network check); B's fetch waits at the gate.
+    await gate.entered()
+    // Settled by pushing the recorded candidate once more.
+    expect((await store.resolvePendingPublication({ retry: true })).status).toBe("committed")
+    expect(await store.readPendingPublication()).toBeNull()
+    const settled = await remote.refAt(A)
+    const refsBefore = await cacheRefs(cache)
+    await gate.release()
+    const result = await running
+    expect(await gate.control.networkCalls()).toHaveLength(1)
+    expect(result.remoteOperations.map((operation) => operation.refs)).toEqual([1])
+    expect(result.entries[0]).toMatchObject({ stage: "open", status: "failed" })
+    expect(result.entries[0]?.status === "failed" && result.entries[0].error).toBeInstanceOf(
+      GitDbBatchOpenRetryError,
+    )
+    expect(opened(result.entries[1]).pendingPublication).toBe(false)
+    expect(await cacheRefs(cache)).toEqual(refsBefore)
+    // An explicit retry opens it normally.
+    await gate.control.disarm("gate")
+    const retry = await openNativeGitDatabases({
+      cacheDir: cache,
+      gitBinary: gate.control.binary,
+      refs: [A],
+      remote: remote.url,
+    })
+    expect(opened(retry.entries[0])).toMatchObject({ pendingPublication: false, revision: settled })
+  })
+
+  it("reports undefined, sparse and non-string refs as config failures without opening the default branch", async () => {
+    const { cache, remote } = await confirmed()
+    const control = await gitControl(await scratch("git"))
+    const sparse = new Array<string>(4)
+    sparse[1] = A
+    sparse[3] = 7 as unknown as string
+    const result = await openNativeGitDatabases({
+      cacheDir: cache,
+      gitBinary: control.binary,
+      refs: sparse,
+      remote: remote.url,
+    })
+    expect(
+      result.entries.map((entry) => [entry.status, entry.status === "failed" && entry.stage]),
+    ).toEqual([
+      ["failed", "config"],
+      ["opened", false],
+      ["failed", "config"],
+      ["failed", "config"],
+    ])
+    expect(result.remoteOperations.map((operation) => operation.refs)).toEqual([1])
+    for (const refs of [[undefined], [null], [""], [{}]] as unknown as string[][]) {
+      const none = await gitControl(await scratch("git-none"))
+      const invalid = await openNativeGitDatabases({
+        cacheDir: cache,
+        gitBinary: none.binary,
+        refs,
+        remote: remote.url,
+      })
+      expect(invalid.entries).toMatchObject([{ stage: "config", status: "failed" }])
+      expect(await none.networkCalls()).toEqual([])
+    }
+  })
+
+  it("discovers through a relative local path with and without a cache", async () => {
+    const remote = await remoteFixture()
+    const head = await remote.head()
+    await remoteGit(remote, ["update-ref", `${PREFIX}rel`, head])
+    // A copy below the working directory, so the relative path resolves only from there.
+    const local = await mkdtemp(join(process.cwd(), ".gitdb-test-relative-"))
+    cleanup.push(() => rm(local, { force: true, recursive: true }))
+    await runGit(["clone", "--bare", "--quiet", "--mirror", remote.gitDir, join(local, "r.git")])
+    const path = join(relative(process.cwd(), local), "r.git")
+    expect(isAbsolute(path) || path.startsWith("..")).toBe(false)
+    const cache = await cacheDir()
+    await runGit(["init", "--bare", "--quiet", cache])
+    for (const input of [{}, { cacheDir: cache }]) {
+      const discovery = await discoverNativeGitRefs({ ...input, prefix: PREFIX, remote: path })
+      expect(discovery.refs).toEqual([{ advertised: head, ref: `${PREFIX}rel` }])
     }
   })
 })

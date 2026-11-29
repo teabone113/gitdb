@@ -89,14 +89,16 @@ deletion and archival (#39).
 | --- | --- |
 | Discovery 100 / 1,000 / 10,000 refs | exactly one `ls-remote`, no fetch; exact prefix matching including nested refs; sibling namespaces (`runs-other/`, `run`), tail-match decoy and `refs/heads/runs/x` excluded; invalid names under the prefix ignored with a reason |
 | Discovery changes | deleted and moved refs reflected; listing writes nothing to the remote or a cache; unreachable remote fails; prefix validation |
-| Request validation | duplicate canonical refs, bounds, mode/freshness combinations refused before any work; invalid refs fail per ref with no network |
+| Request validation | duplicate canonical refs, bounds, mode/freshness combinations and automatic (or non-local-first) synchronization refused before any work; invalid refs, including `undefined`, `null`, non-strings and sparse-array holes, fail per ref in request order with no network and never open the default branch |
 | Selective open | one fetch per bounded batch (5 refs, `batchSize: 2` → 3 fetches); branch, custom and nested refs; rows and revisions equal to single `GitDb.open`; unselected tips absent from the cache; private refs removed; warm re-open one fetch, zero objects; cached open zero network and per-ref cache miss |
 | Missing / deleted / moved / rewritten | one batch: failed fetch + one listing + one refetch (3 operations); `missing` (`absent`); deleted and rewritten refs fail with `GitDbRevisionHistoryError` and keep their confirmed revisions (cached open still serves them); advanced ref opens the new revision |
 | Fetch failure | one fetch attempt, every ref `failed` (`fetch`), cache refs unchanged |
 | Concurrency race | a newer revision confirmed by another handle between the batch fetch and the pin: no false rewrite error, newer confirmed revision kept |
 | Non-commit ref | an annotated tag ref fails only that ref (remote-authoritative and sync) |
 | No implicit writes | absent ref in sync is `missing`; a ref without a database is `missing` (`uninitialized`) in sync and an empty handle in remote-authoritative; an empty journal fails in sync; remote refs unchanged |
-| Pending / local-first retention | a pending publication is not fetched, opens its confirmed view, its record is unchanged and still resolves; unpublished local-first work fails that ref (`prepare`, `NativeGitModeConflictError`) and is untouched; local-first batch opens it with zero network |
+| Pending / local-first retention | a pending publication is not fetched, opens its confirmed view, its record is unchanged and still resolves; unpublished local-first work fails that ref (`prepare`, `NativeGitModeConflictError`) and is untouched; local-first batch opens it with zero network; a manual local-first database created offline with a pending CREATE/INSERT is never pushed by a batch (automatic policy refused, zero Git calls; manual open zero network, remote ref still absent, local tip unchanged) |
+| Pending races (gated fetch) | cached open of a pending database reports `pendingPublication: true` with zero network; an attempt that starts while the batch fetch is held at a gate is reported `true` with one fetch and no other network operation; an attempt pending at the pre-check that settles while another ref's fetch is held fails with `GitDbBatchOpenRetryError` (one fetch, of the other ref only; cache refs unchanged) and opens on explicit retry |
+| Relative discovery path | a relative local path lists the same refs with and without `cacheDir` |
 | Sync mode and writes | one fetch for four refs; writes through two handles move exactly their refs |
 | Independent processes | three processes batch-open overlapping selections through one cache concurrently and each writes its own database while `cleanNativeGitCache` runs; then a cached batch open of all refs (zero network) shows every write; no private refs remain. A write that loses Git's own race with `gc` pruning an empty loose-object directory (`unable to create temporary file`, pre-existing, not specific to #28) must have published nothing and left no pending record, and succeeds when retried after maintenance |
 
@@ -118,6 +120,11 @@ Evidence (raw samples):
 [`evidence/multi-ref/20261129T043127Z-local-bench.json`](../../evidence/multi-ref/20261129T043127Z-local-bench.json),
 revision `66e5d41` (clean worktree), Apple M1 Pro (8 cores), macOS (Darwin
 27.2.0), Apple Git 2.54.0, Node 22.12.0, local `file://` bare remote.
+The round-one review fixes (manual-only synchronization, per-ref input
+validation, pending status read from the installed pin, relative-path
+discovery) add no Git process or network operation to any measured path
+(the benchmark uses `file://` URLs and remote-authoritative opens without
+pending attempts), so this evidence was not re-run.
 
 Fixture per population N: N database refs `refs/gitdb-bench/pop/<i>`, each
 a distinct commit (4 unique objects: a marker file outside the database
@@ -275,6 +282,10 @@ left as documented synthetic evidence.
   deleted since an earlier listing.
 - Local-first batches open existing local state only (no `bootstrap`), and
   store `fetchEvidence()` excludes the batch fetch.
-- A ref whose pending publication is resolved between the batch's pre-check
-  and its open falls back to its own single fetch (a race, not a steady-state
-  cost).
+- Local-first batches accept only a manual synchronization policy (an
+  automatic one is a `ConfigError` before any effect, since opening a store
+  with it resumes publication of pending local work). Batch-opened handles
+  publish only through an explicit `flush()` or `sync()`.
+- A ref whose pending publication settles between the batch's pre-check (so
+  it was not fetched) and its open fails with `GitDbBatchOpenRetryError` and
+  must be opened again; the batch never falls back to a fetch of one ref.

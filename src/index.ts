@@ -1,6 +1,7 @@
 export { generateKey } from "./cli/keygen.js"
 export { createAesGcmCipher } from "./crypto/aes-gcm.js"
 export {
+  GitDbBatchOpenRetryError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
   type GitDbObservedRevision,

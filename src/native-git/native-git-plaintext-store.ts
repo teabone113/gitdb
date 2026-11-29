@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   ConfigError,
+  GitDbBatchOpenRetryError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
   type GitDbObservedRevision,
@@ -329,7 +330,11 @@ type BatchPrefetch = {
 /**
  * What a remote-authoritative or sync store needs from a batched fetch (#28).
  * `fetch: false` means the store's open runs no network operation at all (a
- * pending publication: the open serves the last confirmed view).
+ * publication attempt was pending at the check: the open serves the last
+ * confirmed view while it stays pending, and fails with
+ * `GitDbBatchOpenRetryError` if it settled first, never fetching alone).
+ * `pending` describes only the check; what the open installed is reported
+ * by `NativeGitBatchAccess.pinnedPending`.
  */
 export type NativeGitBatchFetchTarget =
   | {
@@ -340,7 +345,7 @@ export type NativeGitBatchFetchTarget =
       readonly refspec: string
       /** Where the store's stale staging refs live (cleaned by the batch). */
       readonly stagingNamespace: string
-      /** True when a remote-authoritative open would serve a pending view. */
+      /** No attempt was pending at the check. */
       readonly pending: false
     }
   | { readonly fetch: false; readonly pending: boolean }
@@ -371,6 +376,11 @@ export type NativeGitBatchAccess = {
   preload(store: NativeGitPlaintextStore): Promise<GitDbManifest | null>
   /** The commit the opened handle pinned (`sync` and `localFirst`), `null` when absent. */
   pinnedCommit(store: NativeGitPlaintextStore): string | null
+  /**
+   * Remote-authoritative: whether the store's last installed pin is a
+   * pending view (an attempt was pending when it was pinned).
+   */
+  pinnedPending(store: NativeGitPlaintextStore): boolean
 }
 
 let batchAccess: NativeGitBatchAccess | undefined
@@ -442,6 +452,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #batchPrefetch: BatchPrefetch | undefined
   /** Set by a batched open's `preload`: the next `readManifest` serves the pinned state. */
   #preloaded = false
+  /**
+   * A batched open's pre-network check saw a pending attempt and fetched
+   * nothing for this store; consumed by its first pin (#28).
+   */
+  #batchPendingAtCheck = false
+  /** Whether the last pin served a pending view (remote-authoritative). */
+  #pinnedPending = false
 
   static {
     batchAccess = {
@@ -456,6 +473,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         store.#batchPrefetch.found = found
       },
       pinnedCommit: (store) => store.#pinned?.commit ?? null,
+      pinnedPending: (store) => store.#pinnedPending,
       preload: async (store) => {
         const manifest = await store.#manifestAt(await store.#load())
         store.#preloaded = true
@@ -1054,6 +1072,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const taken = this.#takeBatchPrefetch()
     const prefetch =
       input.installed === undefined && input.freshness === "validate" ? taken : undefined
+    const pendingAtCheck = this.#batchPendingAtCheck
+    this.#batchPendingAtCheck = false
     if (input.installed === undefined && prefetch === undefined) {
       // A batched open ran this check in `#prepareBatchFetch`, before its fetch.
       await this.#assertNoUnpublishedLocalFirstWork()
@@ -1066,7 +1086,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (input.installed !== undefined) {
         throw pendingError(pending, "the refresh installed nothing and the handle is unchanged")
       }
-      return await this.#pendingView(pending)
+      const view = await this.#pendingView(pending)
+      this.#pinnedPending = true
+      return view
+    }
+    if (pendingAtCheck && input.installed === undefined && input.freshness === "validate") {
+      // A batched open fetched nothing for this store because an attempt was
+      // pending at its check; it settled since. A validating open needs a
+      // fetch, and a batch never falls back to one per ref.
+      throw new GitDbBatchOpenRetryError(
+        `native Git publication attempt on ${this.#branch} was pending when the batched open checked it and settled before the open, so the batch fetched nothing for it; nothing was installed or changed: open it again`,
+      )
     }
     // The confirmed revision and its database are read before any network
     // operation: an unreadable cache fails here, offline, and the confirmed
@@ -1124,6 +1154,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         assertDatabaseHistoryExtends(base, view, "confirmed")
       }
       const { tree } = view
+      this.#pinnedPending = false
       return {
         confirm: async () => {
           await this.#confirmRevision(view, base)
@@ -2732,6 +2763,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       await this.#assertNoUnpublishedLocalFirstWork()
       if ((await this.#recovery.readPending()) !== null) {
         this.#batchPrefetch = undefined
+        this.#batchPendingAtCheck = true
         return { fetch: false, pending: true }
       }
       stagingNamespace = `${this.#revisionRefs.root}/fetch/`

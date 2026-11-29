@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs"
 import { mkdtemp, open, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { isAbsolute, join, resolve } from "node:path"
 import { ConfigError, GitDbRevisionWriteUnavailableError, GitDbStorageError } from "../errors.js"
 import { GitDb } from "../gitdb/database.js"
 import type { SnapshotPolicy } from "../sql/engine.js"
@@ -21,7 +22,10 @@ import {
   nativeGitBatchAccess,
 } from "./native-git-plaintext-store.js"
 import { resolveDatabaseRef, validateDatabaseRef } from "./native-git-ref.js"
-import type { NativeGitSynchronizationPolicy } from "./native-git-synchronizer.js"
+import {
+  type NativeGitSynchronizationPolicy,
+  validateSynchronizationPolicy,
+} from "./native-git-synchronizer.js"
 
 /** Default number of refs fetched by one `git fetch` of a batched open. */
 const DEFAULT_BATCH_SIZE = 100
@@ -41,6 +45,10 @@ const PACK_HEADER_BYTES = 12
 
 export type NativeGitRefDiscoveryInput = {
   /** Remote URL or path, validated like `NativeGitPlaintextStoreConfig.remote`. */
+  /**
+   * A relative local path is resolved against the process working directory,
+   * as stores and a listing through `cacheDir` resolve it.
+   */
   readonly remote: string
   /**
    * The ref namespace to list, ending in `/`, such as `refs/gitdb-data/runs/`
@@ -113,7 +121,14 @@ export async function discoverNativeGitRefs(
     input.cacheDir === undefined
       ? undefined
       : await existingBareCache(resolveCacheDir(input.cacheDir), gitBinary)
-  const listed = await listRemoteRefs({ gitBinary, gitDir, patterns: [`${prefix}*`], remote })
+  const listed = await listRemoteRefs({
+    gitBinary,
+    gitDir,
+    patterns: [`${prefix}*`],
+    // Without a cache the listing runs outside any repository (another
+    // working directory), so a relative local path is made absolute first.
+    remote: gitDir === undefined ? absoluteLocalPath(remote) : remote,
+  })
   const refs: NativeGitDiscoveredRef[] = []
   const ignored: NativeGitIgnoredRef[] = []
   let outsidePrefix = 0
@@ -155,6 +170,22 @@ export function validateRefPrefix(prefix: string): string {
   return prefix
 }
 
+/**
+ * `remote` resolved against the working directory when it is a relative path
+ * to an existing local directory. URLs (`<scheme>://`), scp-like addresses
+ * (`host:path`, a ':' before any '/'), absolute paths and anything that does
+ * not exist locally (such as a remote name, resolved from Git configuration)
+ * are returned unchanged.
+ */
+function absoluteLocalPath(remote: string): string {
+  if (isAbsolute(remote) || remote.includes("://")) return remote
+  const colon = remote.indexOf(":")
+  const slash = remote.indexOf("/")
+  if (colon !== -1 && (slash === -1 || colon < slash)) return remote
+  const path = resolve(remote)
+  return existsSync(path) ? path : remote
+}
+
 // ---------------------------------------------------------------------------
 // Batched open
 // ---------------------------------------------------------------------------
@@ -168,7 +199,9 @@ export type NativeGitBatchOpenInput = {
   readonly remote: string
   /**
    * Full database refs to open, each validated like the `ref` store option
-   * (`refs/heads/<branch>` is that branch). Each ref may appear once.
+   * (`refs/heads/<branch>` is that branch). Each ref may appear once. An
+   * entry that is not a non-empty string (including a hole of a sparse
+   * array) is a `config` failure of its position, never the default branch.
    */
   readonly refs: readonly string[]
   /**
@@ -192,7 +225,15 @@ export type NativeGitBatchOpenInput = {
   readonly identity?: NativeGitIdentity
   readonly gitBinary?: string
   readonly visibleSnapshotPageSizeBytes?: number
-  /** `localFirst` only, as for the store; defaults to manual. */
+  /**
+   * `localFirst` only, and only `{ mode: "manual" }` (the default): a
+   * batched open never reaches the remote, and an automatic policy would
+   * resume publication of pending local work on open. An automatic policy,
+   * or a policy with another publication, is refused with `ConfigError`
+   * before anything is read or written. Publish batch-opened local-first
+   * handles explicitly with `flush()` or `sync()`, or open the database
+   * singly with an automatic policy.
+   */
   readonly synchronization?: NativeGitSynchronizationPolicy
   readonly snapshotPolicy?: SnapshotPolicy
   readonly durability?: GitDbDurabilityMode
@@ -224,8 +265,11 @@ export type NativeGitBatchOpenEntry =
       /** The revision the handle serves; `null` for a database whose ref is absent locally. */
       readonly revision: string | null
       /**
-       * Remote-authoritative: a publication attempt of this database is
-       * pending, so the handle serves its last confirmed view (no fetch).
+       * Remote-authoritative: the handle serves a pending view, because a
+       * publication attempt of this database was pending when its revision
+       * was pinned (also when the attempt started during the batch fetch,
+       * and on cached opens): it serves the last confirmed view, not the
+       * fetched revision. Always `false` for `sync` and `localFirst`.
        */
       readonly pendingPublication: boolean
       readonly batch: number | null
@@ -257,7 +301,10 @@ export type NativeGitBatchOpenEntry =
        * failed, so nothing about this ref was observed; `open`: the fetched
        * or cached revision was refused, with the same typed error a single
        * `GitDb.open` raises (for example `GitDbRevisionHistoryError` for a
-       * deleted or rewritten ref).
+       * deleted or rewritten ref), or `GitDbBatchOpenRetryError` when a
+       * publication attempt pending at the pre-network check (so not fetched)
+       * settled before the open: the batch never fetches one ref alone, and
+       * nothing was installed or changed, so open it again.
        */
       readonly stage: "config" | "prepare" | "fetch" | "open"
       readonly error: Error
@@ -332,6 +379,18 @@ export async function openNativeGitDatabases(
       'native Git publication "localFirst" opens local committed state only: use freshness "cached"',
     )
   }
+  if (input.synchronization !== undefined) {
+    if (publication !== "localFirst") {
+      throw new ConfigError(
+        'native Git batched open synchronization applies only to publication "localFirst"',
+      )
+    }
+    if (validateSynchronizationPolicy(input.synchronization).mode !== "manual") {
+      throw new ConfigError(
+        'native Git batched opens never reach the remote: synchronization must be { mode: "manual" } (an automatic policy would publish pending local work on open); publish with flush() or sync(), or open the database singly',
+      )
+    }
+  }
   const batchSize = boundedInteger(input.batchSize, DEFAULT_BATCH_SIZE, MAX_BATCH_SIZE, "batchSize")
   const concurrency = boundedInteger(
     input.concurrency,
@@ -346,12 +405,24 @@ export async function openNativeGitDatabases(
   const remote = validateRemote(input.remote)
   const gitBinary = validateGitBinary(input.gitBinary ?? "git")
 
-  const slots: Slot[] = input.refs.map((ref, index) => ({ index, ref }))
+  // Every position, holes of a sparse array included, in request order.
+  const requested: readonly unknown[] = Array.from(input.refs as readonly unknown[])
+  const slots: Slot[] = requested.map((ref, index) => ({
+    index,
+    ref: typeof ref === "string" ? ref : String(ref),
+  }))
   const seen = new Map<string, number>()
   for (const slot of slots) {
     let canonical: string
     try {
-      canonical = resolveDatabaseRef({ ref: slot.ref }).ref
+      const ref = requested[slot.index]
+      if (typeof ref !== "string" || ref.length === 0) {
+        // Never `resolveDatabaseRef({ ref: undefined })`, which is the default branch.
+        throw new ConfigError(
+          `native Git batched open refs[${slot.index}] must be a non-empty full database ref string, got ${typeof ref === "string" ? '""' : String(ref)}`,
+        )
+      }
+      canonical = resolveDatabaseRef({ ref }).ref
     } catch (error: unknown) {
       slot.entry = failed(slot.ref, "config", error, null)
       continue
@@ -376,9 +447,8 @@ export async function openNativeGitDatabases(
     ...(input.visibleSnapshotPageSizeBytes === undefined
       ? {}
       : { visibleSnapshotPageSizeBytes: input.visibleSnapshotPageSizeBytes }),
-    ...(publication === "localFirst" && input.synchronization !== undefined
-      ? { synchronization: input.synchronization }
-      : {}),
+    // Validated above: only a manual local-first policy reaches a store.
+    ...(input.synchronization === undefined ? {} : { synchronization: input.synchronization }),
   })
   for (const slot of slots) {
     if (slot.entry !== undefined) continue
@@ -443,7 +513,8 @@ export async function openNativeGitDatabases(
       slot.entry = {
         batch,
         db,
-        pendingPublication: slot.target?.pending === true,
+        // What the pin actually installed, not the pre-network check.
+        pendingPublication: publication === "remoteAuthoritative" && access.pinnedPending(store),
         ref: slot.ref,
         revision,
         status: "opened",

@@ -294,6 +294,11 @@ for (const entry of entries) {
 - Runs exactly one `git ls-remote --refs`: no fetch, no object transfer, no
   write to the remote or a cache (an optional existing bare `cacheDir` only
   supplies its Git configuration).
+- A relative local `remote` path resolves against the process working
+  directory, with or without `cacheDir` (without one, an existing relative
+  local directory is made absolute because the listing runs outside any
+  repository). URLs, scp-like `host:path` addresses and names that are not a
+  local path are passed to Git unchanged.
 - `prefix` is a ref namespace ending in `/` (`refs/<namespace>/` or deeper,
   `refs/heads/<dir>/` included) under which a database ref can exist;
   anything else is a `ConfigError` (`validateRefPrefix`). Matching is an exact
@@ -313,11 +318,21 @@ for (const entry of entries) {
 
 `openNativeGitDatabases(input)` opens each requested ref with its own
 `NativeGitPlaintextStore` (all sharing `cacheDir`, `remote`, `prefix`,
-`identity`, `gitBinary`, page size and, for local-first, `synchronization`)
-and returns `{ entries, remoteOperations }`:
+`identity`, `gitBinary`, page size and, for local-first, a manual
+`synchronization`) and returns `{ entries, remoteOperations }`:
 
 - `refs` are full refs (`refs/heads/<branch>` is that branch). Each canonical
-  ref may appear once (`ConfigError` otherwise, before any work). `batchSize`
+  ref may appear once (`ConfigError` otherwise, before any work). An entry
+  that is not a non-empty string (`undefined`, `null`, a number, a hole of a
+  sparse array) fails at its own position with `stage: "config"`; it never
+  selects the default branch.
+- `synchronization` is accepted only with `localFirst` and only as
+  `{ mode: "manual" }` (the default). An automatic policy is a `ConfigError`
+  before any read or write, because opening a store with one resumes
+  publication of pending local work, and a batched open never reaches the
+  remote. Publish a batch-opened local-first handle explicitly with
+  `store.flush()` or `store.sync()`, or open that database singly with an
+  automatic policy (single-store behavior is unchanged). `batchSize`
   (refs per fetch, default 100, at most 1000) and `concurrency` (databases
   verified and materialized at once, default 8, at most 64) bound the work.
 - `remoteAuthoritative` with `freshness: "validate"` (default) and `sync`:
@@ -357,8 +372,15 @@ and returns `{ entries, remoteOperations }`:
   `missing` (`uninitialized`) and an empty journal (sequence 0) fails.
 - A remote-authoritative database with a pending publication attempt is not
   fetched: it opens its last confirmed view offline, its record is kept, and
-  `resolvePendingPublication` works as before. Unpublished local-first work
-  of a ref fails that ref only and is untouched.
+  `resolvePendingPublication` works as before. `pendingPublication` reports
+  the pin each handle actually installed: `true` for a pending view, also on
+  cached opens and when the attempt started while the batch fetch ran (the
+  fetched revision is then discarded, no further network operation). If an
+  attempt pending at the pre-network check (so not fetched) settles before
+  the open, that ref fails with `stage: "open"` and
+  `GitDbBatchOpenRetryError`, nothing installed or changed; the batch never
+  falls back to a fetch of that ref alone, so open it again. Unpublished
+  local-first work of a ref fails that ref only and is untouched.
 - Revisions are observed independently per ref (different batches are
   different fetches, and one fetch gives no cross-ref guarantee): the opened
   handles are not a consistent snapshot of the repository. Each handle then
