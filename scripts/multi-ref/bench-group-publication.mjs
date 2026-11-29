@@ -17,10 +17,8 @@
 // conditional initialization (create-only lease) instead of `update-ref` to
 // the default-branch commit; the 200 untouched refs are the remote's own refs
 // outside the namespace (checked unchanged at the end); remote object growth
-// is not measured (`remoteKiB: null`). GitHub is refused by the publisher
-// today (see PUBLICATION.md): a `--target github` run stops at the gate with
-// zero network operations and `status: "blocked"` (exit 2) until the opt-in
-// in live-target.mjs (`GITHUB_GROUP_OPT_IN`) is wired.
+// is not measured (`remoteKiB: null`). The harness opts in to GitHub group
+// publication only for the benchmark namespace.
 //
 // Fixture (matched for every path): 10 group refs `g<i>` and 10 sequential
 // refs `s<i>` under `refs/gitdb-bench/publication/`, each starting at the same
@@ -182,7 +180,6 @@ let url
 let remoteDir = null
 let liveContext = null
 let storeOptions = {}
-let publisherOptions
 if (live) {
   try {
     liveContext = await prepareLiveTarget({
@@ -221,8 +218,7 @@ if (live) {
   }
   secrets = liveContext.secrets
   url = liveContext.remote
-  storeOptions = liveContext.optIn.storeOptions
-  publisherOptions = liveContext.optIn.publisherOptions
+  storeOptions = liveContext.storeOptions
   if (preflightOnly) {
     const file = await writeEvidence({
       command,
@@ -346,7 +342,7 @@ for (const ref of groupRefs) groupHandles.push(await seededHandle(groupCache, re
 const seqHandles = []
 for (const ref of seqRefs) seqHandles.push(await seededHandle(seqCache, ref, true))
 
-const real = new NativeGitGroupPublisher(publisherOptions)
+const real = new NativeGitGroupPublisher()
 const groupTimer = { admitMs: 0, publishMs: 0 }
 const publisher = {
   admit: async (group) => {

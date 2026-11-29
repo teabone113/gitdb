@@ -8,7 +8,7 @@ import {
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { validateGitBinary, validateRemote } from "./native-git-config.js"
-import { GITHUB_NETWORK_CONFIG, reachesGitHubEndpoint } from "./native-git-github-atomic.js"
+import { githubNetworkConfig, reachesGitHubEndpoint } from "./native-git-github-atomic.js"
 import {
   acquireGroupFence,
   groupGuardRef,
@@ -427,7 +427,9 @@ async function observe(
     gitBinary: context.gitBinary,
     refs,
     remote: certified.physical.endpoint,
-    ...(certified.physical.kind === "github" ? { gitConfig: GITHUB_NETWORK_CONFIG } : {}),
+    ...(certified.physical.kind === "github"
+      ? { gitConfig: githubNetworkConfig(certified.physical.endpoint) }
+      : {}),
   })
   try {
     // Nothing observed is attributed to the recorded repository unless,

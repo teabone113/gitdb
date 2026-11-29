@@ -8,9 +8,8 @@ default is unchanged: without the opt-in, every GitHub group is refused
 before its callback runs with `GitDbGroupTransportUnsupportedError`
 (`requirement: "provider"`).
 
-The live evidence this rests on is the research probe of commit `305d486`
-(`docs/multi-ref/GITHUB-ATOMIC.md` and `evidence/multi-ref/20261129T2026Z-atomic-github.json`
-on that commit). In 73 server-decided, fenced pushes of exact-lease custom
+The [live probe](GITHUB-ATOMIC.md) recorded 67 fenced scenarios that reached
+GitHub, including nine with two competing pushes. In those scenarios, for custom
 refs under a dedicated non-branch prefix, every outcome was "nothing
 applied" or "one group applied whole", including injected advance, delete
 and create races, competing groups, D/F collisions and policy refusals
@@ -93,6 +92,10 @@ produced for GitHub. Network operations of a successful group: one push and
 one `ls-remote` (plus one `ls-remote` collision listing when the group
 creates refs). `ls-remote` lists the whole advertisement (Git sends no
 ref-prefix for it), so its cost grows with the repository's ref count.
+
+A ref can advance after a successful push and before read-back. That group
+stays pending until recovery verifies every candidate at its ref's tip or
+in its ancestry. A verified group is settled without resending it.
 
 ## Durable recovery
 

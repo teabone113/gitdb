@@ -474,7 +474,7 @@ kept indefinitely (one small commit each, as in #32).
 | Mixed 10,000 refs (50/50, 10/90): 1 listing per prefix, 0 per-database fetches | **met**: 1 listing, 0 fetches, exact counts for both prefixes in every sample |
 | Live subsets | **not measured**: GitHub refuses every lifecycle operation (below), so no live publication or live mixed population exists |
 
-## Provider: GitHub is refused
+## Original provider gate (before GitHub opt-in)
 
 **Follow-up:** delete, archive and restore are supported on GitHub under the
 `githubAtomicRefPrefix` opt-in, fenced and verified by read-back

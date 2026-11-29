@@ -17,12 +17,10 @@
 // 1. Arguments: run id (one ref component), ref budget: the refs the run
 //    will create must not exceed `--max-live-refs`.
 // 2. Gate: the real publisher's admission check (`NativeGitGroupPublisher`,
-//    `admit`), with the store/publisher options of `GITHUB_GROUP_OPT_IN`
-//    below, for two participant refs of the run namespace on a scratch
+//    `admit`), with the per-run GitHub opt-in for participant refs on a scratch
 //    cache. Local only (Git configuration): zero network operations, no
 //    credential. A refusal stops the run here; nothing is read from or
-//    written to the remote. Today GitHub is refused (`provider`), so a
-//    `--target github` run records `status: "blocked"` and exits 2.
+//    written to the remote. A refusal records `status: "blocked"` and exits 2.
 // 3. Credential (github): `GITDB_GITHUB_TOKEN` or `gh auth token`, held in
 //    this process and handed to Git only through the environment-reading
 //    credential helper of scripts/compare/native-env.mjs. It never enters a
@@ -55,29 +53,6 @@ export const LIVE_OWNER = "teabone113"
 export const LIVE_REPO = "gitdb_store"
 export const LIVE_NAMESPACE_ROOT = "refs/gitdb-bench-live/"
 export const TARGETS = ["local", "rehearsal", "github"]
-
-/**
- * Wiring point for the production GitHub group-publication opt-in, which is
- * being specified in another lane. Fill in whichever slots the final API
- * uses once it is known; until then every slot is `null` and the real
- * admission check refuses GitHub (`provider`), so no live group is sent.
- *
- * - `storeOptions`: merged into every `NativeGitPlaintextStore` the live
- *   benchmarks construct (participants, controls, audit opens).
- * - `publisherOptions`: passed to `new NativeGitGroupPublisher(...)` in the
- *   publication benchmark and the gate.
- * - `transactAcrossOptions`: passed as the third argument of
- *   `transactAcross` in the factory benchmark.
- *
- * Applied only for `--target github`; `local` and `rehearsal` never use it.
- * The harness must not weaken or bypass the publisher's checks: the gate
- * above is the publisher's own admission.
- */
-export const GITHUB_GROUP_OPT_IN = Object.freeze({
-  publisherOptions: null,
-  storeOptions: null,
-  transactAcrossOptions: null,
-})
 
 export function parseTargetArgs(option, flag) {
   const target = option("--target", "local")
@@ -128,16 +103,8 @@ export function assertRefBudget(planned, maxLiveRefs) {
   }
 }
 
-export function liveOptIn(target) {
-  const slot = (value) => (target === "github" && value !== null ? value : undefined)
-  return {
-    publisherOptions: slot(GITHUB_GROUP_OPT_IN.publisherOptions),
-    storeOptions: slot(GITHUB_GROUP_OPT_IN.storeOptions) ?? {},
-    transactAcrossOptions: slot(GITHUB_GROUP_OPT_IN.transactAcrossOptions),
-    wired: Object.fromEntries(
-      Object.entries(GITHUB_GROUP_OPT_IN).map(([key, value]) => [key, value !== null]),
-    ),
-  }
+export function liveStoreOptions(target, refPrefix) {
+  return target === "github" ? { githubAtomicRefPrefix: refPrefix } : {}
 }
 
 export class LiveGateRefused extends Error {
@@ -159,7 +126,7 @@ export async function prepareLiveTarget(input) {
   const ns = liveNamespace(runId, bench)
   for (const ref of plannedRefs) assertInNamespace(ref, ns.bench)
   assertRefBudget(plannedRefs.length, maxLiveRefs)
-  const optIn = liveOptIn(target)
+  const storeOptions = liveStoreOptions(target, ns.bench)
   const git = async (argv, options = {}) =>
     (await run(realGit, argv, { cwd: scratch, maxBuffer: 64 * 1024 * 1024, ...options })).stdout
 
@@ -198,12 +165,12 @@ export async function prepareLiveTarget(input) {
         publication: "remoteAuthoritative",
         ref,
         remote,
-        ...optIn.storeOptions,
+        ...storeOptions,
       }),
   )
   let gate
   try {
-    await new lib.NativeGitGroupPublisher(optIn.publisherOptions).admit({
+    await new lib.NativeGitGroupPublisher().admit({
       cache: gateCache,
       participants: gateStores.map((store, index) => ({
         alias: `p${index}`,
@@ -221,14 +188,14 @@ export async function prepareLiveTarget(input) {
   const gateLines = (await linesOf()).slice(before)
   gate.networkOperations = gateLines.filter((line) => NETWORK.test(line)).length
   gate.pushes = gateLines.filter((line) => / push /.test(` ${line} `)).length
-  gate.optInWired = optIn.wired
+  gate.githubAtomicRefPrefix = storeOptions.githubAtomicRefPrefix ?? null
   const context = {
     gate,
     namespace: ns,
-    optIn,
     plannedRefs: [...plannedRefs],
     remote,
     remoteLabel: target === "github" ? remote : "file://<scratch>/rehearsal-remote.git",
+    storeOptions,
     target,
   }
   if (!gate.certified) throw new LiveGateRefused(gate)

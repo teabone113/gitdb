@@ -13,13 +13,9 @@ existing benchmarks run against the private test repository
 Both benchmarks share their target and safety plumbing in
 [`live-target.mjs`](../../scripts/multi-ref/live-target.mjs).
 
-**Status: prepared, not run live.** The publisher still refuses GitHub
-(`requirement: "provider"`, see [PUBLICATION.md](PUBLICATION.md#provider-blocker-github)),
-and this harness neither weakens nor bypasses that check. Its gate *is* the
-publisher's own admission check. Until the production opt-in is wired into
-`GITHUB_GROUP_OPT_IN` in `live-target.mjs`, a `--target github` run stops at
-the gate. At that point it has run zero network operations and has not read
-a credential. It then records `status: "blocked"` and exits 2.
+The GitHub target opts in to the production publisher with the benchmark's
+own custom-ref namespace. Admission runs before credentials are read. A
+refusal records `status: "blocked"` and exits 2 with no network operations.
 
 ## Targets
 
@@ -53,7 +49,7 @@ these differences. Each one is recorded in the evidence.
    ref it will create is computed up front, and each one must lie inside the
    run namespace.
 2. **Gate.** `NativeGitGroupPublisher.admit` runs for two refs of the run
-   namespace with the opt-in slots. It is local only: a logging Git wrapper
+   namespace and its opt-in. It is local only: a logging Git wrapper
    counts 0 network operations and 0 pushes. If the gate refuses, the run
    stops and nothing is read or written.
 3. **Credential** (`github` only). The token comes from `GITDB_GITHUB_TOKEN`
@@ -77,22 +73,11 @@ these differences. Each one is recorded in the evidence.
    the planned refs. `ls-remote` and REST must agree (`github`). Any failure sets
    `status: "auditFailed"` and exit code 1.
 
-## Wiring the production opt-in
+## GitHub opt-in
 
-`GITHUB_GROUP_OPT_IN` in `live-target.mjs` has three slots. Fill in the ones
-the final API uses:
-
-- `storeOptions` is merged into every `NativeGitPlaintextStore` the live
-  benchmarks construct;
-- `publisherOptions` is passed to `new NativeGitGroupPublisher(...)`, in the
-  publication benchmark and in the gate;
-- `transactAcrossOptions` is passed as the third argument of `transactAcross`
-  in the factory.
-
-The slots apply only to `--target github`. The test
-`tests/multi-ref-live-harness.test.ts` asserts that every slot is currently
-unwired and that GitHub is refused at the gate. Update that test together
-with the wiring.
+The harness supplies `githubAtomicRefPrefix` to the native stores and to
+group recovery on GitHub. The value is the benchmark's per-run custom
+namespace. The local and rehearsal targets use the local publisher.
 
 ## Audit coverage
 
@@ -131,12 +116,12 @@ node scripts/multi-ref/bench-group-publication.mjs --target rehearsal --run-id <
 node scripts/multi-ref/bench-factory.mjs --target rehearsal --run-id <id> \
   --workers 1,4,16 --tasks 4 --max-live-refs 33
 
-# Live, read-only preflight (no remote writes; exits 2 at the gate today)
+# Live, read-only preflight (no remote writes)
 GITDB_BASELINE_OWNER=teabone113 GITDB_BASELINE_REPO=gitdb_store \
   node scripts/multi-ref/bench-group-publication.mjs --target github --run-id <fresh id> \
     --max-live-refs 20 --preflight-only
 
-# Live runs (only once the opt-in is wired and the ref budget is approved)
+# Live runs with explicit per-run ref budgets
 GITDB_BASELINE_OWNER=teabone113 GITDB_BASELINE_REPO=gitdb_store \
   node scripts/multi-ref/bench-group-publication.mjs --target github --run-id <fresh id> \
     --refs 1,2,5,10 --samples 5 --warmup 1 --max-live-refs 20
@@ -153,8 +138,6 @@ Live ref budget:
 - Publication creates `2 × max(--refs)` refs: 20 for `1,2,5,10`.
 - The factory creates `Σ(tasks + workers)` refs: 69 for 16 tasks, 33 for
   4 tasks.
-- VERIFICATION.md §8 calls about 50 new refs more than the "strictly bounded"
-  allowance, so the budget needs explicit approval before a live run.
 
 Evidence is written to `--out` (default `evidence/multi-ref/`):
 
@@ -211,11 +194,7 @@ planned refs. Both returned `status: "blocked"` (`provider`) and exit 2, with
 
 ## Known limits
 
-- No live run has been made. Live numbers, GitHub-specific failure modes
-  (rulesets, secondary rate limits, refspec limits) and writability of
-  `refs/gitdb-bench-live/` are unverified until the opt-in exists and the
-  budget is approved. The first create-only seed would fail cleanly if the
-  namespace were not writable.
+- Repository rulesets and branch protection are outside the verified custom-ref scope.
 - Live latencies include GitHub's network round trip. They are a different
   quantity from the hermetic numbers and must be reported separately.
 - The factory's 16 workers run as async loops in one Node process, as they do

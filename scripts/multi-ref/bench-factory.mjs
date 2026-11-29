@@ -13,10 +13,8 @@
 // `refs/gitdb-bench-live/<run id>/factory/w<n>/{tasks,runs}/` of one remote
 // (`sum(tasks + n)` refs in all, bounded by `--max-live-refs`), the audit
 // reads a read-only mirror of the namespace, and remote object growth is not
-// measured. GitHub is refused by the publisher today: a `--target github`
-// run stops at the gate with zero network operations and `status: "blocked"`
-// (exit 2) until the opt-in in live-target.mjs (`GITHUB_GROUP_OPT_IN`) is
-// wired.
+// measured. The harness opts in to GitHub group publication only for the
+// benchmark namespace.
 //
 // The Phase 2 synthetic factory (scripts/local-first/run-local-first.mjs:
 // `queued -> claimed -> planning -> implementing -> testing -> review ->
@@ -186,7 +184,6 @@ async function writeEvidence(body) {
 
 let liveContext = null
 let storeOptions = {}
-let transactArgs = []
 if (live) {
   const gateLog = join(scratch, "gate.log")
   const gateWrapper = join(scratch, "gate-git")
@@ -236,10 +233,7 @@ if (live) {
     process.exit(2)
   }
   secrets = liveContext.secrets
-  storeOptions = liveContext.optIn.storeOptions
-  if (liveContext.optIn.transactAcrossOptions !== undefined) {
-    transactArgs = [liveContext.optIn.transactAcrossOptions]
-  }
+  storeOptions = liveContext.storeOptions
   if (preflightOnly) {
     const file = await writeEvidence({
       command,
@@ -358,43 +352,39 @@ async function scenario(workerCount) {
   const startedAt = performance.now()
 
   async function transition(w, i, mine, recordStagedValue) {
-    return await transactAcross(
-      { run: w.run, task: w.tasks[i] },
-      async (tx) => {
-        w.callbacks += 1
-        const [task] = await tx.task.table(Task).select({ id: `t${i}` })
-        const runId = `${w.name}:t${i}`
-        if (mine === null) {
-          if (task.state !== "queued" || task.holder !== "") return { kind: "taken" }
-          const lease = task.lease + 1
-          await tx.task.execute(
-            `UPDATE tasks SET state = 'claimed', holder = '${w.name}', lease = ${lease}, step = 1 WHERE id = 't${i}'`,
-          )
-          await tx.task
-            .table(TaskEvent)
-            .insert({ id: `t${i}:1`, lease, state: "claimed", worker: w.name })
-          await tx.run.table(Run).insert({ id: runId, state: "running", steps: 1, task: `t${i}` })
-          await tx.run.table(RunStep).insert({ id: `${runId}:1`, run: runId, state: "claimed" })
-          return recordStagedValue({ kind: "claimed", lease })
-        }
-        if (task.holder !== w.name || task.lease !== mine.lease) return { kind: "lost" }
-        const step = task.step + 1
-        const state = STATES[step]
-        const done = state === "done"
+    return await transactAcross({ run: w.run, task: w.tasks[i] }, async (tx) => {
+      w.callbacks += 1
+      const [task] = await tx.task.table(Task).select({ id: `t${i}` })
+      const runId = `${w.name}:t${i}`
+      if (mine === null) {
+        if (task.state !== "queued" || task.holder !== "") return { kind: "taken" }
+        const lease = task.lease + 1
         await tx.task.execute(
-          `UPDATE tasks SET state = '${state}', step = ${step}${done ? ", holder = ''" : ""} WHERE id = 't${i}'`,
+          `UPDATE tasks SET state = 'claimed', holder = '${w.name}', lease = ${lease}, step = 1 WHERE id = 't${i}'`,
         )
         await tx.task
           .table(TaskEvent)
-          .insert({ id: `t${i}:${step}`, lease: mine.lease, state, worker: w.name })
-        await tx.run.execute(
-          `UPDATE runs SET steps = ${step}${done ? ", state = 'completed'" : ""} WHERE id = '${runId}'`,
-        )
-        await tx.run.table(RunStep).insert({ id: `${runId}:${step}`, run: runId, state })
-        return recordStagedValue({ kind: done ? "completed" : "stepped" })
-      },
-      ...transactArgs,
-    )
+          .insert({ id: `t${i}:1`, lease, state: "claimed", worker: w.name })
+        await tx.run.table(Run).insert({ id: runId, state: "running", steps: 1, task: `t${i}` })
+        await tx.run.table(RunStep).insert({ id: `${runId}:1`, run: runId, state: "claimed" })
+        return recordStagedValue({ kind: "claimed", lease })
+      }
+      if (task.holder !== w.name || task.lease !== mine.lease) return { kind: "lost" }
+      const step = task.step + 1
+      const state = STATES[step]
+      const done = state === "done"
+      await tx.task.execute(
+        `UPDATE tasks SET state = '${state}', step = ${step}${done ? ", holder = ''" : ""} WHERE id = 't${i}'`,
+      )
+      await tx.task
+        .table(TaskEvent)
+        .insert({ id: `t${i}:${step}`, lease: mine.lease, state, worker: w.name })
+      await tx.run.execute(
+        `UPDATE runs SET steps = ${step}${done ? ", state = 'completed'" : ""} WHERE id = '${runId}'`,
+      )
+      await tx.run.table(RunStep).insert({ id: `${runId}:${step}`, run: runId, state })
+      return recordStagedValue({ kind: done ? "completed" : "stepped" })
+    })
   }
 
   async function drive(w) {

@@ -26,10 +26,11 @@ export const GITHUB_MAX_REF_BYTES = 255
  * redirect) is never followed, so a push, a read-back or an observation can
  * only reach the exact recorded endpoint.
  */
-export const GITHUB_NETWORK_CONFIG: readonly string[] = Object.freeze([
-  "-c",
-  "http.followRedirects=false",
-])
+export function githubNetworkConfig(endpoint: string): readonly string[] {
+  // Git's URL-specific config takes precedence over a generic `-c http...`
+  // option, even when the latter came from the command line.
+  return ["-c", "http.followRedirects=false", "-c", `http.${endpoint}.followRedirects=false`]
+}
 
 const SLUG = /^gitdb-[a-z0-9]+(?:-[a-z0-9]+)*$/
 const NESTED = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/
@@ -191,7 +192,7 @@ export async function gitHubRoutingProblem(input: {
       "http.sslVerify",
       input.canonical,
     ],
-    { gitBinary: input.gitBinary },
+    { env: { GIT_CONFIG: undefined }, gitBinary: input.gitBinary },
   )
   if (ssl.exitCode === 0 && ssl.stdout.toString("utf8").trim() === "false") {
     return "http.sslVerify is false for GitHub: TLS verification is disabled"
@@ -258,7 +259,7 @@ export async function readGitHubRefs(
 ): Promise<ReadonlyMap<string, string | null> | undefined> {
   const listed = await runGitAllowFailure(
     [
-      ...GITHUB_NETWORK_CONFIG,
+      ...githubNetworkConfig(endpoint),
       "--git-dir",
       target.cacheDir,
       "ls-remote",

@@ -35,16 +35,11 @@ type ParsedTarget = {
   readonly target: string
 }
 type LiveTargetModule = {
-  readonly GITHUB_GROUP_OPT_IN: Record<string, unknown>
   readonly LiveGateRefused: new (gate: Gate) => Error & { readonly gate: Gate }
   readonly assertInNamespace: (ref: string, namespace: string) => string
   readonly assertRefBudget: (planned: number, max: number) => void
   readonly liveNamespace: (runId: string, bench: string) => { bench: string; run: string }
-  readonly liveOptIn: (target: string) => {
-    readonly storeOptions: Record<string, unknown>
-    readonly publisherOptions: unknown
-    readonly transactAcrossOptions: unknown
-  }
+  readonly liveStoreOptions: (target: string, refPrefix: string) => Record<string, unknown>
   readonly parseTargetArgs: (
     option: (name: string, fallback: string | null) => string | null,
     flag: (name: string) => boolean,
@@ -188,15 +183,11 @@ describe("live benchmark target guards (Phase 4 GitHub atomic follow-up)", () =>
     expect(() => live.assertRefBudget(20, 20)).not.toThrow()
   })
 
-  it("leaves every GitHub opt-in slot unwired and never applies it off GitHub", () => {
-    expect(Object.values(live.GITHUB_GROUP_OPT_IN).every((value) => value === null)).toBe(true)
-    for (const target of ["local", "rehearsal", "github"]) {
-      expect(live.liveOptIn(target)).toMatchObject({
-        publisherOptions: undefined,
-        storeOptions: {},
-        transactAcrossOptions: undefined,
-      })
-    }
+  it("opts in only on GitHub, scoped to the benchmark's namespace", () => {
+    const { bench } = live.liveNamespace("t1", "publication")
+    expect(live.liveStoreOptions("local", bench)).toEqual({})
+    expect(live.liveStoreOptions("rehearsal", bench)).toEqual({})
+    expect(live.liveStoreOptions("github", bench)).toEqual({ githubAtomicRefPrefix: bench })
   })
 
   it("stops GitHub at the publisher's own gate: zero network, no credential", async () => {
@@ -205,11 +196,13 @@ describe("live benchmark target guards (Phase 4 GitHub atomic follow-up)", () =>
     const saved = {
       owner: process.env["GITDB_BASELINE_OWNER"],
       repo: process.env["GITDB_BASELINE_REPO"],
+      tls: process.env["GIT_SSL_NO_VERIFY"],
       token: process.env["GITDB_GITHUB_TOKEN"],
     }
     process.env["GITDB_BASELINE_OWNER"] = "teabone113"
     process.env["GITDB_BASELINE_REPO"] = "gitdb_store"
     delete process.env["GITDB_GITHUB_TOKEN"]
+    process.env["GIT_SSL_NO_VERIFY"] = "true"
     try {
       const ns = live.liveNamespace("t1", "publication")
       const failure = await live
@@ -231,7 +224,7 @@ describe("live benchmark target guards (Phase 4 GitHub atomic follow-up)", () =>
         certified: false,
         networkOperations: 0,
         pushes: 0,
-        requirement: "provider",
+        requirement: "githubEndpoint",
       })
       expect(process.env["GITDB_GITHUB_TOKEN"]).toBeUndefined()
       const lines = (await readFile(logFile, "utf8")).split("\n").filter(Boolean)
@@ -240,6 +233,7 @@ describe("live benchmark target guards (Phase 4 GitHub atomic follow-up)", () =>
       for (const [key, value] of [
         ["GITDB_BASELINE_OWNER", saved.owner],
         ["GITDB_BASELINE_REPO", saved.repo],
+        ["GIT_SSL_NO_VERIFY", saved.tls],
         ["GITDB_GITHUB_TOKEN", saved.token],
       ] as const) {
         if (value === undefined) delete process.env[key]

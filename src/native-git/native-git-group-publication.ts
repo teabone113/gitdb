@@ -24,10 +24,10 @@ import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials } from "./native-git-config.js"
 import {
   directGitHubEndpoint,
-  GITHUB_NETWORK_CONFIG,
   gitHubCollisions,
   gitHubGroupNestingProblem,
   gitHubRefProblem,
+  githubNetworkConfig,
   namesGitHub,
   reachesGitHubEndpoint,
   readGitHubRefs,
@@ -917,7 +917,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         )
       case "unknown":
         throw new GitDbGroupPublicationUncertainError(
-          `${summary} has an unknown outcome (${outcome.detail}); every candidate or none may be on the remote, nothing was installed, confirmed or retried, and no outcome is inferred from later tips; refresh the participants and check whether each candidate is in its ref's history before deciding anything`,
+          `${summary} has an unknown outcome (${outcome.detail}); nothing was installed, confirmed or retried. Resolve the group with resolveGroupPublication() before refreshing the participants`,
           group.transactionId,
           settled.repository,
           attempts,
@@ -1149,7 +1149,12 @@ export async function pushGroup(
     // only after an exact read-back of every participant from the server.
     return await withPushFence(target, participants, async (fence) => {
       const result = await runGitAllowFailure(
-        [...GITHUB_NETWORK_CONFIG, "-c", `core.hooksPath=${fence.hooks}`, ...args],
+        [
+          ...githubNetworkConfig(transport.endpoint),
+          "-c",
+          `core.hooksPath=${fence.hooks}`,
+          ...args,
+        ],
         { env: { ...env, ...fence.env }, gitBinary: target.gitBinary },
       ).catch(failed)
       const reported = classifyGitHubGroupPush(result, participants, await fence.result())
@@ -1554,7 +1559,7 @@ async function groupConflict(
           participants,
           remote: endpoint,
           repository: attempt.repository,
-          ...(github ? { gitConfig: GITHUB_NETWORK_CONFIG } : {}),
+          ...(github ? { gitConfig: githubNetworkConfig(endpoint) } : {}),
         })
       ).conflict
     } catch (error: unknown) {

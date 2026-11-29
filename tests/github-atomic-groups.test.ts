@@ -22,6 +22,8 @@ import {
   canonicalGitHubEndpoint,
   gitHubGroupNestingProblem,
   gitHubRefProblem,
+  gitHubRoutingProblem,
+  githubNetworkConfig,
   validateGitHubAtomicRefPrefix,
 } from "../src/native-git/native-git-github-atomic.js"
 import {
@@ -207,6 +209,33 @@ describe("GitHub atomic custom-ref groups (Phase 4 follow-up)", { timeout: 600_0
       }
     })
 
+    it("uses Git's effective TLS and redirect configuration for the exact endpoint", async () => {
+      const cacheDir = join(await scratch("github-url-config"), "cache.git")
+      await runGit(["init", "--bare", "--quiet", cacheDir])
+      await runGit(["--git-dir", cacheDir, "config", `http.${URL}.followRedirects`, "true"])
+      const effective = await runGit([
+        ...githubNetworkConfig(URL),
+        "--git-dir",
+        cacheDir,
+        "config",
+        "--get-urlmatch",
+        "http.followRedirects",
+        URL,
+      ])
+      expect(effective.stdout.toString("utf8").trim()).toBe("false")
+      await runGit(["--git-dir", cacheDir, "config", `http.${URL}.sslVerify`, "false"])
+      const previous = process.env["GIT_CONFIG"]
+      process.env["GIT_CONFIG"] = "/dev/null"
+      try {
+        expect(
+          await gitHubRoutingProblem({ cacheDir, canonical: URL, gitBinary: "git" }),
+        ).toContain("http.sslVerify is false")
+      } finally {
+        if (previous === undefined) delete process.env["GIT_CONFIG"]
+        else process.env["GIT_CONFIG"] = previous
+      }
+    })
+
     it("refuses a store whose ref is outside its githubAtomicRefPrefix", async () => {
       const cacheDir = join(await scratch("cfg"), "cache.git")
       const make = (ref: string, prefix: string) =>
@@ -359,14 +388,14 @@ describe("GitHub atomic custom-ref groups (Phase 4 follow-up)", { timeout: 600_0
       // One atomic push and one batched read-back; nothing else.
       expect(network).toHaveLength(2)
       expect(network[0]).toMatch(
-        /^-c http\.followRedirects=false -c core\.hooksPath=\S+ --git-dir \S+ push --atomic /,
+        /^-c http\.followRedirects=false -c http\.\S+\.followRedirects=false -c core\.hooksPath=\S+ --git-dir \S+ push --atomic /,
       )
       expect(network[0]).toContain(`-- ${URL} `)
       for (const [index, ref] of f.refs.entries()) {
         expect(network[0]).toContain(`--force-with-lease=${ref}:${bases[index]}`)
       }
       expect(network[1]).toMatch(
-        /^-c http\.followRedirects=false --git-dir \S+ ls-remote --refs -- /,
+        /^-c http\.followRedirects=false -c http\.\S+\.followRedirects=false --git-dir \S+ ls-remote --refs -- /,
       )
       for (const [index, ref] of f.refs.entries()) {
         const head = (await refAt(f.remote, ref)) as string
@@ -502,6 +531,40 @@ describe("GitHub atomic custom-ref groups (Phase 4 follow-up)", { timeout: 600_0
         expect(resolved).toMatchObject({ reason: decided, status: "unknown" })
         expect(await remoteRefs(f)).toEqual(bases)
       }
+    })
+
+    it("recovers the original group when a ref advances between the push and read-back", async () => {
+      const f = await githubFleet(2)
+      const start = (await f.shim.calls()).length
+      await f.shim.arm("advanceAfterPush")
+      const result = await transactAcross(participants(f.dbs), async (tx) => {
+        await insertEach(tx, "claim")
+      }).catch((caught: unknown) => caught)
+      await f.shim.disarm("advanceAfterPush")
+      expect(result).toBeInstanceOf(GitDbGroupPublicationUncertainError)
+      expect((result as Error).message).toContain("exact read-back disagrees")
+      const group = result as GitDbGroupPublicationUncertainError
+      const tips = await remoteRefs(f)
+      const advanced = group.participants.filter((entry) => {
+        return tips[f.refs.indexOf(entry.ref)] !== entry.candidateRevision
+      })
+      expect(advanced).toHaveLength(1)
+      const entry = advanced[0] as (typeof advanced)[number]
+      expect(await remoteGit(f.remote, ["rev-parse", `${entry.ref}^`])).toBe(
+        entry.candidateRevision,
+      )
+      expect(await resolve(f, group.transactionId)).toMatchObject({
+        evidence: "remoteHistory",
+        status: "committed",
+      })
+      expect(await remoteRefs(f)).toEqual(tips)
+      expect(await journalRefs(f.cacheDir)).toEqual([])
+      expect((await networkSince(f, start)).filter((line) => / push /.test(line))).toHaveLength(1)
+      expect(
+        (await coldRows(f.remote, entry.ref)).rows.filter((row) =>
+          String(row["id"]).startsWith("claim-"),
+        ),
+      ).toHaveLength(1)
     })
 
     it("a remote re-pointed to another GitHub repository leaves the group unknown", async () => {

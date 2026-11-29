@@ -33,6 +33,8 @@ export type GitHubShimFault =
   | "readbackFail"
   /** `push`: the real push runs, then its report is lost (exit 128). */
   | "lostAck"
+  /** `push`: another writer advances one participant before the report returns. */
+  | "advanceAfterPush"
 
 export type GitHubShim = {
   readonly binary: string
@@ -96,6 +98,12 @@ else
   '${inner}' "$@" > "$out" 2> "$err"; status=$?
   cat "$err" >&2
   if [ -e '${marker("lostAck")}' ]; then rm -f "$out" "$err"; exit 128; fi
+  if [ "$status" = 0 ] && [ -e '${marker("advanceAfterPush")}' ]; then
+    ref=$(awk -F '\\t' '$1 == " " { sub(/^[^:]*:/, "", $2); print $2; exit }' "$out")
+    candidate=$(git --git-dir '${remote.gitDir}' rev-parse --verify "$ref") || exit 1
+    later=$(git --git-dir '${remote.gitDir}' commit-tree "$candidate^{tree}" -p "$candidate" -m "concurrent writer") || exit 1
+    git --git-dir '${remote.gitDir}' update-ref "$ref" "$later" "$candidate" || exit 1
+  fi
   '${process.execPath}' '${TRANSFORM}' shape "$out" "$err" "$@"
 fi
 if [ -e '${marker("extra")}' ] && [ "$status" = 0 ]; then
