@@ -1,5 +1,6 @@
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises"
+import { basename, dirname, join, relative } from "node:path"
+import { pathToFileURL } from "node:url"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import {
   type GitDbGroupPublication,
@@ -1169,6 +1170,83 @@ describe("atomic cross-database publication (#31)", { timeout: 600_000 }, () => 
   })
 
   describe("the push reaches exactly the repository the remote resolves to", () => {
+    it.each([
+      "relative path",
+      "file URL",
+    ])("refuses a %s that can resolve differently after a symlink", async (spelling) => {
+      const f = await certified(1)
+      const root = await scratch("endpoint")
+      const name = basename(f.remote.gitDir)
+      const decoy = join(root, name)
+      await runGit(["init", "--bare", "--ref-format=reftable", decoy])
+      const anchor = join(dirname(f.remote.gitDir), "anchor")
+      await mkdir(anchor)
+      await symlink(anchor, join(root, "link"))
+      const prefix =
+        spelling === "file URL" ? pathToFileURL(root).href : relative(process.cwd(), root)
+      const endpoint = `${prefix}/link/../${name}`
+      const hiddenRef = "refs/gitdb-data/hidden"
+      await remoteGit(f.remote, ["config", "receive.hideRefs", hiddenRef])
+      const dbs = await Promise.all(
+        [f.refs[0] as string, hiddenRef].map((ref) =>
+          GitDb.open({
+            store: new NativeGitPlaintextStore({
+              cacheDir: f.cacheDir,
+              gitBinary: f.control.binary,
+              publication: "remoteAuthoritative",
+              ref,
+              remote: endpoint,
+            }),
+          }),
+        ),
+      )
+      const before = await f.remote.allRefs()
+      const start = (await f.control.calls()).length
+      let ran = false
+      await expect(
+        transactAcross(participants(dbs), async (tx) => {
+          ran = true
+          await tx["p0"]?.table(Item).insert({ id: "endpoint", owner: "group", qty: 1 })
+          await tx["p1"]?.execute("CREATE TABLE items (id STRING)")
+        }),
+      ).rejects.toMatchObject({ requirement: "endpoint" })
+      expect(ran).toBe(false)
+      expect(await networkSince(f, start)).toEqual([])
+      expect(await f.remote.allRefs()).toEqual(before)
+    })
+
+    it("refuses a bare endpoint with a nested .git that receive-pack would prefer", async () => {
+      const f = await certified(1)
+      const hiddenRef = "refs/gitdb-data/hidden"
+      const absent = await GitDb.open({ store: f.store(hiddenRef) })
+      const ref = f.refs[0] as string
+      const base = await refAt(f.remote, ref)
+      const nested = join(f.remote.gitDir, ".git")
+      await runGit(["init", "--bare", "--ref-format=reftable", nested])
+      await runGit(["--git-dir", f.cacheDir, "push", "--", nested, `${base}:${ref}`])
+      await runGit(["--git-dir", nested, "config", "receive.hideRefs", hiddenRef])
+      const before = await f.remote.allRefs()
+      const start = (await f.control.calls()).length
+      let ran = false
+      await expect(
+        transactAcross(participants([...f.dbs, absent]), async (tx) => {
+          ran = true
+          await tx["p0"]?.table(Item).insert({ id: "endpoint", owner: "group", qty: 1 })
+          await tx["p1"]?.execute("CREATE TABLE items (id STRING)")
+        }),
+      ).rejects.toMatchObject({ requirement: "endpoint" })
+      expect(ran).toBe(false)
+      expect(await networkSince(f, start)).toEqual([])
+      expect(await f.remote.allRefs()).toEqual(before)
+      const listing = await runGit([
+        "--git-dir",
+        nested,
+        "for-each-ref",
+        "--format=%(objectname) %(refname)",
+      ])
+      expect(listing.stdout.toString("utf8").trim()).toBe(`${base} ${ref}`)
+    })
+
     it("publishes through a named remote rewritten by insteadOf, to the resolved endpoint", async () => {
       const alias = "gitdb-test-alias:runs.git"
       const f = await certified(2, {

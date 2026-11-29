@@ -1,6 +1,6 @@
-import { realpath, stat } from "node:fs/promises"
+import { lstat, realpath, stat } from "node:fs/promises"
 import { isAbsolute, join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   ConfigError,
   type GitDbGroupParticipantAttempt,
@@ -179,6 +179,20 @@ export async function certifyGroupTransport(input: {
         : "only Git's local transport (a path or file:// URL) to a certified stock receive-pack is supported; hosted providers and network transports are not verified to apply every update of an atomic push or none",
     )
   }
+  // Git passes local paths to receive-pack without WHATWG URL or Node path
+  // normalization. In particular, a parent component after a symlink can
+  // resolve to a different repository than the normalized path.
+  if (
+    endpoint.startsWith("~") ||
+    endpoint.split("/").includes("..") ||
+    (/^file:\/\//i.test(endpoint) &&
+      (local.startsWith("/~") || pathToFileURL(local).href !== endpoint))
+  ) {
+    throw refuse(
+      "endpoint",
+      "use a direct local path or canonical file:// URL without parent components",
+    )
+  }
   // The push is sent to the resolved endpoint itself: it must not be
   // rewritten again, or the group could be routed to another repository.
   const again = await resolveRemoteRepository({ ...input, remote: endpoint })
@@ -191,6 +205,14 @@ export async function certifyGroupTransport(input: {
     path = await realpath(local)
   } catch {
     throw refuse("repository", "the local endpoint is not a readable directory")
+  }
+  // receive-pack tries <path>/.git before <path>, while --git-dir inspects
+  // exactly <path>. Refuse the ambiguous layout, including a .git file.
+  if (await exists(join(path, ".git"))) {
+    throw refuse(
+      "endpoint",
+      "the bare endpoint contains a nested .git that receive-pack can select",
+    )
   }
   // What receive-pack itself sees: its environment, not this process's.
   const git = (args: readonly string[]) =>
@@ -340,10 +362,11 @@ function configTrue(value: string | null): boolean {
 
 async function exists(path: string): Promise<boolean> {
   try {
-    await stat(path)
+    await lstat(path)
     return true
-  } catch {
-    return false
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
   }
 }
 
@@ -357,7 +380,7 @@ type Participant = {
 export class NativeGitGroupPublisher implements GitDbGroupPublisher {
   readonly #recorder: NativeGitGroupAttemptRecorder
   /** The repository each admitted group resolved to, by cache and refs, until its publication. */
-  readonly #admitted = new Map<string, string>()
+  readonly #admitted = new Map<string, NativeGitCertifiedTransport>()
 
   constructor(options: { readonly recorder?: NativeGitGroupAttemptRecorder } = {}) {
     this.#recorder = options.recorder ?? NO_GROUP_RECORDING
@@ -370,7 +393,7 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
     const refs = stores.map((store) => nativeGitGroupAccess().target(store).ref)
     const transport = await certifyGroupTransport({ ...target, refs })
     // Pinned until the publication: the push must reach this same repository.
-    this.#admitted.set(admissionKey(target.cacheDir, refs), transport.repository)
+    this.#admitted.set(admissionKey(target.cacheDir, refs), transport)
   }
 
   async publish(group: GitDbGroupPublication): Promise<readonly GitDbPinnedRevision[]> {
@@ -437,7 +460,10 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
         await access.assertReady(participant.store)
       }
       const transport = await certifyGroupTransport({ ...target, refs })
-      if (admitted !== undefined && transport.repository !== admitted) {
+      if (
+        admitted !== undefined &&
+        (transport.endpoint !== admitted.endpoint || transport.path !== admitted.path)
+      ) {
         throw new GitDbGroupTransportUnsupportedError(
           `${refs.join(", ")} resolve to another repository than when cross-database transaction ${group.transactionId} was admitted (the remote was re-pointed or rewritten meanwhile); nothing was pushed`,
           "endpoint",

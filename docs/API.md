@@ -421,12 +421,14 @@ and refs equal except for case or nested below one another (`ambiguousRef`).
 `transactAcross` publishes every candidate in one `git push --atomic` with an
 exact lease per ref ([multi-ref/PUBLICATION.md](multi-ref/PUBLICATION.md)),
 but only through a transport whose all-or-nothing behavior GitDB can
-establish: Git's local transport (path or `file://`) to stock `git
+establish: Git's local transport (direct path or canonical `file://` URL) to stock `git
 receive-pack` on a bare repository with **reftable** ref storage, without
 `receive.hideRefs`/`transfer.hideRefs`/`receive.procReceiveRefs` (inspected
 as receive-pack itself reads them, whatever an ambient `GIT_CONFIG` says),
 without a symbolic participant ref (reachable or dangling), and without a
-nondefault `GIT_NAMESPACE` (`requirement: "namespace"`). Any other
+nondefault `GIT_NAMESPACE` (`requirement: "namespace"`). Paths with parent
+components and bare endpoints containing a nested `.git` are refused because
+Git and the certification check can select different repositories. Any other
 remote, **including GitHub**, fails closed with
 `GitDbGroupTransportUnsupportedError` (a `GitDbRevisionWriteUnavailableError`,
 with `requirement`) before anything is claimed or the callback runs; it never
