@@ -1,7 +1,11 @@
 import alasql from "alasql"
 import { describe, expect, it } from "vitest"
 import { normalizeGitDbSql } from "../src/sql/normalize.js"
-import { classifyStatement, schemaWriteRefusal } from "../src/sql/statement-kind.js"
+import {
+  classifyStatement,
+  databaseQualifier,
+  schemaWriteRefusal,
+} from "../src/sql/statement-kind.js"
 
 /** The SQL classification revision-aware databases apply before executing anything (#8). */
 describe("classifyStatement", () => {
@@ -145,5 +149,51 @@ describe("the write function policy", () => {
         "CREATE TRIGGER audit BEFORE INSERT ON teams audit_fn",
       ]),
     ).toMatch(/CreateTrigger/)
+  })
+})
+
+/** Explicit database qualifiers reach outside the pinned state (PR #40 review). */
+describe("database qualifiers", () => {
+  const of = (sql: string) => classifyStatement(normalizeGitDbSql(sql))
+
+  it.each([
+    "SELECT * FROM otherdb.source",
+    "INSERT INTO dest SELECT * FROM otherdb.source",
+    "UPDATE otherdb.dest SET x = 1",
+    "CREATE VIEW v AS SELECT * FROM otherdb.source",
+    "SELECT * INTO otherdb.t FROM s",
+    "MERGE INTO otherdb.t USING s ON t.a = s.a WHEN MATCHED THEN DELETE",
+    "CREATE TABLE t (a INT, CONSTRAINT fk FOREIGN KEY (a) REFERENCES otherdb.p(a))",
+    "CREATE TRIGGER tr BEFORE INSERT ON otherdb.t CALL f()",
+    "SELECT * FROM alasql.teams",
+  ])("refuses %s, naming the database", (sql) => {
+    expect(of(sql)).toMatchObject({
+      kind: "unsupported",
+      reason: expect.stringMatching(/names the database \w+ explicitly \(in a Table\)/),
+    })
+  })
+
+  it("finds qualifiers outside table nodes, in any statement", () => {
+    expect(databaseQualifier("DROP DATABASE otherdb")).toMatch(/otherdb.*DropDatabase/)
+    expect(databaseQualifier("USE otherdb")).toMatch(/otherdb.*UseDatabase/)
+    expect(databaseQualifier("ATTACH localStorage DATABASE otherdb")).toMatch(/AttachDatabase/)
+    expect(databaseQualifier("SHOW TABLES FROM otherdb")).toMatch(/ShowTables/)
+    expect(databaseQualifier("SELECT 1; INSERT INTO t SELECT * FROM otherdb.s")).toMatch(/Table/)
+  })
+
+  it("ignores aliases, table-qualified columns, quoting, literals and unparseable SQL", () => {
+    for (const sql of [
+      "SELECT t.id, teams.name FROM teams t JOIN teams ON teams.id = t.id",
+      "SELECT [id] FROM [teams] WHERE name = 'otherdb.source' -- otherdb.source",
+      "WITH s AS (SELECT * FROM teams) SELECT s.id FROM s",
+      "CREATE TABLE fk (id STRING REFERENCES teams(id))",
+      "SELECT FROM WHERE",
+    ]) {
+      expect(databaseQualifier(normalizeGitDbSql(sql)), sql).toBeNull()
+    }
+    expect(of("CREATE VIEW v AS SELECT t.id FROM teams AS t")).toEqual({
+      kind: "write",
+      schema: true,
+    })
   })
 })

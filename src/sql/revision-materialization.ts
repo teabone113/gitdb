@@ -3,6 +3,7 @@ import {
   GitDbDatabaseLayoutError,
   GitDbRevisionWriteUnavailableError,
   GitDbStorageError,
+  SqlExecutionError,
 } from "../errors.js"
 import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
 import type {
@@ -30,6 +31,7 @@ import {
 } from "./database.js"
 import { type PreparedEqualityIndex, prepareEqualityIndex } from "./equality-index.js"
 import { normalizeGitDbSql } from "./normalize.js"
+import { databaseQualifier } from "./statement-kind.js"
 
 /** How the installed state of a revision was built. */
 export type GitDbRevisionMaterialization = {
@@ -232,7 +234,13 @@ export async function materializeFull(
     const snapshot = await pinned.readVisibleSnapshot()
     const fallback = fallbackReason === undefined ? {} : { fallbackReason }
     if (snapshotMatches(snapshot, manifest.sequence)) {
-      restoreSnapshot(db, snapshot)
+      restoreSnapshot(
+        db,
+        snapshot,
+        refuseQualifiedSql(
+          `materializing revision ${pinned.revision ?? "(absent)"} from its visible snapshot`,
+        ),
+      )
       return {
         db,
         faithful: false,
@@ -248,6 +256,13 @@ export async function materializeFull(
       }
     }
     const mutations = await readWholeJournal(pinned, manifest, snapshot)
+    const qualified = qualifiedMutation(mutations)
+    if (qualified !== null) {
+      throw new SqlExecutionError(
+        qualified.sql,
+        `revision ${pinned.revision ?? "(absent)"} cannot be materialized: ${qualified.reason}; nothing was replayed or installed`,
+      )
+    }
     const placed = placeCheckpoint(snapshot, manifest.sequence)
     let checkpoint = placed?.kind === "ignored" ? placed.diagnostics : undefined
     const verifyAt = placed?.kind === "verify" ? placed.sequence : null
@@ -284,6 +299,43 @@ export async function materializeFull(
   } catch (error: unknown) {
     disposeDatabase(db)
     throw error
+  }
+}
+
+/**
+ * The first journal entry that names a database explicitly (see
+ * `databaseQualifier`), checked before any entry is replayed: AlaSQL keeps
+ * every database of the process in one registry, so replaying it would read
+ * or write state outside the pinned revision. Only that structural check
+ * applies, not the write policy of `classifyStatement`, so legacy entries
+ * that are not reproducible writes still replay as before.
+ */
+function qualifiedMutation(
+  mutations: readonly PersistedMutation[],
+): { readonly reason: string; readonly sql: string } | null {
+  for (const mutation of mutations) {
+    const qualifier = databaseQualifier(normalizeGitDbSql(mutation.sql))
+    if (qualifier !== null) {
+      return { reason: `its journal sequence ${mutation.sequence} ${qualifier}`, sql: mutation.sql }
+    }
+  }
+  return null
+}
+
+/**
+ * A `stageDatabase` / `restoreSnapshot` check for revision-aware states:
+ * refuses SQL that names a database explicitly (see `databaseQualifier`)
+ * before it runs, with `doing` saying what would have run it.
+ */
+export function refuseQualifiedSql(doing: string): (sql: string) => void {
+  return (sql) => {
+    const qualifier = databaseQualifier(sql)
+    if (qualifier !== null) {
+      throw new SqlExecutionError(
+        sql,
+        `${doing} would run SQL that ${qualifier}, outside the pinned state; nothing was executed`,
+      )
+    }
   }
 }
 
@@ -433,7 +485,11 @@ export async function materializeIncremental(
   if (discontinuous !== -1 || mutations.length !== added.length) {
     return `the journal is discontinuous at segment ${added[discontinuous] ?? "(missing)"}`
   }
-  const db = stageDatabase(basis.db)
+  const qualified = qualifiedMutation(mutations)
+  if (qualified !== null) {
+    return `${qualified.reason}, so it is not replayed`
+  }
+  const db = stageDatabase(basis.db, refuseQualifiedSql("staging the installed state"))
   try {
     for (const mutation of mutations) {
       execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
@@ -492,6 +548,10 @@ export async function rebuildWriteBasis(
     mutations.some((mutation, index) => mutation.sequence !== index + 1)
   ) {
     throw refuse("the journal is not the contiguous sequence of its mutations")
+  }
+  const qualified = qualifiedMutation(mutations)
+  if (qualified !== null) {
+    throw refuse(`${qualified.reason}, outside the pinned state, so it is not replayed`)
   }
   const db = createDatabase()
   try {

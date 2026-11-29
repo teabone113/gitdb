@@ -22,7 +22,11 @@ import alasql from "alasql"
  *   a single statement.
  * - `unsupported`: anything else (several reads, procedural or session
  *   statements, embedded JavaScript, external data sources or sinks, a write
- *   its journal could not reproduce, unparseable SQL).
+ *   its journal could not reproduce, unparseable SQL), and any call that
+ *   names a database explicitly (`otherdb.table`, anywhere: sources, targets,
+ *   subqueries, views, foreign keys; see `databaseQualifier`). AlaSQL keeps
+ *   every database of the process in one registry, so such a name would read
+ *   state outside the pinned revision or write past the staged copy.
  *
  * Revision-aware databases execute `read` on their committed (or, inside a
  * transaction, staged) state and stage `write` for exact-base publication;
@@ -332,6 +336,12 @@ function classify(sql: string): Classified {
     ) {
       unsupported = `it contains a ${parserNodeName(value)} statement or expression`
     }
+    const qualifier = databaseQualifierOf(value)
+    if (qualifier !== null) {
+      const reason = `it ${qualifier}, and a revision-aware database reads and writes only its own pinned tables`
+      unsupported ??= reason
+      unreproducible ??= reason
+    }
     if (!readsOnlyDatabaseTables(value)) {
       unsupported ??= EXTERNAL_SOURCE
       unreproducible ??= EXTERNAL_SOURCE
@@ -409,6 +419,62 @@ function classifyWrite(
     return refuse("a schema change must be the only statement of its SQL call")
   }
   return { kind: "write", schema }
+}
+
+/**
+ * How a parser node names a database explicitly (`names the database …`), or `null`. AlaSQL records
+ * an explicit qualifier as the node's own `databaseid` (tables in sources,
+ * targets, views, indexes and foreign keys, three-part columns, and database
+ * statements); an unqualified name leaves it unset and resolves to the
+ * database the statement runs on.
+ */
+function databaseQualifierOf(value: object): string | null {
+  if (Array.isArray(value) || !Object.hasOwn(value, "databaseid")) {
+    return null
+  }
+  const databaseid = (value as { databaseid?: unknown }).databaseid
+  if (databaseid === undefined || databaseid === null || databaseid === "") {
+    return null
+  }
+  return `names the database ${String(databaseid)} explicitly (in a ${parserNodeName(value)})`
+}
+
+/**
+ * How `sql` names a database explicitly anywhere in its parse (`names the
+ * database …`), or `null`
+ * when it names none (or does not parse, so executing it fails without
+ * running anything). This is the structural check alone, without the read
+ * and write policy of `classifyStatement`: journal SQL written before that
+ * policy applied is replayed under it, so a replay never reaches another
+ * database while legacy entries that merely are not reproducible writes
+ * still replay as before.
+ */
+export function databaseQualifier(sql: string): string | null {
+  let statements: unknown
+  try {
+    statements = (alasql.parse(sql) as unknown as { statements: unknown }).statements
+  } catch {
+    return null
+  }
+  const seen = new Set<object>()
+  const find = (value: unknown): string | null => {
+    if (value === null || typeof value !== "object" || seen.has(value)) {
+      return null
+    }
+    seen.add(value)
+    const found = databaseQualifierOf(value)
+    if (found !== null) {
+      return found
+    }
+    for (const child of Object.values(value)) {
+      const nested = find(child)
+      if (nested !== null) {
+        return nested
+      }
+    }
+    return null
+  }
+  return find(statements)
 }
 
 const [SELECT, TABLE, JOIN] = classes(["Select", "Table", "Join"]) as [AstClass, AstClass, AstClass]

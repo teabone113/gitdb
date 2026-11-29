@@ -40,6 +40,7 @@ import {
   publishWrites,
   type RevisionAwareStore,
   rebuildWriteBasis,
+  refuseQualifiedSql,
   revisionAwareStore,
   type StagedRevision,
   validateFreshness,
@@ -453,7 +454,8 @@ export class GitDbEngine {
       const transaction = new PinnedTransaction({
         committed: () => this.#db,
         refuseWrite: this.publishesExactBase ? null : () => this.#writeUnavailable(),
-        stage: async () => stageDatabase(await this.#writeBasis()),
+        stage: async () =>
+          stageDatabase(await this.#writeBasis(), refuseQualifiedSql("staging the write basis")),
       })
       let staged: AlaSqlDatabase | null = null
       try {
