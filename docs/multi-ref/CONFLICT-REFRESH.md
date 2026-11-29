@@ -49,7 +49,8 @@ public `pinRevision().stage()` contract.
 | Handle behind the observation | `notShownStale` with `refresh`: a remote reverted to the handle's older base and a sibling built on that base both fail with `GitDbRevisionTargetError`, keeping revision and rows; the exact observed revision installs with `newerThanObserved: false`; a later revision containing it installs with `newerThanObserved: true`. Default `skip` is unchanged |
 
 Full suite on 610be7d: `corepack pnpm check`, `test` (62 files, 860
-tests) and `build` all pass.
+tests) and `build` all pass. After the first-review fix (d6863e3, on the
+#28 root 17d7117): 63 files, 885 tests, with check and build passing.
 
 ## Benchmark
 
@@ -120,6 +121,66 @@ Readings:
 - Uncontended success: the accepted group ran 1 network operation (the
   push), with no extra request for conflict reporting.
 
+### Rerun after the first-review fix (d6863e3)
+
+The identity fix adds local, network-free Git processes to the conflict
+path only: `observeMultiRefConflict` resolves the remote's repository
+before and after observing (2 processes each for an explicit URL:
+`remote get-url --all` and `config --get-regexp ^url`), and
+`refreshConflictedHandles` resolves each handle once before refreshing (2
+processes per handle). The benchmark script now also logs every Git
+process and the identity-resolution commands, so the rerun was measured
+with the same command and parameters as above:
+
+- Revision `d6863e3f0adfdd1c26c774adbc72da625110bf16` (clean tree), same
+  machine, Node v22.12.0, git 2.54.0 (Apple Git-157), hermetic `file://`
+  remote, 8 rounds after 1 warm-up, 2 refs, N = 1, 4, 16.
+- Evidence:
+  [`evidence/multi-ref/20261129T065952Z-conflict-refresh-local.json`](../../evidence/multi-ref/20261129T065952Z-conflict-refresh-local.json).
+  The original 610be7d evidence above is kept unchanged.
+
+Git processes per refused writer (medians, identical at every N):
+
+| Work | Seam network | Seam processes (identity) | Control network | Control processes |
+| --- | ---: | ---: | ---: | ---: |
+| Conflict detection | 1 | 8 (4) | 2 | 8 |
+| Refresh, 2 handles | 2 | 42 (4) | 2 | 38 |
+| Accepted group push (steady path) | 1 | 3 (0) | — | — |
+
+Median / p95 ms per refused writer:
+
+| N | Phase | Conflict seam | Conflict control | Refresh seam | Refresh control |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | stale | 253 / 261 | 300 / 326 | 1,051 / 1,276 | 980 / 1,016 |
+| 4 | race | 278 / 296 | 308 / 318 | 1,213 / 1,426 | 1,065 / 1,126 |
+| 4 | stale | 290 / 336 | 367 / 418 | 1,245 / 1,516 | 1,165 / 1,349 |
+| 16 | race | 1,090 / 1,770 | 1,313 / 1,507 | 4,886 / 6,242 | 4,434 / 4,684 |
+| 16 | stale | 1,038 / 1,375 | 1,169 / 1,494 | 4,462 / 5,252 | 3,637 / 4,550 |
+
+Conflict rate, winners per round (1), confirmed/s and indeterminate
+outcomes (0) match the original run; every refresh replayed incrementally.
+
+Readings:
+
+- Steady path: an accepted group still runs 1 network operation and no
+  identity resolution (also asserted in the test suite). Nothing changed
+  on the uncontended success path.
+- Network operations on the conflict path are unchanged: 1 batched fetch
+  for detection and the handles' own 2 refresh fetches.
+- Timing on the conflict path changed measurably. Absolute numbers are not
+  comparable with the 610be7d run (the control, which is unchanged code,
+  also moved by up to 2.5×, so machine load differed), so the comparison is
+  seam against control within each run. Detection is still faster than
+  per-ref observation, but its lead shrank (N = 1: about 50 ms ahead
+  instead of about 130 ms) because of the 4 extra local processes. Refresh
+  is now slower than calling `refresh({ target })` directly: about 7–14%
+  at N = 1 and 4, and 10–23% at N = 16, where 16 writers share 8 cores.
+  Before the fix the two were within noise. This is the cost of resolving
+  each handle's repository from mutable Git configuration at the refresh
+  boundary. It was not optimized away, for example by caching across
+  handles, because the point of the fix is to read that configuration
+  when it is used.
+
 ## Not finalized here (#30 / #31 / #32 / #33)
 
 - **#31** owns the real call site and the true end-to-end measurements:
@@ -148,3 +209,22 @@ Readings:
 - **#33** owns live GitHub conflict/refresh measurements and the
   matched-fixture regression and parity matrix. Only local hermetic runs
   exist so far.
+
+## Restrictions (first-review fix)
+
+- The conflict-facing repository key is only as exact as Git's
+  configuration lets GitDB verify it. Two spellings of one repository (a
+  path versus a `file://` URL, a trailing `.git`) get different keys and do
+  not match. That is the conservative direction.
+- Configuration is read at each boundary: before and after an observation,
+  and once per handle before any refresh. A configuration change during a
+  handle's own refresh fetch is not detected separately. With a target,
+  that refresh can still install only a revision containing the observed
+  commit. A target-less refresh (absent or unknown observation) has no
+  such check.
+- `GIT_CONFIG_*` environment overrides and include files apply exactly as
+  Git applies them to the cache. GitDB reads the resolved values through
+  Git and does not parse configuration files itself, with one exception:
+  for a remote given as a URL, it applies Git's longest-prefix
+  `insteadOf`/`pushInsteadOf` rule to the values `git config` reports, and
+  refuses equally long rules that point to different bases.
