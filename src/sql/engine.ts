@@ -155,7 +155,7 @@ export class GitDbEngine {
    * Structured-journal mode (#35; the store advertises
    * `capabilities.structuredJournal`): the committed journal state the next
    * publication builds on. `null` in SQL mode. Changes only together with
-   * `#db` (see `#commitInstall` and `#commitStructured`).
+   * `#db` (see `#commitInstall` and `#structuredTransaction`).
    */
   #structured: StructuredJournalState | null = null
   /**

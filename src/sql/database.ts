@@ -211,10 +211,12 @@ export function snapshotFromDatabase(
 /**
  * The visible snapshot of a structured-journal database (#35). Unlike
  * `snapshotFromDatabase`, which SQL mode keeps unchanged, a NULL the engine
- * stored as a missing or `undefined` property is written as `null` (PG-12),
- * so NULL-bearing rows never fail the publication. Cell values were already
- * limited to format version 1 by capture; the visible snapshot keeps its
- * SQL-mode JSON form (negative zero as `0`, non-finite numbers as `null`).
+ * holds as a missing or `undefined` property is `null` (PG-12), so
+ * NULL-bearing rows never fail a publication. Every other value is kept
+ * exactly (capture already limited them to format version 1), so equality
+ * indexes built from it return what a scan returns; the stored visible
+ * snapshot keeps its SQL-mode JSON form because JSON serialization writes
+ * negative zero as `0` and non-finite numbers as `null`.
  */
 export function structuredVisibleSnapshot(
   db: AlaSqlDatabase,
@@ -234,11 +236,7 @@ export function structuredVisibleSnapshot(
           for (const column of columns) {
             const value = source[column]
             visible[column] =
-              value === undefined || (typeof value === "number" && !Number.isFinite(value))
-                ? null
-                : Object.is(value, -0)
-                  ? 0
-                  : (value as string | number | boolean | null)
+              value === undefined ? null : (value as string | number | boolean | null)
           }
           return visible
         }),

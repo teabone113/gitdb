@@ -1695,6 +1695,45 @@ anything, and nothing here makes publication across refs atomic.
 See [multi-ref/CONFLICT-REFRESH.md](multi-ref/CONFLICT-REFRESH.md) for the
 test matrix and benchmark.
 
+## Structured mutation journals (opt-in, preview)
+
+SQL-text journals stay the default for every store. The native Git store can
+be opted in to structured mutation journals
+([docs/structured-journal/SPEC.md](structured-journal/SPEC.md)), which record
+the resolved effects of each logical transaction (rows inserted, updated and
+deleted with before-images, schema changes and identity counters) instead of
+SQL text:
+
+```ts
+const db = await GitDb.open({
+  store: new NativeGitPlaintextStore({
+    cacheDir: ".gitdb/structured-cache.git",
+    journal: "structured",
+    remote: "https://github.com/3x-haust/my-project-db.git",
+  }),
+})
+```
+
+- Every publication mode (`sync`, `localFirst`, `remoteAuthoritative`) and
+  cross-database transactions are supported. One logical transaction is one
+  canonical envelope, published with the version 3 manifest (and any due
+  checkpoint and visible snapshot) in one commit or candidate.
+- Such a store creates a structured database only on a prefix holding no
+  file, and opens an existing one only while it is still empty: reading a
+  non-empty structured journal back (reopen, `refresh()`, adopting a remote
+  revision in local-first `sync()`, batched opens, compaction) is not
+  implemented yet and fails with `GitDbJournalFormatError`
+  (`structuredReplayUnavailable`) or `ConfigError`, writing nothing. A SQL
+  database is refused (`sqlJournal`); SQL-journal store methods are refused.
+- Writes outside the supported subset (views, triggers, referential actions,
+  expression defaults, `ALTER TABLE … RENAME/DROP/MODIFY`, `DROP INDEX`,
+  `SELECT … INTO`, `INSERT … DEFAULT VALUES`, NULL primary-key values, values
+  and names outside format version 1, and the SQL revision-aware writes
+  refuse) fail before anything is published.
+- Other stores (local, encrypted, GitHub REST, browser) keep SQL journals.
+
+See [docs/structured-journal/CAPTURE.md](structured-journal/CAPTURE.md).
+
 ## Compaction
 
 ```ts

@@ -366,8 +366,12 @@ describe("structured journal capture (#35)", { timeout: 600_000 }, () => {
         "INSERT INTO samples VALUES ('sum', 0.1 + 0.2, 'é', TRUE), ('big', 1000000000000000000000, '', FALSE), ('nz', 0 * -1, NULL, NULL), ('inf', 1 / 0, 'x', NULL), ('ninf', -1 / 0, 'x', NULL), ('nan', SQRT(-1), 'x', NULL), ('loose', '12', 1.5, 1)",
       )
       await db.execute("UPDATE samples SET num = '12' WHERE id = 'loose'")
-      expect(await db.query("SELECT num FROM samples WHERE id = 'nan'")).toEqual([
-        { num: Number.NaN },
+      // Indexed lookups and scans return the stored values alike.
+      expect(await db.query("SELECT * FROM samples WHERE id = 'nan'")).toEqual([
+        { flag: null, id: "nan", label: "x", num: Number.NaN },
+      ])
+      expect(await db.query("SELECT id, num FROM samples WHERE num < 0 ORDER BY id")).toEqual([
+        { id: "ninf", num: Number.NEGATIVE_INFINITY },
       ])
       const { files } = await expectReplayMatches(opened)
       const rows = Object.fromEntries(

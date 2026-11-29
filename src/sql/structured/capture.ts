@@ -141,6 +141,8 @@ export class StructuredCapture {
   /** Row effects of the statement being executed, per table. */
   #effects = new Map<string, { inserted: number; deleted: number }>()
   #anomaly: string | null = null
+  /** The first refusal of this session; reported instead of the engine error it caused. */
+  #refusalError: SqlExecutionError | null = null
   #failure: Error | null = null
   #writeCalls = 0
   #sql = ""
@@ -237,8 +239,6 @@ export class StructuredCapture {
       throw this.#failure
     }
   }
-
-  #refusalError: SqlExecutionError | null = null
 
   #refuse(reason: string): SqlExecutionError {
     this.#refusalError ??= new SqlExecutionError(

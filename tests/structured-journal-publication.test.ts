@@ -232,8 +232,8 @@ describe("structured journal publication (#35)", { timeout: 600_000 }, () => {
         store: first.store,
       })
       await db.execute("CREATE TABLE t (id INT PRIMARY KEY)")
-      // A second handle on another cache can open the database only while it is empty;
-      // here the remote moves through a SQL-free raw push of an unrelated file.
+      // Another writer moves the ref (here a commit of a file outside the
+      // database), so the handle's exact-base lease no longer holds.
       const head = (await remote.head()) as string
       await remote.commitFiles({ "notes.txt": "moved\n" }, "move the ref")
       const moved = await remote.head()
