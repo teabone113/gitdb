@@ -450,9 +450,16 @@ and `git gc`), and its participant refs stay blocked on that cache until the
 group has an outcome: writes, refreshes, initializations, overlapping groups
 and `sync`/`localFirst` pushes of those refs fail with
 `GitDbGroupPublicationPendingError` (a `GitDbPublicationPendingError` with
-`transactionId` and `participants`), whatever prefix or mode is used, while
+`transactionId` and `participants`), whatever prefix, mode or remote
+spelling is used (every native publisher of a ref on the cache serializes on
+the ref's publication fence from its block check through its push), while
 remote-authoritative opens serve the last confirmed view and unrelated refs
-work normally. After an unknown outcome or a crash:
+work normally. An authority of the cache that has no confirmed view of a
+blocked ref is served the group's recorded base only when the group was
+recorded through that very authority (same remote spelling and prefix);
+every other authority, notably another repository sharing the cache and ref
+name, is refused with `GitDbGroupPublicationPendingError` and never sees the
+group's data. After an unknown outcome or a crash:
 
 ```ts
 import { readPendingGroupPublications, resolveGroupPublication } from "@3xhaust/gitdb"
@@ -463,9 +470,12 @@ const result = await resolveGroupPublication({ cacheDir, remote, transactionId, 
 ```
 
 Resolution is always for the whole group: one batched fetch of exactly the
-participant refs through the certified endpoint of the recorded physical
-repository (real path, device, inode); `committed` only when every candidate
-is at its ref's tip or in its verified history (also after later advances);
+participant refs from the recorded physical repository itself (the canonical
+URL of its certified real path, device and inode), attributed to it only when
+the remote and that URL still resolve to it unrewritten afterwards and every
+fetched tip equals the tip read directly in that repository; `committed` only
+when every candidate is at its ref's tip or in its verified history of
+original objects (replace refs and grafts ignored), also after later advances;
 unchanged tips stay `unknown`; mixed, deleted or rewritten evidence is a
 durable `historyViolation`. `retry: true` pushes the original candidate set
 again, as one atomic push with every original lease, only when every ref was
