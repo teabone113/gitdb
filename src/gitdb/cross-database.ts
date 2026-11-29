@@ -143,7 +143,7 @@ const resolvers: GroupPublisherResolver[] = []
 /**
  * @internal Registers how a store family publishes groups (#31 wiring point).
  * The Node entry point registers the native Git atomic publisher
- * (`native-git-group-publication.ts`); without a registered publisher for
+ * (the Node-only native Git group publication module); without a registered publisher for
  * the participants' stores, `transactAcross` fails closed.
  */
 export function registerGroupPublisher(resolver: GroupPublisherResolver): void {

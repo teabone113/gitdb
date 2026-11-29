@@ -173,4 +173,110 @@ test now fails closed on its files-backend remote (`refStorage`).
 
 ## Results
 
-(Filled in from the recorded evidence below.)
+### Guard check against the private GitHub test repository (non-mutating)
+
+Evidence:
+[`20261129T075723Z-group-transport-guard.json`](../../evidence/multi-ref/20261129T075723Z-group-transport-guard.json)
+(build of the #31 working tree, Apple Git 2.54.0, Node 22.12.0). Every
+GitHub spelling of `teabone113/gitdb_store` (HTTPS, scp-like SSH, SSH URL,
+named remote `origin`) is refused with `provider`; the local files-backend
+control is refused with `refStorage`; the local reftable control is
+certified. **0 network operations and 0 pushes** in every case (logged Git
+processes: `remote get-url` and `config` only, plus local `rev-parse`,
+`config` and `for-each-ref` on the local controls). No credential was used,
+no GitHub ref, permission or setting was read or changed.
+
+### Benchmark: hermetic publication, 1 vs 2/5/10 refs
+
+```sh
+corepack pnpm build && node scripts/multi-ref/bench-group-publication.mjs --samples 21 --warmup 3
+```
+
+Evidence:
+[`20261129T081057Z-local-group-publication.json`](../../evidence/multi-ref/20261129T081057Z-local-group-publication.json),
+revision `083eef0` (clean `src`), Apple M1 Pro (8 cores), darwin 27.2.0,
+Apple Git 2.54.0, Node 22.12.0, `file://` reftable bare remote. 21 samples
+after 3 warm-ups, group and sequential alternating order per sample; the
+fixture is described in the script header (matched refs: 20 seed rows,
+`everyMutation` snapshots, one inserted row per ref per sample, 200
+untouched refs). Every group sample was confirmed (each group ref advanced
+by exactly one commit per sample), 0 candidate staging refs left.
+
+*Publication* is the publisher's `publish` (group: candidate validation,
+guards, readiness and transport recheck, push, acknowledgement) or the
+staged `publish()` of an ordinary write (single/sequential: guard, durable
+attempt record, push, settlement). *Total* is the whole transaction
+(claim, callback, staging, publication, promotion). *Admission* (group only,
+before the callback) is not part of publication.
+
+| Refs | Path | Publication median / p95 (ms) | Total median / p95 (ms) | Admission median (ms) | Pushes | Other network ops | Git processes | Remote growth (KiB) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | group | 382.2 / 420.6 | 1256.5 / 1318.5 | 160.7 | 1 | 0 | 46 | 44 |
+| 1 | single write (matched) | 618.6 / 642.0 | 1226.8 / 1256.7 | — | 1 | 0 | 43 | 44 |
+| 2 | group | 498.1 / 516.9 | 1417.4 / 1461.9 | 162.5 | 1 | 0 | 76 | 88 |
+| 2 | sequential | 1236.6 / 1268.6 | 2434.8 / 2510.1 | — | 2 | 0 | 86 | 96 |
+| 5 | group | 822.6 / 845.3 | 1915.5 / 2005.3 | 163.2 | 1 | 0 | 166 | 184 |
+| 5 | sequential | 3133.2 / 3204.2 | 6099.9 / 6229.2 | — | 5 | 0 | 215 | 188 |
+| 10 | group | 1364.8 / 1391.0 | 3047.8 / 3130.9 | 162.8 | 1 | 0 | 316 | 340 |
+| 10 | sequential | 6312.7 / 6412.8 | 12237.1 / 12332.2 | — | 10 | 0 | 430 | 344 |
+
+Network operations were constant in every sample (max = median).
+
+| Target | Result |
+| --- | --- |
+| 1 atomic push per successful 2/5/10-ref transaction (mandatory) | **met**: 1 push, 0 other network operations, every sample |
+| No extra round trip on the uncontended path for conflict reporting | **met**: no fetch, observation or ls-remote |
+| 10 small refs ≤ 2× matched single-ref **live** publication | **not measurable**: GitHub is refused, no live group publication exists. Hermetic proxy: 10-ref group publication is **2.21×** the matched single-ref publication (1364.8 vs 618.6 ms; missed), 2.48× in total transaction time (3047.8 vs 1226.8 ms), and 3.57× the 1-ref group publication |
+| Materially faster than sequential pushes | **met** (hermetic): 2.5× (2 refs), 3.8× (5), 4.6× (10) faster publication; 4.0× faster total at 10 refs |
+
+Confirmed throughput (one writer, from median totals): 1 ref 0.80 tx/s
+(group) vs 0.82 (single); 10 refs 0.33 tx/s = 3.3 confirmed refs/s (group)
+vs 0.08 tx/s = 0.82 refs/s (sequential).
+
+Readings and limits:
+
+- The single-ref publication includes a durable attempt record and its
+  settlement (fsynced ref updates); the group publication records nothing
+  durable yet (#32). The 1-ref comparison therefore flatters the group
+  path; #32 will add its own record cost.
+- The transport certification costs about 160 ms of local Git processes
+  per check (two `resolveRemoteRepository` resolutions, `rev-parse`,
+  `config` and `for-each-ref` on the repository) and runs twice per
+  transaction (admission and under the guards). It was not cached on
+  purpose: it must reflect the configuration at the push. Group publication
+  grows by about 109 ms per additional ref (guards, readiness and the
+  larger pack), mostly per-participant Git processes (≈30 per ref, total).
+- Bytes: no wire byte counter exists for Git's local push transport; the
+  remote's object storage grew by about 34 KiB per ref and sample (loose
+  objects: journal segment, manifest, the due visible snapshot, trees and
+  the commit), the same for group and sequential paths. Limits: at most
+  100 participants (#30); every lease and refspec is a command-line
+  argument (about 130 bytes per ref), far below `ARG_MAX`.
+- Local hermetic numbers only; no live run (provider blocker above).
+
+## Verification
+
+On `083eef0` plus the comment fix in the follow-up commit: `corepack pnpm
+check` and `corepack pnpm build` pass. `corepack pnpm test -- --maxWorkers=4`
+on `083eef0`: 65 files, 940 tests, 939 passed; the one failure was the
+browser import-graph check (`package-metadata.test.ts`) matching the text
+`native-git` in a doc comment of the browser-reachable
+`src/gitdb/cross-database.ts` (no import). After rewording that comment,
+`package-metadata`, `cross-database-staging` (21) and
+`cross-database-publication` (33) pass: 64 tests.
+
+## Follow-ups
+
+- **#32:** implement `NativeGitGroupAttemptRecorder` durably (record before
+  the push under the guards, pin every candidate, settle under the guards),
+  block participants of an unresolved group, and resolve
+  `GitDbGroupPublicationUncertainError` from its fields (`transactionId`,
+  `repository`, every `ref`/`prefix`/`expectedRevision`/`candidateRevision`)
+  by candidate ancestry, never by tips. Until then an unknown outcome is not
+  remembered across a restart, and candidate staging refs are released
+  after the call (landed candidates live on the remote).
+- **#39:** add leased deletions and moves to the (ref, expected, new)
+  participant list; the classifier needs `-` (deleted) statuses.
+- **Providers:** a hosted provider can be enabled only with evidence of
+  all-or-nothing behavior for every update it may refuse; none exists for
+  GitHub.
