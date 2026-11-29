@@ -1081,7 +1081,13 @@ describe("batched open read-only and race boundaries", { timeout: 300_000 }, () 
       ["failed", "config"],
     ])
     expect(result.remoteOperations.map((operation) => operation.refs)).toEqual([1])
-    for (const refs of [[undefined], [null], [""], [{}]] as unknown as string[][]) {
+    for (const refs of [
+      [undefined],
+      [null],
+      [""],
+      [{}],
+      [Object.create(null)],
+    ] as unknown as string[][]) {
       const none = await gitControl(await scratch("git-none"))
       const invalid = await openNativeGitDatabases({
         cacheDir: cache,

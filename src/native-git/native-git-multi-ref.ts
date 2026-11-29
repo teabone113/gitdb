@@ -409,7 +409,10 @@ export async function openNativeGitDatabases(
   const requested: readonly unknown[] = Array.from(input.refs as readonly unknown[])
   const slots: Slot[] = requested.map((ref, index) => ({
     index,
-    ref: typeof ref === "string" ? ref : String(ref),
+    ref:
+      (typeof ref === "object" && ref !== null) || typeof ref === "function"
+        ? typeof ref
+        : String(ref),
   }))
   const seen = new Map<string, number>()
   for (const slot of slots) {
@@ -419,7 +422,7 @@ export async function openNativeGitDatabases(
       if (typeof ref !== "string" || ref.length === 0) {
         // Never `resolveDatabaseRef({ ref: undefined })`, which is the default branch.
         throw new ConfigError(
-          `native Git batched open refs[${slot.index}] must be a non-empty full database ref string, got ${typeof ref === "string" ? '""' : String(ref)}`,
+          `native Git batched open refs[${slot.index}] must be a non-empty full database ref string, got ${ref === "" ? '""' : slot.ref}`,
         )
       }
       canonical = resolveDatabaseRef({ ref }).ref
