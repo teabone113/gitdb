@@ -8,9 +8,8 @@
 #
 # Steps (default: all, in this order): repro full-ref matrix tasks factory
 # publication recovery transport localfirst. Each step's console output goes
-# to evidence/verification/<step>.log; a step that fails is recorded and the
-# runner continues (the repro step is expected to exit 1 while the #33
-# finding is open).
+# to evidence/verification/<step>.log. A step that fails is recorded and the
+# runner continues. The F1 reproducer returns nonzero if a healthy open fails.
 #
 # The live GitHub subset is separate and opt-in (read-only reuse of the #28
 # probe refs in the private teabone113/gitdb_store; see VERIFICATION.md):
@@ -27,7 +26,7 @@ for step in $STEPS; do
   case "$step" in
     repro)
       node scripts/multi-ref/repro-batch-open-group-block-race.mjs --refs 10 --rounds 40 \
-        > "$OUT/repro-batch-open-group-block-race.json" 2> "$OUT/repro.log" ;;
+        > "$OUT/repro-batch-open-group-block-race-$(git rev-parse --short HEAD).json" 2> "$OUT/repro.log" ;;
     full-ref)
       node scripts/full-ref/bench-full-ref.mjs --samples 31 --warmup 3 --out "$OUT" > "$OUT/full-ref.log" 2>&1 ;;
     matrix)

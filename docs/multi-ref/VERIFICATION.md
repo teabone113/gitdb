@@ -3,14 +3,34 @@
 Verification of Phase 4 (#25) children #27–#32 on the phase-4/multi-ref
 line, base `3752cdc`. This page records the applicability and results
 matrix, the gate verdict, every target of #25/#27–#32 with the evidence
-used, and the commands to reproduce it. No production code changed in
-#33. Phase 5 (#26) and lifecycle work (#39) are out of scope; #39 depends
-on this verification.
+used, and the commands to reproduce it. Phase 5 (#26) and lifecycle work
+(#39) are out of scope. #39 depends on this verification.
 
-**Gate verdict: RED.** One mandatory correctness/availability gate fails: a
-regression introduced by #32 (below, [finding F1](#f1-red-concurrent-read-confirmations-race-on-the-group-block-namespace)).
-Everything else that is a mandatory gate passes. The GitHub provider gate
-holds as a documented *unsupported* mode for atomic multi-ref publication.
+**Gate verdict after retest: PASS for the supported scope.** Commit
+`f34a48f` fixes the read-confirmation race found in the original run and
+adds a deterministic regression test. The confirmation retries the full
+compare-and-swap for the transient directory error on that ref's group
+block. Every retry still verifies that both pending refs are absent.
+
+- `check` and `build` passed. All 36 affected tests passed on the fix,
+  including the fresh shared-cache regression, the existing lock-race
+  tests, and group recovery isolation. The full 1,015-test run below was
+  measured before the fix.
+- The same local reproducer opened all 400 selected refs at their tips,
+  with no remote changes. [Raw retest](../../evidence/verification/repro-batch-open-group-block-race-f34a48f.json)
+- The read-only GitHub retest reused the existing five #28 refs across
+  five fresh batches, and all 25 opens returned the expected revision.
+  The refs were unchanged and the probe sent zero pushes. [Raw retest](../../evidence/verification/20261129T1620Z-f1-retest-github-probe.json)
+
+The original findings and performance measurements follow. The 10-ref
+latency target remains missed on the hermetic proxy, and GitHub still
+rejects atomic multi-ref publication before sending a push.
+
+## Original gate verdict on `3752cdc`
+
+The original run was red on one mandatory availability gate, the
+#32 regression documented in [finding F1](#f1-red-concurrent-read-confirmations-race-on-the-group-block-namespace).
+The other mandatory gates passed within the supported scope.
 
 | Gate | Kind | Verdict | Where |
 | --- | --- | --- | --- |
@@ -742,7 +762,7 @@ the repro as a regression test.
 
 ## Limits of this verification
 
-- **F1 is open.** Every hermetic latency in §2 excludes failed
+- **F1 affected the original measurements.** Every hermetic latency in §2 excludes failed
   measurements. Each failure is recorded and the measurement repeated. The
   live fresh batched median includes two partly failed samples.
 - One machine, one vantage point, `git` from PATH (the macOS `xcrun` shim
