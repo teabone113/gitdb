@@ -44,7 +44,6 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { checkRepository, validateRunId } from "../baseline/remote.mjs"
-import { resolveGitHubToken } from "../baseline/targets.mjs"
 import { applyNativeGitEnv, httpsRemote } from "../compare/native-env.mjs"
 
 const run = promisify(execFile)
@@ -203,6 +202,7 @@ export async function prepareLiveTarget(input) {
   // 3. Credential.
   let credential = null
   if (target === "github") {
+    const { resolveGitHubToken } = await import("../baseline/targets.mjs")
     context.gitEnvKeys = applyNativeGitEnv()
     credential = resolveGitHubToken()
     process.env.GITDB_GITHUB_TOKEN = credential.token
