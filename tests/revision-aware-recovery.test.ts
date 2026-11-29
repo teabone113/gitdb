@@ -629,11 +629,11 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
     expect(await hasObject(run.cache, pending.candidateRevision)).toBe(true)
     expect(await run.store().readPendingPublication()).toEqual(pending)
 
-    // Retrying resolvers and cleanups race: exactly one push lands, one outcome is recorded.
+    // All resolvers target the same durable attempt. A slow worker may start after the winner clears pending.
     const retrying = await Promise.all([
-      run.worker("retry", undefined, undefined, run.control.binary),
-      run.worker("retry", undefined, undefined, run.control.binary),
-      run.worker("retry", undefined, undefined, run.control.binary),
+      run.worker("retry", pending.attemptId, undefined, run.control.binary),
+      run.worker("retry", pending.attemptId, undefined, run.control.binary),
+      run.worker("retry", pending.attemptId, undefined, run.control.binary),
       ...cleaners(),
     ])
     const outcomes = retrying.slice(0, 3).map(({ events, stderr }) => {
@@ -647,6 +647,8 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
     })
     expect(outcomes[1]).toEqual(outcomes[0])
     expect(outcomes[2]).toEqual(outcomes[0])
+    const late = await run.worker("retry", pending.attemptId, undefined, run.control.binary)
+    expect(late.events.at(-1), late.stderr).toEqual({ event: "resolved", resolution: outcomes[0] })
     expect(await remoteHead(run.remote)).toBe(pending.candidateRevision)
     expect(await parentsOf(run.remote, pending.candidateRevision)).toEqual([run.base])
     await runGit(["--git-dir", run.cache, "gc", "--quiet", "--prune=now"])

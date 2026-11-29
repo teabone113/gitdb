@@ -9,7 +9,7 @@
  * Operations:
  * - `initialize`: `GitDb.open({ initialize: "ifMissing" })`.
  * - `write <id>`: open, then insert one task row with that id.
- * - `resolve` / `retry`: `resolvePendingPublication()` (with `retry: true`).
+ * - `resolve [attemptId]` / `retry [attemptId]`: resolve the given attempt or the current pending one.
  * - `clean <rounds>`: run `cleanNativeGitCache` repeatedly.
  *
  * Usage: node <flags> remote-recovery-worker.ts <cacheDir> <remote> <gitBinary> <operation> [arg]
@@ -46,7 +46,10 @@ try {
     }
     case "resolve":
     case "retry": {
-      const resolution = await store().resolvePendingPublication({ retry: operation === "retry" })
+      const resolution = await store().resolvePendingPublication({
+        ...(arg === undefined ? {} : { attemptId: arg }),
+        retry: operation === "retry",
+      })
       report({ event: "resolved", resolution })
       break
     }
