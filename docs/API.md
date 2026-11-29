@@ -455,7 +455,10 @@ implemented and tested behind an injected group publisher.
   promoted in one synchronous step. If that cannot be done safely, none is
   installed and every participant is invalidated as a group
   (`GitDbGroupPromotionError`; the handles throw
-  `GitDbHandleInvalidatedError` until `refresh()` succeeds). A callback
+  `GitDbHandleInvalidatedError` until a validating `refresh()` reaches the
+  acknowledged candidate or a descendant; a `cached` refresh, a different
+  `target`, or a result still at the base is refused and changes nothing;
+  `getRevision()` keeps the installed base). A callback
   error, failed write, preparation failure or refused publication changes
   no handle and no ref, discards every candidate and releases the claim.
   The callback is never retried.

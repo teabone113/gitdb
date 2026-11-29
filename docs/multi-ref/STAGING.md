@@ -153,7 +153,20 @@ If any check fails, **no** handle is installed and every participant is
 invalidated as a group: the call fails with `GitDbGroupPromotionError`
 (transaction id, refs) and each handle throws `GitDbHandleInvalidatedError`
 on queries and writes until a successful `refresh()` installs a verified
-revision (refresh is allowed while invalidated and clears it). A publisher
+revision; `getRevision()` keeps reporting the installed base. Before any
+handle changes, every acknowledgement is verified and everything the swap
+reads from it (revision, manifest, segment identities) is gathered for all
+participants, so a throwing check or store callback on a later participant
+leaves every handle on its base; the swap itself makes no store call.
+
+Only a refresh that reaches the acknowledged result clears invalidation: it
+must use `freshness: "validate"` (a `cached` refresh is refused, since no
+acknowledgement may have been confirmed into the cache, which can still serve
+the base), it pins with the participant's acknowledged candidate as its
+`target` (that candidate or a verified descendant; another `target` is
+refused), and a result still at the installed base fails. A refused or
+failed refresh leaves the handle's state and invalidation as they were; the
+group's error is reported once and shared by every handle. A publisher
 error (conflict, rejection, unknown outcome) installs nothing and leaves
 every handle as it was.
 
@@ -198,6 +211,8 @@ ref, then a validating pin per participant as acknowledgement):
 | Claims | direct write, CRUD insert, `refresh()` and nested group on a held handle refused (`GitDbParticipantBusyError`) while reads see committed state; an overlapping group is refused at once while a disjoint group publishes; a queued write and a refresh racing a remote advance finish before the claim and the group stages on their result |
 | Visibility | readers keep rows, revision and index lookups across a held publication, then all participants are promoted |
 | Group invalidation | an acknowledgement that is not the candidate: none installed, every handle refuses queries and writes, `refresh()` of each installs the published revision |
+| Atomic promotion | the right candidate and manifest acknowledged, but the last participant's `segmentIdentity` throws: no handle leaves its base, every handle fails closed, a validating `refresh()` restores each |
+| Invalidated refresh | a `cached` refresh, a non-candidate `target` and a validating refresh against a rewound remote are refused with the base and invalidation kept; a validating refresh then restores each |
 
 The single-ref suites (exact-base transactions, snapshots, write basis,
 recovery, parity, full-ref, multi-ref) run unchanged on the refactored

@@ -964,10 +964,87 @@ describe("cross-database transaction staging (#30)", { timeout: 300_000 }, () =>
         db.execute("INSERT INTO items (id, owner, qty) VALUES ('w', 'o', 1)"),
       ).rejects.toBeInstanceOf(GitDbHandleInvalidatedError)
     }
+    // A cached refresh would serve the pre-transaction base from the cache
+    // (no acknowledged pin was confirmed): it is refused and changes nothing.
+    for (const [index, db] of f.dbs.entries()) {
+      const cached = await db.refresh({ freshness: "cached" }).catch((caught: unknown) => caught)
+      expect(cached).toBeInstanceOf(GitDbHandleInvalidatedError)
+      expect((cached as Error).cause).toBe(
+        await db.query("SELECT 1").catch((caught: unknown) => caught),
+      )
+      expect(db.getRevision()).toEqual(before[index]?.revision)
+      await expect(db.query("SELECT * FROM items")).rejects.toBeInstanceOf(
+        GitDbHandleInvalidatedError,
+      )
+      // A target other than the acknowledged candidate is refused too.
+      await expect(
+        db.refresh({ target: before[index]?.revision?.revision as string }),
+      ).rejects.toBeInstanceOf(GitDbHandleInvalidatedError)
+    }
+    // A validating refresh that does not reach the acknowledged candidate
+    // (the remote rewound to the base) fails and keeps the handle invalidated.
+    const rewound = f.refs[0] as string
+    await remoteGit(f.remote, ["update-ref", rewound, before[0]?.revision?.revision as string])
+    await expect(f.dbs[0]?.refresh()).rejects.toThrow()
+    expect(f.dbs[0]?.getRevision()).toEqual(before[0]?.revision)
+    await expect(f.dbs[0]?.query("SELECT * FROM items")).rejects.toBeInstanceOf(
+      GitDbHandleInvalidatedError,
+    )
+    await remoteGit(f.remote, ["update-ref", rewound, heads[0] as string])
     for (const [index, db] of f.dbs.entries()) {
       const refreshed = await db.refresh()
       expect(refreshed.revision).toBe(heads[index])
       expect(await db.query("SELECT id FROM items WHERE id = 'g'")).toEqual([{ id: "g" }])
+    }
+    expect(await heldCandidates(f.cacheDir)).toEqual([])
+  })
+
+  it("a later acknowledgement whose install reads throw installs no participant", async () => {
+    const f = await fleet(3)
+    const before = await snapshotOf(f.dbs)
+    // The group is pushed atomically and every acknowledgement is the right
+    // candidate with the right manifest, but the last one cannot report its
+    // segment identities.
+    f.publisher.tamper = async (published) =>
+      published.map((pin, index) =>
+        index === published.length - 1
+          ? {
+              ...pin,
+              segmentIdentity: () => {
+                throw new Error("segment identity unavailable")
+              },
+            }
+          : pin,
+      )
+    const error = await stageCrossDatabaseTransaction(
+      participants(f.dbs),
+      async (tx) => {
+        for (const p of Object.values(tx)) {
+          await p.execute("INSERT INTO items (id, owner, qty) VALUES ('g', 'o', 1)")
+        }
+      },
+      { publisher: f.publisher },
+    ).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(GitDbGroupPromotionError)
+    expect((error as Error).message).toContain("segment identity unavailable")
+    const heads = await remoteRefs(f)
+    for (const [index, db] of f.dbs.entries()) {
+      // The remote holds the candidates, but no handle moved off its base ...
+      expect(heads[index]).not.toBe(before[index]?.revision?.revision)
+      expect(db.getRevision()).toEqual(before[index]?.revision)
+      // ... and every handle fails closed.
+      await expect(db.query("SELECT * FROM items")).rejects.toBeInstanceOf(
+        GitDbHandleInvalidatedError,
+      )
+      await expect(
+        db.execute("INSERT INTO items (id, owner, qty) VALUES ('w', 'o', 1)"),
+      ).rejects.toBeInstanceOf(GitDbHandleInvalidatedError)
+    }
+    for (const [index, db] of f.dbs.entries()) {
+      const refreshed = await db.refresh()
+      expect(refreshed.revision).toBe(heads[index])
+      expect(await db.query("SELECT id FROM items WHERE id = 'g'")).toEqual([{ id: "g" }])
+      await db.execute("INSERT INTO items (id, owner, qty) VALUES ('after', 'o', 1)")
     }
     expect(await heldCandidates(f.cacheDir)).toEqual([])
   })

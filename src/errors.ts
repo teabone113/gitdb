@@ -336,8 +336,8 @@ export class GitDbReadDependencyUnsupportedError extends GitDbStorageError {
  * but its participants' local states could not all be installed safely, so
  * none was: every participant handle was invalidated as a group (#30). The
  * remote may hold the published candidates. Each handle refuses queries and
- * writes with `GitDbHandleInvalidatedError` until `refresh()` installs a
- * verified revision.
+ * writes with `GitDbHandleInvalidatedError` until a validating `refresh()`
+ * installs the acknowledged candidate or a verified descendant.
  */
 export class GitDbGroupPromotionError extends GitDbStorageError {
   readonly name = "GitDbGroupPromotionError"
@@ -357,7 +357,11 @@ export class GitDbGroupPromotionError extends GitDbStorageError {
  * This handle was invalidated together with the other participants of a
  * cross-database transaction whose acknowledged result could not be
  * installed (see `GitDbGroupPromotionError`). It serves nothing until a
- * successful `refresh()` installs a verified revision.
+ * validating `refresh()` installs the acknowledged candidate or a verified
+ * descendant of it; a refresh that cannot prove that (a `cached` refresh,
+ * another `target`, or a result still at the installed base) fails with this
+ * error (its `cause` the group's) and changes nothing. `getRevision()` keeps
+ * reporting the installed base.
  */
 export class GitDbHandleInvalidatedError extends GitDbStorageError {
   readonly name = "GitDbHandleInvalidatedError"
