@@ -20,6 +20,7 @@ import {
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { DATABASE_REFS } from "./support/database-refs.js"
 import { gitControl, supportProcess } from "./support/git-control.js"
 import {
   PublicationModeLab,
@@ -98,10 +99,15 @@ type Gate = {
   arm(): { readonly reached: Promise<void>; open(): void }
 }
 
-describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 300_000 }, () => {
-  const lab = new PublicationModeLab((remote) => {
-    github.remote = remote
-  })
+describe.each(DATABASE_REFS)("exact-base publication of writes (remoteAuthoritative) ($name)", {
+  timeout: 300_000,
+}, ({ ref }) => {
+  const lab = new PublicationModeLab(
+    (remote) => {
+      github.remote = remote
+    },
+    { ref },
+  )
 
   beforeAll(() => {
     hermeticGitEnvironment()
@@ -370,9 +376,7 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
       expect(await parents(remote, head), name).toEqual([before?.revision])
       const network = (await control.networkCalls()).slice(calls)
       expect(network, name).toHaveLength(1)
-      expect(network[0], name).toContain(
-        `--force-with-lease=refs/heads/${remote.branch}:${before?.revision}`,
-      )
+      expect(network[0], name).toContain(`--force-with-lease=${remote.ref}:${before?.revision}`)
       const paths = await changedPaths(remote, head)
       const journal = [
         MANIFEST,
@@ -539,7 +543,7 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
       expect(conflict).toMatchObject({
         expectedRevision: base,
         observed: { revision: competitor, status: "observed" },
-        ref: `refs/heads/${run.remote.branch}`,
+        ref: run.remote.ref,
       })
       expect(conflict.message).toMatch(/afterwards it held/)
       // One push, then one fetch to report the observation; nothing else.
@@ -628,7 +632,7 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
       expect(await run.remote.head()).toBe(quiet.candidateRevision)
       expect(await parents(run.remote, quiet.candidateRevision)).toEqual([base])
       expect((await run.control.pushes()).at(-1)).toContain(
-        `--force-with-lease=refs/heads/${run.remote.branch}:${base}`,
+        `--force-with-lease=${run.remote.ref}:${base}`,
       )
       await expectUnchanged(run)
       const settled = await recovery.resolvePendingPublication()
@@ -885,7 +889,7 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
     expect(await state(await GitDb.open({ store: lab.restStore(remote) }))).toEqual(await state(db))
 
     const absent = await lab.remote()
-    await remoteGit(absent, ["update-ref", "-d", `refs/heads/${absent.branch}`])
+    await remoteGit(absent, ["update-ref", "-d", absent.ref])
     const fresh = await GitDb.open({ store: authoritative(absent, await lab.cacheDir()) })
     expect(fresh.getRevision()?.revision).toBeNull()
     await fresh.execute("CREATE TABLE teams (id STRING, name STRING)")
@@ -975,13 +979,11 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
         ["w1", "w2"].map(async (name) => {
           const cache = shared ? sharedCache : await lab.cacheDir()
           const control = await gitControl(await lab.scratch(`git-${name}`))
-          const child = supportProcess("remote-claim-worker.ts", [
-            cache,
-            remote.url,
-            control.binary,
-            name,
-            go,
-          ])
+          const child = supportProcess(
+            "remote-claim-worker.ts",
+            [cache, remote.url, control.binary, name, go],
+            ref === undefined ? {} : { GITDB_TEST_DATABASE_REF: ref },
+          )
           return { cache, child, control, name }
         }),
       )
@@ -1019,7 +1021,7 @@ describe("exact-base publication of writes (remoteAuthoritative)", { timeout: 30
         callbacks: 1,
         expectedRevision: base,
         observed: { revision: head, status: "observed" },
-        ref: `refs/heads/${remote.branch}`,
+        ref: remote.ref,
         revision: base,
         task: { status: "pending" },
       })

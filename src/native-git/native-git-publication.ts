@@ -10,6 +10,53 @@ export class NativeGitPublicationRejectedError extends GitDbStorageError {
   readonly name: string = "NativeGitPublicationRejectedError"
 }
 
+/** Why a Git hosting provider refused a ref update, as far as its report says. */
+export type NativeGitProviderRefusalReason =
+  /** The ref is in a namespace the provider hides or manages (GitHub `refs/pull/`: "deny updating a hidden ref"). */
+  | "hiddenRef"
+  /** A protected-ref or branch-protection rule refused it (for example GitHub `GH006`, `GH013`). */
+  | "protectedRef"
+  /** The provider refused the ref name itself ("funny refname", "refusing to create"). */
+  | "refName"
+  /** A server-side hook declined the update. */
+  | "hook"
+  /** The provider refused it for a reason GitDB does not classify. */
+  | "other"
+
+/**
+ * The Git hosting provider refused to update this database ref, so the ref
+ * was not changed by this publication. It is not a conflict: no other writer
+ * moved the ref, the provider does not allow this ref to be written (a hidden
+ * or protected namespace, a hook or a ref-name policy). Retrying the same
+ * publication fails the same way; GitDB never retries or redirects it to
+ * another ref, such as a branch.
+ */
+export class NativeGitProviderRefusedError extends NativeGitPublicationRejectedError {
+  readonly name: string = "NativeGitProviderRefusedError"
+  readonly reason: NativeGitProviderRefusalReason
+  readonly ref: string
+
+  constructor(
+    message: string,
+    input: { readonly reason: NativeGitProviderRefusalReason; readonly ref: string },
+  ) {
+    super(message)
+    this.reason = input.reason
+    this.ref = input.ref
+  }
+}
+
+/** Classifies a `[remote rejected] (<reason>)` report of a refused ref update. */
+export function providerRefusalReason(summary: string): NativeGitProviderRefusalReason {
+  if (/hidden ref/i.test(summary)) return "hiddenRef"
+  if (/protected|GH006|GH013|ruleset/i.test(summary)) return "protectedRef"
+  if (/funny refname|refusing to (?:create|update)|invalid ref|refname/i.test(summary)) {
+    return "refName"
+  }
+  if (/hook declined|pre-receive|update hook/i.test(summary)) return "hook"
+  return "other"
+}
+
 /**
  * The remote ref no longer points at the commit the candidate was built on, so
  * another publication landed first. Nothing was overwritten; reopen to continue.
@@ -192,14 +239,16 @@ export async function writeCandidateCommit(
 }
 
 /**
- * Pushes `commit` to `refs/heads/<branch>` only if the remote ref still equals
- * `expected` (`null` = the ref must not exist). The remote applies the update
- * as a compare-and-swap against that old value. Never forces and never retries.
+ * Pushes `commit` to the full database ref `ref` only if the remote ref still
+ * equals `expected` (`null` = the ref must not exist). The remote applies the
+ * update as a compare-and-swap against that old value. Never forces and never
+ * retries. `label` names the ref in messages (the branch name for a branch).
  */
 export async function pushWithLease(
   git: NativeGitRunner,
   input: {
-    readonly branch: string
+    readonly ref: string
+    readonly label: string
     readonly commit: string
     readonly expected: string | null
     readonly remote: string
@@ -207,7 +256,7 @@ export async function pushWithLease(
     readonly requireUpdate?: boolean
   },
 ): Promise<void> {
-  const ref = `refs/heads/${input.branch}`
+  const ref = input.ref
   const result = await git([
     "push",
     "--porcelain",
@@ -221,7 +270,7 @@ export async function pushWithLease(
   const detail = redactCredentials((status?.summary ?? result.stderr).trim())
   if (input.requireUpdate === true && status?.flag === "=" && result.exitCode === 0) {
     throw new NativeGitRefConflictError(
-      `native Git publication to ${input.branch} did not update the ref: the remote already holds the candidate`,
+      `native Git publication to ${input.label} did not update the ref: the remote already holds the candidate`,
     )
   }
   // Flag `!` is definite only for `[rejected]` (refused by the client before
@@ -233,18 +282,33 @@ export async function pushWithLease(
   if (status?.flag === "!" && /^\[(?:remote )?rejected\]/.test(status.summary)) {
     if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
       throw new NativeGitRefConflictError(
-        `native Git publication to ${input.branch} was rejected because the ref moved: ${detail}`,
+        `native Git publication to ${input.label} was rejected because the ref moved: ${detail}`,
       )
     }
+    // A lease lost on the remote's own compare-and-swap is a conflict the
+    // caller classifies (it names the ref, so it is never matched as a policy).
+    if (
+      status.summary.startsWith("[remote rejected]") &&
+      !/incorrect old value|cannot lock ref|failed to lock|but expected/i.test(status.summary)
+    ) {
+      const reason = providerRefusalReason(status.summary)
+      // Keep the Phase 1-3 error class for refusals GitDB does not classify.
+      if (reason !== "other") {
+        throw new NativeGitProviderRefusedError(
+          `native Git publication to ${input.label} was refused by the remote (${reason}): ${detail}`,
+          { reason, ref },
+        )
+      }
+    }
     throw new NativeGitPublicationRejectedError(
-      `native Git publication to ${input.branch} was rejected: ${detail}`,
+      `native Git publication to ${input.label} was rejected: ${detail}`,
     )
   }
   if (status !== null && " *+=".includes(status.flag) && result.exitCode === 0) {
     return
   }
   throw new NativeGitPublicationUncertainError(
-    `native Git publication to ${input.branch} has an unknown outcome (exit ${result.exitCode}): ${detail}`,
+    `native Git publication to ${input.label} has an unknown outcome (exit ${result.exitCode}): ${detail}`,
   )
 }
 
@@ -516,7 +580,9 @@ type RefStatus = { readonly flag: string; readonly summary: string }
 function refStatus(porcelain: string, ref: string): RefStatus | null {
   for (const line of porcelain.split("\n")) {
     const [flag, refs, summary] = line.split("\t")
-    if (flag?.length === 1 && refs?.endsWith(`:${ref}`) === true) {
+    // `<source>:<destination>`; the source is a commit ID, so the destination
+    // is everything after the first colon and must equal the full ref exactly.
+    if (flag?.length === 1 && refs !== undefined && refs.slice(refs.indexOf(":") + 1) === ref) {
       return { flag, summary: summary ?? "" }
     }
   }

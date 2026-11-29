@@ -16,6 +16,7 @@ import {
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { DATABASE_REFS } from "./support/database-refs.js"
 import { gitControl } from "./support/git-control.js"
 import { PublicationModeLab, UNRELATED_FILES } from "./support/publication-modes.js"
 
@@ -98,10 +99,15 @@ function deferred(): Deferred {
   return { promise, resolve }
 }
 
-describe("atomic visible snapshots for exact-base writes (#11)", { timeout: 300_000 }, () => {
-  const lab = new PublicationModeLab((remote) => {
-    github.remote = remote
-  })
+describe.each(DATABASE_REFS)("atomic visible snapshots for exact-base writes (#11) ($name)", {
+  timeout: 300_000,
+}, ({ ref }) => {
+  const lab = new PublicationModeLab(
+    (remote) => {
+      github.remote = remote
+    },
+    { ref },
+  )
 
   beforeAll(() => {
     hermeticGitEnvironment()
@@ -174,7 +180,7 @@ describe("atomic visible snapshots for exact-base writes (#11)", { timeout: 300_
       )
       const tree = await git(["write-tree"])
       const commit = await git(["commit-tree", tree, "-p", head, "-m", "remove files"])
-      await git(["update-ref", `refs/heads/${remote.branch}`, commit, head])
+      await git(["update-ref", remote.ref, commit, head])
       return commit
     } finally {
       await rm(scratch, { force: true, recursive: true })
@@ -330,7 +336,7 @@ describe("atomic visible snapshots for exact-base writes (#11)", { timeout: 300_
         expect((await control.pushes()).length - pushes, name).toBe(1)
         const calls = (await control.networkCalls()).slice(network)
         expect(calls, name).toHaveLength(1)
-        expect(calls[0], name).toContain(`--force-with-lease=refs/heads/${remote.branch}:${base}`)
+        expect(calls[0], name).toContain(`--force-with-lease=${remote.ref}:${base}`)
         // That commit holds the manifest, the new journal segments and the snapshot at its sequence.
         const paths = await changedPaths(remote, head)
         expect(paths, name).toEqual(

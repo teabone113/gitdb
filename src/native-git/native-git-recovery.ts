@@ -6,15 +6,18 @@ import {
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { readCommitRef } from "./native-git-publication.js"
+import type { NativeGitDatabaseRef } from "./native-git-ref.js"
 
 /**
  * Durable recovery journal of remote-authoritative publication (#12), for one
- * local authority: one persistent bare cache, remote identity, branch and
- * database prefix. Everything is a Git ref under the authority's revision
+ * local authority: one persistent bare cache, remote identity, database ref
+ * and database prefix. Everything is a Git ref under the authority's revision
  * root (`refs/gitdb/revisions/<remote key>/<prefix key>/`), written with
  * Git's locked, fsynced compare-and-swap ref updates, so it survives restart,
  * is shared safely by processes using the same cache, and is a Git
- * maintenance root (`cleanNativeGitCache` never prunes what it reaches):
+ * maintenance root (`cleanNativeGitCache` never prunes what it reaches).
+ * For a branch the refs below are `<kind>/<branch>` (the Phase 3 layout); a
+ * custom database ref uses `ref/<ref key>/<kind>` (see `NativeGitDatabaseRef`):
  *
  * - `pending/<branch>`: the one publication attempt of this authority that has
  *   no terminal outcome yet. It points at an attempt record commit whose
@@ -67,9 +70,13 @@ const RECORD_IDENTITY = {
 }
 const ADVANCE_ATTEMPTS = 20
 
-/** The remote ref and database a recovery record belongs to. `remoteKey` is credential-free. */
+/**
+ * The remote ref and database a recovery record belongs to. `remoteKey` is
+ * credential-free. `branch` is the branch name when `ref` is
+ * `refs/heads/<branch>`, and `null` for a custom database ref.
+ */
 export type NativeGitPublicationTarget = {
-  readonly branch: string
+  readonly branch: string | null
   readonly prefix: string
   readonly ref: string
   readonly remoteKey: string
@@ -246,7 +253,7 @@ export type NativeGitPublicationResolution =
 const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const ATTEMPT_ID = z.string().regex(/^[0-9a-f]{32}$/)
 const Target = {
-  branch: z.string(),
+  branch: z.string().nullable(),
   prefix: z.string(),
   ref: z.string(),
   remoteKey: z.string(),
@@ -314,12 +321,15 @@ export type NativeGitRecoveryRefs = {
   readonly violations: string
 }
 
-export function nativeGitRecoveryRefs(root: string, branch: string): NativeGitRecoveryRefs {
+export function nativeGitRecoveryRefs(
+  root: string,
+  databaseRef: NativeGitDatabaseRef,
+): NativeGitRecoveryRefs {
   return {
-    confirmed: `${root}/confirmed/${branch}`,
-    pending: `${root}/pending/${branch}`,
-    settled: `${root}/settled/${branch}/`,
-    violations: `${root}/violations/${branch}/`,
+    confirmed: databaseRef.slot(root, "confirmed"),
+    pending: databaseRef.slot(root, "pending"),
+    settled: `${databaseRef.slot(root, "settled")}/`,
+    violations: `${databaseRef.slot(root, "violations")}/`,
   }
 }
 

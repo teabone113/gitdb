@@ -25,6 +25,7 @@ import {
   pushWithLease,
 } from "../src/native-git/native-git-publication.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { DATABASE_REFS } from "./support/database-refs.js"
 import { gitControl } from "./support/git-control.js"
 import {
   PUBLICATION_MODES,
@@ -71,10 +72,15 @@ const MANIFEST = `${PREFIX}/manifest.json`
 
 const state = async (db: GitDb) => await logicalState(db, Team, Person)
 
-describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 }, () => {
-  const lab = new PublicationModeLab((remote) => {
-    github.remote = remote
-  })
+describe.each(DATABASE_REFS)("conditional initialization (remoteAuthoritative) ($name)", {
+  timeout: 300_000,
+}, ({ ref }) => {
+  const lab = new PublicationModeLab(
+    (remote) => {
+      github.remote = remote
+    },
+    { ref },
+  )
 
   beforeAll(() => {
     hermeticGitEnvironment()
@@ -119,7 +125,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
   }
 
   async function deleteBranch(remote: BareGitHubRemote): Promise<void> {
-    await remoteGit(remote, ["update-ref", "-d", `refs/heads/${remote.branch}`])
+    await remoteGit(remote, ["update-ref", "-d", remote.ref])
   }
 
   async function headOrNull(remote: BareGitHubRemote): Promise<string | null> {
@@ -129,7 +135,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
       "rev-parse",
       "--verify",
       "--quiet",
-      `refs/heads/${remote.branch}`,
+      remote.ref,
     ])
     return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
   }
@@ -164,7 +170,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     }
     await git(["add", "--all"])
     await git(["commit", "--quiet", "-m", "competitor"])
-    await git(["push", "--quiet", remote.url, `HEAD:refs/heads/${remote.branch}`])
+    await git(["push", "--quiet", remote.url, `HEAD:${remote.ref}`])
     return await remote.head()
   }
 
@@ -276,7 +282,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     })
     const pushes = await control.pushes()
     expect(pushes).toHaveLength(1)
-    expect(pushes[0]).toContain(`--force-with-lease=refs/heads/${remote.branch}:${base}`)
+    expect(pushes[0]).toContain(`--force-with-lease=${remote.ref}:${base}`)
     // Exactly the verified tip as parent; only the manifest added; every other entry byte-identical.
     expect(await parents(remote, head)).toEqual([base])
     expect(await changedPaths(remote, head)).toEqual([MANIFEST])
@@ -325,7 +331,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     expect(await remote.paths()).toEqual([MANIFEST])
     const pushes = await control.pushes()
     expect(pushes).toHaveLength(1)
-    expect(pushes[0]).toContain(`--force-with-lease=refs/heads/${remote.branch}: `)
+    expect(pushes[0]).toContain(`--force-with-lease=${remote.ref}: `)
     expect(await confirmed(initializer, cache)).toBe(head)
 
     const reopened = await GitDb.open({ initialize: "ifMissing", store: store() })
@@ -360,7 +366,8 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
       await loser.discard()
       await expect(
         pushWithLease(async (args) => await runGitAllowFailure(["--git-dir", cache, ...args]), {
-          branch: remote.branch,
+          label: remote.branch,
+          ref: remote.ref,
           commit: winner.revision,
           expected: null,
           remote: remote.url,
@@ -573,7 +580,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
       expect(conflict).toMatchObject({
         expectedRevision: base,
         observed: { revision: won, status: "observed" },
-        ref: `refs/heads/${remote.branch}`,
+        ref: remote.ref,
       })
       expect(conflict.message).toMatch(/nothing was published or retried/)
       // One push each; the loser's candidate never reached the remote and nothing was overwritten.
@@ -669,7 +676,7 @@ describe("conditional initialization (remoteAuthoritative)", { timeout: 300_000 
     await control.disarm("lostAck")
     expect(lost).toBeInstanceOf(GitDbPublicationUncertainError)
     expect(lost).not.toBeInstanceOf(GitDbPublicationRejectedError)
-    expect(lost).toMatchObject({ expectedRevision: base, ref: `refs/heads/${remote.branch}` })
+    expect(lost).toMatchObject({ expectedRevision: base, ref: remote.ref })
     expect(await remote.head()).toBe(lost.candidateRevision)
     expect(await confirmed(store(), cache)).toBeNull()
     // Restart-safe recovery (#12): the attempt stays pending, so a reopen

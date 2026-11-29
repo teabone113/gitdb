@@ -44,6 +44,8 @@ export {
   type NativeGitPendingPublication,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
+  type NativeGitProviderRefusalReason,
+  NativeGitProviderRefusedError,
   type NativeGitPublication,
   type NativeGitPublicationFailure,
   type NativeGitPublicationMode,
@@ -63,6 +65,7 @@ export {
   type NativeGitSynchronizationPolicy,
   type NativeGitSyncResult,
   type NativeGitUnknownOutcomeReason,
+  validateDatabaseRef,
 } from "./native-git/native-git-plaintext-store.js"
 export {
   cleanNativeGitCache,

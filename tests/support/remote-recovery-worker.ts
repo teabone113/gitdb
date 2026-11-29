@@ -21,11 +21,19 @@ if (cacheDir === undefined || remote === undefined || gitBinary === undefined) {
   throw new Error("usage: remote-recovery-worker <cacheDir> <remote> <gitBinary> <operation> [arg]")
 }
 
+const databaseRef = process.env["GITDB_TEST_DATABASE_REF"]
 const report = (event: Record<string, unknown>) => {
   process.stdout.write(`${JSON.stringify(event)}\n`)
 }
 const store = () =>
-  new NativeGitPlaintextStore({ cacheDir, gitBinary, publication: "remoteAuthoritative", remote })
+  new NativeGitPlaintextStore({
+    cacheDir,
+    gitBinary,
+    publication: "remoteAuthoritative",
+    remote,
+    // The database ref of a parameterized suite (#27); the branch default otherwise.
+    ...(databaseRef === undefined ? {} : { ref: databaseRef }),
+  })
 
 try {
   switch (operation) {

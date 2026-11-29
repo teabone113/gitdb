@@ -3,14 +3,19 @@ import { GitDbStorageError } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials } from "./native-git-config.js"
 import { readCommitRef } from "./native-git-publication.js"
+import type { NativeGitDatabaseRef } from "./native-git-ref.js"
 
 /**
  * Durable, ref-derived synchronization state of one local-first database
- * (one remote identity and branch in one persistent bare cache).
+ * (one remote identity and database ref in one persistent bare cache).
  *
  * Everything is stored as Git refs under `refs/gitdb/local/<remote key>/`, so
  * it is written with Git's locked, fsynced ref updates, survives restart and
  * is a Git maintenance root (objects reachable from it are never pruned):
+ *
+ * For a branch the refs are `<kind>/<branch>` (the Phase 2 layout); for a
+ * custom database ref they are `ref/<ref key>/<kind>` (see
+ * `NativeGitDatabaseRef`). The kinds are:
  *
  * - `heads/<branch>`: the authoritative local committed tip (#15).
  * - `upstream/<branch>`: the last upstream revision this cache confirmed.
@@ -46,7 +51,7 @@ const RECORD_IDENTITY = {
   GIT_COMMITTER_NAME: "GitDB",
 }
 
-/** The refs holding the local-first state of one remote identity and branch. */
+/** The refs holding the local-first state of one remote identity and database ref. */
 export type NativeGitSyncRefs = {
   readonly error: string
   readonly inFlight: string
@@ -54,19 +59,26 @@ export type NativeGitSyncRefs = {
   readonly upstream: string
 }
 
-export function nativeGitSyncRefs(remoteKey: string, branch: string): NativeGitSyncRefs {
+export function nativeGitSyncRefs(
+  remoteKey: string,
+  databaseRef: NativeGitDatabaseRef,
+): NativeGitSyncRefs {
   const root = `${LOCAL_NAMESPACE}/${remoteKey}`
   return {
-    error: `${root}/error/${branch}`,
-    inFlight: `${root}/inflight/${branch}`,
-    local: `${root}/heads/${branch}`,
-    upstream: `${root}/upstream/${branch}`,
+    error: databaseRef.slot(root, "error"),
+    inFlight: databaseRef.slot(root, "inflight"),
+    local: databaseRef.slot(root, "heads"),
+    upstream: databaseRef.slot(root, "upstream"),
   }
 }
 
-/** Which remote ref the state belongs to. `remoteKey` is credential-free (see `remoteIdentityKey`). */
+/**
+ * Which remote ref the state belongs to. `remoteKey` is credential-free (see
+ * `remoteIdentityKey`). `branch` is the branch name when `remoteRef` is
+ * `refs/heads/<branch>`, and `null` for a custom database ref.
+ */
 export type NativeGitSyncTarget = {
-  readonly branch: string
+  readonly branch: string | null
   readonly remoteKey: string
   readonly remoteRef: string
 }
@@ -166,7 +178,7 @@ export class NativeGitSyncStateConflictError extends GitDbStorageError {
 
 const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const AttemptRecord = z.object({
-  branch: z.string(),
+  branch: z.string().nullable(),
   candidate: OID,
   expectedUpstream: OID.nullable(),
   kind: z.literal("gitdb.publicationAttempt"),
@@ -186,11 +198,13 @@ const ErrorRecord = z.object({
   // Optional, so records written before conflicts were recorded stay readable.
   conflict: ConflictRecord.optional(),
   conflictObservedAt: z.string().optional(),
-  branch: z.string(),
+  branch: z.string().nullable(),
   kind: z.literal("gitdb.syncError"),
   message: z.string(),
   recordedAt: z.string(),
   remoteKey: z.string(),
+  /** Written for custom database refs only, so branch records keep the Phase 2 shape. */
+  remoteRef: z.string().optional(),
   version: z.literal(1),
 })
 
@@ -231,18 +245,18 @@ export class NativeGitSyncState {
   readonly #ready: () => Promise<void>
 
   constructor(input: {
-    readonly branch: string
     readonly cacheDir: string
+    readonly databaseRef: NativeGitDatabaseRef
     readonly gitBinary: string
     /** Prepares the cache before the first operation. */
     readonly ready: () => Promise<void>
     readonly remoteKey: string
   }) {
-    this.refs = nativeGitSyncRefs(input.remoteKey, input.branch)
+    this.refs = nativeGitSyncRefs(input.remoteKey, input.databaseRef)
     this.target = {
-      branch: input.branch,
+      branch: input.databaseRef.branch,
       remoteKey: input.remoteKey,
-      remoteRef: `refs/heads/${input.branch}`,
+      remoteRef: input.databaseRef.ref,
     }
     this.#cacheDir = input.cacheDir
     this.#gitBinary = input.gitBinary
@@ -517,6 +531,7 @@ export class NativeGitSyncState {
         branch: this.target.branch,
         kind: "gitdb.syncError",
         remoteKey: this.target.remoteKey,
+        ...(this.target.branch === null ? { remoteRef: this.target.remoteRef } : {}),
         version: 1,
       } satisfies z.infer<typeof ErrorRecord>,
       [],
@@ -572,9 +587,22 @@ export class NativeGitSyncState {
     }
   }
 
-  #assertTarget(record: { readonly branch: string; readonly remoteKey: string }, id: string): void {
-    if (record.branch !== this.target.branch || record.remoteKey !== this.target.remoteKey) {
-      throw corrupt(id, `it belongs to remote ${record.remoteKey} branch ${record.branch}`)
+  #assertTarget(
+    record: {
+      readonly branch: string | null
+      readonly remoteKey: string
+      readonly remoteRef?: string | undefined
+    },
+    id: string,
+  ): void {
+    const remoteRef =
+      record.remoteRef ?? (record.branch === null ? undefined : `refs/heads/${record.branch}`)
+    if (
+      record.branch !== this.target.branch ||
+      record.remoteKey !== this.target.remoteKey ||
+      remoteRef !== this.target.remoteRef
+    ) {
+      throw corrupt(id, `it belongs to remote ${record.remoteKey} ref ${remoteRef ?? "(unknown)"}`)
     }
   }
 

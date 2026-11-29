@@ -60,7 +60,6 @@ import {
   redactCredentials,
   remoteIdentityKey,
   resolveCacheDir,
-  validateBranch,
   validateGitBinary,
   validateIdentity,
   validatePageSize,
@@ -77,6 +76,7 @@ import {
   NativeGitLocalStateMissingError,
   type NativeGitLocalStateMissingReason,
   NativeGitModeConflictError,
+  NativeGitProviderRefusedError,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
@@ -102,6 +102,7 @@ import {
   nativeGitRecoveryRefs,
   pendingError,
 } from "./native-git-recovery.js"
+import { type NativeGitDatabaseRef, resolveDatabaseRef } from "./native-git-ref.js"
 import {
   type NativeGitSyncRefs,
   NativeGitSyncState,
@@ -124,6 +125,8 @@ export {
   NativeGitLocalStateMissingError,
   type NativeGitLocalStateMissingReason,
   NativeGitModeConflictError,
+  type NativeGitProviderRefusalReason,
+  NativeGitProviderRefusedError,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
   NativeGitRefConflictError,
@@ -143,6 +146,7 @@ export {
   type NativeGitResolvePendingInput,
   type NativeGitUnknownOutcomeReason,
 } from "./native-git-recovery.js"
+export { validateDatabaseRef } from "./native-git-ref.js"
 export type {
   NativeGitFlushResult,
   NativeGitPublication,
@@ -152,7 +156,6 @@ export type {
   NativeGitSyncResult,
 } from "./native-git-synchronizer.js"
 
-const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
 /** A page file name the visible snapshot layout writes (`visibleTablePages`). */
 const CANONICAL_PAGE_NAME = /^\d{6,}\.json$/
@@ -249,6 +252,21 @@ export type NativeGitPlaintextStoreConfig = {
   readonly remote: string
   /** Database branch, published as `refs/heads/<branch>`. Defaults to `main`. */
   readonly branch?: string
+  /**
+   * The full Git ref of the database, instead of `branch`: a branch
+   * (`refs/heads/<branch>`, exactly the same as configuring `branch`) or a
+   * custom ref such as `refs/gitdb-data/<application key>` for one database
+   * per workflow, task, project or record. It must be a valid, writable commit
+   * ref: short names, Git's own and provider-managed namespaces (`refs/tags/`,
+   * `refs/remotes/`, `refs/pull/`, ...), GitDB's `refs/gitdb/` bookkeeping and
+   * option-like or pseudo-ref components are refused with `ConfigError` (see
+   * `validateDatabaseRef`). A custom ref is fetched and published under its
+   * own name and is never mapped to a branch; a provider that refuses to
+   * store it fails the publication with `NativeGitProviderRefusedError`.
+   * Configuring both `branch` and `ref` is allowed only when `ref` is
+   * `refs/heads/<branch>`.
+   */
+  readonly ref?: string
   readonly gitBinary?: string
   /** Author and committer for published commits. Defaults to Git's own configuration. */
   readonly identity?: NativeGitIdentity
@@ -326,6 +344,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly capabilities: GitDbStoreCapabilities
   readonly #mode: NativeGitPublicationMode
   readonly #bootstrap: NativeGitLocalBootstrap
+  readonly #databaseRef: NativeGitDatabaseRef
+  /** How messages name the database ref: the branch name, or the full custom ref. */
   readonly #branch: string
   readonly #cacheDir: string
   readonly #commitEnv: NodeJS.ProcessEnv
@@ -348,16 +368,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #modeChecked = false
 
   constructor(config: NativeGitPlaintextStoreConfig) {
-    this.#branch = validateBranch(config.branch ?? DEFAULT_BRANCH)
+    this.#databaseRef = resolveDatabaseRef({ branch: config.branch, ref: config.ref })
+    this.#branch = this.#databaseRef.label
     this.#cacheDir = resolveCacheDir(config.cacheDir)
     this.#gitBinary = validateGitBinary(config.gitBinary ?? "git")
     this.#prefix = validatePrefix(config.prefix ?? DEFAULT_PREFIX)
     this.#remote = validateRemote(config.remote)
     this.#remoteKey = remoteIdentityKey(this.#remote)
-    this.#syncRefs = nativeGitSyncRefs(this.#remoteKey, this.#branch)
+    this.#syncRefs = nativeGitSyncRefs(this.#remoteKey, this.#databaseRef)
     this.#syncState = new NativeGitSyncState({
-      branch: this.#branch,
       cacheDir: this.#cacheDir,
+      databaseRef: this.#databaseRef,
       gitBinary: this.#gitBinary,
       ready: () => this.#ensureCache(),
       remoteKey: this.#remoteKey,
@@ -381,15 +402,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             validateSynchronizationPolicy(config.synchronization ?? { mode: "manual" }),
           )
         : null
-    this.#revisionRefs = nativeGitRevisionRefs(this.#remoteKey, this.#prefix, this.#branch)
+    this.#revisionRefs = nativeGitRevisionRefs(this.#remoteKey, this.#prefix, this.#databaseRef)
     this.#recovery = new NativeGitRecoveryJournal({
       cacheDir: this.#cacheDir,
       gitBinary: this.#gitBinary,
-      refs: nativeGitRecoveryRefs(this.#revisionRefs.root, this.#branch),
+      refs: nativeGitRecoveryRefs(this.#revisionRefs.root, this.#databaseRef),
       target: {
-        branch: this.#branch,
+        branch: this.#databaseRef.branch,
         prefix: this.#prefix,
-        ref: `refs/heads/${this.#branch}`,
+        ref: this.#databaseRef.ref,
         remoteKey: this.#remoteKey,
       },
     })
@@ -416,6 +437,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   get publication(): NativeGitPublicationMode {
     return this.#mode
+  }
+
+  /** The full remote ref this store reads and publishes, such as `refs/heads/main`. */
+  get ref(): string {
+    return this.#databaseRef.ref
   }
 
   /**
@@ -771,7 +797,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return await this.#underPublicationLock(pending, async (current) => {
       try {
         await pushWithLease(this.#gitRunner(), {
-          branch: this.#branch,
+          ...this.#pushTarget(),
           commit: current.candidateRevision,
           expected: current.expectedRevision,
           remote: this.#remote,
@@ -1239,7 +1265,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     attemptId: string,
     operation: "initialize" | "write",
   ): Promise<void> {
-    const ref = `refs/heads/${this.#branch}`
+    const ref = this.#databaseRef.ref
     let afterRejection: GitDbObservedRevision | undefined
     try {
       await this.#whileLocalRefPublished(expected, async () => {
@@ -1251,7 +1277,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         })
         try {
           await pushWithLease(this.#gitRunner(), {
-            branch: this.#branch,
+            ...this.#pushTarget(),
             commit,
             expected,
             remote: this.#remote,
@@ -1899,7 +1925,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       await this.#whileLocalRefPublished(base?.commit ?? null, async () => {
         await pushWithLease(git, {
-          branch: this.#branch,
+          ...this.#pushTarget(),
           commit,
           expected: base?.commit ?? null,
           remote: this.#remote,
@@ -2098,14 +2124,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#fetchPrivately(inspect),
       isAncestor: async (commit: string, descendant: string) =>
         await this.#isAncestor(commit, descendant),
-      key: async () => `${await this.#cacheIdentity()}\0${this.#remoteKey}\0${this.#branch}`,
+      key: async () =>
+        `${await this.#cacheIdentity()}\0${this.#remoteKey}\0${this.#databaseRef.ref}`,
       push: async (attempt: {
         readonly candidate: string
         readonly expectedUpstream: string | null
       }) => {
         await this.#ensureCache()
         await pushWithLease(this.#gitRunner(), {
-          branch: this.#branch,
+          ...this.#pushTarget(),
           commit: attempt.candidate,
           expected: attempt.expectedUpstream,
           remote: this.#remote,
@@ -2437,7 +2464,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         }).catch(() => undefined)
       }
     }
-    return `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#branch}`
+    return `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
   }
 
   #missing(
@@ -2571,7 +2598,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         "--quiet",
         "--",
         this.#remote,
-        `+refs/heads/${this.#branch}:${destination}`,
+        `+${this.#databaseRef.ref}:${destination}`,
       ],
       { env, gitBinary: this.#gitBinary },
     )
@@ -2654,8 +2681,20 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return total
   }
 
+  /**
+   * Where `sync` publication records the fetched remote revision. A branch
+   * keeps the Phase 1 ref `refs/gitdb/remotes/<branch>`; a custom database ref
+   * keeps it under its remote's local root (`.../ref/<ref key>/tracking`), so
+   * it can collide neither with a branch nor with another remote.
+   */
   #trackingRef(): string {
-    return `${TRACKING_REF_NAMESPACE}/${this.#branch}`
+    return this.#databaseRef.branch === null
+      ? this.#databaseRef.slot(`${LOCAL_REF_NAMESPACE}/${this.#remoteKey}`, "tracking")
+      : `${TRACKING_REF_NAMESPACE}/${this.#databaseRef.branch}`
+  }
+
+  #pushTarget(): { readonly label: string; readonly ref: string } {
+    return { label: this.#databaseRef.label, ref: this.#databaseRef.ref }
   }
 
   #localRef(): string {
@@ -2740,11 +2779,11 @@ type NativeGitRevisionRefs = {
 function nativeGitRevisionRefs(
   remoteKey: string,
   prefix: string,
-  branch: string,
+  databaseRef: NativeGitDatabaseRef,
 ): NativeGitRevisionRefs {
   const prefixKey = createHash("sha256").update(prefix, "utf8").digest("hex").slice(0, 16)
   const root = `${REVISION_REF_NAMESPACE}/${remoteKey}/${prefixKey}`
-  return { confirmed: `${root}/confirmed/${branch}`, root }
+  return { confirmed: databaseRef.slot(root, "confirmed"), root }
 }
 
 function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] {
@@ -2881,6 +2920,7 @@ function isLeaseConflict(error: unknown): boolean {
   return (
     error instanceof NativeGitRefConflictError ||
     (error instanceof NativeGitPublicationRejectedError &&
+      !(error instanceof NativeGitProviderRefusedError) &&
       /incorrect old value|cannot lock ref|failed to lock|but expected|stale info/i.test(
         error.message,
       ))

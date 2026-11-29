@@ -21,6 +21,8 @@ export class FakeGitHubStatusError extends Error {
   }
 }
 
+const CUSTOM_REF_REST_ALIAS = "gitdb-custom-ref"
+
 type TreeEntryInput = {
   readonly content: string
   readonly mode: string
@@ -39,31 +41,98 @@ export class BareGitHubRemote {
   #commitClock = 0
   #treeCount = 0
 
+  /**
+   * The full database ref every fixture method reads and advances:
+   * `refs/heads/<branch>` by default, or a custom ref (#27) when created with
+   * `{ ref }`. A custom-ref remote still has its `branch` (GitHub's default
+   * branch, at the initial commit), which GitDB must never touch.
+   */
+  readonly ref: string
+
   private constructor(
     readonly root: string,
     readonly gitDir: string,
     readonly branch: string,
-  ) {}
+    ref?: string,
+  ) {
+    this.ref = ref ?? `refs/heads/${branch}`
+  }
 
-  static async create(branch = "main"): Promise<BareGitHubRemote> {
+  static async create(
+    branch = "main",
+    options: { readonly ref?: string } = {},
+  ): Promise<BareGitHubRemote> {
     const root = await mkdtemp(join(tmpdir(), "gitdb-native-remote-"))
     const gitDir = join(root, "remote.git")
     await runGit(["init", "--bare", "--quiet", `--initial-branch=${branch}`, gitDir])
-    const remote = new BareGitHubRemote(root, gitDir, branch)
+    const remote = new BareGitHubRemote(root, gitDir, branch, options.ref)
     // Mirror GitHub's auto_init so the branch exists before GitDB commits to it.
     const readme = await remote.#git(["hash-object", "-w", "--stdin"], "# GitDB fixture\n")
     const tree = await remote.#git(["mktree"], `100644 blob ${readme}\tREADME.md\n`)
     const commit = await remote.#commitTree(tree, [], "Initial commit")
     await remote.#git(["update-ref", `refs/heads/${branch}`, commit])
+    if (remote.ref !== `refs/heads/${branch}`) {
+      await remote.#git(["update-ref", remote.ref, commit])
+    }
     return remote
   }
 
-  /** A bare remote whose database branch does not exist yet (no commits at all). */
-  static async createEmpty(branch = "main"): Promise<BareGitHubRemote> {
+  /** A bare remote whose database ref does not exist yet (no commits at all). */
+  static async createEmpty(
+    branch = "main",
+    options: { readonly ref?: string } = {},
+  ): Promise<BareGitHubRemote> {
     const root = await mkdtemp(join(tmpdir(), "gitdb-native-remote-"))
     const gitDir = join(root, "remote.git")
     await runGit(["init", "--bare", "--quiet", `--initial-branch=${branch}`, gitDir])
-    return new BareGitHubRemote(root, gitDir, branch)
+    return new BareGitHubRemote(root, gitDir, branch, options.ref)
+  }
+
+  /** The branch name records carry for the database ref: `null` for a custom ref. */
+  get databaseBranch(): string | null {
+    return this.ref === `refs/heads/${this.branch}` ? this.branch : null
+  }
+
+  /** The commit a ref of this remote points at, or `null` when it is absent. */
+  async refAt(ref: string): Promise<string | null> {
+    const result = await runGitAllowFailure([
+      "--git-dir",
+      this.gitDir,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${ref}^{commit}`,
+    ])
+    return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
+  }
+
+  /** Every ref of this remote with its commit, for before/after comparisons. */
+  async allRefs(): Promise<Readonly<Record<string, string>>> {
+    const listed = await this.#git(["for-each-ref", "--format=%(refname) %(objectname)"])
+    return Object.fromEntries(
+      listed
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => line.split(" ") as [string, string]),
+    )
+  }
+
+  /**
+   * The branch name the REST emulation serves the database ref under. For a
+   * custom-ref remote it is an alias, `gitdb-custom-ref`, that resolves to
+   * the custom ref for reads and fast-forward updates, so the branch-only
+   * legacy REST and browser adapters can read and write the same bytes a
+   * custom ref holds (an interchange format check; real GitHub REST
+   * publication of custom refs is not part of #27). No such ref is created.
+   */
+  get restBranch(): string {
+    return this.ref === `refs/heads/${this.branch}` ? this.branch : CUSTOM_REF_REST_ALIAS
+  }
+
+  #restRef(ref: string): string {
+    return ref === `refs/heads/${CUSTOM_REF_REST_ALIAS}` && this.restBranch !== this.branch
+      ? this.ref
+      : ref
   }
 
   /** Commits unrelated files on top of the branch, as another tool sharing the ref would. */
@@ -79,7 +148,7 @@ export class BareGitHubRemote {
       })),
     )
     const commit = await this.#commitTree(tree, [base], message)
-    await this.#fastForward(`refs/heads/${this.branch}`, commit)
+    await this.#fastForward(this.ref, commit)
     return commit
   }
 
@@ -90,20 +159,20 @@ export class BareGitHubRemote {
       this.gitDir,
       "cat-file",
       "blob",
-      `refs/heads/${this.branch}:${path}`,
+      `${this.ref}:${path}`,
     ])
     return result.exitCode === 0 ? result.stdout.toString("utf8") : null
   }
 
   /** Every file path in the branch head tree. */
   async paths(): Promise<readonly string[]> {
-    const listed = await this.#git(["ls-tree", "-r", "--name-only", `refs/heads/${this.branch}`])
+    const listed = await this.#git(["ls-tree", "-r", "--name-only", this.ref])
     return listed === "" ? [] : listed.split("\n")
   }
 
   /** Commits reachable from the branch head, newest first, with the paths each changed. */
   async history(): Promise<readonly { readonly paths: readonly string[]; readonly sha: string }[]> {
-    const shas = (await this.#git(["rev-list", `refs/heads/${this.branch}`])).split("\n")
+    const shas = (await this.#git(["rev-list", this.ref])).split("\n")
     return await Promise.all(
       shas.map(async (sha) => {
         const changed = await this.#git([
@@ -124,7 +193,7 @@ export class BareGitHubRemote {
   }
 
   async head(): Promise<string> {
-    return await this.#git(["rev-parse", `refs/heads/${this.branch}`])
+    return await this.#git(["rev-parse", this.ref])
   }
 
   /** Objects reachable from `to` that are not reachable from `from`. */
@@ -157,10 +226,10 @@ export class BareGitHubRemote {
           data: { tree: { sha: await this.#git(["rev-parse", `${input.commit_sha}^{tree}`]) } },
         }),
         getRef: async (input: { readonly ref: string }) => ({
-          data: { object: { sha: await this.#resolveOr404(`refs/${input.ref}`) } },
+          data: { object: { sha: await this.#resolveOr404(this.#restRef(`refs/${input.ref}`)) } },
         }),
         updateRef: async (input: { readonly ref: string; readonly sha: string }) => {
-          await this.#fastForward(`refs/${input.ref}`, input.sha)
+          await this.#fastForward(this.#restRef(`refs/${input.ref}`), input.sha)
           return { data: {} }
         },
       },
@@ -178,7 +247,7 @@ export class BareGitHubRemote {
   }
 
   async #content(ref: string, path: string): Promise<unknown> {
-    const commit = await this.#resolveOr404(`refs/heads/${ref}`)
+    const commit = await this.#resolveOr404(this.#restRef(`refs/heads/${ref}`))
     const object = `${commit}:${path}`
     const type = await runGitAllowFailure(["--git-dir", this.gitDir, "cat-file", "-t", object])
     if (type.exitCode !== 0) {

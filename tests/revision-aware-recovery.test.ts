@@ -15,6 +15,7 @@ import {
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { DATABASE_REFS } from "./support/database-refs.js"
 import {
   disconnect,
   gitControl,
@@ -71,18 +72,23 @@ const CRASHES = {
   /** Settlement: after the terminal outcome is recorded, before the confirmed revision moves. */
   afterOutcome: { after: true, pattern: '*" update-ref "*"/settled/"*', script: KILL_PARENT },
   /** Settlement: before the pending record is cleared. */
-  beforeClear: { pattern: '*" -d "*"/pending/"*', script: KILL_PARENT },
+  beforeClear: { pattern: '*" -d "*"/pending"*', script: KILL_PARENT },
   /** Settlement bookkeeping fails (no crash): the pending record cannot be cleared. */
-  failClear: { pattern: '*" -d "*"/pending/"*', script: "exit 1" },
+  failClear: { pattern: '*" -d "*"/pending"*', script: "exit 1" },
   /** The push takes a while, holding the same-cache publication lock. */
   slowPush: { pattern: '*" push "*', script: "sleep 6" },
 } as const
 type Crash = keyof typeof CRASHES
 
-describe("restart-safe recovery of remote-authoritative publication", { timeout: 300_000 }, () => {
-  const lab = new PublicationModeLab((remote) => {
-    github.remote = remote
-  })
+describe.each(DATABASE_REFS)("restart-safe recovery of remote-authoritative publication ($name)", {
+  timeout: 300_000,
+}, ({ ref }) => {
+  const lab = new PublicationModeLab(
+    (remote) => {
+      github.remote = remote
+    },
+    { ref },
+  )
   const extra: (() => Promise<void>)[] = []
 
   beforeAll(() => {
@@ -124,13 +130,17 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
     /** Runs one worker operation in an independent process, optionally killed at `crash`. */
     const worker = async (operation: string, arg?: string, crash?: Crash, binary?: string) => {
       if (crash !== undefined) await control.arm(crash)
-      const child = supportProcess("remote-recovery-worker.ts", [
-        cache,
-        remote.url,
-        binary ?? control.binary,
-        operation,
-        ...(arg === undefined ? [] : [arg]),
-      ])
+      const child = supportProcess(
+        "remote-recovery-worker.ts",
+        [
+          cache,
+          remote.url,
+          binary ?? control.binary,
+          operation,
+          ...(arg === undefined ? [] : [arg]),
+        ],
+        ref === undefined ? {} : { GITDB_TEST_DATABASE_REF: ref },
+      )
       await child.exited
       if (crash !== undefined) await control.disarm(crash)
       const events = child
@@ -166,7 +176,7 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
       "rev-parse",
       "--verify",
       "-q",
-      `refs/heads/${remote.branch}`,
+      remote.ref,
     ])
     return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
   }
@@ -269,9 +279,9 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
         operation: "write",
         outcome: null,
         target: {
-          branch: run.remote.branch,
+          branch: run.remote.databaseBranch,
           prefix: "gitdb/v1",
-          ref: `refs/heads/${run.remote.branch}`,
+          ref: run.remote.ref,
         },
       })
       expect(pending.attemptId).toMatch(/^[0-9a-f]{32}$/)
@@ -319,8 +329,8 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
         status: "committed",
       })
       const pushed = (await run.control.pushes()).at(-1) ?? ""
-      expect(pushed).toContain(`--force-with-lease=refs/heads/${run.remote.branch}:${run.base}`)
-      expect(pushed).toContain(`${pending.candidateRevision}:refs/heads/${run.remote.branch}`)
+      expect(pushed).toContain(`--force-with-lease=${run.remote.ref}:${run.base}`)
+      expect(pushed).toContain(`${pending.candidateRevision}:${run.remote.ref}`)
       expect(await remoteHead(run.remote)).toBe(pending.candidateRevision)
       expect(await parentsOf(run.remote, pending.candidateRevision)).toEqual([run.base])
       await expectIdempotent(run.store, settled, pending.attemptId)
@@ -500,7 +510,7 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
     it("reports deleted or rewritten history explicitly and keeps the attempt", async () => {
       const run = await crashedWrite("beforePush")
       const pending = (await run.store().readPendingPublication()) as NativeGitPendingPublication
-      const ref = `refs/heads/${run.remote.branch}`
+      const ref = run.remote.ref
       const root = (
         await runGit(["--git-dir", run.remote.gitDir, "rev-list", "--max-parents=0", ref])
       ).stdout
@@ -557,7 +567,7 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
       const settled = await run.store(run.control.binary).resolvePendingPublication({ retry: true })
       expect(settled).toMatchObject({ evidence: "acknowledgement", status: "committed" })
       expect((await run.control.pushes()).at(-1)).toContain(
-        `--force-with-lease=refs/heads/${remote.branch}:${base}`,
+        `--force-with-lease=${remote.ref}:${base}`,
       )
       await expectIdempotent(run.store, settled, pending.attemptId)
       const opened = await GitDb.open({ initialize: "ifMissing", store: run.store() })
@@ -568,7 +578,7 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
 
     it("on an absent branch: create-only, both after acceptance and on retry", async () => {
       for (const crash of ["afterAccept", "beforePush"] as const) {
-        const remote = await BareGitHubRemote.createEmpty()
+        const remote = await BareGitHubRemote.createEmpty("main", ref === undefined ? {} : { ref })
         extra.push(() => remote.dispose())
         const run = await harness(remote)
         const crashed = await run.worker("initialize", undefined, crash)
@@ -588,8 +598,8 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
         expect(pushes).toHaveLength(crash === "afterAccept" ? 1 : 2)
         // Create-only lease (an empty expected value) on every push of the candidate.
         for (const pushed of pushes) {
-          expect(pushed).toContain(`--force-with-lease=refs/heads/${remote.branch}: --`)
-          expect(pushed).toContain(`${pending.candidateRevision}:refs/heads/${remote.branch}`)
+          expect(pushed).toContain(`--force-with-lease=${remote.ref}: --`)
+          expect(pushed).toContain(`${pending.candidateRevision}:${remote.ref}`)
         }
         expect(await remoteHead(remote)).toBe(pending.candidateRevision)
         expect(await parentsOf(remote, pending.candidateRevision)).toEqual([])
@@ -735,20 +745,14 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
   }
 
   async function rootOf(remote: BareGitHubRemote): Promise<string> {
-    const ref = `refs/heads/${remote.branch}`
+    const ref = remote.ref
     return (await runGit(["--git-dir", remote.gitDir, "rev-list", "--max-parents=0", ref])).stdout
       .toString("utf8")
       .trim()
   }
 
   async function setRemote(remote: BareGitHubRemote, revision: string): Promise<void> {
-    await runGit([
-      "--git-dir",
-      remote.gitDir,
-      "update-ref",
-      `refs/heads/${remote.branch}`,
-      revision,
-    ])
+    await runGit(["--git-dir", remote.gitDir, "update-ref", remote.ref, revision])
   }
 
   /** The settled attempt ids of the cache, from its outcome refs. */
@@ -785,7 +789,7 @@ describe("restart-safe recovery of remote-authoritative publication", { timeout:
         evidence: "excluded",
         status: "notCommitted",
       })
-      const pendingRef = run.store().confirmedRevisionRef.replace("/confirmed/", "/pending/")
+      const pendingRef = run.store().confirmedRevisionRef.replace(/\/confirmed(?=\/|$)/, "/pending")
       expect(await refAt(run.cache, pendingRef)).toBeNull()
       // The handle keeps its exact installed revision: nothing is replayed or promoted.
       await expect(db.refresh({ freshness: "cached" })).resolves.toMatchObject({

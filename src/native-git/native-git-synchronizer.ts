@@ -658,7 +658,7 @@ export class NativeGitSynchronizer {
           // cycle verifies the remote before it pushes anything.
           const unverified = asError(verification)
           const error = new GitDbStorageError(
-            `native Git push of ${attempt.candidate} to ${attempt.target.branch} was rejected because the remote ref is no longer at ${attempt.expectedUpstream ?? "(absent)"}, and the remote could not be read to verify whether the candidate landed; the attempt is kept and verified before any further push: ${redactCredentials(unverified.message)}`,
+            `native Git push of ${attempt.candidate} to ${attempt.target.branch ?? attempt.target.remoteRef} was rejected because the remote ref is no longer at ${attempt.expectedUpstream ?? "(absent)"}, and the remote could not be read to verify whether the candidate landed; the attempt is kept and verified before any further push: ${redactCredentials(unverified.message)}`,
             { cause: unverified },
           )
           return await this.#recorded({ attempt, error, status: "indeterminate" }, verified)
@@ -747,7 +747,7 @@ export class NativeGitSynchronizer {
         upstream: await host.readUpstream().catch(() => attempt.expectedUpstream),
       }
       const error = new NativeGitRefConflictError(
-        `native Git publication of ${attempt.candidate} to ${attempt.target.branch} needs explicit resolution (${found.reason}): the remote is at ${found.remote ?? "(absent)"}, the attempt expected ${attempt.expectedUpstream ?? "(absent)"}; nothing was pushed over it and local commits are kept`,
+        `native Git publication of ${attempt.candidate} to ${attempt.target.branch ?? attempt.target.remoteRef} needs explicit resolution (${found.reason}): the remote is at ${found.remote ?? "(absent)"}, the attempt expected ${attempt.expectedUpstream ?? "(absent)"}; nothing was pushed over it and local commits are kept`,
       )
       return await this.#recorded({
         attempt,
@@ -785,7 +785,7 @@ export class NativeGitSynchronizer {
             upstream: attempt.candidate,
           }
           const error = new NativeGitRefConflictError(
-            `native Git confirmed ${attempt.candidate} in the history of ${attempt.target.branch}, but the remote advanced to ${found.remote} while local commits up to ${local} are pending; both histories are kept and need explicit resolution`,
+            `native Git confirmed ${attempt.candidate} in the history of ${attempt.target.branch ?? attempt.target.remoteRef}, but the remote advanced to ${found.remote} while local commits up to ${local} are pending; both histories are kept and need explicit resolution`,
           )
           return await this.#recorded({
             attempt: null,
@@ -855,7 +855,7 @@ export class NativeGitSynchronizer {
       await host.syncState
         .recordError({
           conflict,
-          message: `native Git sync of ${host.syncState.target.branch} needs explicit resolution (${conflict.reason}): the remote is at ${conflict.remote ?? "(absent)"}, the confirmed upstream is ${conflict.upstream ?? "(none)"}; nothing was adopted and local state is unchanged`,
+          message: `native Git sync of ${host.syncState.target.branch ?? host.syncState.target.remoteRef} needs explicit resolution (${conflict.reason}): the remote is at ${conflict.remote ?? "(absent)"}, the confirmed upstream is ${conflict.upstream ?? "(none)"}; nothing was adopted and local state is unchanged`,
         })
         .catch(() => undefined)
       return { ...conflict, status: "conflict" }

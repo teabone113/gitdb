@@ -101,7 +101,12 @@ export type ChildRun = {
 }
 
 /** Runs one of the TypeScript support scripts in a separate Node process. */
-export function supportProcess(script: string, args: readonly string[]): ChildRun {
+export function supportProcess(
+  script: string,
+  args: readonly string[],
+  /** Extra environment, such as `GITDB_TEST_DATABASE_REF` for a custom database ref (#27). */
+  env: Readonly<Record<string, string>> = {},
+): ChildRun {
   const child = spawn(
     process.execPath,
     [
@@ -112,7 +117,7 @@ export function supportProcess(script: string, args: readonly string[]): ChildRu
       join(SUPPORT, script),
       ...args,
     ],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] },
   )
   let stdout = ""
   let stderr = ""

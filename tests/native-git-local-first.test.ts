@@ -1286,7 +1286,8 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
         async (args, options = {}) =>
           await runGitAllowFailure(["--git-dir", cache, ...args], options),
         {
-          branch: "main",
+          label: "main",
+          ref: "refs/heads/main",
           commit: revisions.local ?? fail(),
           expected: revisions.upstream,
           remote: remote.url,
@@ -1470,7 +1471,13 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       const push = pushWithLease(
         async (args, options = {}) =>
           await runGitAllowFailure(["--git-dir", cache, ...args], options),
-        { branch: "main", commit: local, expected: revisions.upstream, remote: remote.url },
+        {
+          commit: local,
+          label: "main",
+          ref: "refs/heads/main",
+          expected: revisions.upstream,
+          remote: remote.url,
+        },
       )
 
       // Then: the existing remote branch is not overwritten, and the cache keeps its state.

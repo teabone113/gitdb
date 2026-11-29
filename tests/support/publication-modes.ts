@@ -75,9 +75,29 @@ export class PublicationModeLab {
   readonly #cleanup: (() => Promise<void>)[] = []
   readonly #nativeStores: NativeGitPlaintextStore[] = []
   readonly #bindRest: (remote: BareGitHubRemote) => void
+  /**
+   * The database ref of the native modes (#27): `undefined` keeps the Phase
+   * 1-2 `branch` configuration; a full ref (a custom ref, or
+   * `refs/heads/main`) is configured with `ref`. The REST reference reaches a
+   * custom ref through the fixture's branch alias (`BareGitHubRemote.restBranch`).
+   */
+  readonly databaseRef: string | undefined
 
-  constructor(bindRest: (remote: BareGitHubRemote) => void) {
+  constructor(
+    bindRest: (remote: BareGitHubRemote) => void,
+    options: { readonly ref?: string | undefined } = {},
+  ) {
     this.#bindRest = bindRest
+    this.databaseRef = options.ref
+  }
+
+  /** Whether native modes publish to a ref other than a branch. */
+  get customRef(): boolean {
+    return this.databaseRef !== undefined && !this.databaseRef.startsWith("refs/heads/")
+  }
+
+  #refConfig(): { readonly ref?: string } {
+    return this.databaseRef === undefined ? {} : { ref: this.databaseRef }
   }
 
   async dispose(): Promise<void> {
@@ -96,7 +116,10 @@ export class PublicationModeLab {
   }
 
   async remote(files: Readonly<Record<string, string>> = UNRELATED_FILES) {
-    const remote = await BareGitHubRemote.create()
+    const remote = await BareGitHubRemote.create(
+      "main",
+      this.customRef ? { ref: this.databaseRef as string } : {},
+    )
     this.#cleanup.push(() => remote.dispose())
     if (Object.keys(files).length > 0) {
       await remote.commitFiles(files, "unrelated content")
@@ -108,6 +131,12 @@ export class PublicationModeLab {
     return join(await this.scratch("cache"), "cache.git")
   }
 
+  /**
+   * The legacy REST adapter on the remote's database ref. On a custom-ref
+   * remote it reads the fixture's read-only branch alias of the custom ref
+   * (`BareGitHubRemote.restBranch`): an interchange format check, since the
+   * legacy adapter itself only addresses branches.
+   */
   restStore(remote: BareGitHubRemote, options: StoreOptions = {}): GitHubPlaintextStore {
     this.#bindRest(remote)
     return new GitHubPlaintextStore(restConfig(remote), options)
@@ -119,11 +148,25 @@ export class PublicationModeLab {
 
   /** A Phase 1 synchronous reader on a fresh cache: sees only what the remote holds. */
   async phase1Reader(remote: BareGitHubRemote): Promise<NativeGitPlaintextStore> {
-    return this.native({ cacheDir: await this.cacheDir(), publication: "sync", remote: remote.url })
+    return this.native({
+      cacheDir: await this.cacheDir(),
+      publication: "sync",
+      remote: remote.url,
+      ...(remote.ref === `refs/heads/${remote.branch}` ? {} : { ref: remote.ref }),
+    })
   }
 
+  /**
+   * A native store. Unless `config` names its own `branch` or `ref`, it uses
+   * the lab's database ref, so a suite parameterized over branch and custom
+   * refs runs every scenario unchanged on both.
+   */
   native(config: ConstructorParameters<typeof NativeGitPlaintextStore>[0]) {
-    const store = new NativeGitPlaintextStore(config)
+    const store = new NativeGitPlaintextStore(
+      config.branch === undefined && config.ref === undefined
+        ? { ...config, ...this.#refConfig() }
+        : config,
+    )
     this.#nativeStores.push(store)
     return store
   }
@@ -142,7 +185,8 @@ export class PublicationModeLab {
     if (mode.name === "nativeSync") {
       return {
         mode,
-        openStore: () => this.native({ cacheDir, remote: remote.url, ...options }),
+        openStore: () =>
+          this.native({ cacheDir, remote: remote.url, ...this.#refConfig(), ...options }),
         publish: async () => ({ remoteHead: await remote.head(), status: null }),
         remote,
       }
@@ -156,6 +200,7 @@ export class PublicationModeLab {
         publication: "localFirst",
         remote: remote.url,
         synchronization: policy,
+        ...this.#refConfig(),
         ...options,
       })
     return {
@@ -205,7 +250,7 @@ async function waitForPublication(observer: NativeGitPlaintextStore): Promise<vo
 
 function restConfig(remote: BareGitHubRemote): GitHubConfig {
   return {
-    branch: remote.branch,
+    branch: remote.restBranch,
     owner: remote.owner,
     prefix: "gitdb/v1",
     repo: remote.repo,
@@ -338,6 +383,16 @@ export async function runAcrossModes(
       browser: await read(lab.browserStore(remote)),
       phase1: await read(phase1),
       rest: await read(lab.restStore(remote, scenario.storeOptions)),
+    }
+    if (remote.ref !== `refs/heads/${remote.branch}`) {
+      // A custom database ref is never mapped to a branch: the default branch
+      // keeps its initial commit and no ref other than the custom ref was created.
+      const refs = await remote.allRefs()
+      expect(Object.keys(refs).sort(), `${label}: remote refs`).toEqual(
+        [remote.ref, `refs/heads/${remote.branch}`].sort(),
+      )
+      const initial = (await remote.history()).at(-1)?.sha
+      expect(refs[`refs/heads/${remote.branch}`], `${label}: default branch`).toBe(initial)
     }
     expect(published.phase1, `${label}: Phase 1 reader`).toEqual(reopened)
     expect(published.rest, `${label}: legacy REST reader`).toEqual(reopened)

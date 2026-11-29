@@ -200,6 +200,50 @@ are validated when the store is constructed: option-like values, invalid ref
 names, `..`/`.git` path components and remote-helper `<transport>::<address>`
 URLs are rejected with `ConfigError`.
 
+#### Database refs (custom refs, #27)
+
+A store addresses one Git ref. `branch: "main"` (the default) is
+`refs/heads/main`. Instead of `branch`, pass a full `ref` to keep a database
+outside the branch namespace, for example one database per workflow, task,
+project or record:
+
+```ts
+new NativeGitPlaintextStore({
+  cacheDir: ".gitdb/native-cache.git",
+  ref: "refs/gitdb-data/projects/p-27",
+  remote: "https://github.com/acme/app-data.git",
+})
+```
+
+- `ref: "refs/heads/<branch>"` is exactly `branch: "<branch>"`: same cache
+  bookkeeping, records and on-disk identity, so existing caches (including
+  unpublished local-first work) reopen unchanged. `branch` and `ref` together
+  are allowed only when they name the same branch.
+- Every publication mode (`sync`, `localFirst`, `remoteAuthoritative`) works on
+  a custom ref. It is fetched and published under its own name with the same
+  leases; it is never mapped to a branch and never falls back to one.
+- `validateDatabaseRef` (also applied by the constructor) accepts only valid,
+  writable commit refs of the form `refs/<namespace>/<name>`. It refuses with
+  `ConfigError`: short names (`main`), Git-invalid names (`git
+  check-ref-format`), option-like (`-x`) and pseudo-ref (`HEAD`) components,
+  `refs/tags/`, `refs/remotes/`, `refs/notes/`, `refs/replace/`, `refs/stash`
+  and other Git-defined namespaces, GitDB's own `refs/gitdb/`, and
+  provider-managed namespaces (`refs/pull/`, `refs/merge-requests/`,
+  `refs/for/`, `refs/changes/`, `refs/__*`, ...). Namespaces are compared
+  case-insensitively.
+- A remote that refuses to store the ref fails the publication with
+  `NativeGitProviderRefusedError` (a `NativeGitPublicationRejectedError`) and
+  `reason` `hiddenRef`, `protectedRef`, `refName` or `hook`. It is a definite
+  non-commit, not a conflict, and is never retried. In `remoteAuthoritative`
+  mode it surfaces as `GitDbPublicationRejectedError` with that error as
+  `cause`.
+- Cache bookkeeping of a custom ref lives at
+  `refs/gitdb/<area>/<remote key>/.../ref/<ref key>/<kind>`, where the ref key
+  is a hash of the full ref, so custom refs, nested names (`refs/x/a` and
+  `refs/x/a/b`), case variants and other remotes never collide with each other
+  or with any branch. Records of a custom ref carry `branch: null` and the full
+  ref (`NativeGitSyncTarget.remoteRef`, `NativeGitPublicationTarget.ref`).
+
 Each publication (batch, manifest, segment or visible snapshot) is one commit
 built on the exact ref commit this store last read or published, keeping every
 other file in that tree. When a batch carries an expected manifest sequence it
