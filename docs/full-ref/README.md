@@ -253,6 +253,7 @@ local `file://` remote.
   the remote itself). Custom refs do not have this limitation.
 - Staging refs of a custom ref that is never reopened are cleaned only when
   another store on the same remote stages the same kind (as for branches).
-- No prefix discovery, shared object cache or batched fetch (#28), no
+- Prefix discovery, the shared object cache and batched fetch are #28
+  ([multi-ref/README.md](../multi-ref/README.md)). No
   multi-ref transactions or atomic publication (#29-#32), no deletion or
   archival (#39). See the provider restrictions above for #31/#32.

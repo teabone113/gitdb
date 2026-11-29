@@ -263,6 +263,110 @@ new NativeGitPlaintextStore({
   a cache verifies by its ordinary single fetch, reusing the cached objects,
   and its `fetchEvidence()` reports `previousCommit: null`.
 
+#### Discovering and batch-opening many database refs (#28)
+
+With one database per workflow, task or record, an application can list the
+databases under a ref namespace and open a selection of them through one
+shared cache. See [multi-ref/README.md](multi-ref/README.md) for the design,
+test matrix and benchmark.
+
+```ts
+import { discoverNativeGitRefs, openNativeGitDatabases } from "@3xhaust/gitdb"
+
+const listing = await discoverNativeGitRefs({
+  prefix: "refs/gitdb-data/runs/",
+  remote: "https://github.com/acme/app-data.git",
+})
+const { entries, remoteOperations } = await openNativeGitDatabases({
+  cacheDir: ".gitdb/native-cache.git",
+  refs: listing.refs.slice(0, 100).map((entry) => entry.ref),
+  remote: "https://github.com/acme/app-data.git",
+  // publication: "remoteAuthoritative" (default) | "sync" | "localFirst"
+  // freshness: "validate" (default) | "cached"
+})
+for (const entry of entries) {
+  if (entry.status === "opened") await entry.db.query("SELECT * FROM runs")
+}
+```
+
+`discoverNativeGitRefs({ remote, prefix, gitBinary?, cacheDir? })`:
+
+- Runs exactly one `git ls-remote --refs`: no fetch, no object transfer, no
+  write to the remote or a cache (an optional existing bare `cacheDir` only
+  supplies its Git configuration).
+- `prefix` is a ref namespace ending in `/` (`refs/<namespace>/` or deeper,
+  `refs/heads/<dir>/` included) under which a database ref can exist;
+  anything else is a `ConfigError` (`validateRefPrefix`). Matching is an exact
+  string prefix of the full ref name, nested refs included. Git's
+  `ls-remote` patterns are tail matches (`refs/x/refs/gitdb-data/runs/a`
+  matches too); those are dropped and counted in `outsidePrefix`.
+- `refs` lists `{ ref, advertised }` sorted by name, where `advertised` is
+  the object the remote advertised at listing time, unverified. Refs under
+  the prefix that are not valid database refs (`validateDatabaseRef`, for
+  example a `HEAD` component) are reported in `ignored` with the reason.
+- A listing is one point in time, not a catalog: nothing is stored, it does
+  not report refs deleted since an earlier listing (compare two listings to
+  find them), and it is not a consistent snapshot with any later open.
+- The remote sends its whole ref advertisement to a listing (Git does not
+  pass `ls-remote` patterns to the server), so the listing's transfer grows
+  with every ref of the repository, not only those under the prefix.
+
+`openNativeGitDatabases(input)` opens each requested ref with its own
+`NativeGitPlaintextStore` (all sharing `cacheDir`, `remote`, `prefix`,
+`identity`, `gitBinary`, page size and, for local-first, `synchronization`)
+and returns `{ entries, remoteOperations }`:
+
+- `refs` are full refs (`refs/heads/<branch>` is that branch). Each canonical
+  ref may appear once (`ConfigError` otherwise, before any work). `batchSize`
+  (refs per fetch, default 100, at most 1000) and `concurrency` (databases
+  verified and materialized at once, default 8, at most 64) bound the work.
+- `remoteAuthoritative` with `freshness: "validate"` (default) and `sync`:
+  the requested refs are fetched in batches, one `git fetch` per batch, with
+  exact refspecs only (never a glob), so unselected databases are never
+  hydrated. Each ref lands in a private ref named by its own store
+  (`.../fetch/<time>-<nonce>/...`). The store then runs exactly the checks of
+  `GitDb.open`: the pre-network checks first (unpublished local-first work,
+  a pending publication, the confirmed revision read before the batch fetch),
+  then the fetched revision's object type (it must be a commit), append-only
+  history against that confirmed revision, and the database layout. The
+  private refs are removed before the call returns. A store never takes a
+  revision from the caller.
+- When a batch fetch fails because some requested refs do not exist, one
+  `git ls-remote` of exactly those refs and one fetch of the refs it shows
+  follow; there is never a fetch per ref and no further retry. Any other
+  fetch failure fails every ref of that batch (`stage: "fetch"`) with nothing
+  changed. `remoteOperations` records each fetch and listing with its outcome,
+  duration and (with `transferDiagnostics: true`) the received pack size and
+  object count.
+- `remoteAuthoritative` with `freshness: "cached"` and `localFirst` (always
+  cached) run no network operation: each database opens its confirmed
+  revision, or its local committed state. Nothing is bootstrapped.
+- Every entry is independent: `opened` (with `db`, `store`, `revision`,
+  `pendingPublication`, `batch`), `missing` (`reason: "absent"`: no such ref
+  and the cache never confirmed one; `reason: "uninitialized"`: `sync` or
+  `localFirst` revision without a database) or `failed` with `stage`
+  (`config`, `prepare`, `fetch`, `open`) and the same typed error a single
+  open raises, for example `GitDbRevisionHistoryError` for a ref deleted or
+  rewritten after the cache confirmed it (the confirmed revision is kept),
+  `GitDbRevisionCacheMissError` for a cached open without one, or
+  `NativeGitModeConflictError` for unpublished local-first work.
+- A batched open never initializes a database, writes no schema, and never
+  writes to the remote. A remote-authoritative ref without a database opens as
+  an empty handle (as `GitDb.open` with `initialize: "never"`); in `sync` and
+  `localFirst`, where an ordinary open would write a manifest, such a ref is
+  `missing` (`uninitialized`) and an empty journal (sequence 0) fails.
+- A remote-authoritative database with a pending publication attempt is not
+  fetched: it opens its last confirmed view offline, its record is kept, and
+  `resolvePendingPublication` works as before. Unpublished local-first work
+  of a ref fails that ref only and is untouched.
+- Revisions are observed independently per ref (different batches are
+  different fetches, and one fetch gives no cross-ref guarantee): the opened
+  handles are not a consistent snapshot of the repository. Each handle then
+  behaves exactly as one opened by `GitDb.open`: writes, `refresh()`,
+  recovery and bookkeeping stay per database ref.
+- Store `fetchEvidence()` does not include the batch fetch; use
+  `remoteOperations` with `transferDiagnostics`.
+
 Each publication (batch, manifest, segment or visible snapshot) is one commit
 built on the exact ref commit this store last read or published, keeping every
 other file in that tree. When a batch carries an expected manifest sequence it

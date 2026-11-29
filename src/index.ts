@@ -29,6 +29,20 @@ export {
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
+  discoverNativeGitRefs,
+  type NativeGitBatchFetch,
+  type NativeGitBatchOpenEntry,
+  type NativeGitBatchOpenInput,
+  type NativeGitBatchOpenResult,
+  type NativeGitBatchPublication,
+  type NativeGitDiscoveredRef,
+  type NativeGitIgnoredRef,
+  type NativeGitRefDiscovery,
+  type NativeGitRefDiscoveryInput,
+  openNativeGitDatabases,
+  validateRefPrefix,
+} from "./native-git/native-git-multi-ref.js"
+export {
   type NativeGitCommittedEvidence,
   type NativeGitFetchEvidence,
   type NativeGitFlushResult,

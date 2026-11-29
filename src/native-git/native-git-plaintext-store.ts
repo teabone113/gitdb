@@ -310,6 +310,79 @@ export type NativeGitFetchEvidence = {
   readonly receivedPackBytes: number
 }
 
+/**
+ * One store's part in a batched fetch (#28), prepared by the store itself
+ * before any network operation: the private ref the batch fetches the
+ * store's own database ref into, and the local state an ordinary open reads
+ * before its own fetch (the confirmed history of a remote-authoritative
+ * store, the local committed ref of a sync store). `found` is set once the
+ * batch fetch completed: `true` when the ref was fetched into `destination`,
+ * `false` when the remote verifiably had no such ref.
+ */
+type BatchPrefetch = {
+  readonly destination: string
+  readonly confirmed?: PinnedHistoryView | null
+  readonly local?: string | null
+  found?: boolean
+}
+
+/**
+ * What a remote-authoritative or sync store needs from a batched fetch (#28).
+ * `fetch: false` means the store's open runs no network operation at all (a
+ * pending publication: the open serves the last confirmed view).
+ */
+export type NativeGitBatchFetchTarget =
+  | {
+      readonly fetch: true
+      /** The private ref the store will read its fetched revision from. */
+      readonly destination: string
+      /** `+<database ref>:<destination>`. */
+      readonly refspec: string
+      /** Where the store's stale staging refs live (cleaned by the batch). */
+      readonly stagingNamespace: string
+      /** True when a remote-authoritative open would serve a pending view. */
+      readonly pending: false
+    }
+  | { readonly fetch: false; readonly pending: boolean }
+
+/**
+ * Module-internal access for the batch opener (`native-git-multi-ref.ts`).
+ * It is not exported from the package entry point. The only revision a store
+ * accepts through it is one fetched into a private ref the store named
+ * itself, for its own database ref and remote; it never takes a revision
+ * identifier from the caller, so no arbitrary revision can be injected, and
+ * the fetched revision goes through exactly the object type, history and
+ * database checks of an ordinary open.
+ */
+export type NativeGitBatchAccess = {
+  /** Runs the pre-network steps of an open and names the private fetch destination. */
+  prepare(store: NativeGitPlaintextStore): Promise<NativeGitBatchFetchTarget>
+  /** Records the batch fetch outcome for the prepared destination. */
+  fetched(store: NativeGitPlaintextStore, found: boolean): void
+  /** Creates or verifies the store's cache, as its first operation would. */
+  ensureCache(store: NativeGitPlaintextStore): Promise<void>
+  /** Another store of the batch on the same cache is verifying it. */
+  cacheReady(store: NativeGitPlaintextStore, ready: Promise<void>): void
+  /**
+   * `sync` and `localFirst`: pins the revision the open will use (consuming
+   * a prepared batch fetch) and returns its manifest; the store's next
+   * `readManifest()` returns the same pinned state instead of reading again.
+   */
+  preload(store: NativeGitPlaintextStore): Promise<GitDbManifest | null>
+  /** The commit the opened handle pinned (`sync` and `localFirst`), `null` when absent. */
+  pinnedCommit(store: NativeGitPlaintextStore): string | null
+}
+
+let batchAccess: NativeGitBatchAccess | undefined
+
+/** @internal See `NativeGitBatchAccess`. */
+export function nativeGitBatchAccess(): NativeGitBatchAccess {
+  if (batchAccess === undefined) {
+    throw new GitDbStorageError("native Git batch access is not initialized")
+  }
+  return batchAccess
+}
+
 type PinnedTree = {
   readonly blobs: ReadonlyMap<string, string>
   readonly commit: string
@@ -365,6 +438,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #pinned: PinnedTree | null | undefined
   #publications: Promise<unknown> = Promise.resolve()
   #modeChecked = false
+  /** A batched fetch prepared for this store's open (#28); consumed by its first fetch. */
+  #batchPrefetch: BatchPrefetch | undefined
+  /** Set by a batched open's `preload`: the next `readManifest` serves the pinned state. */
+  #preloaded = false
+
+  static {
+    batchAccess = {
+      cacheReady: (store, ready) => {
+        store.#cacheReady ??= ready
+      },
+      ensureCache: async (store) => await store.#ensureCache(),
+      fetched: (store, found) => {
+        if (store.#batchPrefetch === undefined) {
+          throw new GitDbStorageError("native Git batch fetch outcome for an unprepared store")
+        }
+        store.#batchPrefetch.found = found
+      },
+      pinnedCommit: (store) => store.#pinned?.commit ?? null,
+      preload: async (store) => {
+        const manifest = await store.#manifestAt(await store.#load())
+        store.#preloaded = true
+        return manifest
+      },
+      prepare: async (store) => await store.#prepareBatchFetch(),
+    }
+  }
 
   constructor(config: NativeGitPlaintextStoreConfig) {
     this.#databaseRef = resolveDatabaseRef({ branch: config.branch, ref: config.ref })
@@ -949,7 +1048,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       throw new ConfigError('native Git pinRevision requires publication "remoteAuthoritative"')
     }
     await this.#ensureCache()
-    if (input.installed === undefined) {
+    // A batched fetch serves only the open it was prepared for: a validating
+    // first pin of this handle. Anything else ignores it (the batch removes
+    // its private ref).
+    const taken = this.#takeBatchPrefetch()
+    const prefetch =
+      input.installed === undefined && input.freshness === "validate" ? taken : undefined
+    if (input.installed === undefined && prefetch === undefined) {
+      // A batched open ran this check in `#prepareBatchFetch`, before its fetch.
       await this.#assertNoUnpublishedLocalFirstWork()
     }
     // While a publication of this authority has no terminal outcome, its
@@ -965,11 +1071,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     // The confirmed revision and its database are read before any network
     // operation: an unreadable cache fails here, offline, and the confirmed
     // ref is never replaced by a revision that could not be checked against it.
-    const base = await this.#confirmedHistory(null)
+    // A batched open read it before the batch fetch, as an ordinary open
+    // reads it before its own fetch.
+    const base =
+      prefetch?.confirmed !== undefined ? prefetch.confirmed : await this.#confirmedHistory(null)
     const confirmed = base?.revision ?? null
     let staging: string | null = null
     let revision: string | null
-    if (input.freshness === "cached") {
+    if (prefetch !== undefined) {
+      // The batch fetched this store's own ref, from its own remote, into the
+      // private ref this store named; it is read and checked exactly like the
+      // store's own fetch.
+      staging = prefetch.destination
+      try {
+        revision = prefetch.found === true ? await this.#resolveFetched(staging) : null
+      } catch (error: unknown) {
+        await this.#dropRef(staging)
+        throw error
+      }
+    } else if (input.freshness === "cached") {
       if (confirmed === null) {
         throw new GitDbRevisionCacheMissError(
           `native Git cache ${this.#cacheDir} has no confirmed revision of ${this.#branch} (prefix ${this.#prefix}) for this remote; open it with freshness "validate" first`,
@@ -1599,6 +1719,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * bootstrapped or initialized only as `bootstrap` requests.
    */
   async readManifest(): Promise<GitDbManifest | null> {
+    if (this.#preloaded) {
+      this.#preloaded = false
+      return await this.#manifestAt(this.#pinned ?? null)
+    }
     return await this.#manifestAt(await this.#load())
   }
 
@@ -2074,7 +2198,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     await this.#ensureCache()
     if (this.#mode !== "localFirst") {
-      const commit = await this.#syncTip()
+      const commit = await this.#syncTip(this.#takeBatchPrefetch())
       this.#pinned = commit === null ? null : await this.#listTree(commit)
       return this.#pinned
     }
@@ -2303,11 +2427,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * confirmed upstream history, and retires a local ref that holds none, so
    * switching a cache back to sync publication never strands local work.
    */
-  async #syncTip(): Promise<string | null> {
+  async #syncTip(prefetch?: BatchPrefetch): Promise<string | null> {
     // A broken local committed ref is reported before any fetch, which Git may
-    // refuse in a repository with a broken ref.
-    const local = this.#modeChecked ? null : await this.#readLocalStateRef(this.#localRef())
-    const upstream = await this.#fetchSyncTip()
+    // refuse in a repository with a broken ref (a batched open read it in
+    // `#prepareBatchFetch`, before the batch fetch).
+    const local = this.#modeChecked
+      ? null
+      : prefetch?.local !== undefined
+        ? prefetch.local
+        : await this.#readLocalStateRef(this.#localRef())
+    const upstream = await this.#fetchSyncTip(prefetch)
     if (this.#modeChecked) {
       return upstream
     }
@@ -2562,6 +2691,71 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return await this.#fetchWithDiagnostics(this.#fetches, destination, resolve)
   }
 
+  /** The commit a fetch left in `ref`, which must point directly to a commit. */
+  async #resolveFetched(ref: string): Promise<string> {
+    const { stdout } = await this.#git([
+      "for-each-ref",
+      "--format=%(objectname) %(objecttype) %(refname)",
+      ref,
+    ])
+    return this.#fetchedCommit(stdout.toString("utf8").split("\n"), ref)
+  }
+
+  #syncFetchNamespace(): string {
+    return `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/fetch/`
+  }
+
+  #takeBatchPrefetch(): BatchPrefetch | undefined {
+    const prefetch = this.#batchPrefetch
+    this.#batchPrefetch = undefined
+    return prefetch?.found === undefined ? undefined : prefetch
+  }
+
+  /**
+   * Batched opens (#28): runs exactly the steps an ordinary open of this
+   * store runs before its own fetch, and names the private ref the batch
+   * fetches this store's database ref into (a fresh `<time>-<nonce>`
+   * directory, so nested branch names never conflict). Remote-authoritative:
+   * refuses unpublished local-first work, reads the pending attempt (an open
+   * that would serve a pending view needs no fetch) and the confirmed
+   * history. Sync: reads the local committed ref.
+   */
+  async #prepareBatchFetch(): Promise<NativeGitBatchFetchTarget> {
+    if (this.#mode === "localFirst") {
+      throw new ConfigError('native Git batched fetches do not apply to publication "localFirst"')
+    }
+    await this.#ensureCache()
+    const suffix = `${Date.now()}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+    let prefetch: BatchPrefetch
+    let stagingNamespace: string
+    if (this.#mode === "remoteAuthoritative") {
+      await this.#assertNoUnpublishedLocalFirstWork()
+      if ((await this.#recovery.readPending()) !== null) {
+        this.#batchPrefetch = undefined
+        return { fetch: false, pending: true }
+      }
+      stagingNamespace = `${this.#revisionRefs.root}/fetch/`
+      prefetch = {
+        confirmed: await this.#confirmedHistory(null),
+        destination: `${stagingNamespace}${suffix}`,
+      }
+    } else {
+      stagingNamespace = this.#syncFetchNamespace()
+      prefetch = {
+        destination: `${stagingNamespace}${suffix}`,
+        ...(this.#modeChecked ? {} : { local: await this.#readLocalStateRef(this.#localRef()) }),
+      }
+    }
+    this.#batchPrefetch = prefetch
+    return {
+      destination: prefetch.destination,
+      fetch: true,
+      pending: false,
+      refspec: `+${this.#databaseRef.ref}:${prefetch.destination}`,
+      stagingNamespace,
+    }
+  }
+
   #fetchedCommit(lines: readonly string[], ref: string): string {
     for (const line of lines) {
       const [oid, type, name] = line.split(" ")
@@ -2590,10 +2784,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * by interrupted processes, so the warm path stays one fetch plus two local
    * Git processes.
    */
-  async #fetchSyncTip(): Promise<string | null> {
-    const namespace = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/fetch/`
+  async #fetchSyncTip(prefetch?: BatchPrefetch): Promise<string | null> {
+    const namespace = this.#syncFetchNamespace()
     const now = Date.now()
-    const pin = `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+    const pin =
+      prefetch?.destination ??
+      `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
     const stale: string[] = []
     const resolve = async (ref: string): Promise<string> => {
       const { stdout } = await this.#git([
@@ -2620,7 +2816,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const git = this.#gitRunner()
     let needsCleanup = true
     try {
-      const commit = await this.#fetch(pin, resolve)
+      const commit =
+        prefetch === undefined
+          ? await this.#fetch(pin, resolve)
+          : prefetch.found === true
+            ? await resolve(pin)
+            : null
       needsCleanup = commit !== null
       const own =
         commit === null
