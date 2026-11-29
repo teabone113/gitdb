@@ -107,6 +107,7 @@ const {
   NativeGitPlaintextStore,
   readPendingGroupPublications,
   refreshConflictedHandles,
+  resolveGroupPublication,
   transactAcross,
 } = await import("../../dist/src/index.js")
 
@@ -343,6 +344,7 @@ async function scenario(workerCount) {
       callbacks: 0,
       conflicts: 0,
       name,
+      recoveries: [],
       refreshes: [],
       retries: 0,
       run: await open(runRef(name), cacheDir, [Run, RunStep], wrapper.binary),
@@ -355,7 +357,7 @@ async function scenario(workerCount) {
   const remoteBefore = gitDir === null ? null : await objectKiB(gitDir)
   const startedAt = performance.now()
 
-  async function transition(w, i, mine) {
+  async function transition(w, i, mine, recordStagedValue) {
     return await transactAcross(
       { run: w.run, task: w.tasks[i] },
       async (tx) => {
@@ -373,7 +375,7 @@ async function scenario(workerCount) {
             .insert({ id: `t${i}:1`, lease, state: "claimed", worker: w.name })
           await tx.run.table(Run).insert({ id: runId, state: "running", steps: 1, task: `t${i}` })
           await tx.run.table(RunStep).insert({ id: `${runId}:1`, run: runId, state: "claimed" })
-          return { kind: "claimed", lease }
+          return recordStagedValue({ kind: "claimed", lease })
         }
         if (task.holder !== w.name || task.lease !== mine.lease) return { kind: "lost" }
         const step = task.step + 1
@@ -389,7 +391,7 @@ async function scenario(workerCount) {
           `UPDATE runs SET steps = ${step}${done ? ", state = 'completed'" : ""} WHERE id = '${runId}'`,
         )
         await tx.run.table(RunStep).insert({ id: `${runId}:${step}`, run: runId, state })
-        return { kind: done ? "completed" : "stepped" }
+        return recordStagedValue({ kind: done ? "completed" : "stepped" })
       },
       ...transactArgs,
     )
@@ -410,18 +412,15 @@ async function scenario(workerCount) {
       for (;;) {
         const kind = mine === null ? "claim" : "step"
         const t0 = performance.now()
+        let stagedValue
+        let value
+        let verification
         try {
-          const result = await transition(w, picked, mine)
-          const ms = performance.now() - t0
-          const value = result.value
-          w.attempts.push({ at: t0 - startedAt, kind, ms, outcome: value.kind })
-          if (value.kind === "taken") {
-            w.abandoned += 1
-            break
-          }
-          if (value.kind === "lost") break
-          if (value.kind === "claimed") mine = { lease: value.lease }
-          if (value.kind === "completed") break
+          const result = await transition(w, picked, mine, (staged) => {
+            stagedValue = staged
+            return staged
+          })
+          value = result.value
         } catch (error) {
           const ms = performance.now() - t0
           if (error instanceof GitDbMultiRefConflictError) {
@@ -439,23 +438,82 @@ async function scenario(workerCount) {
             w.retries += 1
             continue
           }
-          if (error instanceof GitDbGroupPublicationUncertainError) {
-            w.attempts.push({ at: t0 - startedAt, kind, ms, outcome: "unknown" })
-            w.unknown += 1
+          if (!(error instanceof GitDbGroupPublicationUncertainError)) {
+            w.attempts.push({
+              at: t0 - startedAt,
+              error: {
+                message: String(error?.message).replaceAll(scratch, "<tmp>"),
+                name: error?.name,
+              },
+              kind,
+              ms,
+              outcome: "failed",
+            })
             throw error
           }
-          w.attempts.push({
-            at: t0 - startedAt,
-            error: {
-              message: String(error?.message).replaceAll(scratch, "<tmp>"),
-              name: error?.name,
-            },
-            kind,
-            ms,
-            outcome: "failed",
+          const r0 = performance.now()
+          const resolution = await resolveGroupPublication({
+            cacheDir: w.cacheDir,
+            gitBinary: w.wrapper.binary,
+            githubAtomicRefPrefix: storeOptions.githubAtomicRefPrefix,
+            remote: url,
+            transactionId: error.transactionId,
           })
-          throw error
+          const resolvedAt = performance.now()
+          w.recoveries.push({ ms: resolvedAt - r0, status: resolution.status })
+          if (resolution.status !== "committed" && resolution.status !== "notCommitted") {
+            w.unknown += 1
+            w.attempts.push({ at: t0 - startedAt, kind, ms, outcome: "unknown" })
+            throw error
+          }
+          verification = resolution.evidence
+          const refreshStarted = performance.now()
+          const handles = [
+            [w.run, runRef(w.name)],
+            [w.tasks[picked], taskRef(picked)],
+          ]
+          const refreshed = await Promise.allSettled(
+            handles.map(async ([db, ref]) => {
+              const candidate = error.participants.find(
+                (entry) => entry.ref === ref,
+              )?.candidateRevision
+              return await db.refresh(
+                resolution.status === "committed" && candidate ? { target: candidate } : undefined,
+              )
+            }),
+          )
+          const failed = refreshed.filter((entry) => entry.status === "rejected").length
+          w.refreshes.push({ failed, ms: performance.now() - refreshStarted })
+          if (failed !== 0) throw new Error(`${w.name}: refresh after group resolution failed`)
+          if (resolution.status === "notCommitted") {
+            w.attempts.push({
+              at: t0 - startedAt,
+              kind,
+              ms: resolvedAt - t0,
+              outcome: "conflict",
+              verification,
+            })
+            w.conflicts += 1
+            w.retries += 1
+            continue
+          }
+          if (stagedValue === undefined) throw new Error(`${w.name}: missing committed transition`)
+          value = stagedValue
         }
+        w.attempts.push({
+          at: t0 - startedAt,
+          kind,
+          ms: performance.now() - t0,
+          outcome: value.kind,
+          ...(verification === undefined ? {} : { verification }),
+        })
+        if (value.kind === "taken") {
+          w.abandoned += 1
+          break
+        }
+        if (value.kind === "lost") break
+        if (value.kind === "claimed") mine = { lease: value.lease }
+        if (value.kind === "completed") break
       }
     }
   }
@@ -585,6 +643,13 @@ async function scenario(workerCount) {
     explicitRetries: workers.reduce((sum, w) => sum + w.retries, 0),
     failed: attempts.filter((a) => a.outcome === "failed").length,
     gitProcesses,
+    recovery: {
+      calls: workers.reduce((sum, w) => sum + w.recoveries.length, 0),
+      latency: summarize(workers.flatMap((w) => w.recoveries.map((r) => r.ms))),
+      verifiedCommitted: attempts.filter((attempt) => attempt.verification === "remoteHistory")
+        .length,
+      excluded: attempts.filter((attempt) => attempt.verification === "excluded").length,
+    },
     latency: {
       confirmedTransition: summarize(confirmed.map((a) => a.ms)),
       claim: summarize(confirmed.filter((a) => a.kind === "claim").map((a) => a.ms)),
@@ -607,6 +672,7 @@ async function scenario(workerCount) {
       callbacks: w.callbacks,
       conflicts: w.conflicts,
       name: w.name,
+      recoveries: w.recoveries,
       refreshes: w.refreshes,
       retries: w.retries,
     })),
@@ -631,7 +697,7 @@ if (finalCheck !== null && !finalCheck.healthy) {
 const healthy = results.every((r) => r.audit.healthy) && (finalCheck?.healthy ?? true)
 const file = await writeEvidence({
   command,
-  durability: "remoteAuthoritative: acknowledgement = remote confirmation (one atomic push)",
+  durability: "remoteAuthoritative: one atomic push plus any required confirmation and recovery",
   environment: await environment(
     live
       ? `${liveContext.remoteLabel} (${target})`

@@ -96,8 +96,10 @@ export function parseTargetArgs(option, flag) {
   if (target === "github" && rawMax === null) {
     throw new Error("--target github requires an explicit --max-live-refs budget")
   }
-  const maxLiveRefs = rawMax === null ? Number.POSITIVE_INFINITY : Number.parseInt(rawMax, 10)
-  if (!(maxLiveRefs > 0)) throw new Error("--max-live-refs must be a positive integer")
+  const maxLiveRefs = rawMax === null ? Number.POSITIVE_INFINITY : Number(rawMax)
+  if (rawMax !== null && (!/^[1-9][0-9]*$/.test(rawMax) || !Number.isSafeInteger(maxLiveRefs))) {
+    throw new Error("--max-live-refs must be a positive integer")
+  }
   const preflightOnly = flag("--preflight-only")
   if (preflightOnly && !live) throw new Error("--preflight-only needs --target rehearsal|github")
   return { live, maxLiveRefs, preflightOnly, runId, target }
@@ -333,7 +335,9 @@ export async function prepareLiveTarget(input) {
     const final = await namespaceState()
     const created = Object.keys(final.lsRemote).sort()
     const unexpected = created.filter((ref) => !plannedRefs.includes(ref))
+    const missing = plannedRefs.filter((ref) => !Object.hasOwn(final.lsRemote, ref))
     if (unexpected.length > 0) problems.push(`unexpected refs in the namespace: ${unexpected}`)
+    if (missing.length > 0) problems.push(`missing planned refs in the namespace: ${missing}`)
     if (final.rest !== undefined) {
       if (
         "status" in final.rest ||
@@ -347,6 +351,7 @@ export async function prepareLiveTarget(input) {
       changedOutside: changedOutside.length,
       createdRefs: created.length,
       healthy: problems.length === 0,
+      missingRefs: missing.length,
       problems,
       repository: repository.after ?? null,
       unexpectedRefs: unexpected.length,

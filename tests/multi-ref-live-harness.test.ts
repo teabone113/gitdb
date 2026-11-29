@@ -159,6 +159,11 @@ describe("live benchmark target guards (Phase 4 GitHub atomic follow-up)", () =>
       /invalid run id/,
     )
     expect(() => parse(["--preflight-only"])).toThrow(/--preflight-only/)
+    for (const max of ["0", "12.5", "12extra", "9007199254740992"]) {
+      expect(() => parse(["--target", "github", "--run-id", "r1", "--max-live-refs", max])).toThrow(
+        /positive integer/,
+      )
+    }
     expect(parse(["--target", "github", "--run-id", "r1", "--max-live-refs", "20"])).toMatchObject({
       live: true,
       maxLiveRefs: 20,
@@ -284,10 +289,12 @@ describe("live benchmark target guards (Phase 4 GitHub atomic follow-up)", () =>
     const { context, plannedRefs } = await prepare(dir, { rehearsalRemoteDir: remoteDir })
     expect(context.gate).toMatchObject({ certified: true, networkOperations: 0, pushes: 0 })
     expect(context.preflight).toMatchObject({ namespaceEmpty: true, outsideRefs: 2 })
-    await git(["--git-dir", remoteDir, "update-ref", plannedRefs[0] as string, head])
+    expect(await context.finalCheck()).toMatchObject({ healthy: false, missingRefs: 2 })
+    for (const ref of plannedRefs) await git(["--git-dir", remoteDir, "update-ref", ref, head])
     expect(await context.finalCheck()).toMatchObject({
       changedOutside: 0,
       healthy: true,
+      missingRefs: 0,
       unexpectedRefs: 0,
     })
     await git([

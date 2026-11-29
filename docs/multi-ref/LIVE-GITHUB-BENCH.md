@@ -73,8 +73,8 @@ these differences. Each one is recorded in the evidence.
    groups. Nothing is deleted or forced. No cleanup is needed, because the
    refs are disposable synthetic fixtures.
 6. **Final check.** Identity and privacy are checked again (`github`). Every
-   ref outside the namespace must be unchanged. The namespace must hold only
-   planned refs. `ls-remote` and REST must agree (`github`). Any failure sets
+   ref outside the namespace must be unchanged. The namespace must hold exactly
+   the planned refs. `ls-remote` and REST must agree (`github`). Any failure sets
    `status: "auditFailed"` and exit code 1.
 
 ## Wiring the production opt-in
@@ -108,6 +108,13 @@ the thin pack each push would send, but it excludes protocol framing,
 negotiation and HTTP overhead. Network operations are counted from GitDB's
 `gitBinary` invocations (`fetch`, `push` and `ls-remote`). Git's internal
 `git-remote-https` helper processes are not logged separately.
+
+If a factory push has an uncertain result, the harness asks durable group
+recovery to classify it from remote history. A committed group is counted
+once after refreshing both handles. An excluded group is counted as a
+conflict and the worker explicitly refreshes and re-evaluates its claim.
+Any unresolved outcome stops the worker and fails the audit. Recovery does
+not re-push the original group, and its latency is recorded separately.
 
 ## Commands
 
