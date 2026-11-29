@@ -1,0 +1,5 @@
+
+> @3xhaust/gitdb@0.1.0 build /Users/trevor/.t3/worktrees/GitDB/t3-bb514ddb-fbfe212a43070d18
+> rm -rf dist && tsc -p tsconfig.json
+
+BUILD 0

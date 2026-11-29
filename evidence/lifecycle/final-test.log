@@ -1,0 +1,14 @@
+
+> @3xhaust/gitdb@0.1.0 test /Users/trevor/.t3/worktrees/GitDB/t3-bb514ddb-fbfe212a43070d18
+> vitest run -- --maxWorkers=4
+
+
+ RUN  v4.1.8 /Users/trevor/.t3/worktrees/GitDB/t3-bb514ddb-fbfe212a43070d18
+
+
+ Test Files  69 passed (69)
+      Tests  1039 passed (1039)
+   Start at  04:34:53
+   Duration  1218.25s (transform 5.38s, setup 0ms, import 21.32s, tests 8413.94s, environment 5ms)
+
+TEST 0

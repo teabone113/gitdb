@@ -415,3 +415,17 @@ files-backend control `refStorage`; reftable control certified).
 design: no standalone live deletion or move exists to test, and no fresh
 live refs were created), live discovery of mixed populations, and live
 recovery.
+
+## Verification
+
+On `f7949cd` (library code identical to `83eba8d`): `corepack pnpm check`
+(biome and `tsc --noEmit`) and `corepack pnpm build` pass;
+`corepack pnpm test -- --maxWorkers=4`: 69 files, 1,039 tests, all passed
+(Apple Git 2.54.0, 1,218 s), including the browser import-graph check
+(`package-metadata`), the unchanged #28–#33 suites and the 23 lifecycle
+tests. Logs: [`final-check.log`](../../evidence/lifecycle/final-check.log),
+[`final-build.log`](../../evidence/lifecycle/final-build.log),
+[`final-test.log`](../../evidence/lifecycle/final-test.log). The first
+implementation commit `4e4568c` also passed the full suite (69 files, 1,038
+tests: [`test-4e4568c.log`](../../evidence/lifecycle/test-4e4568c.log)); the
+fence-probe regression test was added in `83eba8d`.
