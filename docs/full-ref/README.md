@@ -212,6 +212,38 @@ process counts per operation are identical for both refs. A sync write
 performs two network operations (the `sync` mode's existing behavior on
 this fixture, identical for both refs).
 
+### Re-run after the review fixes (pinned sync reads)
+
+The sync open path changed (per-fetch pin, remote-scoped tracking), so the
+matched benchmark was re-run on the fix commit `4e91876` and, back to back on
+the same machine and settings, on the reviewed draft `8c41d4f` (clean
+detached worktree) as the before/after control. Raw samples:
+[`20261129T0226Z-local-bench.json`](../../evidence/full-ref/20261129T0226Z-local-bench.json)
+(`4e91876`) and
+[`20261129T0232Z-local-bench-draft-8c41d4f.json`](../../evidence/full-ref/20261129T0232Z-local-bench-draft-8c41d4f.json)
+(`8c41d4f`); the original `a612e79` evidence above is kept unchanged. Same
+command, 31 samples after 3 warm-ups, Apple M1 Pro, Git 2.54.0, Node 22.12.0,
+local `file://` remote.
+
+| Mode | Operation | `4e91876` branch / custom median (p95) ms | `8c41d4f` branch / custom median (p95) ms | Network ops | Git processes (fix / draft) |
+| --- | --- | --- | --- | --- | --- |
+| sync | open | 334.1 (358.9) / 332.1 (359.0) | 308.9 (386.3) / 309.9 (393.5) | 1 / 1 | 12 / 11 |
+| sync | one-row write | 757.5 (786.9) / 752.6 (781.5) | 768.2 (1032.4) / 762.4 (911.9) | 2 / 2 | 25 / 25 |
+| localFirst | open | 229.7 (241.9) / 230.3 (274.6) | 229.9 (241.9) / 229.5 (244.8) | 0 / 0 | 9 / 9 |
+| localFirst | one-row write | 294.5 (312.9) / 297.0 (337.0) | 295.6 (324.5) / 293.3 (311.2) | 0 / 0 | 9 / 9 |
+| remoteAuthoritative | open (validate) | 454.3 (514.8) / 456.8 (490.9) | 446.5 (467.2) / 451.1 (482.4) | 1 / 1 | 17 / 17 |
+| remoteAuthoritative | one-row write | 1240.5 (1285.6) / 1258.7 (1314.4) | 1231.5 (1256.4) / 1238.6 (1359.3) | 1 / 1 | 43 / 43 |
+| remoteAuthoritative | open (cached) | 330.9 (363.7) / 328.2 (350.7) | 327.9 (350.3) / 321.8 (354.0) | 0 / 0 | 13 / 13 |
+
+- Branch versus custom ref on `4e91876`: every median overhead is within the
+  ≤10% target (largest +1.47%, remote-authoritative write); the network and
+  Git process counts are identical for both refs.
+- Fix versus draft: a warm sync open still runs exactly one fetch, and one
+  more local Git process (the ref transaction that records the tracking ref
+  and drops the pin). It measured +8.2% median (334.1 vs 308.9 ms, branch)
+  and a lower p95 in this pair of runs. Every other operation, including the
+  local-first path, has the same process and network counts as before.
+
 ## Limitations and future dependencies
 
 - The legacy REST and browser adapters still address branches only (their
