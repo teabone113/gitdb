@@ -897,6 +897,11 @@ result.revision // the revision actually installed
      other external sources or sinks, unparseable SQL) fails with
      `SqlExecutionError` before it runs. Single `BEGIN`/`COMMIT`/`ROLLBACK`
      commands are no-ops, as on the legacy path.
+     Revision-aware reads, writes and journal replay refuse expressions that
+     explicitly name an AlaSQL database (for example `otherdb.tasks`).
+     Table aliases and table-qualified columns are supported. Snapshot
+     restore also refuses names that would be interpreted as database
+     references during restore.
   2. Writes run on a staged copy of a schema-faithful state: one built
      through AlaSQL by the revision's journal, with its column types, keys,
      unique, check and foreign-key constraints, defaults, identities and

@@ -167,6 +167,11 @@ describe("NativeGitPlaintextStore read path", { timeout: 60_000 }, () => {
     const remote = await bareRemote()
     await seedDatabase(restStore(remote), EVERY_MUTATION)
     const cache = await cacheDir()
+    await runGit(["init", "--bare", "--quiet", cache])
+    // The diagnostic counts all stored copies. A detached auto-maintenance run
+    // can temporarily leave the same objects both loose and packed.
+    await runGit(["--git-dir", cache, "config", "maintenance.auto", "false"])
+    await runGit(["--git-dir", cache, "config", "gc.auto", "0"])
     const head = await remote.head()
 
     // When: one store instance cold-opens and a fresh instance warm-reopens.
