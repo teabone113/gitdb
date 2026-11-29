@@ -21,7 +21,7 @@ import {
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { DATABASE_REFS } from "./support/database-refs.js"
-import { gitControl, supportProcess } from "./support/git-control.js"
+import { gitControl, supportProcess, waitUntil } from "./support/git-control.js"
 import {
   PublicationModeLab,
   publishedJournal,
@@ -133,15 +133,19 @@ describe.each(DATABASE_REFS)("exact-base publication of writes (remoteAuthoritat
 
   /** An authoritative store on a cache whose Git invocations are logged and can fail on demand. */
   async function controlled(remote: BareGitHubRemote, cacheDir?: string) {
-    const control = await gitControl(await lab.scratch("git"), {
+    const gitDir = await lab.scratch("git")
+    const control = await gitControl(gitDir, {
       // The push runs, then its outcome is lost.
       lostAck: { after: true, pattern: '*" push "*', script: "exit 128" },
       // The push never reaches the remote and reports nothing.
       noPush: { pattern: '*" push "*', script: "exit 128" },
       // The ref cannot be observed (fetch fails).
       noFetch: { pattern: '*" fetch "*', script: "exit 128" },
-      // The push takes a while, holding the same-cache publication lock.
-      slowPush: { pattern: '*" push "*', script: "sleep 2" },
+      // Hold the push (and its same-cache publication lock) until disarmed.
+      holdPush: {
+        pattern: '*" push "*',
+        script: `while [ -e '${join(gitDir, "holdPush")}' ]; do sleep 0.02; done`,
+      },
     })
     const cache = cacheDir ?? (await lab.cacheDir())
     return {
@@ -859,16 +863,17 @@ describe.each(DATABASE_REFS)("exact-base publication of writes (remoteAuthoritat
     ).toBe(2)
 
     // A local-first commit cannot slip in on the same cache while a publication pushes.
-    await control.arm("slowPush")
+    await control.arm("holdPush")
     const pushing = db.table(Team).insert({ id: "t9", name: "Remote" })
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-    const blocked = await local
-      .table(Team)
-      .insert({ id: "t10", name: "Local" })
-      .catch((e) => e)
-    await pushing
-    await control.disarm("slowPush")
-    expect(blocked).toBeInstanceOf(NativeGitLocalRefConflictError)
+    try {
+      await waitUntil(async () => (await control.pushes()).length === 2)
+      await expect(local.table(Team).insert({ id: "t10", name: "Local" })).rejects.toBeInstanceOf(
+        NativeGitLocalRefConflictError,
+      )
+    } finally {
+      await control.disarm("holdPush")
+      await pushing
+    }
   })
 
   it("creates the database with its first write on an uninitialized or absent branch", async () => {
