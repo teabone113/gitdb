@@ -82,11 +82,16 @@ if (evidence.results.open.some((cell) => cell.summary.batch.fresh.peakRssBytes !
     ),
   )
   out.push("")
-  out.push(`Failed selected-ref opens (recorded, then the attempt repeated): ${failures.length}`)
+  out.push(
+    `Failed selected-ref opens (each recorded; only that measurement repeated): ${failures.length}`,
+  )
+  const byKind = new Map()
   for (const failure of failures) {
-    out.push(
-      `- ${failure.cell}, ${failure.label}: ${failure.ref}: ${failure.name}: ${failure.message}`,
-    )
+    const kind = /refs\/gitdb\/groups\/blocks\/.*unable to create directory/.test(failure.message)
+      ? `${failure.name}: cannot lock ref 'refs/gitdb/groups/blocks/<key>': unable to create directory (F1)`
+      : `${failure.name}: ${failure.message.slice(0, 160)}`
+    byKind.set(kind, (byKind.get(kind) ?? 0) + 1)
   }
+  for (const [kind, count] of byKind) out.push(`- ${count} × ${kind}`)
   console.log(out.join("\n"))
 }
