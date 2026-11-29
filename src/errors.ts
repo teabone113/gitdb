@@ -40,3 +40,201 @@ export class ProtocolError extends Error {
 export class GitDbSchemaError extends Error {
   readonly name = "GitDbSchemaError"
 }
+
+/**
+ * An explicit cache-only (`freshness: "cached"`) open or refresh found no
+ * usable confirmed revision in the local cache, or any revision-aware open or
+ * refresh found the confirmed revision unreadable (`unreadable`), which it
+ * could not check a remote revision against. No network operation was run and
+ * the confirmed revision was left as found.
+ */
+export class GitDbRevisionCacheMissError extends GitDbStorageError {
+  readonly name = "GitDbRevisionCacheMissError"
+
+  constructor(
+    message: string,
+    /** `none`: no revision was ever confirmed here; `unreadable`: the confirmed revision's objects cannot be read. */
+    readonly reason: "none" | "unreadable",
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * An observed revision is not an append-only continuation of a revision this
+ * handle or cache already verified: the database ref was deleted, or its
+ * history (commits, manifest sequence or committed journal) was rewritten.
+ * Nothing was installed; the previous visible state is unchanged.
+ */
+export class GitDbRevisionHistoryError extends GitDbStorageError {
+  readonly name = "GitDbRevisionHistoryError"
+
+  constructor(
+    message: string,
+    readonly kind: "deleted" | "rewritten",
+    /** The verified revision the observation was compared with. */
+    readonly base: string,
+    /** The observed revision; `null` when the ref was absent. */
+    readonly observed: string | null,
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * A conflict-directed refresh target is not in the verified history of the
+ * observed revision, so neither it nor a newer revision can be installed.
+ */
+export class GitDbRevisionTargetError extends GitDbStorageError {
+  readonly name = "GitDbRevisionTargetError"
+
+  constructor(
+    message: string,
+    readonly target: string,
+    readonly observed: string | null,
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * Writes through a revision-aware (pinned revision) database are refused
+ * until exact-base publication is available; nothing was staged or published.
+ */
+export class GitDbRevisionWriteUnavailableError extends GitDbStorageError {
+  readonly name = "GitDbRevisionWriteUnavailableError"
+}
+
+/** Why an existing database layout at a revision cannot be opened. */
+export type GitDbDatabaseLayoutProblem =
+  /** Files exist under the database prefix but there is no manifest. */
+  | "manifestMissing"
+  /** The manifest cannot be parsed. */
+  | "manifestMalformed"
+  /** The manifest lists a journal segment the revision does not hold. */
+  | "journalIncomplete"
+  /** A journal segment the manifest lists cannot be parsed, or the journal is not contiguous. */
+  | "journalMalformed"
+  /**
+   * The journal was compacted (the manifest lists fewer segments than its
+   * sequence) and no visible snapshot at the manifest sequence stands in for
+   * it, so the state cannot be rebuilt faithfully.
+   */
+  | "journalCompacted"
+
+/**
+ * A revision holds database files that do not form a usable database (partial
+ * or malformed layout). Distinct from an uninitialized database, which has no
+ * files under the prefix at all: it is never opened as empty and never
+ * initialized over. Nothing was installed or written.
+ */
+export class GitDbDatabaseLayoutError extends GitDbStorageError {
+  readonly name = "GitDbDatabaseLayoutError"
+
+  constructor(
+    message: string,
+    readonly problem: GitDbDatabaseLayoutProblem,
+    /** The revision whose layout was inspected. */
+    readonly revision: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * What was seen of the database ref after a publication was refused. It is a
+ * later observation: it does not attest to the revision the ref held at the
+ * instant publication was rejected.
+ */
+export type GitDbObservedRevision =
+  /** The ref was fetched after the rejection; `revision` is `null` when it was absent. */
+  | { readonly status: "observed"; readonly revision: string | null }
+  /** The ref could not be observed; `reason` says why. */
+  | { readonly status: "unknown"; readonly reason: string }
+
+/** The remote definitely refused a conditional publication; the ref was not changed by it. */
+export class GitDbPublicationRejectedError extends GitDbStorageError {
+  readonly name: string = "GitDbPublicationRejectedError"
+
+  constructor(
+    message: string,
+    /** The database ref, e.g. `refs/heads/main`. */
+    readonly ref: string,
+    /** The exact revision publication was conditioned on (`null`: the ref had to be absent). */
+    readonly expectedRevision: string | null,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * A conditional publication was refused because the database ref no longer
+ * held its expected revision: another writer published first. Nothing of this
+ * publication is visible, nothing was retried, and nothing was written over
+ * the other writer. `observed` reports what was seen afterwards; validate it
+ * (for example by opening or refreshing) before relying on it.
+ */
+export class GitDbRevisionConflictError extends GitDbPublicationRejectedError {
+  readonly name: string = "GitDbRevisionConflictError"
+
+  constructor(
+    message: string,
+    ref: string,
+    expectedRevision: string | null,
+    readonly observed: GitDbObservedRevision,
+    options?: ErrorOptions,
+  ) {
+    super(message, ref, expectedRevision, options)
+  }
+}
+
+/**
+ * A conditional publication has an unknown outcome: the candidate revision may
+ * or may not be on the database ref. Nothing was promoted locally (no handle
+ * serves it and the cache did not confirm it) and GitDB did not retry it. A
+ * later validating open observes which revision the ref actually holds.
+ */
+export class GitDbPublicationUncertainError extends GitDbStorageError {
+  readonly name = "GitDbPublicationUncertainError"
+
+  constructor(
+    message: string,
+    readonly ref: string,
+    readonly expectedRevision: string | null,
+    /** The revision that was offered to the remote. */
+    readonly candidateRevision: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
+/**
+ * A conditional publication to this database ref through this local
+ * authority (one cache, remote, branch and prefix) was durably recorded and
+ * has no terminal outcome yet: its candidate may or may not be on the
+ * remote. Writes, conditional initialization and refreshes through that
+ * authority are refused until it is resolved explicitly (for the native Git
+ * store, `resolvePendingPublication()`); nothing was staged, published or
+ * installed by the refused call.
+ */
+export class GitDbPublicationPendingError extends GitDbStorageError {
+  readonly name = "GitDbPublicationPendingError"
+
+  constructor(
+    message: string,
+    readonly ref: string,
+    /** The exact revision the pending publication is conditioned on (`null`: create-only). */
+    readonly expectedRevision: string | null,
+    /** The recorded candidate revision, which may or may not be on the remote. */
+    readonly candidateRevision: string,
+    /** The stable identity of the pending attempt. */
+    readonly attemptId: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}

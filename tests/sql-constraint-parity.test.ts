@@ -102,6 +102,66 @@ describe("SQL constraints and schema metadata across backends", { timeout: 120_0
     })
   })
 
+  /**
+   * Remote-authoritative (#10): every write is staged and published on the
+   * installed revision. `fresh` runs every step on an authoritative handle and
+   * reopens it cold (journal replay). `seeded` writes the steps with Phase 1
+   * sync under the default `everyMutation` snapshot policy, then opens the
+   * remote authoritatively, which restores the visible snapshot: its first
+   * write must still enforce the journal's keys, constraints, defaults and
+   * identities, and a cold reopen of what it published must agree.
+   */
+  describe("native Git remoteAuthoritative", () => {
+    async function remoteBackend() {
+      const remote = await BareGitHubRemote.create()
+      cleanup.push(() => remote.dispose())
+      const cache = async () => join(await scratch("cache"), "cache.git")
+      const authoritative = async () =>
+        new NativeGitPlaintextStore({
+          cacheDir: await cache(),
+          publication: "remoteAuthoritative",
+          remote: remote.url,
+        })
+      const sync = async () =>
+        new NativeGitPlaintextStore({
+          cacheDir: await cache(),
+          publication: "sync",
+          remote: remote.url,
+        })
+      return { authoritative, sync }
+    }
+
+    it.each(
+      CASES,
+    )("fresh: enforces $name like Phase 1, before and after reopen", async (constraint) => {
+      const { authoritative } = await remoteBackend()
+      const db = await GitDb.open({ store: await authoritative() })
+      await run(db, constraint.steps, "open")
+      const reopened = await GitDb.open({ store: await authoritative() })
+      expect(reopened.getRevision()?.revision).toBe(db.getRevision()?.revision)
+      await run(reopened, constraint.afterReopen, "reopened")
+    })
+
+    it.each(
+      CASES,
+    )("seeded from a Phase 1 snapshot: enforces $name like Phase 1", async (constraint) => {
+      const { authoritative, sync } = await remoteBackend()
+      const writer = await GitDb.open({ store: await sync() })
+      await run(writer, constraint.steps, "phase 1")
+      const db = await GitDb.open({ store: await authoritative() })
+      expect(db.getRevision()?.materialization.source).toBe("visibleSnapshot")
+      await run(db, constraint.afterReopen, "authoritative from snapshot")
+      // Whatever it published replays cold to the same tables.
+      const cold = await GitDb.open({ store: await authoritative() })
+      expect(cold.getRevision()?.revision).toBe(db.getRevision()?.revision)
+      const rows = async (handle: GitDb, name: string) =>
+        await handle.query(`SELECT * FROM ${name}`).catch(() => "no such table")
+      for (const name of ["items", "teams", "people"]) {
+        expect(await rows(cold, name), name).toEqual(await rows(db, name))
+      }
+    })
+  })
+
   describe("native Git localFirst transactions", () => {
     async function openLocalFirst(): Promise<{
       readonly db: GitDb

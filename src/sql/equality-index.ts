@@ -35,6 +35,22 @@ const SELECT_PATTERN = /^SELECT\s+\*\s+FROM\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+WHER
 const CONDITION_PATTERN =
   /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(NULL|TRUE|FALSE|-?\d+(?:\.\d+)?|'(?:''|[^'])*')$/i
 
+/** Indexes for one state, built without changing the indexes queries use. */
+export type PreparedEqualityIndex = {
+  readonly indexedRows: number
+  readonly tables: ReadonlyMap<string, TableIndex>
+}
+
+export function prepareEqualityIndex(snapshot: VisibleDatabaseSnapshot): PreparedEqualityIndex {
+  const tables = new Map<string, TableIndex>()
+  let indexedRows = 0
+  for (const table of snapshot.tables) {
+    tables.set(table.name, tableIndex(table))
+    indexedRows += table.rows.length
+  }
+  return { indexedRows, tables }
+}
+
 export class EqualityIndexRuntime {
   #indexedRows = 0
   #lookupHits = 0
@@ -42,14 +58,13 @@ export class EqualityIndexRuntime {
   #tables: ReadonlyMap<string, TableIndex> = new Map()
 
   rebuild(snapshot: VisibleDatabaseSnapshot): void {
-    const tables = new Map<string, TableIndex>()
-    let indexedRows = 0
-    for (const table of snapshot.tables) {
-      tables.set(table.name, tableIndex(table))
-      indexedRows += table.rows.length
-    }
-    this.#tables = tables
-    this.#indexedRows = indexedRows
+    this.install(prepareEqualityIndex(snapshot))
+  }
+
+  /** Swaps in indexes built off to the side; never fails. */
+  install(prepared: PreparedEqualityIndex): void {
+    this.#tables = prepared.tables
+    this.#indexedRows = prepared.indexedRows
     this.#rebuilds += 1
   }
 

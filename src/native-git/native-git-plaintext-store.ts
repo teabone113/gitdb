@@ -1,8 +1,21 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { ConfigError, GitDbStorageError } from "../errors.js"
+import {
+  ConfigError,
+  GitDbDatabaseLayoutError,
+  type GitDbDatabaseLayoutProblem,
+  type GitDbObservedRevision,
+  GitDbPublicationRejectedError,
+  GitDbPublicationUncertainError,
+  GitDbRevisionCacheMissError,
+  GitDbRevisionConflictError,
+  GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
+  GitDbRevisionWriteUnavailableError,
+  GitDbStorageError,
+} from "../errors.js"
 import {
   githubVisibleSnapshotEntries,
   readGitHubVisibleSnapshot,
@@ -11,12 +24,23 @@ import { GitDbEngine } from "../sql/engine.js"
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
+  parseVisibleTablePageIndex,
+  parseVisibleTableRows,
+  parseVisibleTableSchema,
   segmentIdForSequence,
   stringifyPlaintext,
 } from "../storage/plaintext-codec.js"
 import {
+  assertDatabaseHistoryExtends,
+  type GitDbRevisionHistoryView,
+} from "../storage/revision-history.js"
+import {
   type GitDbCommitBatch,
   type GitDbCommitResult,
+  type GitDbPinnedRevision,
+  type GitDbPinRevisionInput,
+  type GitDbRevisionCandidate,
+  type GitDbStagedRevision,
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,
@@ -53,6 +77,9 @@ import {
   NativeGitLocalStateMissingError,
   type NativeGitLocalStateMissingReason,
   NativeGitModeConflictError,
+  NativeGitPublicationRejectedError,
+  NativeGitPublicationUncertainError,
+  NativeGitRefConflictError,
   NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
   type NativeGitTreeEntry,
@@ -62,6 +89,19 @@ import {
   updateRefsAtomically,
   writeCandidateCommit,
 } from "./native-git-publication.js"
+import {
+  type NativeGitCommittedEvidence,
+  NativeGitExclusionRefusedError,
+  type NativeGitNotCommittedEvidence,
+  type NativeGitOutcomeObservation,
+  type NativeGitPendingPublication,
+  type NativeGitPublicationResolution,
+  NativeGitRecoveryJournal,
+  type NativeGitResolvePendingInput,
+  type NativeGitUnknownOutcomeReason,
+  nativeGitRecoveryRefs,
+  pendingError,
+} from "./native-git-recovery.js"
 import {
   type NativeGitSyncRefs,
   NativeGitSyncState,
@@ -90,6 +130,19 @@ export {
   NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
 } from "./native-git-publication.js"
+export {
+  type NativeGitCommittedEvidence,
+  type NativeGitNotCommittedEvidence,
+  type NativeGitOutcomeObservation,
+  type NativeGitPendingPublication,
+  type NativeGitPublicationOutcome,
+  type NativeGitPublicationResolution,
+  type NativeGitPublicationTarget,
+  type NativeGitRecordedHistoryViolation,
+  NativeGitRecoveryRecordError,
+  type NativeGitResolvePendingInput,
+  type NativeGitUnknownOutcomeReason,
+} from "./native-git-recovery.js"
 export type {
   NativeGitFlushResult,
   NativeGitPublication,
@@ -101,8 +154,15 @@ export type {
 
 const DEFAULT_BRANCH = "main"
 const DEFAULT_PREFIX = "gitdb/v1"
+/** A page file name the visible snapshot layout writes (`visibleTablePages`). */
+const CANONICAL_PAGE_NAME = /^\d{6,}\.json$/
 const TRACKING_REF_NAMESPACE = "refs/gitdb/remotes"
 const LOCAL_REF_NAMESPACE = "refs/gitdb/local"
+const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
+/** Attempts to record a confirmed revision while other handles on the cache record theirs. */
+const CONFIRM_ATTEMPTS = 20
+/** How often (every 20 ms) to look for a new cache another process is creating concurrently. */
+const CACHE_INIT_WAIT_ATTEMPTS = 100
 /** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
 const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
 /**
@@ -117,7 +177,13 @@ const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMet
  * updates, so a brief wait lets a sync write proceed once they finish.
  */
 const REF_LOCK_TIMEOUT_MS = 500
-const REF_LOCK_CONFIG = ["-c", `core.filesRefLockTimeout=${REF_LOCK_TIMEOUT_MS}`]
+/**
+ * How long a remote-authoritative publication waits for the same lock. Other
+ * remote-authoritative publishers sharing the cache hold it for the length of
+ * their push, so they publish one after another and the later one gets the
+ * remote's typed conflict instead of a local lock failure.
+ */
+const AUTHORITATIVE_REF_LOCK_TIMEOUT_MS = 60_000
 /**
  * A local-first ref update never waits for a lock held by another writer on
  * this cache (another handle's compare-and-swap, or a synchronous publication
@@ -132,8 +198,18 @@ const LOCAL_WRITE_CONFIG = [...DURABLE_WRITE_CONFIG, "-c", "core.filesRefLockTim
  *   the persistent bare cache has advanced to it. No network operation runs on
  *   the write or query path of an open database. Commits are not published;
  *   the remote-tracking ref keeps recording only the confirmed upstream revision.
+ * - `remoteAuthoritative` (Phase 3): the remote is the only authority.
+ *   `GitDb.open` pins one verified immutable remote revision and the handle
+ *   serves exactly that revision until `refresh()` or one of its own writes
+ *   is acknowledged; see `pinRevision`. Conditional initialization of a
+ *   missing database (`GitDb.open({ initialize: "ifMissing" })`) and every
+ *   SQL, CRUD and transaction write are staged on exactly the installed
+ *   revision and published with one leased push (see `GitDbStagedRevision`),
+ *   after the attempt is durably recorded for restart-safe recovery (see
+ *   `readPendingPublication` and `resolvePendingPublication`). The legacy
+ *   store methods (`readManifest`, `commitBatch`, ...) are refused.
  */
-export type NativeGitPublicationMode = "sync" | "localFirst"
+export type NativeGitPublicationMode = "sync" | "localFirst" | "remoteAuthoritative"
 
 /**
  * What a `localFirst` open does when the cache has no local committed state
@@ -260,6 +336,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #remoteKey: string
   readonly #fetches: NativeGitFetchEvidence[] | null
   readonly #syncRefs: NativeGitSyncRefs
+  readonly #revisionRefs: NativeGitRevisionRefs
+  readonly #recovery: NativeGitRecoveryJournal
   readonly #syncState: NativeGitSyncState
   readonly #synchronizer: NativeGitSynchronizer | null
   /** Set once `sync()` adopted a remote revision through this store; it then refuses reads and writes. */
@@ -303,6 +381,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             validateSynchronizationPolicy(config.synchronization ?? { mode: "manual" }),
           )
         : null
+    this.#revisionRefs = nativeGitRevisionRefs(this.#remoteKey, this.#prefix, this.#branch)
+    this.#recovery = new NativeGitRecoveryJournal({
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+      refs: nativeGitRecoveryRefs(this.#revisionRefs.root, this.#branch),
+      target: {
+        branch: this.#branch,
+        prefix: this.#prefix,
+        ref: `refs/heads/${this.#branch}`,
+        remoteKey: this.#remoteKey,
+      },
+    })
     this.capabilities =
       this.#mode === "localFirst"
         ? storeCapabilities({
@@ -312,7 +402,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             treeCommits: true,
             visibleSnapshots: true,
           })
-        : storeCapabilities({ remote: true, treeCommits: true, visibleSnapshots: true })
+        : this.#mode === "remoteAuthoritative"
+          ? storeCapabilities({
+              atomicVisibleSnapshots: true,
+              conditionalPublication: true,
+              pinnedRevisions: true,
+              remote: true,
+              treeCommits: true,
+              visibleSnapshots: true,
+            })
+          : storeCapabilities({ remote: true, treeCommits: true, visibleSnapshots: true })
   }
 
   get publication(): NativeGitPublicationMode {
@@ -399,9 +498,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return {
       local: await this.#readLocalStateRef(this.#localRef()),
       upstream:
-        this.#mode === "localFirst"
-          ? await this.#readLocalStateRef(this.#upstreamRef())
-          : await this.#resolveRef(this.#upstreamRef()),
+        this.#mode === "sync"
+          ? await this.#resolveRef(this.#upstreamRef())
+          : await this.#readLocalStateRef(this.#upstreamRef()),
     }
   }
 
@@ -411,6 +510,1061 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    */
   fetchEvidence(): readonly NativeGitFetchEvidence[] {
     return this.#fetches === null ? [] : [...this.#fetches]
+  }
+
+  /**
+   * The cache ref recording the last revision a remote-authoritative handle
+   * verified and installed for this remote, branch and prefix:
+   * `refs/gitdb/revisions/<remote key>/<prefix key>/confirmed/<branch>`. It
+   * only ever moves to a descendant (compare-and-swap), so every revision an
+   * open handle has installed stays reachable in a shared cache, and other
+   * remotes, prefixes and publication modes on the cache never touch it.
+   */
+  get confirmedRevisionRef(): string {
+    return this.#revisionRefs.confirmed
+  }
+
+  /**
+   * Pending discovery (#12): the remote-authoritative publication attempt of
+   * this cache, remote, branch and prefix that has no terminal outcome yet,
+   * or `null`. Reads durable local state only: no network, no change. While
+   * one is pending, its candidate and expected base stay pinned in the cache
+   * (also across `cleanNativeGitCache`), writes, initialization and
+   * refreshes through this authority fail with
+   * `GitDbPublicationPendingError`, and opens serve the last confirmed view.
+   * Only available with `publication: "remoteAuthoritative"`.
+   */
+  async readPendingPublication(): Promise<NativeGitPendingPublication | null> {
+    this.#requireAuthoritative("readPendingPublication")
+    await this.#ensureCache()
+    return await this.#recovery.readPending()
+  }
+
+  /**
+   * Explicit resolution (#12) of the pending publication attempt (or the
+   * attempt named by `attemptId`). It fetches the remote ref into a private
+   * staging ref and settles the attempt only on verified evidence:
+   *
+   * - `committed` when the exact candidate is the remote tip or in its
+   *   history; the confirmed revision advances to the candidate (never to a
+   *   later remote revision) and the logical writes are never applied again;
+   * - `notCommitted` (`excluded`) when the ref has advanced append-only past
+   *   the expected base (or was created, for a create-only attempt) without
+   *   the candidate, a complete verified walk: the original lease can never
+   *   succeed again;
+   * - otherwise the attempt stays pending: `unknown` (the remote is still at
+   *   the expected base, unreachable, or its history is incomplete) or
+   *   `historyViolation` (deleted or rewritten).
+   *
+   * The first history violation observed is recorded durably for the
+   * attempt (`historyViolation` of the pending attempt) and is never
+   * forgotten: after it, a tip without the candidate is reported as a
+   * violation, never settled as an exclusion, and only positive evidence
+   * settles the attempt. An exclusion is decided under the same-cache
+   * publication lock (so never ahead of a publisher whose push is in
+   * flight), on a second fetch made while holding it, and recorded in the
+   * same ref transaction that checks that no violation was recorded
+   * meanwhile.
+   *
+   * With `retry: true` and the remote verified at the expected base, exactly
+   * the recorded candidate is pushed once more with exactly the original
+   * lease (create-only for an absent ref), under the same-cache publication
+   * lock; an acknowledgement settles it `committed`, a stale lease is
+   * observed and classified again, anything else leaves it `unknown`. The
+   * callback and the logical mutations are never replayed.
+   *
+   * A terminal outcome is recorded durably before the pending record is
+   * cleared and is kept indefinitely; repeating the call (also from another
+   * process sharing the cache, or after a crash in the middle of settling)
+   * returns the same outcome. Concurrent resolutions are safe: every step is
+   * a compare-and-swap on the attempt's record. Only available with
+   * `publication: "remoteAuthoritative"`.
+   */
+  async resolvePendingPublication(
+    input: NativeGitResolvePendingInput = {},
+  ): Promise<NativeGitPublicationResolution> {
+    this.#requireAuthoritative("resolvePendingPublication")
+    await this.#ensureCache()
+    const pending = await this.#recovery.readPending()
+    if (input.attemptId !== undefined && pending?.attemptId !== input.attemptId) {
+      const outcome = await this.#recovery.readOutcome(input.attemptId)
+      return outcome ?? { attemptId: input.attemptId, status: "notFound" }
+    }
+    if (pending === null) {
+      return { status: "none" }
+    }
+    if (pending.outcome !== null) {
+      await this.#recovery.finish(pending, pending.outcome, this.#ancestry)
+      return pending.outcome
+    }
+    const found = await this.#observeAttempt(pending)
+    if (input.retry === true && found.kind === "unknown" && found.reason === "remoteAtExpected") {
+      return await this.#retryAttempt(pending)
+    }
+    if (found.kind === "excluded") {
+      // A negative outcome is decided only under the same-cache publication
+      // lock, on evidence observed while holding it (see `#decideLocked`).
+      return await this.#underPublicationLock(
+        pending,
+        async (current) =>
+          await this.#decideLocked(current, await this.#observeAttempt(current), false),
+      )
+    }
+    return await this.#resolution(pending, found, false)
+  }
+
+  readonly #ancestry = async (commit: string, descendant: string) =>
+    await this.#isAncestor(commit, descendant)
+
+  #requireAuthoritative(operation: string): void {
+    if (this.#mode !== "remoteAuthoritative") {
+      throw new ConfigError(`native Git ${operation} requires publication "remoteAuthoritative"`)
+    }
+  }
+
+  /**
+   * Runs `decide` under the same-cache publication lock, held by every
+   * publisher of this authority from its durable record through its push to
+   * its settlement. `decide` sees the attempt as re-read under the lock (with
+   * any history violation recorded meanwhile); when another publisher or
+   * resolver settled it first, its recorded outcome is returned instead.
+   */
+  async #underPublicationLock(
+    pending: NativeGitPendingPublication,
+    decide: (current: NativeGitPendingPublication) => Promise<NativeGitPublicationResolution>,
+  ): Promise<NativeGitPublicationResolution> {
+    let decided: NativeGitPublicationResolution | undefined
+    await this.#whileLocalRefPublished(pending.expectedRevision, async () => {
+      const current = await this.#recovery.readPending()
+      if (current?.recordId === pending.recordId && current.outcome === null) {
+        decided = await decide(current)
+      }
+    })
+    return decided ?? (await this.resolvePendingPublication({ attemptId: pending.attemptId }))
+  }
+
+  /** Fetches the remote ref privately and classifies it against the attempt, while it is pinned. */
+  async #observeAttempt(pending: NativeGitPendingPublication): Promise<AttemptEvidence> {
+    const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
+    try {
+      let remote: string | null
+      try {
+        remote = await this.#fetch(staging)
+      } catch (error: unknown) {
+        const reason = error instanceof Error ? error.message : String(error)
+        return {
+          detail: `the remote could not be fetched: ${reason}`,
+          kind: "unknown",
+          observed: { reason, status: "unknown" },
+          reason: "remoteUnavailable",
+        }
+      }
+      return await this.#classifyAttempt(pending, remote)
+    } finally {
+      await this.#dropRef(staging)
+    }
+  }
+
+  /**
+   * Classifies a verified remote revision against the attempt. Any check
+   * that cannot complete (a shallow cache, missing objects) is `unknown`,
+   * never a terminal outcome. After a recorded history violation, a tip
+   * without the candidate is a violation, never an exclusion.
+   */
+  async #classifyAttempt(
+    pending: NativeGitPendingPublication,
+    remote: string | null,
+  ): Promise<AttemptEvidence> {
+    const candidate = pending.candidateRevision
+    const expected = pending.expectedRevision
+    const observed: GitDbObservedRevision = { revision: remote, status: "observed" }
+    const incomplete = (detail: string): AttemptEvidence => ({
+      detail,
+      kind: "unknown",
+      observed,
+      reason: "historyIncomplete",
+    })
+    try {
+      const shallow = await this.#git(["rev-parse", "--is-shallow-repository"])
+      if (shallow.stdout.toString("utf8").trim() !== "false") {
+        return incomplete("the cache holds shallow (truncated) history")
+      }
+      if (
+        remote !== null &&
+        (remote === candidate || (await this.#isAncestor(candidate, remote)))
+      ) {
+        return {
+          evidence: remote === candidate ? "remoteTip" : "remoteAncestry",
+          kind: "committed",
+          observed: remote,
+        }
+      }
+      const confirmed = await this.#readLocalStateRef(this.#revisionRefs.confirmed)
+      if (remote === null) {
+        if (expected === null && confirmed === null) {
+          return {
+            detail: "the ref is still absent",
+            kind: "unknown",
+            observed,
+            reason: "remoteAtExpected",
+          }
+        }
+        return {
+          detail: `the ref was deleted after ${expected ?? confirmed ?? "the attempt"} was verified`,
+          kind: "violation",
+          observed: null,
+          violation: "deleted",
+        }
+      }
+      for (const base of [expected, confirmed]) {
+        if (base !== null && base !== remote && !(await this.#isAncestor(base, remote))) {
+          return {
+            detail: `the remote holds ${remote}, which does not descend from verified revision ${base} and does not contain the candidate`,
+            kind: "violation",
+            observed: remote,
+            violation: "rewritten",
+          }
+        }
+      }
+      if (remote === expected) {
+        return {
+          detail: `the ref still holds the expected base ${expected}`,
+          kind: "unknown",
+          observed,
+          reason: "remoteAtExpected",
+        }
+      }
+      // Append-only past the lease's value without the candidate: the commit
+      // walk down to the expected base must be complete in the cache.
+      const walk = await this.#gitRunner()([
+        "rev-list",
+        "--count",
+        remote,
+        ...(expected === null ? [] : [`^${expected}`]),
+        "--",
+      ])
+      if (walk.exitCode !== 0) {
+        return incomplete(`the history of ${remote} cannot be walked: ${walk.stderr.trim()}`)
+      }
+      const recorded = pending.historyViolation
+      if (recorded !== null) {
+        // After a known discontinuity the candidate may have landed and been
+        // rewritten away: a compatible-looking tip excludes nothing.
+        return {
+          detail: `the remote holds ${remote} without the candidate, but a history violation (${recorded.kind}, ${recorded.observedRevision ?? "(absent)"}) was recorded for this attempt at ${recorded.detectedAt}; it cannot be settled by exclusion`,
+          kind: "violation",
+          observed: remote,
+          recorded: true,
+          violation: recorded.kind,
+        }
+      }
+      return { kind: "excluded", observed: remote }
+    } catch (error: unknown) {
+      return incomplete(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /** Pushes exactly the recorded candidate with exactly the original lease, once. */
+  async #retryAttempt(
+    pending: NativeGitPendingPublication,
+  ): Promise<NativeGitPublicationResolution> {
+    return await this.#underPublicationLock(pending, async (current) => {
+      try {
+        await pushWithLease(this.#gitRunner(), {
+          branch: this.#branch,
+          commit: current.candidateRevision,
+          expected: current.expectedRevision,
+          remote: this.#remote,
+          requireUpdate: true,
+        })
+      } catch (error: unknown) {
+        if (isLeaseConflict(error)) {
+          // A stale lease (or a remote already at the candidate) settles
+          // nothing by itself: observe and classify again, still under the
+          // lock, without another push.
+          return await this.#decideLocked(current, await this.#observeAttempt(current), true)
+        }
+        const failure = error instanceof Error ? error : new Error(String(error))
+        const rejected = error instanceof NativeGitPublicationRejectedError
+        return {
+          attempt: current,
+          detail: `the retried push of ${current.candidateRevision} ${rejected ? "was refused" : "has no definite outcome"}; an earlier push may still land, so the attempt stays pending: ${failure.message}`,
+          observed: { reason: failure.message, status: "unknown" },
+          reason: rejected ? "retryRejected" : "retryUncertain",
+          retried: true,
+          status: "unknown",
+        }
+      }
+      return await this.#recovery.settle(
+        current,
+        {
+          evidence: "acknowledgement",
+          observation: { revision: current.candidateRevision, status: "observed" },
+        },
+        this.#ancestry,
+      )
+    })
+  }
+
+  /**
+   * The evidence decision under the publication lock: no publisher of this
+   * cache is between its record and its settlement, so `found` was observed
+   * after any acknowledgement it received was recorded. An exclusion is
+   * recorded only if no history violation was recorded for the attempt
+   * meanwhile (checked in the outcome's ref transaction).
+   */
+  async #decideLocked(
+    pending: NativeGitPendingPublication,
+    found: AttemptEvidence,
+    retried: boolean,
+  ): Promise<NativeGitPublicationResolution> {
+    if (found.kind !== "excluded") {
+      return await this.#resolution(pending, found, retried)
+    }
+    try {
+      return await this.#recovery.settle(
+        pending,
+        {
+          evidence: "excluded",
+          observation: { revision: found.observed, status: "observed" },
+        },
+        this.#ancestry,
+      )
+    } catch (error: unknown) {
+      if (!(error instanceof NativeGitExclusionRefusedError)) throw error
+      return {
+        attempt: { ...pending, historyViolation: error.violation },
+        detail: `the remote holds ${found.observed} without the candidate, but a history violation (${error.violation.kind}) was recorded for this attempt meanwhile; it cannot be settled by exclusion`,
+        kind: error.violation.kind,
+        observedRevision: found.observed,
+        status: "historyViolation",
+      }
+    }
+  }
+
+  async #resolution(
+    pending: NativeGitPendingPublication,
+    found: AttemptEvidence,
+    retried: boolean,
+  ): Promise<NativeGitPublicationResolution> {
+    switch (found.kind) {
+      case "committed":
+        return await this.#recovery.settle(
+          pending,
+          {
+            evidence: found.evidence,
+            observation: { revision: found.observed, status: "observed" },
+          },
+          this.#ancestry,
+        )
+      case "excluded":
+        // Only `#decideLocked` settles an exclusion.
+        throw new GitDbStorageError(
+          `native Git publication attempt ${pending.attemptId} was not settled by exclusion outside the publication lock`,
+        )
+      case "unknown":
+        return {
+          attempt: pending,
+          detail: found.detail,
+          observed: found.observed,
+          reason: found.reason,
+          retried,
+          status: "unknown",
+        }
+      case "violation": {
+        // The first violation observed for the attempt is recorded durably,
+        // so a later compatible-looking tip can never exclude it.
+        const recorded =
+          found.recorded === true
+            ? pending.historyViolation
+            : await this.#recovery.recordViolation(pending, {
+                detail: found.detail,
+                kind: found.violation,
+                observed: found.observed,
+              })
+        return {
+          attempt: { ...pending, historyViolation: recorded ?? pending.historyViolation },
+          detail: found.detail,
+          kind: found.violation,
+          observedRevision: found.observed,
+          status: "historyViolation",
+        }
+      }
+    }
+  }
+
+  /**
+   * Remote-authoritative reads. Resolves one immutable commit and returns a
+   * view whose manifest, journal and visible snapshot are all read from that
+   * commit's tree by object ID, so a later movement of the remote ref can
+   * never change what the view reads.
+   *
+   * - `validate` fetches the branch into a staging ref private to this call;
+   *   the fetched commit stays reachable through it until `confirm()` or
+   *   `release()`.
+   * - `cached` uses `confirmedRevisionRef` and runs no network operation; it
+   *   fails with `GitDbRevisionCacheMissError` when there is none or its
+   *   objects cannot be read.
+   *
+   * The observed revision must be an append-only continuation of the cache's
+   * confirmed revision and of `installed`: a vanished ref or a commit that
+   * does not descend from them fails with `GitDbRevisionHistoryError`, and so
+   * does a descendant whose database does not extend the confirmed one (its
+   * manifest removed, its sequence behind, or a retained journal segment
+   * rewritten; see `assertDatabaseHistoryExtends`). An unreadable confirmed
+   * revision fails with `GitDbRevisionCacheMissError` (`unreadable`) in both
+   * freshness modes, before any network operation. A
+   * `target` must be the observed revision or one of its ancestors, otherwise
+   * `GitDbRevisionTargetError`. `confirm()` advances the confirmed ref to the
+   * revision (never backwards, never across a rewrite); `release()` only drops
+   * the staging ref. Neither changes any other ref.
+   */
+  async pinRevision(input: GitDbPinRevisionInput): Promise<GitDbPinnedRevision> {
+    if (this.#mode !== "remoteAuthoritative") {
+      throw new ConfigError('native Git pinRevision requires publication "remoteAuthoritative"')
+    }
+    await this.#ensureCache()
+    if (input.installed === undefined) {
+      await this.#assertNoUnpublishedLocalFirstWork()
+    }
+    // While a publication of this authority has no terminal outcome, its
+    // candidate is neither installed nor confirmed by a read: an open serves
+    // the last confirmed view, a refresh is refused (the handle keeps its own).
+    const pending = await this.#recovery.readPending()
+    if (pending !== null) {
+      if (input.installed !== undefined) {
+        throw pendingError(pending, "the refresh installed nothing and the handle is unchanged")
+      }
+      return await this.#pendingView(pending)
+    }
+    // The confirmed revision and its database are read before any network
+    // operation: an unreadable cache fails here, offline, and the confirmed
+    // ref is never replaced by a revision that could not be checked against it.
+    const base = await this.#confirmedHistory(null)
+    const confirmed = base?.revision ?? null
+    let staging: string | null = null
+    let revision: string | null
+    if (input.freshness === "cached") {
+      if (confirmed === null) {
+        throw new GitDbRevisionCacheMissError(
+          `native Git cache ${this.#cacheDir} has no confirmed revision of ${this.#branch} (prefix ${this.#prefix}) for this remote; open it with freshness "validate" first`,
+          "none",
+        )
+      }
+      revision = confirmed
+    } else {
+      staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
+      try {
+        revision = await this.#fetch(staging)
+      } catch (error: unknown) {
+        await this.#dropRef(staging)
+        throw error
+      }
+    }
+    const release = async () => {
+      if (staging !== null) {
+        await this.#dropRef(staging)
+        staging = null
+      }
+    }
+    try {
+      await this.#assertRevisionHistory(revision, confirmed, input)
+      const view =
+        base !== null && base.revision === revision
+          ? base
+          : await this.#historyView(revision === null ? null : await this.#listTree(revision))
+      // Commit ancestry alone accepts an ordinary descendant that deletes or
+      // rewrites the database; the confirmed database must be extended too.
+      if (base !== null) {
+        assertDatabaseHistoryExtends(base, view, "confirmed")
+      }
+      const { tree } = view
+      return {
+        confirm: async () => {
+          await this.#confirmRevision(view, base)
+          await release()
+        },
+        manifest: view.manifest,
+        readMutations: async (segments) => await this.#mutationsAt(tree, segments),
+        readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
+        release,
+        revision: view.revision,
+        segmentIdentity: view.segmentIdentity,
+        stage: async (candidate) => await this.#stage(view, base, candidate),
+      }
+    } catch (error: unknown) {
+      await release().catch(() => undefined)
+      throw error
+    }
+  }
+
+  /**
+   * The view served while `pending` has no terminal outcome: the cache's last
+   * confirmed revision, or, when the cache has confirmed none, the verified
+   * revision the attempt was built on (pinned by its record). No network
+   * operation runs and no ref changes: `confirm()` and `release()` do
+   * nothing. `stage()` checks the authority again each time: while any
+   * attempt is pending it is refused with `GitDbPublicationPendingError`;
+   * once none is, it stages on exactly this view's revision like any pinned
+   * revision (the durable record before the push checks once more, under the
+   * publication lock), so a handle opened while an attempt was pending keeps
+   * its exact installed revision and writes again after resolution, getting
+   * the ordinary typed conflict if the remote moved on. Nothing is replayed
+   * or promoted implicitly.
+   */
+  async #pendingView(pending: NativeGitPendingPublication): Promise<GitDbPinnedRevision> {
+    const confirmed = await this.#confirmedHistory(null)
+    const view =
+      confirmed ??
+      (await this.#historyView(
+        pending.expectedRevision === null ? null : await this.#listTree(pending.expectedRevision),
+      ))
+    const { tree } = view
+    return {
+      confirm: async () => undefined,
+      manifest: view.manifest,
+      readMutations: async (segments) => await this.#mutationsAt(tree, segments),
+      readVisibleSnapshot: async () => await this.#visibleSnapshotAt(tree),
+      release: async () => undefined,
+      revision: view.revision,
+      segmentIdentity: view.segmentIdentity,
+      stage: async (candidate) => {
+        const current = await this.#recovery.readPending()
+        if (current !== null) {
+          throw pendingError(current, "nothing was staged or published")
+        }
+        return await this.#stage(view, confirmed, candidate)
+      },
+    }
+  }
+
+  /**
+   * Conditional publication, step 1: writes a candidate commit whose parent
+   * is exactly the pinned revision (a root commit for an absent ref), with
+   * the candidate's database files added and every other path of the pinned
+   * tree preserved, and keeps it reachable through a private staging ref.
+   *
+   * The candidate must be the next batch of the base's database exactly (see
+   * `#assertNextBatch`): an initialization of a revision without a database,
+   * or journal segments that continue the base journal with a manifest that
+   * lists them. Every candidate carries a random attempt identity, so two
+   * attempts with identical inputs are distinct commits.
+   *
+   * A due visible snapshot (#11) must be at the candidate manifest's sequence.
+   * It is written in the same candidate commit with the existing plaintext
+   * snapshot layout and page sizing, and the candidate's snapshot area is
+   * exactly that snapshot: files of table directories the snapshot no longer
+   * writes (a dropped table, pages past its new page count) are removed, so
+   * a reader never restores a table the state does not hold.
+   */
+  async #stage(
+    base: PinnedHistoryView,
+    confirmed: PinnedHistoryView | null,
+    candidate: GitDbRevisionCandidate,
+  ): Promise<GitDbStagedRevision> {
+    this.#assertNextBatch(base, candidate)
+    // A pending publication of this authority is refused by the create-only
+    // durable record in `publish()`, under the same-cache publication lock, so
+    // a writer waiting behind a live publication still gets its typed outcome.
+    const attemptId = randomBytes(16).toString("hex")
+    const operation = candidate.mutations.length === 0 ? "initialize" : "write"
+    const segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
+    const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
+    // Recovery must distinguish independent attempts even when their base, files,
+    // author and commit timestamp are identical.
+    const summary =
+      candidate.mutations.length === 0
+        ? "gitdb remote plaintext initialize"
+        : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
+    const entries = this.#batchEntries({ ...candidate }, segments)
+    const commit = await writeCandidateCommit(git, {
+      base: base.revision,
+      entries,
+      env: this.#commitEnv,
+      message: `${summary}\n\nGitDB-Attempt: ${attemptId}`,
+      ...(candidate.visibleSnapshot === undefined
+        ? {}
+        : { removals: await this.#staleSnapshotPaths(base.tree, entries) }),
+    })
+    let staging: string | null = await this.#stagingRef("candidate", this.#revisionRefs.root)
+    const held = await updateRefsAtomically(git, [`create ${staging} ${commit}`])
+    if (held.exitCode !== 0) {
+      throw new GitDbStorageError(
+        `native Git could not stage candidate ${commit} of ${this.#branch}: ${held.stderr.trim()}`,
+      )
+    }
+    const drop = async () => {
+      if (staging !== null) {
+        const ref = staging
+        staging = null
+        await this.#dropRef(ref)
+      }
+    }
+    let view: PinnedHistoryView
+    try {
+      view = await this.#historyView(await this.#listTree(commit))
+      // The candidate as written must extend its base like any later revision.
+      assertDatabaseHistoryExtends(base, view, "base")
+    } catch (error: unknown) {
+      await drop()
+      throw error
+    }
+    let attempted = false
+    let published = false
+    const reads = {
+      manifest: view.manifest,
+      readMutations: async (segments: readonly SegmentId[]) =>
+        await this.#mutationsAt(view.tree, segments),
+      readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
+      segmentIdentity: view.segmentIdentity,
+    }
+    return {
+      ...reads,
+      // A staged candidate reads back an empty checkpoint too (see `GitDbStagedRevision`).
+      readVisibleSnapshot: async () =>
+        await this.#visibleSnapshotAt(view.tree, { emptyCheckpoint: true }),
+      base: base.revision,
+      discard: async () => {
+        // A published candidate stays held until its pin is confirmed or released.
+        if (!published) await drop()
+      },
+      publish: async () => {
+        if (attempted) {
+          throw new GitDbStorageError(
+            `native Git candidate ${commit} of ${this.#branch} was already offered for publication; it is never retried`,
+          )
+        }
+        attempted = true
+        await this.#publishExact(base.revision, commit, attemptId, operation)
+        published = true
+        return {
+          ...reads,
+          confirm: async () => {
+            await this.#confirmRevision(view, confirmed)
+            await drop()
+          },
+          release: drop,
+          revision: commit,
+          // The next write on this handle is built on exactly this revision.
+          stage: async (next) => await this.#stage(view, confirmed, next),
+        }
+      },
+      revision: commit,
+    }
+  }
+
+  /**
+   * Refuses a candidate that is not exactly the next batch of `base`'s
+   * database: an initialization (no mutations, sequence 0, empty journal) of
+   * a revision without one, or mutations numbered on from the base sequence
+   * whose segments the candidate manifest appends to the base journal.
+   */
+  #assertNextBatch(base: PinnedHistoryView, candidate: GitDbRevisionCandidate): void {
+    const refuse = (reason: string) =>
+      new GitDbStorageError(
+        `native Git cannot stage a candidate on ${base.revision ?? "(absent)"} of ${this.#branch}: ${reason}; nothing was staged or published`,
+      )
+    const manifest = candidate.manifest
+    const snapshot = candidate.visibleSnapshot
+    if (snapshot !== undefined) {
+      if (candidate.mutations.length === 0) {
+        throw refuse("an initialization holds no visible snapshot")
+      }
+      if (snapshot.sequence !== manifest.sequence) {
+        throw refuse(
+          `its visible snapshot is at sequence ${snapshot.sequence ?? "(none)"}, not at its manifest sequence ${manifest.sequence}`,
+        )
+      }
+    }
+    if (candidate.mutations.length === 0) {
+      if (base.manifest !== null) {
+        throw refuse("it adds no journal segment to an existing database")
+      }
+      if (manifest.sequence !== 0 || manifest.logSegments.length > 0) {
+        throw refuse("an initialization holds an empty journal at sequence 0")
+      }
+      return
+    }
+    const previous = base.manifest?.sequence ?? 0
+    const journal = [
+      ...(base.manifest?.logSegments ?? []),
+      ...candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence)),
+    ]
+    const numbered = candidate.mutations.every(
+      (mutation, index) => mutation.sequence === previous + index + 1,
+    )
+    if (!numbered || manifest.sequence !== previous + candidate.mutations.length) {
+      throw refuse(
+        `its mutations and manifest sequence ${manifest.sequence} do not continue base sequence ${previous}`,
+      )
+    }
+    if (
+      manifest.logSegments.length !== journal.length ||
+      manifest.logSegments.some((segment, index) => segment !== journal[index])
+    ) {
+      throw refuse("its manifest does not list the base journal followed by its new segments")
+    }
+  }
+
+  /**
+   * Conditional publication, step 2: one leased push that moves the database
+   * ref from exactly the base revision to `commit` (create-if-absent for an
+   * absent base). It runs under the same-cache Phase 2 boundary as
+   * synchronous publication (`#whileLocalRefPublished`): unpublished
+   * local-first commits or an unresolved local-first attempt on this remote
+   * and branch refuse it before anything is pushed, and local-first commits
+   * are locked out while it runs.
+   *
+   * Recovery (#12): under that lock, and before the push, the attempt (its
+   * stable id, target, expected base and exact candidate) is durably recorded
+   * as this authority's pending publication, create-only, which pins both
+   * revisions. The outcome is settled under the same lock, so the next
+   * publisher through the cache finds it settled: an acknowledged push is
+   * committed (and the confirmed revision advances to the candidate); a
+   * refusal of this first push is a definite non-commit (nothing earlier
+   * could have landed); an unknown outcome stays pending for explicit
+   * resolution (`resolvePendingPublication`). A failure of that local
+   * bookkeeping never turns an acknowledged push into a failed write: the
+   * attempt stays pending and resolution settles it from the remote.
+   *
+   * Outcomes are typed: a moved ref is a `GitDbRevisionConflictError` (with
+   * what was observed afterwards), another refusal a
+   * `GitDbPublicationRejectedError`, an unknown outcome a
+   * `GitDbPublicationUncertainError`, another pending attempt a
+   * `GitDbPublicationPendingError`. Nothing is forced or retried.
+   */
+  async #publishExact(
+    expected: string | null,
+    commit: string,
+    attemptId: string,
+    operation: "initialize" | "write",
+  ): Promise<void> {
+    const ref = `refs/heads/${this.#branch}`
+    let afterRejection: GitDbObservedRevision | undefined
+    try {
+      await this.#whileLocalRefPublished(expected, async () => {
+        const attempt = await this.#recovery.record({
+          attemptId,
+          candidate: commit,
+          expected,
+          operation,
+        })
+        try {
+          await pushWithLease(this.#gitRunner(), {
+            branch: this.#branch,
+            commit,
+            expected,
+            remote: this.#remote,
+            requireUpdate: true,
+          })
+        } catch (error: unknown) {
+          const evidence =
+            error instanceof NativeGitPublicationUncertainError || holdsCandidate(error)
+              ? null
+              : isLeaseConflict(error)
+                ? "conflict"
+                : error instanceof NativeGitPublicationRejectedError
+                  ? "rejected"
+                  : null
+          if (evidence !== null) {
+            // A stale lease is observed once (the existing post-rejection
+            // fetch, reused for the error) and recorded with the outcome; a
+            // hook or other refusal is not observed. The publication is
+            // refused either way, whether or not the tip could be observed; a
+            // failure to record that leaves the attempt pending for
+            // resolution, never cleared.
+            if (evidence === "conflict") {
+              afterRejection = await this.#observeAfterRejection()
+            }
+            await this.#settleQuietly(attempt, evidence, outcomeObservation(afterRejection))
+          }
+          throw error
+        }
+        await this.#settleQuietly(attempt, "acknowledgement", {
+          revision: commit,
+          status: "observed",
+        })
+      })
+    } catch (error: unknown) {
+      if (error instanceof NativeGitPublicationUncertainError) {
+        throw new GitDbPublicationUncertainError(
+          `native Git publication ${attemptId} of ${commit} to ${ref} (prefix ${this.#prefix}) from ${expected ?? "(absent)"} has an unknown outcome; nothing was promoted and it was not retried; it stays recorded as pending until resolvePendingPublication() settles it: ${error.message}`,
+          ref,
+          expected,
+          commit,
+          { cause: error },
+        )
+      }
+      // The lease is checked twice: by the client against the advertised ref
+      // (`stale info`) and by the remote's locked compare-and-swap when two
+      // pushes pass that check together (`incorrect old value provided`).
+      if (isLeaseConflict(error)) {
+        const observed = afterRejection ?? (await this.#observeAfterRejection())
+        throw new GitDbRevisionConflictError(
+          `native Git publication to ${ref} (prefix ${this.#prefix}) was rejected because the ref no longer holds ${expected ?? "(absent)"}; ${observed.status === "observed" ? `afterwards it held ${observed.revision ?? "(absent)"}` : `afterwards it could not be observed (${observed.reason})`}; nothing was published or retried`,
+          ref,
+          expected,
+          observed,
+          { cause: error },
+        )
+      }
+      if (error instanceof NativeGitPublicationRejectedError) {
+        throw new GitDbPublicationRejectedError(
+          `native Git publication of ${commit} to ${ref} (prefix ${this.#prefix}) was rejected; nothing was published: ${error.message}`,
+          ref,
+          expected,
+          { cause: error },
+        )
+      }
+      throw error
+    }
+  }
+
+  /** Settles an attempt whose outcome this process knows; bookkeeping failures leave it pending. */
+  async #settleQuietly(
+    attempt: NativeGitPendingPublication,
+    evidence: NativeGitCommittedEvidence | NativeGitNotCommittedEvidence,
+    observation: NativeGitOutcomeObservation,
+  ): Promise<void> {
+    await this.#recovery
+      .settle(attempt, { evidence, observation }, (commit, descendant) =>
+        this.#isAncestor(commit, descendant),
+      )
+      .catch(() => undefined)
+  }
+
+  /** Fetches the ref once after a rejection, into a private staging ref, to report what it holds. */
+  async #observeAfterRejection(): Promise<GitDbObservedRevision> {
+    const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
+    try {
+      return { revision: await this.#fetch(staging), status: "observed" }
+    } catch (error: unknown) {
+      return { reason: error instanceof Error ? error.message : String(error), status: "unknown" }
+    } finally {
+      await this.#dropRef(staging)
+    }
+  }
+
+  /**
+   * The database-level view of a commit's tree (`null`: the absent ref). A
+   * tree with no files under the prefix holds no database (`manifest: null`);
+   * one whose files do not form a database fails with
+   * `GitDbDatabaseLayoutError`, so it is never opened as empty or
+   * initialized over.
+   */
+  async #historyView(tree: PinnedTree | null): Promise<PinnedHistoryView> {
+    const manifest = await this.#databaseManifestAt(tree)
+    return {
+      manifest,
+      revision: tree?.commit ?? null,
+      segmentIdentity: (segment) => tree?.blobs.get(`${this.#prefix}/log/${segment}.json`),
+      tree,
+    }
+  }
+
+  async #databaseManifestAt(tree: PinnedTree | null): Promise<GitDbManifest | null> {
+    if (tree === null) {
+      return null
+    }
+    const path = `${this.#prefix}/manifest.json`
+    const payload = await this.#readNullable(tree, path)
+    if (payload === null) {
+      if (tree.blobs.size > 0) {
+        throw this.#layout(
+          tree.commit,
+          "manifestMissing",
+          `it has ${tree.blobs.size} file(s) under ${this.#prefix}/ but no manifest.json`,
+        )
+      }
+      return null
+    }
+    let manifest: GitDbManifest
+    try {
+      manifest = parsePlaintextManifest(payload)
+    } catch (error: unknown) {
+      throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
+    }
+    for (const segment of manifest.logSegments) {
+      if (!tree.blobs.has(`${this.#prefix}/log/${segment}.json`)) {
+        throw this.#layout(
+          tree.commit,
+          "journalIncomplete",
+          `its manifest lists journal segment ${segment}, which it does not hold`,
+        )
+      }
+    }
+    return manifest
+  }
+
+  #layout(
+    revision: string,
+    problem: GitDbDatabaseLayoutProblem,
+    detail: string,
+    cause?: unknown,
+  ): GitDbDatabaseLayoutError {
+    return new GitDbDatabaseLayoutError(
+      `native Git revision ${revision} of ${this.#branch} does not hold a usable database (prefix ${this.#prefix}): ${detail}; nothing was installed or written`,
+      problem,
+      revision,
+      cause === undefined ? undefined : { cause },
+    )
+  }
+
+  /**
+   * The confirmed revision of this cache with its database, or `null` when
+   * none was confirmed. A confirmed revision whose ref, commit, tree or
+   * manifest cannot be read fails with `GitDbRevisionCacheMissError`
+   * (`unreadable`) without any network operation; the ref is left as found.
+   * `known` reuses a view already read for the same commit.
+   */
+  async #confirmedHistory(known: PinnedHistoryView | null): Promise<PinnedHistoryView | null> {
+    const ref = this.#revisionRefs.confirmed
+    const unreadable = (detail: string, cause: unknown) =>
+      new GitDbRevisionCacheMissError(
+        `native Git cache ${this.#cacheDir} confirmed revision${detail} of ${this.#branch} (prefix ${this.#prefix}) cannot be read: ${cause instanceof Error ? cause.message : String(cause)}; ${ref} was left unchanged`,
+        "unreadable",
+        { cause },
+      )
+    let commit: string | null
+    try {
+      commit = await this.#readLocalStateRef(ref)
+    } catch (error: unknown) {
+      throw unreadable("", error)
+    }
+    if (commit === null) {
+      return null
+    }
+    if (known !== null && known.revision === commit) {
+      return known
+    }
+    try {
+      return await this.#historyView(await this.#listTree(commit))
+    } catch (error: unknown) {
+      throw unreadable(` ${commit}`, error)
+    }
+  }
+
+  /** Refuses an observed revision that is not an append-only continuation of verified history. */
+  async #assertRevisionHistory(
+    observed: string | null,
+    confirmed: string | null,
+    input: GitDbPinRevisionInput,
+  ): Promise<void> {
+    const bases = new Set<string>()
+    if (confirmed !== null) bases.add(confirmed)
+    if (input.installed !== undefined && input.installed !== null) bases.add(input.installed)
+    for (const base of bases) {
+      if (observed === null) {
+        throw new GitDbRevisionHistoryError(
+          `native Git observed that ${this.#branch} was deleted from the remote after revision ${base} was verified; the installed state is unchanged`,
+          "deleted",
+          base,
+          null,
+        )
+      }
+      if (base !== observed && !(await this.#isKnownAncestor(base, observed))) {
+        throw new GitDbRevisionHistoryError(
+          `native Git observed revision ${observed} of ${this.#branch}, which does not descend from verified revision ${base} (the remote history was rewritten); the installed state is unchanged`,
+          "rewritten",
+          base,
+          observed,
+        )
+      }
+    }
+    const target = input.target
+    if (target !== undefined && target !== observed) {
+      const valid = /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(target)
+      if (!valid || observed === null || !(await this.#isKnownAncestor(target, observed))) {
+        throw new GitDbRevisionTargetError(
+          `native Git refresh target ${target} is not in the verified history of ${this.#branch} at ${observed ?? "(absent)"}; nothing was installed`,
+          target,
+          observed,
+        )
+      }
+    }
+  }
+
+  /** `merge-base --is-ancestor`, treating a commit absent from the cache as not an ancestor. */
+  async #isKnownAncestor(commit: string, descendant: string): Promise<boolean> {
+    if ((await this.#resolveRef(commit)) !== commit) {
+      return false
+    }
+    return await this.#isAncestor(commit, descendant)
+  }
+
+  /**
+   * Advances the confirmed-revision ref to `revision` by compare-and-swap. A
+   * confirmed revision that already contains it is kept; one that `revision`
+   * does not descend from (a rewrite observed by another handle) refuses it,
+   * and so does a newer confirmed revision (`checked` is the one the pin was
+   * validated against) whose database `revision` does not extend.
+   */
+  async #confirmRevision(
+    pinned: PinnedHistoryView,
+    checked: PinnedHistoryView | null,
+  ): Promise<void> {
+    const revision = pinned.revision
+    const ref = this.#revisionRefs.confirmed
+    const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
+    let checkedBase = checked
+    for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
+      const known = await this.#confirmedHistory(checkedBase)
+      const current = known?.revision ?? null
+      if (revision === null) {
+        if (current === null) return
+        throw new GitDbRevisionHistoryError(
+          `native Git could not confirm the absent ${this.#branch}: revision ${current} was confirmed meanwhile`,
+          "deleted",
+          current,
+          null,
+        )
+      }
+      if (current === revision) return
+      if (current !== null) {
+        if (await this.#isAncestor(revision, current)) return
+        if (!(await this.#isAncestor(current, revision))) {
+          throw new GitDbRevisionHistoryError(
+            `native Git could not confirm revision ${revision} of ${this.#branch}: it does not descend from confirmed revision ${current}`,
+            "rewritten",
+            current,
+            revision,
+          )
+        }
+        // Another handle confirmed a newer base meanwhile: the pinned
+        // database must extend that one as well before it replaces it.
+        if (known !== null && known !== checkedBase) {
+          assertDatabaseHistoryExtends(known, pinned, "confirmed")
+          checkedBase = known
+        }
+      }
+      // A read never promotes past a pending publication of this authority:
+      // the confirmation is conditioned on there being none (verified under
+      // the same ref transaction, so it is race-safe with a new record).
+      const result = await updateRefsAtomically(git, [
+        `update ${ref} ${revision} ${current ?? "0".repeat(revision.length)}`,
+        `verify ${this.#recovery.refs.pending} ${"0".repeat(revision.length)}`,
+      ])
+      if (result.exitCode === 0) return
+      const pending = await this.#recovery.readPending()
+      if (pending !== null) {
+        throw pendingError(pending, `revision ${revision} was not recorded as confirmed`)
+      }
+      if (!isRefValueMismatch(result.stderr) && !isRefLockContention(result.stderr)) {
+        throw new GitDbStorageError(
+          `native Git could not record confirmed revision ${revision} in ${ref}: ${result.stderr.trim()}`,
+        )
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5 + attempt * 5))
+    }
+    throw new GitDbStorageError(
+      `native Git could not record confirmed revision ${revision} in ${ref}: other handles kept updating it`,
+    )
+  }
+
+  async #dropRef(ref: string): Promise<void> {
+    await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", ref], {
+      gitBinary: this.#gitBinary,
+    }).catch(() => undefined)
   }
 
   /**
@@ -475,9 +1629,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           try {
             return parsePlaintextMutation(content.toString("utf8"))
           } catch (error: unknown) {
-            throw localFirst
-              ? this.#corrupt(tree, `its journal blob ${id} is malformed`, error)
-              : error
+            if (localFirst) {
+              throw this.#corrupt(tree, `its journal blob ${id} is malformed`, error)
+            }
+            if (this.#mode === "remoteAuthoritative" && tree !== null) {
+              throw this.#layout(
+                tree.commit,
+                "journalMalformed",
+                `its journal blob ${id} is malformed`,
+                error,
+              )
+            }
+            throw error
           }
         },
         { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
@@ -501,8 +1664,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return await this.#visibleSnapshotAt(await this.#pinnedTree())
   }
 
-  async #visibleSnapshotAt(tree: PinnedTree | null): Promise<VisibleDatabaseSnapshot | null> {
+  async #visibleSnapshotAt(
+    tree: PinnedTree | null,
+    options: { readonly emptyCheckpoint?: boolean } = {},
+  ): Promise<VisibleDatabaseSnapshot | null> {
     return await readGitHubVisibleSnapshot({
+      ...options,
       prefix: this.#prefix,
       readNullable: (path) => this.#readNullable(tree, path),
       readTableNames: async () => tableNames(tree, this.#prefix),
@@ -588,6 +1755,79 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     ]
   }
 
+  /**
+   * Files of the base tree that a candidate whose snapshot writes `entries`
+   * retires: the artifacts of the previous visible snapshot that it does not
+   * rewrite (a dropped table's files, pages past a table's new page count, a
+   * legacy `data.json` beside a page index). Ownership is grounded in the
+   * base layout (see `#snapshotTableArtifacts`): only directories a snapshot
+   * reader recognizes as tables are considered, and in them only the
+   * snapshot's own artifact names. Every other file under the prefix (notes
+   * beside a table, a directory that merely uses reserved-shaped names, the
+   * journal, manifest and checkpoint) and every path outside it is kept.
+   */
+  async #staleSnapshotPaths(
+    tree: PinnedTree | null,
+    entries: readonly NativeGitTreeEntry[],
+  ): Promise<readonly string[]> {
+    if (tree === null) {
+      return []
+    }
+    const written = new Set(entries.map((entry) => entry.path))
+    const stale: string[] = []
+    for (const name of tableNames(tree, this.#prefix)) {
+      for (const path of await this.#snapshotTableArtifacts(tree, name)) {
+        if (!written.has(path)) stale.push(path)
+      }
+    }
+    return stale
+  }
+
+  /**
+   * The visible snapshot artifacts of directory `name` in `tree`, or none
+   * when it is not a recognized snapshot table. Like the snapshot reader, a
+   * table is a valid `schema.json` with a row source: a valid `pages.json` or
+   * (legacy) a valid `data.json`. Its artifacts are those files, its
+   * `indexes.json`, the pages its index lists and pages with the layout's
+   * canonical names (`pages/000000.json`). An incomplete or unreadable
+   * layout is left as it is; were it still read as a table, the candidate's
+   * snapshot read-back refuses the write before any push.
+   */
+  async #snapshotTableArtifacts(tree: PinnedTree, name: string): Promise<readonly string[]> {
+    const directory = `${this.#prefix}/${name}`
+    const read = async <T>(file: string, parse: (payload: string) => T): Promise<T | null> => {
+      const payload = await this.#readNullable(tree, `${directory}/${file}`)
+      if (payload === null) return null
+      try {
+        return parse(payload)
+      } catch {
+        return null
+      }
+    }
+    if ((await read("schema.json", parseVisibleTableSchema)) === null) {
+      return []
+    }
+    const pageIndex = await read("pages.json", parseVisibleTablePageIndex)
+    const legacyRows = await read("data.json", parseVisibleTableRows)
+    if (pageIndex === null && legacyRows === null) {
+      return []
+    }
+    const owned = new Set([
+      `${directory}/schema.json`,
+      `${directory}/indexes.json`,
+      ...(pageIndex === null ? [] : [`${directory}/pages.json`]),
+      ...(legacyRows === null ? [] : [`${directory}/data.json`]),
+      ...(pageIndex?.pages ?? []).map((page) => `${directory}/pages/${page}`),
+    ])
+    const pages = `${directory}/pages/`
+    for (const path of tree.blobs.keys()) {
+      if (path.startsWith(pages) && CANONICAL_PAGE_NAME.test(path.slice(pages.length))) {
+        owned.add(path)
+      }
+    }
+    return [...owned].filter((path) => tree.blobs.has(path)).sort()
+  }
+
   #messageMode(): string {
     return this.#mode === "localFirst" ? "local" : "sync"
   }
@@ -614,6 +1854,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }>,
   ): Promise<void> {
     const run = async () => {
+      if (this.#mode === "remoteAuthoritative") {
+        throw new GitDbRevisionWriteUnavailableError(
+          `native Git remoteAuthoritative publication of ${this.#branch} goes only through pinned revisions (GitDb.open, or pinRevision and stage), never the legacy store methods; nothing was published`,
+        )
+      }
       this.#assertNotRetired()
       const base = await this.#pinnedTree()
       const { entries, message } = await prepare(base)
@@ -652,7 +1897,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         this.#synchronizer?.committed()
         return
       }
-      await this.#whileLocalRefPublished(base, async () => {
+      await this.#whileLocalRefPublished(base?.commit ?? null, async () => {
         await pushWithLease(git, {
           branch: this.#branch,
           commit,
@@ -678,23 +1923,30 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * under a successfully prepared ref transaction; any failure to prepare one
    * rejects the publication before anything is pushed.
    */
-  async #whileLocalRefPublished(
-    base: PinnedTree | null,
-    publish: () => Promise<void>,
-  ): Promise<void> {
+  async #whileLocalRefPublished(base: string | null, publish: () => Promise<void>): Promise<void> {
     const ref = this.#localRef()
     const local = await this.#readLocalStateRef(ref)
-    if (local !== null && (base === null || !(await this.#isAncestor(local, base.commit)))) {
+    if (local !== null && (base === null || !(await this.#isAncestor(local, base)))) {
       throw this.#unpublishedLocalCommits()
     }
     await this.#assertNoPublicationAttempt()
+    const authoritative = this.#mode === "remoteAuthoritative"
+    const kind = authoritative ? "remoteAuthoritative" : "sync"
     let lock: RefLock
     try {
-      lock = await lockRefAt(this.#gitRunnerProcess(REF_LOCK_CONFIG), { expected: local, ref })
+      // One bounded wait covers both another holder of the lock and the
+      // re-acquisitions after a transient absent-ref directory race.
+      lock = await lockRefAt(this.#gitRunnerProcess([]), {
+        expected: local,
+        ref,
+        timeoutMs: authoritative ? AUTHORITATIVE_REF_LOCK_TIMEOUT_MS : REF_LOCK_TIMEOUT_MS,
+      })
     } catch (error: unknown) {
       if (error instanceof NativeGitLocalRefConflictError) {
         throw new NativeGitModeConflictError(
-          `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
+          authoritative
+            ? `native Git remoteAuthoritative publication was rejected because ${ref} on cache ${this.#cacheDir} changed or stayed locked by another writer (a local-first commit, or another publication for ${AUTHORITATIVE_REF_LOCK_TIMEOUT_MS} ms); nothing was published`
+            : `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
           { cause: error },
         )
       }
@@ -702,7 +1954,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // between the check above and the push, so the publication fails closed.
       const detail = error instanceof Error ? error.message : String(error)
       throw new GitDbStorageError(
-        `native Git sync publication was rejected because ${ref} could not be locked on cache ${this.#cacheDir}; nothing was published: ${detail}`,
+        `native Git ${kind} publication was rejected because ${ref} could not be locked on cache ${this.#cacheDir}; nothing was published: ${detail}`,
         { cause: error },
       )
     }
@@ -724,6 +1976,29 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if ((await this.#readLocalStateRef(this.#syncRefs.inFlight)) !== null) {
       throw new NativeGitModeConflictError(
         `native Git cache ${this.#cacheDir} holds an unresolved local-first publication attempt on ${this.#branch} in ${this.#syncRefs.inFlight}; reopen it with publication "localFirst" to settle it`,
+      )
+    }
+  }
+
+  /**
+   * Mode entry (#2): a remote-authoritative open refuses a cache whose
+   * local-first state for this remote and branch is unpublished or
+   * unresolved — local commits the confirmed upstream does not contain, or a
+   * publication attempt whose outcome is not settled. Reads only durable
+   * local state: no network operation, no ref or cache change. The guarded
+   * push of every write (`#whileLocalRefPublished`) remains the backstop for
+   * local-first work committed after the open.
+   */
+  async #assertNoUnpublishedLocalFirstWork(): Promise<void> {
+    const status = await this.#syncState.readUnsettledWork()
+    if (status.inFlight) {
+      throw new NativeGitModeConflictError(
+        `native Git cache ${this.#cacheDir} holds an unresolved local-first publication attempt on ${this.#branch} in ${this.#syncRefs.inFlight}; it cannot be opened with publication "remoteAuthoritative" until that attempt is settled with publication "localFirst"`,
+      )
+    }
+    if (status.pendingCommits > 0) {
+      throw new NativeGitModeConflictError(
+        `native Git cache ${this.#cacheDir} holds ${status.pendingCommits} local-first commit(s) on ${this.#branch} that are not published upstream; it cannot be opened with publication "remoteAuthoritative" until they are flushed with publication "localFirst"`,
       )
     }
   }
@@ -767,6 +2042,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async #load(): Promise<PinnedTree | null> {
+    if (this.#mode === "remoteAuthoritative") {
+      throw new ConfigError(
+        'native Git publication "remoteAuthoritative" reads only pinned revisions: open it with GitDb.open, or call pinRevision',
+      )
+    }
     await this.#ensureCache()
     if (this.#mode !== "localFirst") {
       const commit = await this.#syncTip()
@@ -1138,8 +2418,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * Each attempt deletes its own; staging refs older than a day, left by an
    * interrupted process, are removed first (compare-and-swap, best effort).
    */
-  async #stagingRef(kind: "bootstrap" | "fetch"): Promise<string> {
-    const namespace = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}/${kind}/`
+  async #stagingRef(
+    kind: "bootstrap" | "candidate" | "fetch",
+    root = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}`,
+  ): Promise<string> {
+    const namespace = `${root}/${kind}/`
     const listed = await runGitAllowFailure(
       ["--git-dir", this.#cacheDir, "for-each-ref", "--format=%(objectname) %(refname)", namespace],
       { gitBinary: this.#gitBinary },
@@ -1194,20 +2477,40 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   async #initCache(): Promise<void> {
     if (await isMissingOrEmptyDirectory(this.#cacheDir)) {
-      await this.#git(["init", "--bare", "--quiet", "--", this.#cacheDir], false)
-      return
+      const created = await runGitAllowFailure(
+        ["init", "--bare", "--quiet", "--", this.#cacheDir],
+        { gitBinary: this.#gitBinary },
+      )
+      if (created.exitCode === 0) {
+        return
+      }
+      // Another process sharing this new cache may be creating it at the same
+      // moment; accept the bare repository it creates.
+      for (let attempt = 0; attempt < CACHE_INIT_WAIT_ATTEMPTS; attempt += 1) {
+        if (await this.#isBareCache()) {
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      throw new GitDbStorageError(
+        `git init failed with exit code ${created.exitCode}: ${created.stderr.trim()}`,
+      )
     }
     // An existing path is only reused when it is itself a bare repository, so a
     // working repository (or its .git directory) is never converted or written.
-    const isBare = await runGitAllowFailure(
-      ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
-      { gitBinary: this.#gitBinary },
-    )
-    if (isBare.exitCode !== 0 || isBare.stdout.toString("utf8").trim() !== "true") {
+    if (!(await this.#isBareCache())) {
       throw new GitDbStorageError(
         `native Git cacheDir ${this.#cacheDir} must be a bare Git repository or an empty directory`,
       )
     }
+  }
+
+  async #isBareCache(): Promise<boolean> {
+    const isBare = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "rev-parse", "--is-bare-repository"],
+      { gitBinary: this.#gitBinary },
+    )
+    return isBare.exitCode === 0 && isBare.stdout.toString("utf8").trim() === "true"
   }
 
   /**
@@ -1262,7 +2565,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         // maintenance would keep repacking it (and taking ref locks a local
         // commit never waits for) after the fetch returned. Its maintenance is
         // explicit (`cleanNativeGitCache`). Sync caches keep Phase 1 behavior.
-        ...(this.#mode === "localFirst" ? ["--no-auto-maintenance"] : []),
+        // Remote-authoritative caches skip it too: their confirmed-revision ref
+        // is updated by compare-and-swap from every handle sharing the cache.
+        ...(this.#mode === "sync" ? [] : ["--no-auto-maintenance"]),
         "--quiet",
         "--",
         this.#remote,
@@ -1364,7 +2669,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * through a shared cache never changes what this database was seeded from.
    */
   #upstreamRef(): string {
-    return this.#mode === "localFirst" ? this.#syncRefs.upstream : this.#trackingRef()
+    switch (this.#mode) {
+      case "localFirst":
+        return this.#syncRefs.upstream
+      case "remoteAuthoritative":
+        return this.#revisionRefs.confirmed
+      default:
+        return this.#trackingRef()
+    }
   }
 
   #gitRunnerProcess(config: readonly string[]) {
@@ -1387,6 +2699,52 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       gitBinary: this.#gitBinary,
     })
   }
+}
+
+/** What a verified fetch showed about a pending attempt. */
+type AttemptEvidence =
+  | {
+      readonly kind: "committed"
+      readonly evidence: "remoteTip" | "remoteAncestry"
+      readonly observed: string
+    }
+  | { readonly kind: "excluded"; readonly observed: string }
+  | {
+      readonly kind: "unknown"
+      readonly reason: Extract<
+        NativeGitUnknownOutcomeReason,
+        "remoteAtExpected" | "remoteUnavailable" | "historyIncomplete"
+      >
+      readonly observed: GitDbObservedRevision
+      readonly detail: string
+    }
+  | {
+      readonly kind: "violation"
+      readonly violation: "deleted" | "rewritten"
+      readonly observed: string | null
+      readonly detail: string
+      /** The violation is the one already recorded for the attempt (nothing new to record). */
+      readonly recorded?: true
+    }
+
+/** A commit's database as `assertDatabaseHistoryExtends` compares it, with the tree it was read from. */
+type PinnedHistoryView = GitDbRevisionHistoryView & {
+  readonly tree: PinnedTree | null
+}
+
+type NativeGitRevisionRefs = {
+  readonly confirmed: string
+  readonly root: string
+}
+
+function nativeGitRevisionRefs(
+  remoteKey: string,
+  prefix: string,
+  branch: string,
+): NativeGitRevisionRefs {
+  const prefixKey = createHash("sha256").update(prefix, "utf8").digest("hex").slice(0, 16)
+  const root = `${REVISION_REF_NAMESPACE}/${remoteKey}/${prefixKey}`
+  return { confirmed: `${root}/confirmed/${branch}`, root }
 }
 
 function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] {
@@ -1455,9 +2813,9 @@ function validateBootstrap(
       `native Git bootstrap must be "none", "remote" or "initialize", got ${JSON.stringify(bootstrap)}`,
     )
   }
-  if (mode === "sync" && bootstrap !== "none") {
+  if (mode !== "localFirst" && bootstrap !== "none") {
     throw new ConfigError(
-      `native Git bootstrap ${JSON.stringify(bootstrap)} applies only to publication "localFirst"; sync publication always reads the remote`,
+      `native Git bootstrap ${JSON.stringify(bootstrap)} applies only to publication "localFirst"; ${mode} publication always reads the remote`,
     )
   }
   return bootstrap
@@ -1487,9 +2845,9 @@ function assertNever(value: never): never {
 }
 
 function validatePublicationMode(mode: string): NativeGitPublicationMode {
-  if (mode !== "sync" && mode !== "localFirst") {
+  if (mode !== "sync" && mode !== "localFirst" && mode !== "remoteAuthoritative") {
     throw new ConfigError(
-      `native Git publication must be "sync" or "localFirst", got ${JSON.stringify(mode)}`,
+      `native Git publication must be "sync", "localFirst" or "remoteAuthoritative", got ${JSON.stringify(mode)}`,
     )
   }
   return mode
@@ -1506,4 +2864,32 @@ function identityEnv(identity: NativeGitIdentity | undefined): NodeJS.ProcessEnv
     GIT_COMMITTER_EMAIL: email,
     GIT_COMMITTER_NAME: name,
   }
+}
+
+/** What a terminal refusal records about the tip; `undefined`: it was not observed. */
+function outcomeObservation(
+  observed: GitDbObservedRevision | undefined,
+): NativeGitOutcomeObservation {
+  if (observed === undefined) return { status: "unobserved" }
+  return observed.status === "observed"
+    ? { revision: observed.revision, status: "observed" }
+    : { reason: observed.reason, status: "unavailable" }
+}
+
+/** A refusal because the ref no longer held the lease's expected value. */
+function isLeaseConflict(error: unknown): boolean {
+  return (
+    error instanceof NativeGitRefConflictError ||
+    (error instanceof NativeGitPublicationRejectedError &&
+      /incorrect old value|cannot lock ref|failed to lock|but expected|stale info/i.test(
+        error.message,
+      ))
+  )
+}
+
+/** The remote reported that it already holds the pushed candidate (no ref update). */
+function holdsCandidate(error: unknown): boolean {
+  return (
+    error instanceof NativeGitRefConflictError && /already holds the candidate/.test(error.message)
+  )
 }

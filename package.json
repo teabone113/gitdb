@@ -42,6 +42,8 @@
     "benchmark:github": "corepack pnpm build && node scripts/benchmark.mjs --github",
     "benchmark:local-first": "corepack pnpm build && node scripts/local-first/run-local-first.mjs",
     "benchmark:local-first:summary": "node scripts/local-first/summarize.mjs --in evidence/local-first --out docs/local-first/RESULTS.md",
+    "benchmark:revision-aware": "corepack pnpm build && node scripts/revision-aware/run-revision-aware.mjs",
+    "benchmark:revision-aware:summary": "node scripts/revision-aware/summarize.mjs --in evidence/revision-aware --out docs/revision-aware/RESULTS.md",
     "check": "biome check . && tsc --noEmit",
     "example": "corepack pnpm example:api",
     "example:api": "corepack pnpm build && node examples/api-plaintext/index.mjs && node examples/api-encrypted/index.mjs",

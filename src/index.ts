@@ -1,6 +1,19 @@
 export { generateKey } from "./cli/keygen.js"
 export { createAesGcmCipher } from "./crypto/aes-gcm.js"
 export {
+  GitDbDatabaseLayoutError,
+  type GitDbDatabaseLayoutProblem,
+  type GitDbObservedRevision,
+  GitDbPublicationPendingError,
+  GitDbPublicationRejectedError,
+  GitDbPublicationUncertainError,
+  GitDbRevisionCacheMissError,
+  GitDbRevisionConflictError,
+  GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
+  GitDbRevisionWriteUnavailableError,
+} from "./errors.js"
+export {
   defineTable,
   GitDb,
   type GitDbColumnType,
@@ -16,6 +29,7 @@ export {
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
+  type NativeGitCommittedEvidence,
   type NativeGitFetchEvidence,
   type NativeGitFlushResult,
   type NativeGitIdentity,
@@ -25,20 +39,30 @@ export {
   NativeGitLocalStateMissingError,
   type NativeGitLocalStateMissingReason,
   NativeGitModeConflictError,
+  type NativeGitNotCommittedEvidence,
+  type NativeGitOutcomeObservation,
+  type NativeGitPendingPublication,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
   type NativeGitPublication,
   type NativeGitPublicationFailure,
   type NativeGitPublicationMode,
+  type NativeGitPublicationOutcome,
   NativeGitPublicationRejectedError,
+  type NativeGitPublicationResolution,
+  type NativeGitPublicationTarget,
   NativeGitPublicationUncertainError,
+  type NativeGitRecordedHistoryViolation,
+  NativeGitRecoveryRecordError,
   NativeGitRefConflictError,
   NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
+  type NativeGitResolvePendingInput,
   type NativeGitRevisions,
   type NativeGitSyncCycleEvent,
   type NativeGitSynchronizationPolicy,
   type NativeGitSyncResult,
+  type NativeGitUnknownOutcomeReason,
 } from "./native-git/native-git-plaintext-store.js"
 export {
   cleanNativeGitCache,
@@ -52,8 +76,14 @@ export {
   type NativeGitSyncTarget,
 } from "./native-git/native-git-sync-state.js"
 export {
+  type GitDbCheckpointDiagnostics,
+  type GitDbCheckpointTrust,
   GitDbEngine,
   type GitDbEngineOptions,
+  type GitDbRefreshOptions,
+  type GitDbRefreshResult,
+  type GitDbRevisionMaterialization,
+  type GitDbRevisionState,
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "./sql/engine.js"
@@ -67,8 +97,15 @@ export {
   type GitDbCommitResult,
   type GitDbCompactionInput,
   type GitDbCompactionResult,
+  type GitDbInitialization,
   type GitDbLock,
   type GitDbLockInput,
+  type GitDbPinnedRevision,
+  type GitDbPinRevisionInput,
+  type GitDbRevisionCandidate,
+  type GitDbRevisionFreshness,
+  type GitDbRevisionView,
+  type GitDbStagedRevision,
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,

@@ -15,6 +15,19 @@ export type {
 } from "./browser/github-fetch-types.js"
 export { createWebAesGcmCipher, type WebAesGcmCipher } from "./browser/web-aes-gcm.js"
 export {
+  GitDbDatabaseLayoutError,
+  type GitDbDatabaseLayoutProblem,
+  type GitDbObservedRevision,
+  GitDbPublicationPendingError,
+  GitDbPublicationRejectedError,
+  GitDbPublicationUncertainError,
+  GitDbRevisionCacheMissError,
+  GitDbRevisionConflictError,
+  GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
+  GitDbRevisionWriteUnavailableError,
+} from "./errors.js"
+export {
   defineTable,
   GitDb,
   type GitDbColumnType,
@@ -29,8 +42,14 @@ export {
 } from "./gitdb/index.js"
 export type { GitHubConfig } from "./github/types.js"
 export {
+  type GitDbCheckpointDiagnostics,
+  type GitDbCheckpointTrust,
   GitDbEngine,
   type GitDbEngineOptions,
+  type GitDbRefreshOptions,
+  type GitDbRefreshResult,
+  type GitDbRevisionMaterialization,
+  type GitDbRevisionState,
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "./sql/engine.js"
@@ -42,8 +61,15 @@ export {
   type GitDbCommitResult,
   type GitDbCompactionInput,
   type GitDbCompactionResult,
+  type GitDbInitialization,
   type GitDbLock,
   type GitDbLockInput,
+  type GitDbPinnedRevision,
+  type GitDbPinRevisionInput,
+  type GitDbRevisionCandidate,
+  type GitDbRevisionFreshness,
+  type GitDbRevisionView,
+  type GitDbStagedRevision,
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,

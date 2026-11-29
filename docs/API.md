@@ -208,10 +208,13 @@ remote updates the ref only if it has not moved:
 
 - `NativeGitRefConflictError`: another publication moved the ref first. Nothing
   was overwritten. Reopen the database to continue from the new state.
-- `NativeGitPublicationRejectedError`: the remote declined the update (for
-  example, a server hook). The ref did not change.
-- `NativeGitPublicationUncertainError`: the push did not report an outcome. The
-  commit may or may not have landed. GitDB does not retry; reopen to observe it.
+- `NativeGitPublicationRejectedError`: the remote declined the update
+  explicitly for this ref (Git's `[remote rejected] (<reason>)`, for example a
+  server hook or GitHub's `failed`). The ref did not change.
+- `NativeGitPublicationUncertainError`: the push did not report a per-ref
+  outcome (no status, or Git's `[remote failure] (remote failed to report
+  status)` after the remote took the pack). The commit may or may not have
+  landed. GitDB does not retry; reopen to observe it.
   Further writes from the same open database stay conditioned on the old base,
   so they are rejected rather than overwrite a landed commit.
 
@@ -693,6 +696,460 @@ a `sync()` `conflict`) by hand, without losing either history:
 GitDB never merges the histories, replays SQL mutations onto the remote, or
 pushes a non-fast-forward update; any combination of the two histories is an
 application decision made in step 3.
+
+#### Remote-authoritative reads at a pinned revision (opt-in, Phase 3)
+
+`publication: "remoteAuthoritative"` opts a native store into revision-aware
+reads through the ordinary `GitDb.open` and query paths. The handle serves one
+verified, immutable remote commit (its manifest, journal and visible snapshot
+are all read from that commit's tree by object ID) until `refresh()` installs
+another one or a write on the handle is acknowledged by the remote (see
+**Writes** below). Phase 1 `sync`, Phase 2 `localFirst`, the REST, local and browser
+stores are unchanged; `freshness` and `refresh()` are refused on them with
+`ConfigError`, and `getRevision()` returns `undefined`.
+
+```ts
+const store = new NativeGitPlaintextStore({
+  cacheDir: ".gitdb/cache.git",
+  publication: "remoteAuthoritative",
+  remote: "https://github.com/owner/repo.git",
+})
+const db = await GitDb.open({ store }) // freshness: "validate" (default)
+db.getRevision() // { revision, sequence, materialization: { kind: "full", ... } }
+
+const offline = await GitDb.open({ freshness: "cached", store: otherStore })
+const result = await db.refresh() // or { freshness: "cached" } / { target: observedRevision }
+result.revision // the revision actually installed
+```
+
+- **Open.** `validate` (default) fetches the branch into a private staging
+  ref, verifies the commit is an append-only continuation of the cache's last
+  confirmed revision, and hydrates it exactly as a cold open would (visible
+  snapshot at the manifest sequence, otherwise full journal replay; see
+  checkpoints below). Only
+  after that succeeds is it recorded as the cache's confirmed revision
+  (`store.confirmedRevisionRef`). `cached` opens that confirmed revision with
+  zero network operations, and fails with `GitDbRevisionCacheMissError`
+  (`reason: "none"`) when there is none. If the confirmed revision's ref,
+  commit, tree or manifest can no longer be read from the cache, both
+  `validate` and `cached` opens and refreshes fail with
+  `GitDbRevisionCacheMissError` (`reason: "unreadable"`) before any network
+  operation, and the confirmed ref is left as found. An absent remote branch
+  opens as revision `null` with an empty database.
+- **Mode entry.** An open (not a refresh) refuses a cache that holds
+  unpublished or unresolved local-first work for the same remote and branch:
+  local commits its confirmed upstream does not contain, or a local-first
+  publication attempt that is not settled. It fails with
+  `NativeGitModeConflictError` after reading local refs only: no network
+  operation, no ref, cache or local-first state is changed, and local-first
+  and `sync` stores on the cache keep working. Flush (or settle) the work
+  with `publication: "localFirst"`, then open again. Local-first work for
+  another remote or branch on the same cache does not count. The per-write
+  boundary below stays as the backstop for local-first commits made after
+  the open. Across machines this cannot be checked; see the handoff above.
+- **Refresh.** `db.refresh()` pins a new revision with the same freshness
+  choices and installs it on the same handle. Its state and indexes are built
+  off to the side; queries keep the previous revision until the new one is
+  complete and confirmed, and then the revision, rows and indexes switch in
+  one step. Any error (fetch, hydration, injected or Git failure) leaves the
+  previous revision, rows and indexes installed and the cache's confirmed
+  revision unchanged. Refreshes are serialized per handle.
+- **Materialization.** An unchanged revision replays nothing (`kind:
+  "unchanged"`). A descendant whose manifest keeps every installed journal
+  segment byte-identical and appends segments with contiguous sequences is
+  applied incrementally on a staged copy (`kind: "incremental"`,
+  `replayedMutations` = new mutations only). New segments are replayed only
+  on a schema-faithful state (see writes below): a state restored from a
+  visible snapshot keeps only column names and rows, so replaying arbitrary
+  SQL on it could differ from a cold open (for example a column default
+  left unset). Such a handle replays new segments on the hidden faithful
+  write basis it already rebuilt for the installed revision, if any
+  (`kind: "incremental"`, `basis: "writeBasis"`); otherwise the revision is
+  materialized in full exactly as a cold open would (`kind: "full"`, with
+  its `source` and `replayedMutations` counting the whole journal when it
+  is replayed). A descendant that adds no segments still advances with zero
+  replay. Otherwise too (for example a compacted journal) the revision is
+  materialized in full; `fallbackReason` always says why. Whenever journal
+  mutations are replayed, `replayed: { from, through }` names their
+  sequences.
+- **Checkpoints.** A visible snapshot keeps only column names and rows, so
+  journal SQL is never replayed on it. A full materialization reports the
+  snapshot it found as `materialization.checkpoint` (`sequence`, `null` for a
+  legacy snapshot without `snapshot.json`, and `trust`):
+  - `restored`: it is at the manifest sequence and the state was restored
+    from it (a write first rebuilds a faithful basis, see below);
+  - `verified`: an older checkpoint, for example one written by a legacy or
+    Phase 1 writer with an `interval` policy. The whole journal is replayed
+    (`source: "journal"`), the rows at the checkpoint's sequence are checked
+    against it on the way, and the contiguous tail after it is replayed on
+    that faithful state, so the result equals a cold journal replay and is
+    writable without a rebuild;
+  - `mismatch`: an older checkpoint whose rows the journal does not rebuild;
+    it is ignored (`reason`) and the journal is the state;
+  - `ignored`: it records no sequence (while the manifest is past 0) or a
+    sequence past the manifest; the journal is the state.
+  A journal replay needs the contiguous journal from sequence 1. A compacted
+  journal prefix (the manifest lists fewer segments than its sequence) with
+  no snapshot at the manifest sequence cannot be rebuilt faithfully: the open
+  or refresh fails with `GitDbDatabaseLayoutError` (`problem:
+  "journalCompacted"`) instead of replaying the tail on an older checkpoint
+  or an empty database, and installs nothing.
+- **History checks.** A deleted ref (`kind: "deleted"`), a commit that does
+  not descend from the installed or confirmed revision, a removed manifest,
+  a manifest sequence that went back, or a rewritten committed journal
+  segment (`kind: "rewritten"`) fail with `GitDbRevisionHistoryError` and
+  install nothing. The database checks apply to a validating open against
+  the cache's confirmed revision as well as to a refresh against the installed
+  one, and are repeated against a newer confirmed revision recorded by another
+  handle before confirmation, so an ordinary commit that deletes or rewrites
+  the database never replaces the confirmed revision. Commits that do not
+  touch the database, appended journal and compaction pass. A cached open of
+  the last confirmed revision still works.
+- **Conflict-directed refresh.** `refresh({ target })` installs `target` when
+  it is the observed revision, or the newer verified revision that contains
+  it, and reports `requestedRevision`, `newerThanRequested` and the installed
+  `revision`. A target outside the verified history fails with
+  `GitDbRevisionTargetError`.
+- **Shared caches.** The confirmed revision is kept per remote, branch and
+  prefix under `refs/gitdb/revisions/`, moves only forward by
+  compare-and-swap, and is untouched by other publication modes, so every
+  revision a live handle installed stays reachable (`cleanNativeGitCache` is
+  safe). Handles in several processes may share one cache.
+- **Conditional initialization.** `GitDb.open({ store, initialize:
+  "ifMissing" })` publishes a new empty database when the verified revision
+  holds none (the branch is absent, or holds no files under the prefix), then
+  serves it; `initialize: "never"` (default) opens such a revision as an
+  empty, uninitialized database and writes nothing. An initialized database
+  is opened without any write under either policy. `freshness: "cached"` with
+  `initialize: "ifMissing"` fails with `ConfigError` before any Git
+  operation: a cache-only open never initializes.
+  - The candidate is staged on exactly the verified tip (a root commit when
+    the branch is absent), adds only `manifest.json` and keeps every other
+    tree entry byte-identical. It is materialized as a cold open would before
+    it is offered, then published with one leased push conditioned on that
+    tip (`--force-with-lease=<ref>:<tip>`, create-if-absent for an absent
+    branch). Each attempt has its own candidate commit identity, even when
+    the database files and base match another attempt. A successful
+    initialization requires acknowledgement of an actual ref update. The
+    handle then serves the acknowledged candidate
+    (`getRevision().initialization.base` is the tip it was built on).
+  - A moved ref fails with `GitDbRevisionConflictError` (`ref`,
+    `expectedRevision`, and `observed`: what a fetch after the rejection saw,
+    or `status: "unknown"`; it does not attest to the revision at the instant
+    of rejection). Nothing is retried, forced or written over the competing
+    publication, and no winner is installed. To continue, open again (for
+    example with `initialize: "ifMissing"` again): that validating open
+    verifies the winner like any other revision and fails with
+    `GitDbDatabaseLayoutError` instead of opening a broken one. Another
+    definite refusal (for example a server hook) is a
+    `GitDbPublicationRejectedError`; an unknown push outcome is a
+    `GitDbPublicationUncertainError` carrying `candidateRevision`, which may
+    or may not be on the remote. In every failure case nothing is installed
+    or confirmed. An unknown outcome stays durably pending and is settled
+    explicitly; see **Recovery of unknown outcomes** below.
+  - Initialization runs under the same-cache boundary as Phase 1 sync
+    publication: unpublished local-first commits or an unresolved local-first
+    publication attempt for this remote and branch in the same cache refuse
+    it with `NativeGitModeConflictError` before anything is pushed. Another
+    machine's offline cache cannot be inspected; see the handoff above.
+  - Store seam: a store advertising `capabilities.conditionalPublication`
+    implements `GitDbPinnedRevision.stage(candidate)`, returning a readable
+    `GitDbStagedRevision` built on the pinned revision whose single
+    `publish()` is the compare-and-swap above. Initialization and every
+    later write use this same primitive (see **Writes**).
+  - `syncSchema` with tables creates every table the installed revision lacks
+    in one exact-base write after the open (after the initialization, when
+    one ran), and writes nothing when they all exist. On a store without
+    conditional publication it is refused before the open
+    (`GitDbRevisionWriteUnavailableError`).
+- **Malformed layouts.** A revision whose files under the prefix do not form
+  a database fails with `GitDbDatabaseLayoutError` (`problem`:
+  `manifestMissing`, `manifestMalformed`, `journalIncomplete` or
+  `journalMalformed`; `revision`), never as an empty database and never
+  initialized over.
+- **Writes (exact-base publication).** Standalone SQL writes, table
+  operations (`insert`, `insertMany`, `upsert`, `deleteWhere`, `createTable`)
+  and explicit `transaction` callbacks all take one path, serialized with
+  `refresh()` and each other on the handle:
+  1. The SQL is classified from AlaSQL's parse of the whole call before
+     anything executes. One query over database tables and subqueries is a
+     read. A call that writes anywhere (also after a read or behind a
+     comment, `SELECT ... INTO` a table) is a write only when its journal
+     entry alone reproduces it: every statement is DML, DDL or a query, it
+     reads only database tables, it holds no `?` parameters, `@` variables or
+     embedded JavaScript, and a schema change is the only statement of its
+     call. Functions follow a fail-closed policy in writes (values,
+     predicates, subqueries, defaults and checks alike): only known
+     deterministic AlaSQL built-ins are allowed (`UPPER`, `LOWER`, `TRIM`,
+     `LENGTH`, `SUBSTRING`, `CONCAT`, `COALESCE`, `REPLACE`, `ROUND`, `ABS`,
+     ... and the `COUNT`/`SUM`/`MIN`/`MAX`/`AVG` aggregates), and only while
+     AlaSQL still resolves them to their original implementation. Functions
+     registered or overridden by the application (`alasql.fn`, including a
+     lower-case `upper` that shadows the built-in), user aggregates, clock,
+     random and UUID functions (`NOW()`, `RANDOM()`, `NEWID()`, ...), date
+     functions and casts to date types (time-zone dependent), and `->`/`!`
+     JavaScript access are refused. The check runs at every call, so a
+     function registered later is caught; reads may still call any function.
+     A write is also refused when the schema it runs on was built with such
+     an effect (for example a legacy-created trigger or a default calling an
+     application function), because the write would run it.
+     Everything else (several reads, `SHOW`, `SET`, triggers, `CSV(...)` and
+     other external sources or sinks, unparseable SQL) fails with
+     `SqlExecutionError` before it runs. Single `BEGIN`/`COMMIT`/`ROLLBACK`
+     commands are no-ops, as on the legacy path.
+     Revision-aware reads, writes and journal replay refuse expressions that
+     explicitly name an AlaSQL database (for example `otherdb.tasks`).
+     Table aliases and table-qualified columns are supported. Snapshot
+     restore also refuses names that would be interpreted as database
+     references during restore.
+  2. Writes run on a staged copy of a schema-faithful state: one built
+     through AlaSQL by the revision's journal, with its column types, keys,
+     unique, check and foreign-key constraints, defaults, identities and
+     indexes. A state restored from a visible snapshot (for example a
+     database written by Phase 1 with the default `everyMutation` policy)
+     keeps only column names and rows, so the first write on such a revision
+     rebuilds the state from the revision's whole journal, checks that it
+     holds exactly the rows the snapshot served, and keeps it hidden, keyed
+     to that revision: ordinary queries keep the visible rows, schema,
+     indexes and revision whether the write fails, is rejected, is held at
+     the remote or succeeds, and only an acknowledged publication installs
+     the staged state together with its revision. Later attempts on the same
+     revision and an incremental refresh from it reuse the hidden basis, and
+     installing any other state releases it; revisions it publishes or
+     refreshes onto incrementally are faithful and need no replay. Opens and
+     reads are unchanged: only that first write pays for one journal replay. When no faithful
+     state can be rebuilt (the journal was compacted, does not replay, or
+     rebuilds different rows) every write fails with
+     `GitDbRevisionWriteUnavailableError` before anything is staged. Reads
+     inside the
+     transaction see the staged changes; ordinary queries (including
+     equality-index lookups) keep serving the installed revision without
+     waiting, for the whole publication.
+  3. When the callback returns with writes, they are staged as one candidate
+     commit: the journal segments and manifest added on exactly the
+     installed revision as parent, every other tree entry preserved. When
+     the handle's `snapshotPolicy` makes a visible snapshot due (the legacy
+     cadence: `everyMutation`, the default, or an `interval` that divides the
+     batch's final sequence), the snapshot of the staged state at that
+     sequence is generated first and written in the same candidate, in the
+     existing layout and page size; artifacts of the previous snapshot it
+     does not rewrite (a dropped table's `schema.json`, `pages.json`,
+     `indexes.json` and pages, surplus pages, a legacy `data.json`) are
+     removed from the candidate. Only directories a snapshot reader
+     recognizes as tables (a valid `schema.json` with a valid page index or
+     `data.json`) and only those artifact names are retired; any other file
+     under the prefix, including one beside a table or in a dropped table's
+     directory, is kept byte for byte. The candidate is checked to hold
+     exactly the installed journal followed by these statements and, when
+     one is due, a snapshot that reads back as the generated one, with its
+     checkpoint at the batch's sequence (also for a state without tables,
+     whose snapshot is the checkpoint alone), then published with one leased
+     push whose expected old value is the installed revision
+     (create-if-absent for an absent branch). Every attempt has its own
+     commit identity, and success requires an actual ref update. A snapshot
+     that cannot be generated, encoded, staged or validated fails the write
+     before the push, like any other failure below.
+  4. Only after the remote acknowledged the update are the staged rows,
+     indexes, manifest and revision installed together
+     (`getRevision().materialization.kind === "published"`, with
+     `checkpoint: { sequence, trust: "published" }` when it carried a
+     snapshot). A successful, uncontended write runs exactly one network
+     operation, the push, with or without a snapshot.
+  - A callback that throws, a write that fails (even part-way, even if the
+    callback caught the error), a stale base, a rejection and an unknown
+    outcome all discard the staged copy and leave the installed revision,
+    rows, indexes and the cache's confirmed revision exactly as they were. A
+    transaction handle kept after its transaction finished refuses every
+    call. Read-only transactions publish nothing.
+  - A stale base fails with `GitDbRevisionConflictError`: `ref`,
+    `expectedRevision` (the installed revision the lease named) and
+    `observed`, what one fetch after the rejection saw (`status:
+    "observed"`, `revision`), or `status: "unknown"` with a `reason` when the
+    ref could not be observed. The observation is later than the rejection
+    and does not attest to the revision the ref held when it was rejected;
+    it is only fetched after a refusal, never on the success path. Another
+    definite refusal is a `GitDbPublicationRejectedError`; an unknown push
+    outcome a `GitDbPublicationUncertainError` (`candidateRevision`, which
+    may or may not be on the remote).
+  - GitDB never retries: the callback is not called again and the staged
+    statements are never reapplied to another base. The caller decides:
+
+    ```ts
+    try {
+      await db.transaction(claimTask)
+    } catch (error) {
+      if (!(error instanceof GitDbRevisionConflictError)) throw error
+      const target = error.observed.status === "observed" ? error.observed.revision : undefined
+      await db.refresh(target === null || target === undefined ? {} : { target }) // same handle
+      const [task] = await db.query("SELECT * FROM tasks WHERE id = 'task-1'") // re-read
+      if (task?.status === "pending") await db.transaction(claimTask) // re-evaluate, retry or not
+    }
+    ```
+
+    After an unknown outcome the handle keeps its installed revision and the
+    attempt stays durably pending: further writes and refreshes through the
+    same cache, remote, branch and prefix fail with
+    `GitDbPublicationPendingError` until it is resolved explicitly (see
+    **Recovery of unknown outcomes**). Once resolved, a validating
+    `refresh()` installs a candidate that landed exactly once.
+  - Writes run under the same-cache boundary as initialization and Phase 1
+    sync publication: unpublished local-first commits, or local-first commits
+    the installed revision does not contain, or an unresolved local-first
+    attempt for this remote and branch in the same cache refuse them with
+    `NativeGitModeConflictError` before anything is pushed, and local-first
+    commits on that cache are refused while a push runs.
+  - Not yet included: `compact()` fails with
+    `GitDbRevisionWriteUnavailableError`. A revision-aware store without
+    `atomicVisibleSnapshots` publishes the journal alone (reopened by
+    replay); a snapshot is never published by a second ref update. A store with `pinnedRevisions` but
+    without `conditionalPublication` refuses every write with
+    `GitDbRevisionWriteUnavailableError` before it runs. The store's legacy
+    `readManifest`-style reads and writes are refused; use `GitDb.open`.
+- **Cache sharing.** Supported:
+  - one persistent bare cache per process or handle (separate caches);
+  - one persistent bare cache shared by remote-authoritative handles in one
+    or several processes on the same machine and local file system, for the
+    same or different remotes, branches and prefixes. Each attempt stages
+    through its own temporary index file and private staging refs, the
+    confirmed revision only moves forward by compare-and-swap, and
+    publications through the cache take turns on the same-cache publication
+    lock (waiting up to 60 s in total, including any re-acquisition after
+    Git's transient absent-ref directory race on that lock), so a losing
+    writer gets the remote's typed conflict, or `NativeGitModeConflictError`
+    with nothing published once the wait is spent;
+  - the same cache also used by Phase 1 `sync` stores or Phase 2 `localFirst`
+    stores of the same remote and branch, within the boundary above.
+
+  Not supported: a cache on a network or otherwise shared file system without
+  reliable POSIX file locks and atomic renames; copying or syncing a cache
+  between machines (another machine's unpublished local-first work cannot be
+  seen; use the explicit handoff above); writing through a remote-authoritative
+  handle, or opening one, while local-first work on the same cache is
+  unpublished or unresolved (refused);
+  running `git gc`, `git prune` or other maintenance other than
+  `cleanNativeGitCache` on the cache while handles publish. Recovery records
+  are local to one cache: see **Recovery of unknown outcomes** for its
+  limits.
+- **Recovery of unknown outcomes (restart-safe, #12).** Every
+  initialization and write (including `syncSchema` table creation) takes one
+  recovery path. Under the same-cache publication lock and before its push,
+  the attempt is durably recorded as the one *pending publication* of its
+  local authority (this cache, remote, branch and prefix): a stable
+  `attemptId` (also carried by the candidate commit as `GitDB-Attempt:`), the
+  remote identity (credential-free), `refs/heads/<branch>` and prefix, the
+  exact expected base (`null`: create-only) and the exact candidate SHA. The
+  record is a Git ref (`refs/gitdb/revisions/<remote key>/<prefix
+  key>/pending/<branch>`) to a commit whose parents are the candidate and the
+  base, so both stay pinned, also across `cleanNativeGitCache` and restarts,
+  until a terminal outcome is durable. The record is create-only, so
+  concurrent processes on the cache can never record over each other.
+  - The outcome is settled in the same lock: an acknowledged push is
+    *committed* (the confirmed revision advances to the candidate); a
+    refusal of this first push (a stale lease, as in the conflict workflow
+    above, with its post-rejection `observed`, or a hook) is *not committed*,
+    since nothing earlier could have landed. The outcome records what is
+    known about the tip as `observation`: a stale lease records the one
+    existing post-rejection fetch (`{ status: "observed", revision }`, with
+    `observedRevision`; `revision: null` is a verified absent ref) or, when
+    that fetch failed, `{ status: "unavailable", reason }`; a hook refusal is
+    not fetched (`{ status: "unobserved" }`). Only an observed outcome has an
+    `observedRevision`. The refusal is definite either way. A successful
+    uncontended write still runs exactly one network operation, and a
+    conflict exactly one push and one fetch. A failure of the local
+    bookkeeping after an acknowledgement never fails the write; the attempt
+    stays pending until resolved. An unknown outcome
+    (`GitDbPublicationUncertainError`), a crash, or a lost acknowledgement
+    leaves it pending. Nothing is retried implicitly.
+  - While an attempt is pending, `GitDb.open` (either freshness) serves the
+    last confirmed revision of the cache (or, when the cache has confirmed
+    none, the verified base the attempt was built on) without any network
+    operation, and never installs, confirms or publishes the candidate;
+    writes, `initialize: "ifMissing"` and `refresh()` fail with
+    `GitDbPublicationPendingError` (`ref`, `expectedRevision`,
+    `candidateRevision`, `attemptId`) before anything is pushed. Other
+    prefixes, branches and remotes on the cache are not blocked. A handle
+    opened while an attempt was pending keeps its exact installed revision;
+    every write checks the authority again, so once the attempt is settled
+    the next write on that handle is an ordinary exact-base attempt (for
+    example the typed `GitDbRevisionConflictError` with its observed winner,
+    then `refresh()`, re-read and an explicit new write by the caller).
+    Nothing is replayed or promoted implicitly: `refresh()` to the same
+    revision reports `unchanged`.
+  - Discovery: `store.readPendingPublication()` returns the pending attempt
+    (`attemptId`, `operation`: `initialize` or `write`, `target`,
+    `expectedRevision`, `candidateRevision`, `recordedAt`, `historyViolation`
+    (see below, or `null`), and `outcome` when a terminal outcome is recorded
+    but its bookkeeping was interrupted) or `null`. Local state only.
+  - Resolution: `store.resolvePendingPublication({ attemptId?, retry? })`
+    fetches the ref into a private staging ref and settles only on verified
+    evidence. `committed` (`evidence`: `acknowledgement`, `remoteTip` or
+    `remoteAncestry`) when the exact candidate is the remote tip or in its
+    history: the confirmed revision advances to the candidate only (never to
+    a later remote revision) and the logical writes are never applied again.
+    `notCommitted` (`excluded`) only when the ref advanced append-only past
+    the expected base (or was created, for a create-only attempt) without the
+    candidate, on a complete commit walk: the original lease can never
+    succeed again. Otherwise it stays pending: `unknown` with `reason`
+    `remoteAtExpected` (the ref still holds the expected base, which does
+    not prove non-commit: an earlier push may still land),
+    `remoteUnavailable`, `historyIncomplete` (a shallow cache, missing
+    objects), `retryRejected` or `retryUncertain`; or `historyViolation`
+    (`kind`: `deleted` or `rewritten`, `observedRevision`) when the ref was
+    deleted or no longer extends the expected base or confirmed revision.
+  - History violations are durable per attempt: the first one observed is
+    recorded under `.../violations/<branch>/<attemptId>` (create-only, kept
+    indefinitely) and reported as `attempt.historyViolation` (`kind`,
+    `observedRevision`, `detectedAt`, `detail`) by every later discovery and
+    resolution, across processes and restarts, including ones whose own
+    observation fails. After a known discontinuity a tip that looks
+    append-only again but lacks the candidate is reported as
+    `historyViolation`, never settled `excluded`: the candidate may have
+    landed and been rewritten away. Only positive evidence (the candidate at
+    the tip or in its history, or an acknowledged `retry`) settles it, and
+    its outcome carries the `historyViolation`.
+  - An exclusion is decided only under the same-cache publication lock, on a
+    second verified fetch made while holding it, and is recorded in the same
+    ref transaction that checks no violation was recorded meanwhile: a
+    resolver with stale evidence never settles past a newer recorded
+    violation, and never ahead of a publisher of this cache whose push is
+    still in flight (it waits for the publisher's settlement and returns
+    it). That second fetch runs only on this path; reads, observing
+    resolutions that settle nothing and pushes keep their network counts.
+  - `retry: true` pushes, only when the ref was just verified at the expected
+    base, exactly the recorded candidate SHA with exactly the original lease
+    (`--force-with-lease=<ref>:<base>`, create-only for an absent ref), under
+    the publication lock. An acknowledgement settles it `committed`; a stale
+    lease is observed and classified again; a refusal or unknown outcome
+    leaves it `unknown` (an earlier push may still land). No callback runs
+    again and no mutation is re-staged.
+  - Terminal outcomes are idempotent: each is recorded under
+    `.../settled/<branch>/<attemptId>` before the pending record is cleared,
+    is never replaced, and every later call (from any process sharing the
+    cache, with that `attemptId`, or after a crash mid-settlement) returns
+    the same result; `{ status: "none" }` when nothing is pending,
+    `notFound` for an unknown `attemptId`. Concurrent resolutions and
+    cleanups are safe: every step is a single-ref compare-and-swap on the
+    attempt's record (interrupted multi-step bookkeeping resumes, never
+    overwrites a newer attempt and never releases the pin early).
+  - Retention: terminal records are kept indefinitely (one small commit and
+    ref per attempt; a committed outcome keeps its candidate reachable, a
+    non-commit releases it to cleanup). Deleting them loses idempotent
+    lookup of those `attemptId`s only.
+  - Limits: the record lives in the cache that published. Another cache (or
+    another machine) cannot see it, so a pending attempt must be resolved
+    through that cache; deleting a cache with a pending attempt loses its
+    record (the candidate itself is then only on the remote if it landed).
+    Evidence is only as trustworthy as the remote ref is append-only: a
+    force-push that removes and restores history is recorded as a violation
+    only when an observation through this cache sees it. A rewrite that
+    happens entirely between two observations (for example the candidate
+    lands, is rewound and the ref advances on a sibling before any
+    resolution fetches) is undetectable from the ref alone and can settle a
+    landed attempt `excluded`; one that leaves the ref exactly at the
+    expected base keeps the outcome `unknown`. Publishers through other
+    caches are not serialized with this cache's lock. A remote that keeps refusing the
+    candidate leaves it pending until another writer advances the ref
+    (which settles it `notCommitted`).
 
  Finish
 writing with one store, then open the next one. See

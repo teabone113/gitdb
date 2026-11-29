@@ -1,0 +1,688 @@
+{
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpuCount": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitExecPath": "git version 2.54.0 (Apple Git-157)",
+    "gitHead": "023844b449d006cc2bbfdeb98ae984c13b526d5e",
+    "node": "v22.12.0",
+    "platform": "darwin",
+    "productionBase": "023844b449d006cc2bbfdeb98ae984c13b526d5e",
+    "productionCodeCleanAtHead": true,
+    "productionCodeMatchesBase": true,
+    "release": "27.2.0",
+    "totalMemoryGiB": 16
+  },
+  "remote": {
+    "owner": "teabone113",
+    "refs": {
+      "gitdb-revision-aware/20261128T2133Z/profiles/p2-rows/sync": {
+        "createdAt": "022eb685c4265331105220d0ee4b7bf6cc02a901",
+        "push": {
+          "lsRemote": "022eb685c4265331105220d0ee4b7bf6cc02a901",
+          "pushMs": 2473.2808750000004
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p2-rows/localFirst": {
+        "createdAt": "022eb685c4265331105220d0ee4b7bf6cc02a901",
+        "push": {
+          "lsRemote": "022eb685c4265331105220d0ee4b7bf6cc02a901",
+          "pushMs": 1859.5649169999997
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p2-rows/remoteAuthoritative": {
+        "createdAt": "022eb685c4265331105220d0ee4b7bf6cc02a901",
+        "push": {
+          "lsRemote": "022eb685c4265331105220d0ee4b7bf6cc02a901",
+          "pushMs": 1903.977084
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p3-history/sync": {
+        "createdAt": "c21c4e10f47754580b554f710a31a0363d02d168",
+        "push": {
+          "lsRemote": "c21c4e10f47754580b554f710a31a0363d02d168",
+          "pushMs": 2947.4028330000583
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p3-history/localFirst": {
+        "createdAt": "c21c4e10f47754580b554f710a31a0363d02d168",
+        "push": {
+          "lsRemote": "c21c4e10f47754580b554f710a31a0363d02d168",
+          "pushMs": 1933.6382910000393
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p3-history/remoteAuthoritative": {
+        "createdAt": "c21c4e10f47754580b554f710a31a0363d02d168",
+        "push": {
+          "lsRemote": "c21c4e10f47754580b554f710a31a0363d02d168",
+          "pushMs": 1971.3607909999555
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p4-large-probe/sync": {
+        "createdAt": "9f283846955267b3801301eeaf87908f141a84c7",
+        "push": {
+          "lsRemote": "9f283846955267b3801301eeaf87908f141a84c7",
+          "pushMs": 1862.7411250000587
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p4-large-probe/localFirst": {
+        "createdAt": "9f283846955267b3801301eeaf87908f141a84c7",
+        "push": {
+          "lsRemote": "9f283846955267b3801301eeaf87908f141a84c7",
+          "pushMs": 1887.2458330000518
+        }
+      },
+      "gitdb-revision-aware/20261128T2133Z/profiles/p4-large-probe/remoteAuthoritative": {
+        "createdAt": "9f283846955267b3801301eeaf87908f141a84c7",
+        "push": {
+          "lsRemote": "9f283846955267b3801301eeaf87908f141a84c7",
+          "pushMs": 1824.2426670000423
+        }
+      }
+    },
+    "repo": "gitdb_store"
+  },
+  "run": {
+    "command": [
+      "node",
+      "scripts/revision-aware/run-revision-aware.mjs",
+      "--target",
+      "github",
+      "--sections",
+      "profiles",
+      "--profiles",
+      "p2-rows,p3-history,p4-large-probe",
+      "--run-id",
+      "20261128T2133Z"
+    ],
+    "credentialSource": "gh auth token (in-process)",
+    "gitBinary": "git (PATH)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "runId": "20261128T2133Z",
+    "samplePlan": {
+      "burst": 10,
+      "cold": 5,
+      "hot": 200,
+      "hotWarmup": 20,
+      "paceMs": 5000,
+      "probeCold": 3,
+      "probeWarm": 3,
+      "advance": 5,
+      "refresh": 10,
+      "tasksPerWriter": 2,
+      "taskTimeoutMs": 1200000,
+      "warm": 10,
+      "writes": {
+        "1": 7,
+        "10": 5,
+        "100": 3
+      }
+    },
+    "startedAt": "2026-11-28T21:33:02.766Z",
+    "target": "github",
+    "transport": "https (one credential helper scoped to https://github.com; no user or system Git config)",
+    "finishedAt": "2026-11-28T21:56:05.943Z"
+  },
+  "profile": {
+    "branches": {
+      "sync": "gitdb-revision-aware/20261128T2133Z/profiles/p4-large-probe/sync",
+      "localFirst": "gitdb-revision-aware/20261128T2133Z/profiles/p4-large-probe/localFirst",
+      "remoteAuthoritative": "gitdb-revision-aware/20261128T2133Z/profiles/p4-large-probe/remoteAuthoritative"
+    },
+    "equality": {
+      "fixture": "#3 baseline fixture commit (as reused by #7 and #20)",
+      "fixtureCommit": "9f283846955267b3801301eeaf87908f141a84c7",
+      "gitEnvironment": "one Git environment for every mode (scripts/compare/native-env.mjs) and the same git binary",
+      "history": {
+        "commits": 10,
+        "manifestSequence": 10
+      },
+      "pageSizeBytes": "store default (4 MiB) in every mode",
+      "snapshotPolicy": {
+        "mode": "everyMutation"
+      },
+      "writeStatements": "identical UPDATE statements and revisions per sample index in every mode; order rotated"
+    },
+    "fixture": {
+      "baselineEvidence": "evidence/baseline/20261128T012313Z-github-p4-large-probe.json",
+      "commitCount": 10,
+      "commitSha": "9f283846955267b3801301eeaf87908f141a84c7",
+      "manifestSequence": 10,
+      "source": "#3 baseline fixture commit (as reused by #7 and #20)"
+    },
+    "hotQueryDefinitions": [
+      {
+        "key": "point-lookup",
+        "sql": "SELECT * FROM items WHERE id = 'p50000'"
+      },
+      {
+        "key": "indexed-filter",
+        "sql": "SELECT * FROM items WHERE team_id = 't3'"
+      },
+      {
+        "key": "group-count",
+        "sql": "SELECT team_id, COUNT(*) AS n FROM items GROUP BY team_id"
+      }
+    ],
+    "modes": {
+      "sync": {
+        "mode": "sync",
+        "prime": {
+          "git": {
+            "fetches": 1,
+            "local": 12,
+            "network": 1,
+            "networkMs": 1848.9201250000624,
+            "pushes": 0,
+            "pushesOk": 0
+          },
+          "materialization": null,
+          "ms": 15651.23808400007,
+          "openMs": 15638.315375000006,
+          "revision": null,
+          "rowCount": 100000
+        },
+        "coldOpen": {
+          "samples": [
+            {
+              "processMs": 13445.635332999984,
+              "childUptimeMs": 13387.932084,
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 1458.260875,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13242.415125,
+              "ok": true,
+              "openMs": 13235.590625,
+              "rowCount": 100000
+            },
+            {
+              "processMs": 13602.289875000017,
+              "childUptimeMs": 13545.056459,
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 1414.294042,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13415.35175,
+              "ok": true,
+              "openMs": 13408.854333,
+              "rowCount": 100000
+            },
+            {
+              "processMs": 13709.76958299987,
+              "childUptimeMs": 13653.854834,
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 1463.4365,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13523.473958999999,
+              "ok": true,
+              "openMs": 13516.901209,
+              "rowCount": 100000
+            }
+          ]
+        },
+        "warmReopen": {
+          "samples": [
+            {
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 1264.6385419999715,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 15886.887165999971,
+              "openMs": 15878.899250000017,
+              "revision": null,
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 832.2760420001578,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 14218.223874999909,
+              "openMs": 14213.92245899979,
+              "revision": null,
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 1,
+                "local": 12,
+                "network": 1,
+                "networkMs": 801.0605409999844,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 14966.308166999836,
+              "openMs": 14953.512457999866,
+              "revision": null,
+              "rowCount": 100000
+            }
+          ]
+        }
+      },
+      "localFirst": {
+        "mode": "localFirst",
+        "prime": {
+          "git": {
+            "fetches": 1,
+            "local": 16,
+            "network": 1,
+            "networkMs": 1448.636708999984,
+            "pushes": 0,
+            "pushesOk": 0
+          },
+          "materialization": null,
+          "ms": 15117.022916999878,
+          "openMs": 15103.188416999998,
+          "revision": null,
+          "rowCount": 100000
+        },
+        "coldOpen": {
+          "samples": [
+            {
+              "processMs": 13649.386249999981,
+              "childUptimeMs": 13598.67525,
+              "git": {
+                "fetches": 1,
+                "local": 16,
+                "network": 1,
+                "networkMs": 1393.414875,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13466.361874999999,
+              "ok": true,
+              "openMs": 13459.551,
+              "rowCount": 100000
+            },
+            {
+              "processMs": 13572.388999999966,
+              "childUptimeMs": 13511.755375,
+              "git": {
+                "fetches": 1,
+                "local": 16,
+                "network": 1,
+                "networkMs": 1431.0790419999998,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13379.551959,
+              "ok": true,
+              "openMs": 13372.416875,
+              "rowCount": 100000
+            },
+            {
+              "processMs": 13269.707500000019,
+              "childUptimeMs": 13202.055333,
+              "git": {
+                "fetches": 1,
+                "local": 16,
+                "network": 1,
+                "networkMs": 1455.393,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13067.241917,
+              "ok": true,
+              "openMs": 13060.572083000001,
+              "rowCount": 100000
+            }
+          ]
+        },
+        "warmReopen": {
+          "samples": [
+            {
+              "git": {
+                "fetches": 0,
+                "local": 11,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 14358.038750000065,
+              "openMs": 14346.743958000094,
+              "revision": null,
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 0,
+                "local": 11,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 13608.058334000176,
+              "openMs": 13596.56545900018,
+              "revision": null,
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 0,
+                "local": 11,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": null,
+              "ms": 17038.43366700015,
+              "openMs": 17021.987333000172,
+              "revision": null,
+              "rowCount": 100000
+            }
+          ]
+        }
+      },
+      "remoteAuthoritative": {
+        "mode": "remoteAuthoritative",
+        "prime": {
+          "git": {
+            "fetches": 1,
+            "local": 17,
+            "network": 1,
+            "networkMs": 1521.391625000164,
+            "pushes": 0,
+            "pushesOk": 0
+          },
+          "materialization": {
+            "checkpoint": {
+              "sequence": 10,
+              "trust": "restored"
+            },
+            "kind": "full",
+            "replayedMutations": 0,
+            "source": "visibleSnapshot"
+          },
+          "ms": 15352.006750000175,
+          "openMs": 15337.373875000048,
+          "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+          "rowCount": 100000
+        },
+        "coldOpen": {
+          "samples": [
+            {
+              "processMs": 13532.041458999971,
+              "childUptimeMs": 13480.626541,
+              "git": {
+                "fetches": 1,
+                "local": 17,
+                "network": 1,
+                "networkMs": 1432.2442919999999,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 13347.308292,
+              "ok": true,
+              "openMs": 13339.738209000001,
+              "rowCount": 100000
+            },
+            {
+              "processMs": 13375.992417000001,
+              "childUptimeMs": 13322.950375,
+              "git": {
+                "fetches": 1,
+                "local": 17,
+                "network": 1,
+                "networkMs": 1396.627541,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 13191.011083,
+              "ok": true,
+              "openMs": 13184.422332999999,
+              "rowCount": 100000
+            },
+            {
+              "processMs": 13769.198417000007,
+              "childUptimeMs": 13711.787709,
+              "git": {
+                "fetches": 1,
+                "local": 17,
+                "network": 1,
+                "networkMs": 1451.951334,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 13576.372292,
+              "ok": true,
+              "openMs": 13569.33325,
+              "rowCount": 100000
+            }
+          ]
+        },
+        "warmReopen": {
+          "samples": [
+            {
+              "git": {
+                "fetches": 1,
+                "local": 18,
+                "network": 1,
+                "networkMs": 950.4040830000304,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 15253.296875,
+              "openMs": 15246.301958000055,
+              "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 1,
+                "local": 18,
+                "network": 1,
+                "networkMs": 988.0482079999056,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 15452.952124999836,
+              "openMs": 15445.369708999991,
+              "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 1,
+                "local": 18,
+                "network": 1,
+                "networkMs": 852.5235830000602,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 14504.82004199992,
+              "openMs": 14492.671166999964,
+              "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+              "rowCount": 100000
+            }
+          ]
+        },
+        "cachedOpen": {
+          "samples": [
+            {
+              "git": {
+                "fetches": 0,
+                "local": 15,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 13551.494791999925,
+              "openMs": 13546.235499999952,
+              "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 0,
+                "local": 15,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 14429.44700000016,
+              "openMs": 14419.592792000156,
+              "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+              "rowCount": 100000
+            },
+            {
+              "git": {
+                "fetches": 0,
+                "local": 15,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 10,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "ms": 15587.588749999879,
+              "openMs": 15569.44620799995,
+              "revision": "9f283846955267b3801301eeaf87908f141a84c7",
+              "rowCount": 100000
+            }
+          ]
+        }
+      }
+    },
+    "profile": {
+      "id": "p4-large-probe",
+      "commits": 10,
+      "description": "100,000 rows, 10 commits: probes the REST store's large-snapshot limit (pages exceed 1 MB).",
+      "probe": true,
+      "rows": 100000
+    }
+  }
+}

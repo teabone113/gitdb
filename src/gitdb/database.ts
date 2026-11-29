@@ -1,16 +1,36 @@
+import { GitDbRevisionWriteUnavailableError } from "../errors.js"
 import {
   GitDbEngine,
   type GitDbEngineOptions,
+  type GitDbRefreshOptions,
+  type GitDbRefreshResult,
+  type GitDbRevisionState,
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "../sql/engine.js"
-import type { GitDbCompactionResult } from "../storage/store.js"
+import type {
+  GitDbCompactionResult,
+  GitDbInitialization,
+  GitDbRevisionFreshness,
+} from "../storage/store.js"
 import type { GitDbDurabilityMode, SqlResult, SqlRow } from "../types.js"
 import { createTableSql, type GitDbTableDefinition } from "./schema.js"
 import { GitDbTable } from "./table.js"
 
 export type GitDbOpenOptions = {
   readonly durability?: GitDbDurabilityMode
+  /**
+   * Revision-aware stores only: `validate` (default) or `cached` (no network,
+   * fails with `GitDbRevisionCacheMissError` without a confirmed revision).
+   */
+  readonly freshness?: GitDbRevisionFreshness
+  /**
+   * Revision-aware stores only: `never` (default) opens a revision without a
+   * database as empty and writes nothing; `ifMissing` publishes a new empty
+   * database on exactly the verified revision first. Opening an initialized
+   * database never writes. Not allowed with `freshness: "cached"`.
+   */
+  readonly initialize?: GitDbInitialization
   readonly snapshotPolicy?: SnapshotPolicy
   readonly store: GitDbEngineOptions["store"]
   readonly syncSchema?: boolean
@@ -29,12 +49,36 @@ export class GitDb {
   }
 
   static async open(options: GitDbOpenOptions): Promise<GitDb> {
+    const tables = options.syncSchema === true ? (options.tables ?? []) : []
+    const capabilities = options.store.capabilities
+    if (
+      tables.length > 0 &&
+      capabilities?.pinnedRevisions === true &&
+      capabilities.conditionalPublication !== true
+    ) {
+      // Refused before the open, so an initializing open never publishes
+      // anything when the schema it was asked for cannot be written.
+      throw new GitDbRevisionWriteUnavailableError(
+        "syncSchema writes through this revision-aware database are not available: its store cannot publish exact-base writes (capabilities.conditionalPublication); nothing was staged or published",
+      )
+    }
     const engine = await GitDbEngine.open(engineOptions(options))
     const db = new GitDb(engine)
-    if (options.syncSchema === true) {
-      for (const table of options.tables ?? []) {
-        await db.createTable(table)
+    if (engine.getRevision() !== undefined) {
+      // Revision-aware: every missing table in one exact-base publication,
+      // and no write at all when the installed revision already has them.
+      const missing = tables.filter((table) => !engine.hasTable(table.name))
+      if (missing.length > 0) {
+        await db.transaction(async (transaction) => {
+          for (const table of missing) {
+            await transaction.execute(createTableSql(table))
+          }
+        })
       }
+      return db
+    }
+    for (const table of tables) {
+      await db.createTable(table)
     }
     return db
   }
@@ -63,26 +107,31 @@ export class GitDb {
     return await this.#engine.compact()
   }
 
+  /**
+   * Revision-aware stores only: installs a verified revision of the database
+   * ref on this handle without reopening it and reports the revision actually
+   * installed. A failed refresh leaves the previous state in place.
+   */
+  async refresh(options?: GitDbRefreshOptions): Promise<GitDbRefreshResult> {
+    return await this.#engine.refresh(options)
+  }
+
+  /** The revision this handle serves; `undefined` on the legacy store path. */
+  getRevision(): GitDbRevisionState | undefined {
+    return this.#engine.getRevision()
+  }
+
   getEngine(): GitDbEngine {
     return this.#engine
   }
 }
 
 function engineOptions(options: GitDbOpenOptions): GitDbEngineOptions {
-  const durability = options.durability
-  const snapshotPolicy = options.snapshotPolicy
-  if (snapshotPolicy === undefined) {
-    if (durability === undefined) {
-      return { store: options.store }
-    }
-    return { durability, store: options.store }
-  }
-  if (durability === undefined) {
-    return { snapshotPolicy, store: options.store }
-  }
   return {
-    durability,
-    snapshotPolicy,
     store: options.store,
+    ...(options.durability === undefined ? {} : { durability: options.durability }),
+    ...(options.freshness === undefined ? {} : { freshness: options.freshness }),
+    ...(options.initialize === undefined ? {} : { initialize: options.initialize }),
+    ...(options.snapshotPolicy === undefined ? {} : { snapshotPolicy: options.snapshotPolicy }),
   }
 }

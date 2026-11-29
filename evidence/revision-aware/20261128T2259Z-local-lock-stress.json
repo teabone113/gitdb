@@ -1,0 +1,95 @@
+{
+  "definition": "Per run: 300 raw-Git lock transactions (repro-absent-ref-lock-race.mjs, 30 concurrent x 10 rounds, the pre-fix behaviour of every Git caller) then 300 lockRefAt calls on the production path (stress-boundary-lock.mjs, same shape, 60000 ms wait). Interleaved, same machine.",
+  "runs": [
+    {
+      "fixedPath": {
+        "attempts": 300,
+        "command": "node scripts/revision-aware/stress-boundary-lock.mjs",
+        "gitHead": "67272abce27397893a6f46249a9c24d12e8501bd",
+        "productionRevision": "bce47680d1c74007cae93a95878aa47e0549c4ce",
+        "elapsedMs": 12265,
+        "git": "git version 2.54.0 (Apple Git-157)",
+        "lockersPerRound": 30,
+        "maxAttemptsPerLock": 8,
+        "outcomes": {
+          "locked": 300
+        },
+        "p95Ms": 1095,
+        "medianMs": 473,
+        "rounds": 10,
+        "stderrByKind": {
+          "absent-ref race: unable to create directory (re-acquired)": 28,
+          "absent-ref race: lock file ENOENT (re-acquired)": 7
+        },
+        "timeoutMs": 60000
+      },
+      "rawGit": {
+        "attempts": 300,
+        "failures": {
+          "lock file: No such file or directory (classified as contention: false)": 8,
+          "unable to create directory (classified as contention: false)": 18
+        }
+      }
+    },
+    {
+      "fixedPath": {
+        "attempts": 300,
+        "command": "node scripts/revision-aware/stress-boundary-lock.mjs",
+        "gitHead": "67272abce27397893a6f46249a9c24d12e8501bd",
+        "productionRevision": "bce47680d1c74007cae93a95878aa47e0549c4ce",
+        "elapsedMs": 12791,
+        "git": "git version 2.54.0 (Apple Git-157)",
+        "lockersPerRound": 30,
+        "maxAttemptsPerLock": 8,
+        "outcomes": {
+          "locked": 300
+        },
+        "p95Ms": 1118,
+        "medianMs": 460,
+        "rounds": 10,
+        "stderrByKind": {
+          "absent-ref race: unable to create directory (re-acquired)": 12,
+          "absent-ref race: lock file ENOENT (re-acquired)": 2
+        },
+        "timeoutMs": 60000
+      },
+      "rawGit": {
+        "attempts": 300,
+        "failures": {
+          "unable to create directory (classified as contention: false)": 14,
+          "lock file: No such file or directory (classified as contention: false)": 9
+        }
+      }
+    },
+    {
+      "fixedPath": {
+        "attempts": 300,
+        "command": "node scripts/revision-aware/stress-boundary-lock.mjs",
+        "gitHead": "67272abce27397893a6f46249a9c24d12e8501bd",
+        "productionRevision": "bce47680d1c74007cae93a95878aa47e0549c4ce",
+        "elapsedMs": 11361,
+        "git": "git version 2.54.0 (Apple Git-157)",
+        "lockersPerRound": 30,
+        "maxAttemptsPerLock": 8,
+        "outcomes": {
+          "locked": 300
+        },
+        "p95Ms": 998,
+        "medianMs": 457,
+        "rounds": 10,
+        "stderrByKind": {
+          "absent-ref race: unable to create directory (re-acquired)": 11,
+          "absent-ref race: lock file ENOENT (re-acquired)": 7
+        },
+        "timeoutMs": 60000
+      },
+      "rawGit": {
+        "attempts": 300,
+        "failures": {
+          "lock file: No such file or directory (classified as contention: false)": 10,
+          "unable to create directory (classified as contention: false)": 20
+        }
+      }
+    }
+  ]
+}

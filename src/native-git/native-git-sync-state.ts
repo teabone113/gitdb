@@ -278,6 +278,37 @@ export class NativeGitSyncState {
     }
   }
 
+  /**
+   * Whether this remote and branch hold unsettled local-first work: an
+   * attempt ref (`inFlight`, whatever its record says) and the number of local
+   * commits the confirmed upstream does not contain. Reads refs only; no
+   * network, no change.
+   */
+  async readUnsettledWork(): Promise<{
+    readonly inFlight: boolean
+    readonly pendingCommits: number
+  }> {
+    await this.#ready()
+    // One subprocess when there is no local-first state at all (the common case).
+    const listed = new Set(
+      (
+        await this.#checked([
+          "for-each-ref",
+          "--format=%(refname)",
+          this.refs.local,
+          this.refs.inFlight,
+        ])
+      )
+        .split("\n")
+        .filter((line) => line !== ""),
+    )
+    const inFlight = listed.has(this.refs.inFlight)
+    const local = listed.has(this.refs.local) ? await this.#resolve(this.refs.local) : null
+    const pendingCommits =
+      local === null ? 0 : await this.#count(local, [await this.#resolve(this.refs.upstream)])
+    return { inFlight, pendingCommits }
+  }
+
   /** The unresolved publication attempt, verified against its record commit. */
   async readAttempt(): Promise<NativeGitPublicationAttempt | null> {
     await this.#ready()

@@ -36,7 +36,8 @@ export function databaseFromSnapshot(snapshot: VisibleDatabaseSnapshot): AlaSqlD
  * itself, with every compiled check bound to that database.
  */
 const schemaLogs = new WeakMap<AlaSqlDatabase, string[]>()
-const SCHEMA_STATEMENT = /^\s*(create|alter|drop)\b/i
+/** A schema statement, after any leading `--` or block comments. */
+const SCHEMA_STATEMENT = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(create|alter|drop)\b/i
 
 /** The parts of an alasql table whose state a staged copy must carry over. */
 type AlaSqlTableState = {
@@ -70,12 +71,35 @@ type AlaSqlDatabaseState = {
  * identity counters, so staged mutations never touch the rows or constraint
  * state that concurrent readers of `source` use. Cost is linear in rows and
  * schema statements; the journal is never replayed.
+ *
+ * `check`, when given, sees every statement staging would execute before it
+ * runs (the recorded schema before any of it), and throws to refuse staging;
+ * the partial copy is then released.
  */
-export function stageDatabase(source: AlaSqlDatabase): AlaSqlDatabase {
+export function stageDatabase(
+  source: AlaSqlDatabase,
+  check?: (sql: string) => void,
+): AlaSqlDatabase {
+  const schema = schemaLogs.get(source) ?? []
+  if (check !== undefined) schema.forEach(check)
   const staged = createDatabase()
-  for (const statement of schemaLogs.get(source) ?? []) {
-    execOn(staged, statement, "stage schema")
+  try {
+    for (const statement of schema) {
+      execOn(staged, statement, "stage schema")
+    }
+    copyDatabaseState(source, staged, check)
+  } catch (error: unknown) {
+    disposeDatabase(staged)
+    throw error
   }
+  return staged
+}
+
+function copyDatabaseState(
+  source: AlaSqlDatabase,
+  staged: AlaSqlDatabase,
+  check: ((sql: string) => void) | undefined,
+): void {
   const from = source as unknown as AlaSqlDatabaseState
   const to = staged as unknown as AlaSqlDatabaseState
   to.counter = from.counter
@@ -84,7 +108,9 @@ export function stageDatabase(source: AlaSqlDatabase): AlaSqlDatabase {
       // A table whose schema was not recorded (only possible if a statement
       // failed after partly changing the schema): stage its columns as stored.
       const columns = table.columns.map((column) => column.columnid).join(", ")
-      execOn(staged, `CREATE TABLE ${name} (${columns})`, `stage ${name}`)
+      const create = `CREATE TABLE ${name} (${columns})`
+      check?.(create)
+      execOn(staged, create, `stage ${name}`)
     }
     const target = to.tables[name]
     if (target === undefined) {
@@ -92,7 +118,6 @@ export function stageDatabase(source: AlaSqlDatabase): AlaSqlDatabase {
     }
     copyTableState(table, target)
   }
-  return staged
 }
 
 function copyTableState(source: AlaSqlTableState, target: AlaSqlTableState): void {
@@ -144,6 +169,11 @@ function mapValues<T, U>(
   return mapped
 }
 
+/** The schema statements `db` executed successfully, in order (see `schemaLogs`). */
+export function schemaStatements(db: AlaSqlDatabase): readonly string[] {
+  return schemaLogs.get(db) ?? []
+}
+
 /** Unregisters a database that is no longer reachable, so alasql can release it. */
 export function disposeDatabase(db: AlaSqlDatabase): void {
   const registry = alasql.databases as Record<string, unknown>
@@ -168,13 +198,32 @@ export function snapshotFromDatabase(
   }
 }
 
-export function restoreSnapshot(db: AlaSqlDatabase, snapshot: VisibleDatabaseSnapshot): void {
+/**
+ * Rebuilds a visible snapshot's tables and rows in `db`. `check`, when given,
+ * sees the SQL shape of every table's restore (its `CREATE` and its `INSERT`,
+ * whose values are escaped literals) before anything is restored, and throws
+ * to refuse the restore.
+ */
+export function restoreSnapshot(
+  db: AlaSqlDatabase,
+  snapshot: VisibleDatabaseSnapshot,
+  check?: (sql: string) => void,
+): void {
+  const create = (table: VisibleDatabaseSnapshot["tables"][number]) =>
+    `CREATE TABLE IF NOT EXISTS ${table.name} (${table.columns.map((column) => `${column} STRING`).join(", ")})`
+  const insert = (table: VisibleDatabaseSnapshot["tables"][number], values: string) =>
+    `INSERT INTO ${table.name} VALUES (${values})`
+  if (check !== undefined) {
+    for (const table of snapshot.tables) {
+      check(create(table))
+      check(insert(table, table.columns.map(() => "NULL").join(", ")))
+    }
+  }
   for (const table of snapshot.tables) {
-    const columns = table.columns.map((column) => `${column} STRING`).join(", ")
-    execOn(db, `CREATE TABLE IF NOT EXISTS ${table.name} (${columns})`, `restore ${table.name}`)
+    execOn(db, create(table), `restore ${table.name}`)
     for (const row of table.rows) {
       const values = table.columns.map((column) => sqlLiteral(row[column] ?? null)).join(", ")
-      execOn(db, `INSERT INTO ${table.name} VALUES (${values})`, `restore ${table.name}`)
+      execOn(db, insert(table, values), `restore ${table.name}`)
     }
   }
 }

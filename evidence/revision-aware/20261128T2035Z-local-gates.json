@@ -1,0 +1,4204 @@
+{
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpuCount": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitExecPath": "git version 2.54.0 (Apple Git-157)",
+    "gitHead": "023844b449d006cc2bbfdeb98ae984c13b526d5e",
+    "node": "v22.12.0",
+    "platform": "darwin",
+    "productionBase": "023844b449d006cc2bbfdeb98ae984c13b526d5e",
+    "productionCodeCleanAtHead": true,
+    "productionCodeMatchesBase": true,
+    "release": "27.2.0",
+    "totalMemoryGiB": 16
+  },
+  "remote": {
+    "transport": "file://<scratch>/remote.git",
+    "refs": {
+      "ra/seed/tasks": {
+        "createdAt": "76f054b96afacb4273a3597ab91afb8e2731f868"
+      },
+      "ra/gates/exact": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      },
+      "ra/gates/contention-separate": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      },
+      "ra/gates/contention-shared": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      },
+      "ra/gates/unknown": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      },
+      "ra/gates/newer": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      },
+      "ra/gates/cached": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      },
+      "ra/gates/init": {
+        "createdAt": null,
+        "createdBy": "GitDB conditional initialization (create-only lease)"
+      },
+      "ra/gates/recovery": {
+        "createdAt": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+      }
+    }
+  },
+  "run": {
+    "command": [
+      "node",
+      "scripts/revision-aware/run-revision-aware.mjs",
+      "--target",
+      "local",
+      "--run-id",
+      "20261128T2035Z"
+    ],
+    "credentialSource": null,
+    "gitBinary": "git (PATH)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "runId": "20261128T2035Z",
+    "samplePlan": {
+      "burst": 20,
+      "cold": 7,
+      "hot": 200,
+      "hotWarmup": 20,
+      "paceMs": 0,
+      "probeCold": 3,
+      "probeWarm": 3,
+      "advance": 5,
+      "refresh": 20,
+      "tasksPerWriter": 2,
+      "taskTimeoutMs": 600000,
+      "warm": 20,
+      "writes": {
+        "1": 15,
+        "10": 7,
+        "100": 7
+      }
+    },
+    "startedAt": "2026-11-28T20:35:28.704Z",
+    "target": "local",
+    "transport": "file:// bare remote (no user or system Git config)",
+    "finishedAt": "2026-11-28T20:36:08.201Z"
+  },
+  "gates": {
+    "gates": [
+      {
+        "description": "An uncontended conditional claim publishes one commit on exactly the installed revision with one push and zero other network operations; the due visible snapshot is in that same commit; an independent cold open restores it.",
+        "id": "exact-base-success-and-atomic-snapshot",
+        "ms": 3043.681584000001,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 1,
+            "descendsFrom": true,
+            "head": "aaf73ab6978327659d5661a7f629c45505007762",
+            "merges": 0
+          },
+          "cache": {
+            "gitdbRefs": 2,
+            "indexFiles": [],
+            "lockFiles": [],
+            "pending": [],
+            "refKinds": {
+              "confirmed": 1,
+              "settled": 1
+            },
+            "settled": 1,
+            "staging": [],
+            "violations": 0
+          }
+        },
+        "checks": [
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "open serves the seed revision",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "claim confirmed",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 68.23358299999995,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "name": "exactly one network operation: one push, zero fetches",
+            "ok": true
+          },
+          {
+            "detail": {
+              "kind": "published",
+              "replayedMutations": 0,
+              "checkpoint": {
+                "sequence": 16,
+                "trust": "published"
+              }
+            },
+            "name": "materialization published",
+            "ok": true
+          },
+          {
+            "detail": {
+              "rest": null,
+              "sha": "aaf73ab6978327659d5661a7f629c45505007762"
+            },
+            "name": "remote tip is the published revision",
+            "ok": true
+          },
+          {
+            "detail": {
+              "commits": 1,
+              "descendsFrom": true,
+              "head": "aaf73ab6978327659d5661a7f629c45505007762",
+              "merges": 0
+            },
+            "name": "one commit, no merge, on the seed",
+            "ok": true
+          },
+          {
+            "detail": [
+              "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+            ],
+            "name": "parent is exactly the installed base",
+            "ok": true
+          },
+          {
+            "detail": [
+              "gitdb/v1/claims/indexes.json",
+              "gitdb/v1/claims/pages.json",
+              "gitdb/v1/claims/pages/000000.json",
+              "gitdb/v1/log/00000000000000000015.json",
+              "gitdb/v1/log/00000000000000000016.json",
+              "gitdb/v1/manifest.json",
+              "gitdb/v1/snapshot.json",
+              "gitdb/v1/tasks/indexes.json",
+              "gitdb/v1/tasks/pages/000000.json"
+            ],
+            "name": "journal segment, manifest and snapshot in one commit",
+            "ok": true
+          },
+          {
+            "detail": {
+              "manifest": 16,
+              "snapshot": 16
+            },
+            "name": "snapshot checkpoint at the manifest sequence",
+            "ok": true
+          },
+          {
+            "detail": {
+              "checkpoint": {
+                "sequence": 16,
+                "trust": "restored"
+              },
+              "kind": "full",
+              "replayedMutations": 0,
+              "source": "visibleSnapshot"
+            },
+            "name": "independent cold open restores that checkpoint",
+            "ok": true
+          },
+          {
+            "detail": [
+              {
+                "task_id": "task-000",
+                "worker": "a"
+              }
+            ],
+            "name": "committed claim",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 1,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 435.7736249999999,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 49.408041,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "exact-a"
+          },
+          {
+            "id": 2,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "callbacks": 1,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "published"
+                }
+              },
+              "revision": "aaf73ab6978327659d5661a7f629c45505007762",
+              "sequence": 16
+            },
+            "ms": 1102.0528330000002,
+            "git": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 68.23358299999995,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "exact-a"
+          },
+          {
+            "id": 3,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "aaf73ab6978327659d5661a7f629c45505007762",
+              "sequence": 16
+            },
+            "ms": 458.82695900000004,
+            "git": {
+              "fetches": 1,
+              "local": 23,
+              "network": 1,
+              "networkMs": 51.822959000000026,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "exact-reader"
+          }
+        ]
+      },
+      {
+        "description": "Two independent processes (separate caches) claim the same pending task from the same revision. Exactly one is confirmed; the loser gets a typed conflict with the verified observation, refreshes its existing handle, re-reads, re-evaluates (declines) and explicitly claims another task, with no callback replay and no duplicate claim.",
+        "id": "contention-separate-caches",
+        "ms": 4404.588458,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 2,
+            "descendsFrom": true,
+            "head": "9b2f7919d24379eaf73bd6d2ace94685517d470c",
+            "merges": 0
+          },
+          "caches": {
+            "c-separate-1.git": {
+              "gitdbRefs": 2,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "confirmed": 1,
+                "settled": 1
+              },
+              "settled": 1,
+              "staging": [],
+              "violations": 0
+            },
+            "c-separate-2.git": {
+              "gitdbRefs": 3,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "confirmed": 1,
+                "settled": 2
+              },
+              "settled": 2,
+              "staging": [],
+              "violations": 0
+            }
+          }
+        },
+        "checks": [
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "separate-1 opens the seed",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": "task-000",
+              "ord": 0,
+              "status": "pending",
+              "claimed_by": "",
+              "completed_by": ""
+            },
+            "name": "separate-1 reads task-000 pending",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "separate-2 opens the seed",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": "task-000",
+              "ord": 0,
+              "status": "pending",
+              "claimed_by": "",
+              "completed_by": ""
+            },
+            "name": "separate-2 reads task-000 pending",
+            "ok": true
+          },
+          {
+            "detail": [
+              true,
+              {
+                "message": "native Git publication to refs/heads/ra/gates/contention-separate (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 2f5358c5b451819c01af7510c505618d260609f5; nothing was published or retried",
+                "name": "GitDbRevisionConflictError",
+                "ref": "refs/heads/ra/gates/contention-separate",
+                "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+                "observed": {
+                  "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                  "status": "observed"
+                }
+              }
+            ],
+            "name": "exactly one confirmed claim",
+            "ok": true
+          },
+          {
+            "detail": {
+              "head": "2f5358c5b451819c01af7510c505618d260609f5",
+              "winner": {
+                "materialization": {
+                  "kind": "published",
+                  "replayedMutations": 0,
+                  "checkpoint": {
+                    "sequence": 16,
+                    "trust": "published"
+                  }
+                },
+                "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                "sequence": 16
+              }
+            },
+            "name": "winner's revision is the remote tip",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 75.894,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "name": "winner: one push, zero fetches",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git publication to refs/heads/ra/gates/contention-separate (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 2f5358c5b451819c01af7510c505618d260609f5; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/contention-separate",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                "status": "observed"
+              }
+            },
+            "name": "loser: typed conflict naming the ref, expected base and verified observation",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 1,
+              "local": 51,
+              "network": 2,
+              "networkMs": 131.33420799999976,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "name": "loser: one push and one observation fetch",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "loser handle keeps the base",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": "2f5358c5b451819c01af7510c505618d260609f5"
+            },
+            "name": "loser refreshes its existing handle to the observed winner",
+            "ok": true
+          },
+          {
+            "detail": {
+              "kind": "incremental",
+              "replayedMutations": 2,
+              "basis": "writeBasis",
+              "replayed": {
+                "from": 15,
+                "through": 16
+              }
+            },
+            "name": "incremental refresh replays one mutation batch",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 1,
+              "local": 18,
+              "network": 1,
+              "networkMs": 34.48333400000001,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "name": "refresh: one fetch, no push",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": "task-000",
+              "ord": 0,
+              "status": "claimed",
+              "claimed_by": "separate-1",
+              "completed_by": ""
+            },
+            "name": "re-read sees the winner's claim",
+            "ok": true
+          },
+          {
+            "detail": 1,
+            "name": "the loser's callback ran once (no implicit replay)",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 13,
+              "ok": true,
+              "before": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                "sequence": 16
+              },
+              "callbacks": 2,
+              "claimed": false,
+              "revision": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                "sequence": 16
+              },
+              "ms": 0.6013330000000678,
+              "git": {
+                "fetches": 0,
+                "local": 0,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "op": "claim",
+              "worker": "separate-2"
+            },
+            "name": "re-evaluated claim of the taken task publishes nothing",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 14,
+              "ok": true,
+              "before": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                "sequence": 16
+              },
+              "callbacks": 3,
+              "claimed": true,
+              "revision": {
+                "materialization": {
+                  "kind": "published",
+                  "replayedMutations": 0,
+                  "checkpoint": {
+                    "sequence": 18,
+                    "trust": "published"
+                  }
+                },
+                "revision": "9b2f7919d24379eaf73bd6d2ace94685517d470c",
+                "sequence": 18
+              },
+              "ms": 1055.0654170000003,
+              "git": {
+                "fetches": 0,
+                "local": 56,
+                "network": 1,
+                "networkMs": 70.88587499999994,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "op": "claim",
+              "worker": "separate-2"
+            },
+            "name": "explicit new claim of another task is confirmed with one push",
+            "ok": true
+          },
+          {
+            "detail": {
+              "commits": 2,
+              "descendsFrom": true,
+              "head": "9b2f7919d24379eaf73bd6d2ace94685517d470c",
+              "merges": 0
+            },
+            "name": "remote gained exactly two linear commits",
+            "ok": true
+          },
+          {
+            "detail": [
+              {
+                "task_id": "task-000",
+                "worker": "separate-1"
+              },
+              {
+                "task_id": "task-001",
+                "worker": "separate-2"
+              }
+            ],
+            "name": "committed state: one claim per task, by the confirmed claimant",
+            "ok": true
+          },
+          {
+            "detail": {
+              "gitdbRefs": 2,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "confirmed": 1,
+                "settled": 1
+              },
+              "settled": 1,
+              "staging": [],
+              "violations": 0
+            },
+            "name": "cache c-separate-1.git: no staging refs, index files, locks or pending records",
+            "ok": true
+          },
+          {
+            "detail": {
+              "gitdbRefs": 3,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "confirmed": 1,
+                "settled": 2
+              },
+              "settled": 2,
+              "staging": [],
+              "violations": 0
+            },
+            "name": "cache c-separate-2.git: no staging refs, index files, locks or pending records",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 4,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 469.15720899999997,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 53.852416999999974,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "separate-1"
+          },
+          {
+            "id": 5,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "ord": 0,
+                "status": "pending",
+                "claimed_by": "",
+                "completed_by": ""
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1.3659169999999676,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "separate-1"
+          },
+          {
+            "id": 6,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 467.0855839999999,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 51.413374999999974,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "separate-2"
+          },
+          {
+            "id": 7,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "ord": 0,
+                "status": "pending",
+                "claimed_by": "",
+                "completed_by": ""
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1.3331249999998818,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "separate-2"
+          },
+          {
+            "id": 8,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "callbacks": 1,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "published"
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "ms": 1247.5274169999998,
+            "git": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 75.894,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "separate-1"
+          },
+          {
+            "id": 9,
+            "error": {
+              "message": "native Git publication to refs/heads/ra/gates/contention-separate (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 2f5358c5b451819c01af7510c505618d260609f5; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/contention-separate",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+                "status": "observed"
+              }
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1202.2641250000001,
+            "git": {
+              "fetches": 1,
+              "local": 51,
+              "network": 2,
+              "networkMs": 131.33420799999976,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "separate-2"
+          },
+          {
+            "id": 10,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "refresh": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": "2f5358c5b451819c01af7510c505618d260609f5"
+            },
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "ms": 315.84074999999984,
+            "git": {
+              "fetches": 1,
+              "local": 18,
+              "network": 1,
+              "networkMs": 34.48333400000001,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "separate-2"
+          },
+          {
+            "id": 11,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "ord": 0,
+                "status": "claimed",
+                "claimed_by": "separate-1",
+                "completed_by": ""
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "ms": 0.22662499999978536,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "separate-2"
+          },
+          {
+            "id": 12,
+            "ok": true,
+            "callbacks": 1,
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "ms": 0.0076249999997344275,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "revision",
+            "worker": "separate-2"
+          },
+          {
+            "id": 13,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "callbacks": 2,
+            "claimed": false,
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "ms": 0.6013330000000678,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "separate-2"
+          },
+          {
+            "id": 14,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "2f5358c5b451819c01af7510c505618d260609f5",
+              "sequence": 16
+            },
+            "callbacks": 3,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 18,
+                  "trust": "published"
+                }
+              },
+              "revision": "9b2f7919d24379eaf73bd6d2ace94685517d470c",
+              "sequence": 18
+            },
+            "ms": 1055.0654170000003,
+            "git": {
+              "fetches": 0,
+              "local": 56,
+              "network": 1,
+              "networkMs": 70.88587499999994,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "separate-2"
+          }
+        ]
+      },
+      {
+        "description": "Two independent processes (shared caches) claim the same pending task from the same revision. Exactly one is confirmed; the loser gets a typed conflict with the verified observation, refreshes its existing handle, re-reads, re-evaluates (declines) and explicitly claims another task, with no callback replay and no duplicate claim.",
+        "id": "contention-shared-caches",
+        "ms": 4496.306666999999,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 2,
+            "descendsFrom": true,
+            "head": "a56eaa7378c4f021a1b2d0002181d974a80bb68c",
+            "merges": 0
+          },
+          "caches": {
+            "c-shared.git": {
+              "gitdbRefs": 4,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "confirmed": 1,
+                "settled": 3
+              },
+              "settled": 3,
+              "staging": [],
+              "violations": 0
+            }
+          }
+        },
+        "checks": [
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "shared-1 opens the seed",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": "task-000",
+              "ord": 0,
+              "status": "pending",
+              "claimed_by": "",
+              "completed_by": ""
+            },
+            "name": "shared-1 reads task-000 pending",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "shared-2 opens the seed",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": "task-000",
+              "ord": 0,
+              "status": "pending",
+              "claimed_by": "",
+              "completed_by": ""
+            },
+            "name": "shared-2 reads task-000 pending",
+            "ok": true
+          },
+          {
+            "detail": [
+              true,
+              {
+                "message": "native Git publication to refs/heads/ra/gates/contention-shared (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 9156d91af4683f81cc556dfc2446c16d5778533d; nothing was published or retried",
+                "name": "GitDbRevisionConflictError",
+                "ref": "refs/heads/ra/gates/contention-shared",
+                "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+                "observed": {
+                  "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                  "status": "observed"
+                }
+              }
+            ],
+            "name": "exactly one confirmed claim",
+            "ok": true
+          },
+          {
+            "detail": {
+              "head": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "winner": {
+                "materialization": {
+                  "kind": "published",
+                  "replayedMutations": 0,
+                  "checkpoint": {
+                    "sequence": 16,
+                    "trust": "published"
+                  }
+                },
+                "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                "sequence": 16
+              }
+            },
+            "name": "winner's revision is the remote tip",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 69.309125,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "name": "winner: one push, zero fetches",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git publication to refs/heads/ra/gates/contention-shared (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 9156d91af4683f81cc556dfc2446c16d5778533d; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/contention-shared",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                "status": "observed"
+              }
+            },
+            "name": "loser: typed conflict naming the ref, expected base and verified observation",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 1,
+              "local": 51,
+              "network": 2,
+              "networkMs": 54.137207999999646,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "name": "loser: one push and one observation fetch",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "loser handle keeps the base",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": "9156d91af4683f81cc556dfc2446c16d5778533d"
+            },
+            "name": "loser refreshes its existing handle to the observed winner",
+            "ok": true
+          },
+          {
+            "detail": {
+              "kind": "incremental",
+              "replayedMutations": 2,
+              "basis": "writeBasis",
+              "replayed": {
+                "from": 15,
+                "through": 16
+              }
+            },
+            "name": "incremental refresh replays one mutation batch",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 1,
+              "local": 13,
+              "network": 1,
+              "networkMs": 32.36191699999972,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "name": "refresh: one fetch, no push",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": "task-000",
+              "ord": 0,
+              "status": "claimed",
+              "claimed_by": "shared-1",
+              "completed_by": ""
+            },
+            "name": "re-read sees the winner's claim",
+            "ok": true
+          },
+          {
+            "detail": 1,
+            "name": "the loser's callback ran once (no implicit replay)",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 24,
+              "ok": true,
+              "before": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                "sequence": 16
+              },
+              "callbacks": 2,
+              "claimed": false,
+              "revision": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                "sequence": 16
+              },
+              "ms": 0.6154999999998836,
+              "git": {
+                "fetches": 0,
+                "local": 0,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "op": "claim",
+              "worker": "shared-2"
+            },
+            "name": "re-evaluated claim of the taken task publishes nothing",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 25,
+              "ok": true,
+              "before": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                "sequence": 16
+              },
+              "callbacks": 3,
+              "claimed": true,
+              "revision": {
+                "materialization": {
+                  "kind": "published",
+                  "replayedMutations": 0,
+                  "checkpoint": {
+                    "sequence": 18,
+                    "trust": "published"
+                  }
+                },
+                "revision": "a56eaa7378c4f021a1b2d0002181d974a80bb68c",
+                "sequence": 18
+              },
+              "ms": 1055.1077919999998,
+              "git": {
+                "fetches": 0,
+                "local": 56,
+                "network": 1,
+                "networkMs": 66.60045799999989,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "op": "claim",
+              "worker": "shared-2"
+            },
+            "name": "explicit new claim of another task is confirmed with one push",
+            "ok": true
+          },
+          {
+            "detail": {
+              "commits": 2,
+              "descendsFrom": true,
+              "head": "a56eaa7378c4f021a1b2d0002181d974a80bb68c",
+              "merges": 0
+            },
+            "name": "remote gained exactly two linear commits",
+            "ok": true
+          },
+          {
+            "detail": [
+              {
+                "task_id": "task-000",
+                "worker": "shared-1"
+              },
+              {
+                "task_id": "task-001",
+                "worker": "shared-2"
+              }
+            ],
+            "name": "committed state: one claim per task, by the confirmed claimant",
+            "ok": true
+          },
+          {
+            "detail": {
+              "gitdbRefs": 4,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "confirmed": 1,
+                "settled": 3
+              },
+              "settled": 3,
+              "staging": [],
+              "violations": 0
+            },
+            "name": "cache c-shared.git: no staging refs, index files, locks or pending records",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 15,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 432.35137499999996,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 49.45391699999996,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "shared-1"
+          },
+          {
+            "id": 16,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "ord": 0,
+                "status": "pending",
+                "claimed_by": "",
+                "completed_by": ""
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1.283916999999974,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "shared-1"
+          },
+          {
+            "id": 17,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 424.90329199999996,
+            "git": {
+              "fetches": 1,
+              "local": 23,
+              "network": 1,
+              "networkMs": 30.158457999999996,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "shared-2"
+          },
+          {
+            "id": 18,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "ord": 0,
+                "status": "pending",
+                "claimed_by": "",
+                "completed_by": ""
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1.2771249999999554,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "shared-2"
+          },
+          {
+            "id": 19,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "callbacks": 1,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "published"
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "ms": 1235.2092499999999,
+            "git": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 69.309125,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "shared-1"
+          },
+          {
+            "id": 20,
+            "error": {
+              "message": "native Git publication to refs/heads/ra/gates/contention-shared (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 9156d91af4683f81cc556dfc2446c16d5778533d; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/contention-shared",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+                "status": "observed"
+              }
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1497.675209,
+            "git": {
+              "fetches": 1,
+              "local": 51,
+              "network": 2,
+              "networkMs": 54.137207999999646,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "shared-2"
+          },
+          {
+            "id": 21,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "refresh": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": "9156d91af4683f81cc556dfc2446c16d5778533d"
+            },
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "ms": 235.13575000000037,
+            "git": {
+              "fetches": 1,
+              "local": 13,
+              "network": 1,
+              "networkMs": 32.36191699999972,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "shared-2"
+          },
+          {
+            "id": 22,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "ord": 0,
+                "status": "claimed",
+                "claimed_by": "shared-1",
+                "completed_by": ""
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "ms": 0.22858399999995527,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "shared-2"
+          },
+          {
+            "id": 23,
+            "ok": true,
+            "callbacks": 1,
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "ms": 0.016458000000056927,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "revision",
+            "worker": "shared-2"
+          },
+          {
+            "id": 24,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "callbacks": 2,
+            "claimed": false,
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "ms": 0.6154999999998836,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "shared-2"
+          },
+          {
+            "id": 25,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "9156d91af4683f81cc556dfc2446c16d5778533d",
+              "sequence": 16
+            },
+            "callbacks": 3,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 18,
+                  "trust": "published"
+                }
+              },
+              "revision": "a56eaa7378c4f021a1b2d0002181d974a80bb68c",
+              "sequence": 18
+            },
+            "ms": 1055.1077919999998,
+            "git": {
+              "fetches": 0,
+              "local": 56,
+              "network": 1,
+              "networkMs": 66.60045799999989,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "shared-2"
+          }
+        ]
+      },
+      {
+        "description": "A stale write whose post-rejection fetch fails reports the observation as unknown (with a reason), leaves the handle on its revision, and a later refresh installs the verified winner.",
+        "id": "unknown-observation",
+        "ms": 5526.318792000002,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 1,
+            "descendsFrom": true,
+            "head": "843796af4090a44c67c7d15765354b81e63e8e42",
+            "merges": 0
+          },
+          "cache": {
+            "gitdbRefs": 2,
+            "indexFiles": [],
+            "lockFiles": [],
+            "pending": [],
+            "refKinds": {
+              "confirmed": 1,
+              "settled": 1
+            },
+            "settled": 1,
+            "staging": [],
+            "violations": 0
+          }
+        },
+        "checks": [
+          {
+            "detail": null,
+            "name": "competitor confirmed",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git publication to refs/heads/ra/gates/unknown (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it could not be observed (native Git fetch of ra/gates/unknown failed: fatal: injected fetch failure); nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/unknown",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "reason": "native Git fetch of ra/gates/unknown failed: fatal: injected fetch failure",
+                "status": "unknown"
+              }
+            },
+            "name": "typed conflict with observed.status unknown",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 1,
+              "local": 50,
+              "network": 2,
+              "networkMs": 38.88304199999993,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "name": "one push, one failed observation fetch",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "handle keeps its revision",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "843796af4090a44c67c7d15765354b81e63e8e42",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": null
+            },
+            "name": "refresh installs the verified winner",
+            "ok": true
+          },
+          {
+            "detail": [
+              {
+                "task_id": "task-000",
+                "worker": "a"
+              }
+            ],
+            "name": "one claim committed",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 26,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 432.40500000000003,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 50.509582999999964,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "unknown-a"
+          },
+          {
+            "id": 27,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 917.7541669999999,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 60.06154200000003,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "unknown-b"
+          },
+          {
+            "id": 28,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "callbacks": 1,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "published"
+                }
+              },
+              "revision": "843796af4090a44c67c7d15765354b81e63e8e42",
+              "sequence": 16
+            },
+            "ms": 1198.1346250000001,
+            "git": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 65.33383400000002,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "unknown-a"
+          },
+          {
+            "id": 29,
+            "error": {
+              "message": "native Git publication to refs/heads/ra/gates/unknown (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it could not be observed (native Git fetch of ra/gates/unknown failed: fatal: injected fetch failure); nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/unknown",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "reason": "native Git fetch of ra/gates/unknown failed: fatal: injected fetch failure",
+                "status": "unknown"
+              }
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1372.0035830000002,
+            "git": {
+              "fetches": 1,
+              "local": 50,
+              "network": 2,
+              "networkMs": 38.88304199999993,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "unknown-b"
+          },
+          {
+            "id": 30,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "refresh": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "843796af4090a44c67c7d15765354b81e63e8e42",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": null
+            },
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "843796af4090a44c67c7d15765354b81e63e8e42",
+              "sequence": 16
+            },
+            "ms": 551.0655420000003,
+            "git": {
+              "fetches": 1,
+              "local": 18,
+              "network": 1,
+              "networkMs": 78.71391700000004,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "unknown-b"
+          }
+        ]
+      },
+      {
+        "description": "refresh({ target }) installs the newer verified revision that contains the observed one (newerThanRequested); a refresh whose fetch fails leaves the revision, rows and the cache's confirmed revision unchanged; the next refresh succeeds.",
+        "id": "newer-revision-and-failed-refresh",
+        "ms": 7442.707958000003,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 3,
+            "descendsFrom": true,
+            "head": "c68fec25a393be2a6200acb084194934ae591ed9",
+            "merges": 0
+          },
+          "cache": {
+            "gitdbRefs": 2,
+            "indexFiles": [],
+            "lockFiles": [],
+            "pending": [],
+            "refKinds": {
+              "confirmed": 1,
+              "settled": 1
+            },
+            "settled": 1,
+            "staging": [],
+            "violations": 0
+          }
+        },
+        "checks": [
+          {
+            "detail": {
+              "message": "native Git publication to refs/heads/ra/gates/newer (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 1e21be305b502db4ebf0d95d74f721ccaee4a664; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/newer",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "revision": "1e21be305b502db4ebf0d95d74f721ccaee4a664",
+                "status": "observed"
+              }
+            },
+            "name": "conflict observed the first winner",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "the ref advanced again",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18,
+              "newerThanRequested": true,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": "1e21be305b502db4ebf0d95d74f721ccaee4a664"
+            },
+            "name": "installs the newer verified revision and says so",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git fetch of ra/gates/newer failed: fatal: injected fetch failure",
+              "name": "GitDbStorageError"
+            },
+            "name": "the refresh fails",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "name": "the handle keeps the previous revision",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "rows are unchanged",
+            "ok": true
+          },
+          {
+            "detail": {
+              "confirmedAfter": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "confirmedBefore": "cd6d9be2cc9d1977b2483321e1008a4699655bdb"
+            },
+            "name": "cache's confirmed revision unchanged",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "replayed": {
+                  "from": 19,
+                  "through": 20
+                }
+              },
+              "revision": "c68fec25a393be2a6200acb084194934ae591ed9",
+              "sequence": 20,
+              "newerThanRequested": false,
+              "previousRevision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "requestedRevision": null
+            },
+            "name": "the next refresh installs the new tip",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 31,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 450.78175000000005,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 48.915707999999995,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "newer-a"
+          },
+          {
+            "id": 32,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 849.5321660000001,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 54.490040999999906,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "newer-b"
+          },
+          {
+            "id": 33,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "callbacks": 1,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "published"
+                }
+              },
+              "revision": "1e21be305b502db4ebf0d95d74f721ccaee4a664",
+              "sequence": 16
+            },
+            "ms": 1101.991625,
+            "git": {
+              "fetches": 0,
+              "local": 57,
+              "network": 1,
+              "networkMs": 57.93329199999971,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "newer-a"
+          },
+          {
+            "id": 34,
+            "error": {
+              "message": "native Git publication to refs/heads/ra/gates/newer (prefix gitdb/v1) was rejected because the ref no longer holds cfea6ff4171df48a422c9b7f59470e5d8555dfb2; afterwards it held 1e21be305b502db4ebf0d95d74f721ccaee4a664; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/newer",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "observed": {
+                "revision": "1e21be305b502db4ebf0d95d74f721ccaee4a664",
+                "status": "observed"
+              }
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 1291.3985420000004,
+            "git": {
+              "fetches": 1,
+              "local": 51,
+              "network": 2,
+              "networkMs": 103.49883399999999,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "newer-b"
+          },
+          {
+            "id": 35,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 16,
+                  "trust": "published"
+                }
+              },
+              "revision": "1e21be305b502db4ebf0d95d74f721ccaee4a664",
+              "sequence": 16
+            },
+            "callbacks": 2,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 18,
+                  "trust": "published"
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "ms": 1052.3504589999998,
+            "git": {
+              "fetches": 0,
+              "local": 56,
+              "network": 1,
+              "networkMs": 67.69241599999987,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "newer-a"
+          },
+          {
+            "id": 36,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "refresh": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18,
+              "newerThanRequested": true,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": "1e21be305b502db4ebf0d95d74f721ccaee4a664"
+            },
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "ms": 457.98720800000046,
+            "git": {
+              "fetches": 1,
+              "local": 20,
+              "network": 1,
+              "networkMs": 63.308875000000626,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "newer-b"
+          },
+          {
+            "id": 37,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 18,
+                  "trust": "published"
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "callbacks": 3,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 20,
+                  "trust": "published"
+                }
+              },
+              "revision": "c68fec25a393be2a6200acb084194934ae591ed9",
+              "sequence": 20
+            },
+            "ms": 1075.0805419999997,
+            "git": {
+              "fetches": 0,
+              "local": 56,
+              "network": 1,
+              "networkMs": 72.01599999999962,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "newer-a"
+          },
+          {
+            "id": 38,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "status": "claimed"
+              },
+              {
+                "id": "task-001",
+                "status": "claimed"
+              },
+              {
+                "id": "task-002",
+                "status": "pending"
+              },
+              {
+                "id": "task-003",
+                "status": "pending"
+              },
+              {
+                "id": "task-004",
+                "status": "pending"
+              },
+              {
+                "id": "task-005",
+                "status": "pending"
+              },
+              {
+                "id": "task-006",
+                "status": "pending"
+              },
+              {
+                "id": "task-007",
+                "status": "pending"
+              },
+              {
+                "id": "task-008",
+                "status": "pending"
+              },
+              {
+                "id": "task-009",
+                "status": "pending"
+              },
+              {
+                "id": "task-010",
+                "status": "pending"
+              },
+              {
+                "id": "task-011",
+                "status": "pending"
+              },
+              {
+                "id": "task-012",
+                "status": "pending"
+              },
+              {
+                "id": "task-013",
+                "status": "pending"
+              },
+              {
+                "id": "task-014",
+                "status": "pending"
+              },
+              {
+                "id": "task-015",
+                "status": "pending"
+              },
+              {
+                "id": "task-016",
+                "status": "pending"
+              },
+              {
+                "id": "task-017",
+                "status": "pending"
+              },
+              {
+                "id": "task-018",
+                "status": "pending"
+              },
+              {
+                "id": "task-019",
+                "status": "pending"
+              },
+              {
+                "id": "task-020",
+                "status": "pending"
+              },
+              {
+                "id": "task-021",
+                "status": "pending"
+              },
+              {
+                "id": "task-022",
+                "status": "pending"
+              },
+              {
+                "id": "task-023",
+                "status": "pending"
+              },
+              {
+                "id": "task-024",
+                "status": "pending"
+              },
+              {
+                "id": "task-025",
+                "status": "pending"
+              },
+              {
+                "id": "task-026",
+                "status": "pending"
+              },
+              {
+                "id": "task-027",
+                "status": "pending"
+              },
+              {
+                "id": "task-028",
+                "status": "pending"
+              },
+              {
+                "id": "task-029",
+                "status": "pending"
+              },
+              {
+                "id": "task-030",
+                "status": "pending"
+              },
+              {
+                "id": "task-031",
+                "status": "pending"
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "ms": 1.059291999999914,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "newer-b"
+          },
+          {
+            "id": 39,
+            "error": {
+              "message": "native Git fetch of ra/gates/newer failed: fatal: injected fetch failure",
+              "name": "GitDbStorageError"
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "ms": 136.19324999999935,
+            "git": {
+              "fetches": 1,
+              "local": 7,
+              "network": 1,
+              "networkMs": 3.4289169999992737,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "newer-b"
+          },
+          {
+            "id": 40,
+            "ok": true,
+            "rows": [
+              {
+                "id": "task-000",
+                "status": "claimed"
+              },
+              {
+                "id": "task-001",
+                "status": "claimed"
+              },
+              {
+                "id": "task-002",
+                "status": "pending"
+              },
+              {
+                "id": "task-003",
+                "status": "pending"
+              },
+              {
+                "id": "task-004",
+                "status": "pending"
+              },
+              {
+                "id": "task-005",
+                "status": "pending"
+              },
+              {
+                "id": "task-006",
+                "status": "pending"
+              },
+              {
+                "id": "task-007",
+                "status": "pending"
+              },
+              {
+                "id": "task-008",
+                "status": "pending"
+              },
+              {
+                "id": "task-009",
+                "status": "pending"
+              },
+              {
+                "id": "task-010",
+                "status": "pending"
+              },
+              {
+                "id": "task-011",
+                "status": "pending"
+              },
+              {
+                "id": "task-012",
+                "status": "pending"
+              },
+              {
+                "id": "task-013",
+                "status": "pending"
+              },
+              {
+                "id": "task-014",
+                "status": "pending"
+              },
+              {
+                "id": "task-015",
+                "status": "pending"
+              },
+              {
+                "id": "task-016",
+                "status": "pending"
+              },
+              {
+                "id": "task-017",
+                "status": "pending"
+              },
+              {
+                "id": "task-018",
+                "status": "pending"
+              },
+              {
+                "id": "task-019",
+                "status": "pending"
+              },
+              {
+                "id": "task-020",
+                "status": "pending"
+              },
+              {
+                "id": "task-021",
+                "status": "pending"
+              },
+              {
+                "id": "task-022",
+                "status": "pending"
+              },
+              {
+                "id": "task-023",
+                "status": "pending"
+              },
+              {
+                "id": "task-024",
+                "status": "pending"
+              },
+              {
+                "id": "task-025",
+                "status": "pending"
+              },
+              {
+                "id": "task-026",
+                "status": "pending"
+              },
+              {
+                "id": "task-027",
+                "status": "pending"
+              },
+              {
+                "id": "task-028",
+                "status": "pending"
+              },
+              {
+                "id": "task-029",
+                "status": "pending"
+              },
+              {
+                "id": "task-030",
+                "status": "pending"
+              },
+              {
+                "id": "task-031",
+                "status": "pending"
+              }
+            ],
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "ms": 0.24070799999935844,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "query",
+            "worker": "newer-b"
+          },
+          {
+            "id": 41,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 4,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 18
+                }
+              },
+              "revision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "sequence": 18
+            },
+            "refresh": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "replayed": {
+                  "from": 19,
+                  "through": 20
+                }
+              },
+              "revision": "c68fec25a393be2a6200acb084194934ae591ed9",
+              "sequence": 20,
+              "newerThanRequested": false,
+              "previousRevision": "cd6d9be2cc9d1977b2483321e1008a4699655bdb",
+              "requestedRevision": null
+            },
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "replayed": {
+                  "from": 19,
+                  "through": 20
+                }
+              },
+              "revision": "c68fec25a393be2a6200acb084194934ae591ed9",
+              "sequence": 20
+            },
+            "ms": 426.55574999999953,
+            "git": {
+              "fetches": 1,
+              "local": 18,
+              "network": 1,
+              "networkMs": 60.131790999999794,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "newer-b"
+          }
+        ]
+      },
+      {
+        "description": "freshness: cached opens the cache's confirmed revision with zero network operations, also while every fetch fails; a validating open then fails without changing it.",
+        "id": "cached-open-no-network",
+        "ms": 2044.8999159999985,
+        "passed": true,
+        "attachments": {},
+        "checks": [
+          {
+            "detail": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "name": "cached open serves the confirmed revision",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 0,
+              "local": 20,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "name": "zero Git network operations",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git fetch of ra/gates/cached failed: fatal: injected fetch failure",
+              "name": "GitDbStorageError"
+            },
+            "name": "validating open fails while unreachable",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "confirmed revision unchanged",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 42,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 821.501917,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 57.45587499999999,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "cached-primer"
+          },
+          {
+            "id": 43,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 440.78033300000004,
+            "git": {
+              "fetches": 0,
+              "local": 20,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "cached-offline"
+          },
+          {
+            "id": 44,
+            "error": {
+              "message": "native Git fetch of ra/gates/cached failed: fatal: injected fetch failure",
+              "name": "GitDbStorageError"
+            },
+            "ok": false,
+            "revision": null,
+            "ms": 195.062,
+            "git": {
+              "fetches": 1,
+              "local": 9,
+              "network": 1,
+              "networkMs": 3.4782500000000027,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "cached-validate"
+          }
+        ]
+      },
+      {
+        "description": "Two independent processes open an absent ref with initialize: ifMissing. One create-only publication wins; the loser gets a typed conflict and installs nothing; reopening validates and serves the winner without writing; cached + ifMissing is refused before any Git operation.",
+        "id": "conditional-initialization",
+        "ms": 1348.2198749999989,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 1,
+            "descendsFrom": null,
+            "head": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+            "merges": 0
+          }
+        },
+        "checks": [
+          {
+            "detail": {
+              "rest": null,
+              "sha": null
+            },
+            "name": "ref absent before the run (REST and Git transport)",
+            "ok": true
+          },
+          {
+            "detail": [
+              {
+                "message": "native Git publication to refs/heads/ra/gates/init (prefix gitdb/v1) was rejected because the ref no longer holds (absent); afterwards it held 7f23416bc6a394ae123c4e77d2d65d13f7ff07c6; nothing was published or retried",
+                "name": "GitDbRevisionConflictError",
+                "ref": "refs/heads/ra/gates/init",
+                "expectedRevision": null,
+                "observed": {
+                  "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                  "status": "observed"
+                }
+              },
+              {
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 0,
+                  "source": "journal"
+                },
+                "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                "sequence": 0,
+                "initialization": {
+                  "base": null
+                }
+              }
+            ],
+            "name": "exactly one initialization",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "journal"
+              },
+              "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+              "sequence": 0,
+              "initialization": {
+                "base": null
+              }
+            },
+            "name": "winner serves the published root",
+            "ok": true
+          },
+          {
+            "detail": {
+              "fetches": 1,
+              "local": 39,
+              "network": 2,
+              "networkMs": 79.78158400000012,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "name": "winner: one push",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git publication to refs/heads/ra/gates/init (prefix gitdb/v1) was rejected because the ref no longer holds (absent); afterwards it held 7f23416bc6a394ae123c4e77d2d65d13f7ff07c6; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/init",
+              "expectedRevision": null,
+              "observed": {
+                "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                "status": "observed"
+              }
+            },
+            "name": "loser: typed conflict on a create-only lease",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 47,
+              "ok": true,
+              "revision": {
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 0,
+                  "source": "journal"
+                },
+                "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                "sequence": 0
+              },
+              "ms": 200.22891600000014,
+              "git": {
+                "fetches": 1,
+                "local": 11,
+                "network": 1,
+                "networkMs": 29.53687500000001,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "op": "open",
+              "worker": "init-1"
+            },
+            "name": "loser reopens the winner without writing",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 48,
+              "error": {
+                "message": "initialize \"ifMissing\" requires freshness \"validate\": a cache-only open never initializes a database",
+                "name": "ConfigError"
+              },
+              "ok": false,
+              "revision": {
+                "materialization": {
+                  "kind": "full",
+                  "replayedMutations": 0,
+                  "source": "journal"
+                },
+                "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                "sequence": 0
+              },
+              "ms": 0.2189579999999296,
+              "git": {
+                "fetches": 0,
+                "local": 0,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "op": "open",
+              "worker": "init-1"
+            },
+            "name": "cached + ifMissing refused with no Git process",
+            "ok": true
+          },
+          {
+            "detail": {
+              "audit": {
+                "commits": 1,
+                "descendsFrom": null,
+                "head": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                "merges": 0
+              },
+              "files": [
+                "gitdb/v1/manifest.json"
+              ]
+            },
+            "name": "one root commit holding only the manifest",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 45,
+            "error": {
+              "message": "native Git publication to refs/heads/ra/gates/init (prefix gitdb/v1) was rejected because the ref no longer holds (absent); afterwards it held 7f23416bc6a394ae123c4e77d2d65d13f7ff07c6; nothing was published or retried",
+              "name": "GitDbRevisionConflictError",
+              "ref": "refs/heads/ra/gates/init",
+              "expectedRevision": null,
+              "observed": {
+                "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+                "status": "observed"
+              }
+            },
+            "ok": false,
+            "revision": null,
+            "ms": 816.663791,
+            "git": {
+              "fetches": 2,
+              "local": 36,
+              "network": 3,
+              "networkMs": 127.35816599999995,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "init-1"
+          },
+          {
+            "id": 46,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "journal"
+              },
+              "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+              "sequence": 0,
+              "initialization": {
+                "base": null
+              }
+            },
+            "ms": 816.8624159999999,
+            "git": {
+              "fetches": 1,
+              "local": 39,
+              "network": 2,
+              "networkMs": 79.78158400000012,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "open",
+            "worker": "init-2"
+          },
+          {
+            "id": 47,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "journal"
+              },
+              "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+              "sequence": 0
+            },
+            "ms": 200.22891600000014,
+            "git": {
+              "fetches": 1,
+              "local": 11,
+              "network": 1,
+              "networkMs": 29.53687500000001,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "init-1"
+          },
+          {
+            "id": 48,
+            "error": {
+              "message": "initialize \"ifMissing\" requires freshness \"validate\": a cache-only open never initializes a database",
+              "name": "ConfigError"
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "journal"
+              },
+              "revision": "7f23416bc6a394ae123c4e77d2d65d13f7ff07c6",
+              "sequence": 0
+            },
+            "ms": 0.2189579999999296,
+            "git": {
+              "fetches": 0,
+              "local": 0,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "init-1"
+          }
+        ]
+      },
+      {
+        "description": "A writer process is killed (SIGKILL) right after the remote accepted its push. Independent processes on the same persistent cache see one pending attempt with the exact identity, serve the last confirmed revision without network, refuse writes and refreshes, settle it committed from the remote tip, idempotently, and never apply the logical write twice.",
+        "id": "restart-safe-resolution",
+        "ms": 5945.8970000000045,
+        "passed": true,
+        "attachments": {
+          "audit": {
+            "commits": 2,
+            "descendsFrom": true,
+            "head": "ce3e3f8a651858bab476beed249940dc0c2d3c22",
+            "merges": 0
+          },
+          "cache": {
+            "gitdbRefs": 4,
+            "indexFiles": [],
+            "lockFiles": [],
+            "pending": [],
+            "refKinds": {
+              "candidate": 1,
+              "confirmed": 1,
+              "settled": 2
+            },
+            "settled": 2,
+            "staging": [
+              {
+                "kind": "candidate",
+                "ref": "refs/gitdb/revisions/49cc471bf4c0d8cae114df9e59e4c6d5/1d30c92d32c8e6d4/candidate/1795898163666-2a781e91345ccb81/ra/gates/recovery",
+                "sha": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd"
+              }
+            ],
+            "violations": 0
+          }
+        },
+        "checks": [
+          {
+            "detail": {
+              "exit": {
+                "code": null,
+                "signal": "SIGKILL"
+              },
+              "killed": {
+                "exited": true,
+                "code": null,
+                "signal": "SIGKILL",
+                "op": "claim",
+                "worker": "recovery-victim"
+              }
+            },
+            "name": "the writer was killed after its push was accepted",
+            "ok": true
+          },
+          {
+            "detail": {
+              "commits": 1,
+              "descendsFrom": true,
+              "head": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "merges": 0
+            },
+            "name": "the remote holds exactly one new commit",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "the cache did not confirm the candidate",
+            "ok": true
+          },
+          {
+            "detail": {
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "operation": "write",
+              "recordId": "ec2e146417a18dc3c837ff08b8210fa71693734c",
+              "recordedAt": "2026-11-28T20:36:04.072Z",
+              "target": {
+                "branch": "ra/gates/recovery",
+                "prefix": "gitdb/v1",
+                "ref": "refs/heads/ra/gates/recovery",
+                "remoteKey": "49cc471bf4c0d8cae114df9e59e4c6d5"
+              },
+              "historyViolation": null,
+              "outcome": null
+            },
+            "name": "one pending attempt with the exact identity",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "the candidate commit carries the attempt id",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 52,
+              "ok": true,
+              "revision": {
+                "materialization": {
+                  "checkpoint": {
+                    "sequence": 14,
+                    "trust": "restored"
+                  },
+                  "kind": "full",
+                  "replayedMutations": 0,
+                  "source": "visibleSnapshot"
+                },
+                "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+                "sequence": 14
+              },
+              "ms": 433.93545800000004,
+              "git": {
+                "fetches": 0,
+                "local": 23,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "op": "open",
+              "worker": "recovery-observer"
+            },
+            "name": "open serves the last confirmed revision without network",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 53,
+              "error": {
+                "message": "native Git publication attempt a4be0e525a13db8633bd6489095ee4c0 of candidate d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd to refs/heads/ra/gates/recovery (prefix gitdb/v1) on cfea6ff4171df48a422c9b7f59470e5d8555dfb2 has no terminal outcome; resolve it with resolvePendingPublication() first; nothing was staged or published",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/ra/gates/recovery",
+                "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+                "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+                "attemptId": "a4be0e525a13db8633bd6489095ee4c0"
+              },
+              "ok": false,
+              "revision": {
+                "materialization": {
+                  "checkpoint": {
+                    "sequence": 14,
+                    "trust": "restored"
+                  },
+                  "kind": "full",
+                  "replayedMutations": 0,
+                  "source": "visibleSnapshot"
+                },
+                "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+                "sequence": 14
+              },
+              "ms": 130.276166,
+              "git": {
+                "fetches": 0,
+                "local": 7,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "op": "claim",
+              "worker": "recovery-observer"
+            },
+            "name": "writes refused while pending, before any push",
+            "ok": true
+          },
+          {
+            "detail": {
+              "message": "native Git publication attempt a4be0e525a13db8633bd6489095ee4c0 of candidate d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd to refs/heads/ra/gates/recovery (prefix gitdb/v1) on cfea6ff4171df48a422c9b7f59470e5d8555dfb2 has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+              "name": "GitDbPublicationPendingError",
+              "ref": "refs/heads/ra/gates/recovery",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0"
+            },
+            "name": "refresh refused while pending",
+            "ok": true
+          },
+          {
+            "detail": {
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "historyViolation": null,
+              "observation": {
+                "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+                "status": "observed"
+              },
+              "observedRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "settledAt": "2026-11-28T20:36:05.730Z",
+              "target": {
+                "branch": "ra/gates/recovery",
+                "prefix": "gitdb/v1",
+                "ref": "refs/heads/ra/gates/recovery",
+                "remoteKey": "49cc471bf4c0d8cae114df9e59e4c6d5"
+              },
+              "evidence": "remoteTip",
+              "status": "committed"
+            },
+            "name": "settled committed from the remote tip, by exact identity",
+            "ok": true
+          },
+          {
+            "detail": {
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "historyViolation": null,
+              "observation": {
+                "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+                "status": "observed"
+              },
+              "observedRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "settledAt": "2026-11-28T20:36:05.730Z",
+              "target": {
+                "branch": "ra/gates/recovery",
+                "prefix": "gitdb/v1",
+                "ref": "refs/heads/ra/gates/recovery",
+                "remoteKey": "49cc471bf4c0d8cae114df9e59e4c6d5"
+              },
+              "evidence": "remoteTip",
+              "status": "committed"
+            },
+            "name": "repeated resolution (another process, retry requested) returns the identical outcome without pushing",
+            "ok": true
+          },
+          {
+            "detail": {
+              "status": "none"
+            },
+            "name": "nothing pending afterwards",
+            "ok": true
+          },
+          {
+            "detail": null,
+            "name": "the cache confirmed exactly the candidate",
+            "ok": true
+          },
+          {
+            "detail": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": null
+            },
+            "name": "refresh installs the landed candidate",
+            "ok": true
+          },
+          {
+            "detail": {
+              "id": 59,
+              "ok": true,
+              "before": {
+                "materialization": {
+                  "kind": "incremental",
+                  "replayedMutations": 2,
+                  "basis": "writeBasis",
+                  "replayed": {
+                    "from": 15,
+                    "through": 16
+                  }
+                },
+                "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+                "sequence": 16
+              },
+              "callbacks": 2,
+              "claimed": true,
+              "revision": {
+                "materialization": {
+                  "kind": "published",
+                  "replayedMutations": 0,
+                  "checkpoint": {
+                    "sequence": 18,
+                    "trust": "published"
+                  }
+                },
+                "revision": "ce3e3f8a651858bab476beed249940dc0c2d3c22",
+                "sequence": 18
+              },
+              "ms": 1126.5109160000002,
+              "git": {
+                "fetches": 0,
+                "local": 56,
+                "network": 1,
+                "networkMs": 75.26904200000035,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "op": "claim",
+              "worker": "recovery-observer"
+            },
+            "name": "the next write is an ordinary exact-base write",
+            "ok": true
+          },
+          {
+            "detail": {
+              "audit2": {
+                "commits": 2,
+                "descendsFrom": true,
+                "head": "ce3e3f8a651858bab476beed249940dc0c2d3c22",
+                "merges": 0
+              },
+              "claims": [
+                {
+                  "task_id": "task-000",
+                  "worker": "victim"
+                },
+                {
+                  "task_id": "task-001",
+                  "worker": "observer"
+                }
+              ]
+            },
+            "name": "the logical write landed exactly once",
+            "ok": true
+          },
+          {
+            "detail": {
+              "gitdbRefs": 4,
+              "indexFiles": [],
+              "lockFiles": [],
+              "pending": [],
+              "refKinds": {
+                "candidate": 1,
+                "confirmed": 1,
+                "settled": 2
+              },
+              "settled": 2,
+              "staging": [
+                {
+                  "kind": "candidate",
+                  "ref": "refs/gitdb/revisions/49cc471bf4c0d8cae114df9e59e4c6d5/1d30c92d32c8e6d4/candidate/1795898163666-2a781e91345ccb81/ra/gates/recovery",
+                  "sha": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd"
+                }
+              ],
+              "violations": 0
+            },
+            "name": "no pending record left; settled records kept; no lock, index or violation",
+            "ok": true
+          },
+          {
+            "detail": [
+              {
+                "kind": "candidate",
+                "ref": "refs/gitdb/revisions/49cc471bf4c0d8cae114df9e59e4c6d5/1d30c92d32c8e6d4/candidate/1795898163666-2a781e91345ccb81/ra/gates/recovery",
+                "sha": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd"
+              }
+            ],
+            "name": "only the killed writer's candidate staging ref is left, at the landed candidate",
+            "ok": true
+          }
+        ],
+        "steps": [
+          {
+            "id": 49,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 808.023208,
+            "git": {
+              "fetches": 1,
+              "local": 22,
+              "network": 1,
+              "networkMs": 54.60329100000001,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "recovery-victim"
+          },
+          {
+            "exited": true,
+            "code": null,
+            "signal": "SIGKILL",
+            "op": "claim",
+            "worker": "recovery-victim"
+          },
+          {
+            "id": 51,
+            "ok": true,
+            "pending": {
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "operation": "write",
+              "recordId": "ec2e146417a18dc3c837ff08b8210fa71693734c",
+              "recordedAt": "2026-11-28T20:36:04.072Z",
+              "target": {
+                "branch": "ra/gates/recovery",
+                "prefix": "gitdb/v1",
+                "ref": "refs/heads/ra/gates/recovery",
+                "remoteKey": "49cc471bf4c0d8cae114df9e59e4c6d5"
+              },
+              "historyViolation": null,
+              "outcome": null
+            },
+            "ms": 124.90079199999997,
+            "git": {
+              "fetches": 0,
+              "local": 7,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "pending",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 52,
+            "ok": true,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 433.93545800000004,
+            "git": {
+              "fetches": 0,
+              "local": 23,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "open",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 53,
+            "error": {
+              "message": "native Git publication attempt a4be0e525a13db8633bd6489095ee4c0 of candidate d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd to refs/heads/ra/gates/recovery (prefix gitdb/v1) on cfea6ff4171df48a422c9b7f59470e5d8555dfb2 has no terminal outcome; resolve it with resolvePendingPublication() first; nothing was staged or published",
+              "name": "GitDbPublicationPendingError",
+              "ref": "refs/heads/ra/gates/recovery",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0"
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 130.276166,
+            "git": {
+              "fetches": 0,
+              "local": 7,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "claim",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 54,
+            "error": {
+              "message": "native Git publication attempt a4be0e525a13db8633bd6489095ee4c0 of candidate d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd to refs/heads/ra/gates/recovery (prefix gitdb/v1) on cfea6ff4171df48a422c9b7f59470e5d8555dfb2 has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+              "name": "GitDbPublicationPendingError",
+              "ref": "refs/heads/ra/gates/recovery",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0"
+            },
+            "ok": false,
+            "revision": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "ms": 87.04829200000006,
+            "git": {
+              "fetches": 0,
+              "local": 6,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 55,
+            "ok": true,
+            "resolution": {
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "historyViolation": null,
+              "observation": {
+                "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+                "status": "observed"
+              },
+              "observedRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "settledAt": "2026-11-28T20:36:05.730Z",
+              "target": {
+                "branch": "ra/gates/recovery",
+                "prefix": "gitdb/v1",
+                "ref": "refs/heads/ra/gates/recovery",
+                "remoteKey": "49cc471bf4c0d8cae114df9e59e4c6d5"
+              },
+              "evidence": "remoteTip",
+              "status": "committed"
+            },
+            "ms": 428.36137500000007,
+            "git": {
+              "fetches": 1,
+              "local": 24,
+              "network": 1,
+              "networkMs": 30.557417000000015,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "resolve",
+            "worker": "recovery-resolver"
+          },
+          {
+            "id": 56,
+            "ok": true,
+            "resolution": {
+              "attemptId": "a4be0e525a13db8633bd6489095ee4c0",
+              "candidateRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "expectedRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "historyViolation": null,
+              "observation": {
+                "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+                "status": "observed"
+              },
+              "observedRevision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "settledAt": "2026-11-28T20:36:05.730Z",
+              "target": {
+                "branch": "ra/gates/recovery",
+                "prefix": "gitdb/v1",
+                "ref": "refs/heads/ra/gates/recovery",
+                "remoteKey": "49cc471bf4c0d8cae114df9e59e4c6d5"
+              },
+              "evidence": "remoteTip",
+              "status": "committed"
+            },
+            "ms": 81.02037500000006,
+            "git": {
+              "fetches": 0,
+              "local": 5,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "resolve",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 57,
+            "ok": true,
+            "resolution": {
+              "status": "none"
+            },
+            "ms": 17.219082999999955,
+            "git": {
+              "fetches": 0,
+              "local": 1,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "resolve",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 58,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "checkpoint": {
+                  "sequence": 14,
+                  "trust": "restored"
+                },
+                "kind": "full",
+                "replayedMutations": 0,
+                "source": "visibleSnapshot"
+              },
+              "revision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "sequence": 14
+            },
+            "refresh": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "sequence": 16,
+              "newerThanRequested": false,
+              "previousRevision": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2",
+              "requestedRevision": null
+            },
+            "revision": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "sequence": 16
+            },
+            "ms": 234.49754200000007,
+            "git": {
+              "fetches": 1,
+              "local": 13,
+              "network": 1,
+              "networkMs": 31.9368750000001,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "op": "refresh",
+            "worker": "recovery-observer"
+          },
+          {
+            "id": 59,
+            "ok": true,
+            "before": {
+              "materialization": {
+                "kind": "incremental",
+                "replayedMutations": 2,
+                "basis": "writeBasis",
+                "replayed": {
+                  "from": 15,
+                  "through": 16
+                }
+              },
+              "revision": "d8c5ee5bf7b155d25914e9b7a1ff270d156a11dd",
+              "sequence": 16
+            },
+            "callbacks": 2,
+            "claimed": true,
+            "revision": {
+              "materialization": {
+                "kind": "published",
+                "replayedMutations": 0,
+                "checkpoint": {
+                  "sequence": 18,
+                  "trust": "published"
+                }
+              },
+              "revision": "ce3e3f8a651858bab476beed249940dc0c2d3c22",
+              "sequence": 18
+            },
+            "ms": 1126.5109160000002,
+            "git": {
+              "fetches": 0,
+              "local": 56,
+              "network": 1,
+              "networkMs": 75.26904200000035,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "op": "claim",
+            "worker": "recovery-observer"
+          }
+        ]
+      }
+    ],
+    "passed": 8,
+    "seed": {
+      "branch": "ra/seed/tasks",
+      "cacheDir": "<scratch>/seed-cache.git",
+      "count": 32,
+      "fixture": "76f054b96afacb4273a3597ab91afb8e2731f868",
+      "sha": "cfea6ff4171df48a422c9b7f59470e5d8555dfb2"
+    },
+    "total": 8
+  }
+}

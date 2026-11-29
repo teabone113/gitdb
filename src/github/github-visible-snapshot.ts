@@ -10,6 +10,13 @@ import type { SqlRow, VisibleDatabaseSnapshot, VisibleTableSnapshot } from "../t
 import type { GitHubTreeEntry } from "./git-database-client.js"
 
 type GitHubVisibleSnapshotInput = {
+  /**
+   * Reads a checkpoint without tables as `{ sequence, tables: [] }` rather
+   * than as no snapshot (the legacy result), so a writer can verify the
+   * sequence of the empty checkpoint it staged. Readers that open a
+   * database leave it unset.
+   */
+  readonly emptyCheckpoint?: boolean
   readonly prefix: string
   readonly readNullable: (path: string) => Promise<string | null>
   readonly readTableNames: () => Promise<readonly string[]>
@@ -55,7 +62,9 @@ export async function readGitHubVisibleSnapshot(
     }
   }
   if (tables.length === 0) {
-    return null
+    return input.emptyCheckpoint === true && checkpoint !== undefined
+      ? { sequence: checkpoint, tables }
+      : null
   }
   return checkpoint === undefined ? { tables } : { sequence: checkpoint, tables }
 }

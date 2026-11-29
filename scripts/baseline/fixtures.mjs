@@ -38,12 +38,17 @@ async function git(cwd, args, options = {}) {
   return stdout.trim()
 }
 
-export async function seedFixture({ directory, profile }) {
+// `snapshotPolicy` (optional) is passed to the seeding database; omitted, the
+// fixture is exactly the #3 fixture (store default policy).
+export async function seedFixture({ directory, profile, snapshotPolicy }) {
   await rm(directory, { force: true, recursive: true })
   await mkdir(directory, { recursive: true })
   await git(directory, ["init", "--quiet", "--initial-branch=fixture"])
   const startedAt = performance.now()
-  const db = await GitDb.open({ store: new LocalPlaintextStore({ root: directory }) })
+  const db = await GitDb.open({
+    store: new LocalPlaintextStore({ root: directory }),
+    ...(snapshotPolicy === undefined ? {} : { snapshotPolicy }),
+  })
   const statements = commitPlan(profile)
   for (const [index, sql] of statements.entries()) {
     await db.execute(sql)

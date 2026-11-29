@@ -120,9 +120,10 @@ export type NativeGitRunner = (
 ) => Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer }>
 
 /**
- * Writes a commit whose tree is `base`'s tree with `entries` added or replaced.
- * Every other path in the base tree is preserved. Uses a temporary index file,
- * so the bare cache never gets a working tree or a persistent index.
+ * Writes a commit whose tree is `base`'s tree with `entries` added or replaced
+ * and `removals` (paths of the base tree no entry writes) deleted. Every other
+ * path in the base tree is preserved. Uses a temporary index file, so the bare
+ * cache never gets a working tree or a persistent index.
  */
 export async function writeCandidateCommit(
   git: NativeGitRunner,
@@ -131,12 +132,21 @@ export async function writeCandidateCommit(
     readonly entries: readonly NativeGitTreeEntry[]
     readonly env: NodeJS.ProcessEnv
     readonly message: string
+    readonly removals?: readonly string[]
   },
 ): Promise<string> {
   for (const entry of input.entries) {
     assertTreePath(entry.path)
   }
   assertNoEntryCollisions(input.entries)
+  const removals = input.removals ?? []
+  const written = new Set(input.entries.map((entry) => entry.path))
+  for (const path of removals) {
+    assertTreePath(path)
+    if (written.has(path)) {
+      throw new GitDbStorageError(`native Git candidate both writes and removes ${path}`)
+    }
+  }
   const scratch = await mkdtemp(join(tmpdir(), "gitdb-native-publish-"))
   try {
     const env = { GIT_INDEX_FILE: join(scratch, "index") }
@@ -161,9 +171,12 @@ export async function writeCandidateCommit(
     await checked(git, input.base === null ? ["read-tree", "--empty"] : ["read-tree", input.base], {
       env,
     })
-    const indexInfo = input.entries
-      .map((entry, index) => `100644 ${blobs[index]}\t${entry.path}\0`)
-      .join("")
+    // Mode 0 removes a path from the index; the object id is ignored but must be well formed.
+    const none = "0".repeat(blobs[0]?.length ?? 40)
+    const indexInfo = [
+      ...removals.map((path) => `0 ${none}\t${path}\0`),
+      ...input.entries.map((entry, index) => `100644 ${blobs[index]}\t${entry.path}\0`),
+    ].join("")
     await checked(git, ["update-index", "-z", "--index-info"], { env, input: indexInfo })
     const tree = (await checked(git, ["write-tree"], { env })).trim()
     const parents = input.base === null ? [] : ["-p", input.base]
@@ -190,6 +203,8 @@ export async function pushWithLease(
     readonly commit: string
     readonly expected: string | null
     readonly remote: string
+    /** Exact-base transactions require a ref update, even when the remote already has the candidate. */
+    readonly requireUpdate?: boolean
   },
 ): Promise<void> {
   const ref = `refs/heads/${input.branch}`
@@ -204,7 +219,18 @@ export async function pushWithLease(
   ])
   const status = refStatus(result.stdout.toString("utf8"), ref)
   const detail = redactCredentials((status?.summary ?? result.stderr).trim())
-  if (status?.flag === "!") {
+  if (input.requireUpdate === true && status?.flag === "=" && result.exitCode === 0) {
+    throw new NativeGitRefConflictError(
+      `native Git publication to ${input.branch} did not update the ref: the remote already holds the candidate`,
+    )
+  }
+  // Flag `!` is definite only for `[rejected]` (refused by the client before
+  // the ref update was sent) and `[remote rejected]` (the remote's
+  // report-status refused this ref explicitly with `ng <ref> <reason>`, such
+  // as GitHub's `(failed)`). Any other `!` status, notably `[remote failure]
+  // (remote failed to report status)`, means no per-ref report arrived after
+  // the remote took the commands and the pack: it may have applied them.
+  if (status?.flag === "!" && /^\[(?:remote )?rejected\]/.test(status.summary)) {
     if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
       throw new NativeGitRefConflictError(
         `native Git publication to ${input.branch} was rejected because the ref moved: ${detail}`,
@@ -214,7 +240,7 @@ export async function pushWithLease(
       `native Git publication to ${input.branch} was rejected: ${detail}`,
     )
   }
-  if (status !== null && result.exitCode === 0) {
+  if (status !== null && " *+=".includes(status.flag) && result.exitCode === 0) {
     return
   }
   throw new NativeGitPublicationUncertainError(
@@ -341,22 +367,106 @@ export type RefLock = {
 }
 
 /**
+ * How many times `lockRefAt` prepares the lock of an absent ref when every
+ * failure is the recognized transient parent-directory race
+ * (`isAbsentRefDirectoryRace`). Each retry is spent from the same single wait.
+ */
+export const ABSENT_REF_LOCK_ATTEMPTS = 8
+
+/**
+ * Git's files backend creates the parent directories of a loose ref before it
+ * creates `<ref>.lock`, and an aborting transaction on another ref of the same
+ * directory removes those directories again once they are empty. Two lockers
+ * of the same ABSENT ref on one cache can therefore interleave so that one
+ * fails with `Unable to create '<cache>/<ref>.lock': No such file or
+ * directory` or `unable to create directory for <cache>/<ref>`: the lock was
+ * not held by anyone and nothing changed. Only these two messages, for exactly
+ * this ref, are recognized; any other failure is not.
+ */
+export function isAbsentRefDirectoryRace(stderr: string, ref: string): boolean {
+  const lines = stderr
+    .trim()
+    .split("\n")
+    .filter((line) => line !== "")
+  if (lines.length !== 1) {
+    return false
+  }
+  const prefix = `fatal: prepare: cannot lock ref '${ref}': `
+  const line = lines[0] ?? ""
+  if (!line.startsWith(prefix)) {
+    return false
+  }
+  const reason = line.slice(prefix.length)
+  return (
+    (reason.startsWith("Unable to create '") &&
+      reason.endsWith(`/${ref}.lock': No such file or directory`)) ||
+    (reason.startsWith("unable to create directory for ") && reason.endsWith(`/${ref}`))
+  )
+}
+
+/**
  * Locks `ref` without changing it, after verifying it still equals `expected`
  * (`null` = absent), by holding a prepared `git update-ref --stdin`
  * transaction open. Other ref updates of `ref` wait for or fail on the lock
  * until `release`. If this process dies, Git sees stdin close and aborts the
- * transaction, removing the lock. Throws `NativeGitLocalRefConflictError` when
- * another writer holds the lock or the ref moved, and `GitDbStorageError` when
- * Git could not run the transaction at all.
+ * transaction, removing the lock.
+ *
+ * Waits at most `timeoutMs` in total for another holder of the lock (Git's
+ * `core.filesRefLockTimeout`). When an absent ref's prepare fails only because
+ * of the transient parent-directory race (`isAbsentRefDirectoryRace`), the
+ * lock is prepared again, verifying the same `expected` value, at most
+ * `ABSENT_REF_LOCK_ATTEMPTS` times and only within what remains of that one
+ * wait. Throws `NativeGitLocalRefConflictError` when another writer holds the
+ * lock or the ref moved, and `GitDbStorageError` when Git could not run the
+ * transaction at all (including a race that persists past those bounds).
  */
 export async function lockRefAt(
   git: { readonly args: readonly string[]; readonly gitBinary: string },
-  input: { readonly expected: string | null; readonly ref: string },
+  input: { readonly expected: string | null; readonly ref: string; readonly timeoutMs: number },
 ): Promise<RefLock> {
-  const child = spawn(git.gitBinary, [...git.args, "update-ref", "--stdin"], {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    stdio: ["pipe", "pipe", "pipe"],
-  })
+  const deadline = Date.now() + input.timeoutMs
+  for (let attempt = 1; ; attempt += 1) {
+    const remaining = Math.max(0, deadline - Date.now())
+    const result = await prepareRefLock(git, input, remaining)
+    if ("lock" in result) {
+      return result.lock
+    }
+    const { stderr } = result
+    if (isRefLockContention(stderr) || REF_VALUE_MISMATCH.test(stderr)) {
+      throw new NativeGitLocalRefConflictError(
+        `native Git could not lock ${input.ref} at ${input.expected ?? "(absent)"}: ${stderr.trim()}`,
+      )
+    }
+    const transient = input.expected === null && isAbsentRefDirectoryRace(stderr, input.ref)
+    if (transient && attempt < ABSENT_REF_LOCK_ATTEMPTS && Date.now() < deadline) {
+      // A short randomized pause lets the racing transaction finish creating
+      // or removing the directories; it is spent from the same wait.
+      const pause = Math.min(5 * 2 ** (attempt - 1) * (0.5 + Math.random()), 200)
+      await new Promise((resolve) => setTimeout(resolve, Math.min(pause, deadline - Date.now())))
+      continue
+    }
+    throw new GitDbStorageError(
+      transient
+        ? `native Git could not lock ${input.ref}: the transient absent-ref directory race persisted after ${attempt} attempt(s) within ${input.timeoutMs} ms: ${stderr.trim()}`
+        : `native Git could not lock ${input.ref}: ${stderr.trim()}`,
+    )
+  }
+}
+
+/** One prepared `git update-ref --stdin` transaction holding the lock, or Git's refusal. */
+async function prepareRefLock(
+  git: { readonly args: readonly string[]; readonly gitBinary: string },
+  input: { readonly expected: string | null; readonly ref: string },
+  timeoutMs: number,
+): Promise<{ readonly lock: RefLock } | { readonly stderr: string }> {
+  const child = spawn(
+    git.gitBinary,
+    ["-c", `core.filesRefLockTimeout=${timeoutMs}`, ...git.args, "update-ref", "--stdin"],
+    {
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  )
   const stdin = child.stdin
   let stdout = ""
   let stderr = ""
@@ -389,17 +499,14 @@ export async function lockRefAt(
   if (!(await prepared)) {
     stdin.end()
     await exited
-    if (isRefLockContention(stderr) || REF_VALUE_MISMATCH.test(stderr)) {
-      throw new NativeGitLocalRefConflictError(
-        `native Git could not lock ${input.ref} at ${input.expected ?? "(absent)"}: ${stderr.trim()}`,
-      )
-    }
-    throw new GitDbStorageError(`native Git could not lock ${input.ref}: ${stderr.trim()}`)
+    return { stderr }
   }
   return {
-    release: async () => {
-      stdin.end("abort\n")
-      await exited
+    lock: {
+      release: async () => {
+        stdin.end("abort\n")
+        await exited
+      },
     },
   }
 }

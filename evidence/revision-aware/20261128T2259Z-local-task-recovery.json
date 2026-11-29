@@ -1,0 +1,1193 @@
+{
+  "checks": [
+    {
+      "detail": [
+        "indeterminate",
+        "confirmed"
+      ],
+      "name": "one indeterminate attempt, its own",
+      "ok": true,
+      "scenario": "A"
+    },
+    {
+      "detail": {
+        "attemptId": "a8719036295b2fa2613277dfe0aaa715",
+        "candidate": "e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b",
+        "resolution": "committed",
+        "resolutions": [
+          {
+            "status": "committed",
+            "attemptId": "a8719036295b2fa2613277dfe0aaa715",
+            "candidateRevision": "e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b",
+            "evidence": "remoteTip"
+          }
+        ],
+        "git": {
+          "fetches": 1,
+          "local": 29,
+          "network": 1,
+          "networkMs": 33.24924999999985,
+          "pushes": 0,
+          "pushesOk": 0
+        },
+        "kind": "claim",
+        "ms": 431.33579199999986,
+        "task": "task-000",
+        "worker": "w00"
+      },
+      "name": "resolved committed by its own attempt ID and candidate",
+      "ok": true,
+      "scenario": "A"
+    },
+    {
+      "detail": {
+        "fetches": 1,
+        "local": 29,
+        "network": 1,
+        "networkMs": 33.24924999999985,
+        "pushes": 0,
+        "pushesOk": 0
+      },
+      "name": "the resolution never retried a push",
+      "ok": true,
+      "scenario": "A"
+    },
+    {
+      "detail": [
+        {
+          "kind": "completion",
+          "revision": "f6eb23f2ba692b8162f11f302714680ee6d7a323",
+          "task": "task-000",
+          "worker": "w00"
+        }
+      ],
+      "name": "the claim counts outside confirmed writes",
+      "ok": true,
+      "scenario": "A"
+    },
+    {
+      "detail": [
+        1,
+        1
+      ],
+      "name": "one callback per attempt",
+      "ok": true,
+      "scenario": "A"
+    },
+    {
+      "detail": {
+        "claims": 1,
+        "committedUnresolved": 0,
+        "completions": 1,
+        "confirmedReported": 1,
+        "exactlyOneClaim": 1,
+        "healthy": true,
+        "indeterminate": 1,
+        "indeterminateUnresolved": 0,
+        "problems": [],
+        "tasksInScope": 1,
+        "verifiedConfirmed": 1,
+        "verifiedConfirmedCompletions": 1,
+        "verifiedResolvedCommitted": 1
+      },
+      "name": "committed state healthy, the resolved write verified",
+      "ok": true,
+      "scenario": "A"
+    },
+    {
+      "detail": [
+        "refresh",
+        "resolve after refresh",
+        "refresh",
+        "resolve after refresh",
+        "refresh",
+        "resolve after refresh",
+        "refresh",
+        "resolve after refresh",
+        "refresh",
+        "resolve after refresh",
+        "refresh",
+        "resolve after refresh",
+        "refresh",
+        "resolve after refresh"
+      ],
+      "name": "w01 was refused while w00's attempt was pending",
+      "ok": true,
+      "scenario": "B"
+    },
+    {
+      "detail": [
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "unknown",
+            "reason": "remoteAtExpected",
+            "attemptId": "df9917596552844c54365e31cc078f4b"
+          }
+        },
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "unknown",
+            "reason": "remoteAtExpected",
+            "attemptId": "df9917596552844c54365e31cc078f4b"
+          }
+        },
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "unknown",
+            "reason": "remoteAtExpected",
+            "attemptId": "df9917596552844c54365e31cc078f4b"
+          }
+        },
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "unknown",
+            "reason": "remoteAtExpected",
+            "attemptId": "df9917596552844c54365e31cc078f4b"
+          }
+        },
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "unknown",
+            "reason": "remoteAtExpected",
+            "attemptId": "df9917596552844c54365e31cc078f4b"
+          }
+        },
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "unknown",
+            "reason": "remoteAtExpected",
+            "attemptId": "df9917596552844c54365e31cc078f4b"
+          }
+        },
+        {
+          "at": "refresh",
+          "attemptId": "df9917596552844c54365e31cc078f4b",
+          "own": false,
+          "resolution": {
+            "status": "committed",
+            "attemptId": "df9917596552844c54365e31cc078f4b",
+            "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+            "evidence": "acknowledgement"
+          }
+        }
+      ],
+      "name": "the pending attempt it resolved was not its own and is not attributed",
+      "ok": true,
+      "scenario": "B"
+    },
+    {
+      "detail": [
+        {
+          "kind": "claim",
+          "revision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+          "task": "task-000",
+          "worker": "w00"
+        },
+        {
+          "kind": "completion",
+          "revision": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+          "task": "task-000",
+          "worker": "w00"
+        },
+        {
+          "kind": "claim",
+          "revision": "3b4a6778667a4aa54c8f511238c325e43f5ccac6",
+          "task": "task-001",
+          "worker": "w00"
+        },
+        {
+          "kind": "completion",
+          "revision": "e67119351536fc2499a39b2dfbd7960880374a9d",
+          "task": "task-001",
+          "worker": "w00"
+        }
+      ],
+      "name": "w00's write is w00's (confirmed to w00)",
+      "ok": true,
+      "scenario": "B"
+    },
+    {
+      "detail": {
+        "claims": 2,
+        "committedUnresolved": 0,
+        "completions": 2,
+        "confirmedReported": 4,
+        "exactlyOneClaim": 2,
+        "healthy": true,
+        "indeterminate": 0,
+        "indeterminateUnresolved": 0,
+        "problems": [],
+        "tasksInScope": 2,
+        "verifiedConfirmed": 4,
+        "verifiedConfirmedCompletions": 2,
+        "verifiedResolvedCommitted": 0
+      },
+      "name": "committed state healthy: one claim and one completion per task",
+      "ok": true,
+      "scenario": "B"
+    }
+  ],
+  "scenarios": {
+    "A": {
+      "audit": {
+        "claims": 1,
+        "committedUnresolved": 0,
+        "completions": 1,
+        "confirmedReported": 1,
+        "exactlyOneClaim": 1,
+        "healthy": true,
+        "indeterminate": 1,
+        "indeterminateUnresolved": 0,
+        "problems": [],
+        "tasksInScope": 1,
+        "verifiedConfirmed": 1,
+        "verifiedConfirmedCompletions": 1,
+        "verifiedResolvedCommitted": 1
+      },
+      "report": {
+        "attempts": [
+          {
+            "at": 134.364417,
+            "base": "b494b6660244ba12ad19bb171a6f1b4c75880adc",
+            "callbacks": 1,
+            "git": {
+              "fetches": 0,
+              "local": 35,
+              "network": 1,
+              "networkMs": 94.60037499999999,
+              "pushes": 1,
+              "pushesOk": 0
+            },
+            "kind": "claim",
+            "ms": 681.8925409999999,
+            "outcome": "indeterminate",
+            "revision": "b494b6660244ba12ad19bb171a6f1b4c75880adc",
+            "task": "task-000",
+            "error": {
+              "message": "native Git publication a8719036295b2fa2613277dfe0aaa715 of e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b to refs/heads/main (prefix gitdb/v1) from b494b6660244ba12ad19bb171a6f1b4c75880adc has an unknown outcome; nothing was promoted and it was not retried; it stays recorded as pending until resolvePendingPublication() settles it: native Git publication to main has an unknown outcome (exit 128): b494b66..e85a060",
+              "name": "GitDbPublicationUncertainError",
+              "ref": "refs/heads/main",
+              "expectedRevision": "b494b6660244ba12ad19bb171a6f1b4c75880adc",
+              "candidateRevision": "e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b"
+            }
+          },
+          {
+            "at": 1452.7413749999998,
+            "base": "e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b",
+            "callbacks": 1,
+            "git": {
+              "fetches": 0,
+              "local": 52,
+              "network": 1,
+              "networkMs": 82.14424999999983,
+              "pushes": 1,
+              "pushesOk": 1
+            },
+            "kind": "completion",
+            "ms": 884.8883330000003,
+            "outcome": "confirmed",
+            "revision": "f6eb23f2ba692b8162f11f302714680ee6d7a323",
+            "task": "task-000"
+          }
+        ],
+        "confirmed": [
+          {
+            "kind": "completion",
+            "revision": "f6eb23f2ba692b8162f11f302714680ee6d7a323",
+            "task": "task-000",
+            "worker": "w00"
+          }
+        ],
+        "conflictRefreshes": [],
+        "cycleRefreshes": [
+          {
+            "error": null,
+            "git": {
+              "fetches": 1,
+              "local": 8,
+              "network": 1,
+              "networkMs": 32.98837500000002,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "kind": "unchanged",
+            "ms": 130.569167
+          },
+          {
+            "error": null,
+            "git": {
+              "fetches": 1,
+              "local": 13,
+              "network": 1,
+              "networkMs": 33.45550000000003,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "kind": "incremental",
+            "ms": 204.87737500000003
+          },
+          {
+            "error": null,
+            "git": {
+              "fetches": 1,
+              "local": 8,
+              "network": 1,
+              "networkMs": 32.81345800000008,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "kind": "unchanged",
+            "ms": 164.22758299999987
+          }
+        ],
+        "decisions": [],
+        "errors": [],
+        "foreignPending": [],
+        "indeterminate": [
+          {
+            "attemptId": "a8719036295b2fa2613277dfe0aaa715",
+            "candidate": "e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b",
+            "resolution": "committed",
+            "resolutions": [
+              {
+                "status": "committed",
+                "attemptId": "a8719036295b2fa2613277dfe0aaa715",
+                "candidateRevision": "e85a060e3cbaff1c9d8b0a78e6670ee12a2f719b",
+                "evidence": "remoteTip"
+              }
+            ],
+            "git": {
+              "fetches": 1,
+              "local": 29,
+              "network": 1,
+              "networkMs": 33.24924999999985,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "kind": "claim",
+            "ms": 431.33579199999986,
+            "task": "task-000",
+            "worker": "w00"
+          }
+        ],
+        "attemptsTotal": 2,
+        "callbacks": 2,
+        "elapsedMs": 2502.943125,
+        "finalRevision": "f6eb23f2ba692b8162f11f302714680ee6d7a323",
+        "holding": null,
+        "ownUnresolved": [],
+        "open": {
+          "git": {
+            "fetches": 1,
+            "local": 19,
+            "network": 1,
+            "networkMs": 83.76999999999998,
+            "pushes": 0,
+            "pushesOk": 0
+          },
+          "ms": 702.324625
+        },
+        "timedOut": false
+      }
+    },
+    "B": {
+      "audit": {
+        "claims": 2,
+        "committedUnresolved": 0,
+        "completions": 2,
+        "confirmedReported": 4,
+        "exactlyOneClaim": 2,
+        "healthy": true,
+        "indeterminate": 0,
+        "indeterminateUnresolved": 0,
+        "problems": [],
+        "tasksInScope": 2,
+        "verifiedConfirmed": 4,
+        "verifiedConfirmedCompletions": 2,
+        "verifiedResolvedCommitted": 0
+      },
+      "reports": {
+        "w00": {
+          "attempts": [
+            {
+              "at": 139.66708300000005,
+              "base": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+              "callbacks": 1,
+              "git": {
+                "fetches": 0,
+                "local": 52,
+                "network": 1,
+                "networkMs": 2376.6629999999996,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "kind": "claim",
+              "ms": 3151.855375,
+              "outcome": "confirmed",
+              "revision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+              "task": "task-000"
+            },
+            {
+              "at": 3449.577166,
+              "base": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+              "callbacks": 1,
+              "git": {
+                "fetches": 0,
+                "local": 52,
+                "network": 1,
+                "networkMs": 88.02737499999967,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "kind": "completion",
+              "ms": 856.2310000000007,
+              "outcome": "confirmed",
+              "revision": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+              "task": "task-000"
+            },
+            {
+              "at": 4433.203916,
+              "base": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+              "callbacks": 1,
+              "git": {
+                "fetches": 0,
+                "local": 52,
+                "network": 1,
+                "networkMs": 88.49116700000013,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "kind": "claim",
+              "ms": 852.6929170000003,
+              "outcome": "confirmed",
+              "revision": "3b4a6778667a4aa54c8f511238c325e43f5ccac6",
+              "task": "task-001"
+            },
+            {
+              "at": 5411.343916000001,
+              "base": "3b4a6778667a4aa54c8f511238c325e43f5ccac6",
+              "callbacks": 1,
+              "git": {
+                "fetches": 0,
+                "local": 52,
+                "network": 1,
+                "networkMs": 85.58075000000008,
+                "pushes": 1,
+                "pushesOk": 1
+              },
+              "kind": "completion",
+              "ms": 831.5307919999996,
+              "outcome": "confirmed",
+              "revision": "e67119351536fc2499a39b2dfbd7960880374a9d",
+              "task": "task-001"
+            }
+          ],
+          "confirmed": [
+            {
+              "kind": "claim",
+              "revision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+              "task": "task-000",
+              "worker": "w00"
+            },
+            {
+              "kind": "completion",
+              "revision": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+              "task": "task-000",
+              "worker": "w00"
+            },
+            {
+              "kind": "claim",
+              "revision": "3b4a6778667a4aa54c8f511238c325e43f5ccac6",
+              "task": "task-001",
+              "worker": "w00"
+            },
+            {
+              "kind": "completion",
+              "revision": "e67119351536fc2499a39b2dfbd7960880374a9d",
+              "task": "task-001",
+              "worker": "w00"
+            }
+          ],
+          "conflictRefreshes": [],
+          "cycleRefreshes": [
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 8,
+                "network": 1,
+                "networkMs": 33.207250000000045,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "unchanged",
+              "ms": 135.92604200000005
+            },
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 8,
+                "network": 1,
+                "networkMs": 32.41225000000031,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "unchanged",
+              "ms": 157.93437499999982
+            },
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 8,
+                "network": 1,
+                "networkMs": 33.60766599999988,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "unchanged",
+              "ms": 126.48812499999985
+            },
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 8,
+                "network": 1,
+                "networkMs": 33.04862499999945,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "unchanged",
+              "ms": 125.38133300000027
+            },
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 8,
+                "network": 1,
+                "networkMs": 31.75824999999986,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "unchanged",
+              "ms": 133.44124999999985
+            }
+          ],
+          "decisions": [],
+          "errors": [],
+          "foreignPending": [],
+          "indeterminate": [],
+          "attemptsTotal": 4,
+          "callbacks": 4,
+          "elapsedMs": 6377.2645410000005,
+          "finalRevision": "e67119351536fc2499a39b2dfbd7960880374a9d",
+          "holding": null,
+          "ownUnresolved": [],
+          "open": {
+            "git": {
+              "fetches": 1,
+              "local": 19,
+              "network": 1,
+              "networkMs": 85.32062499999995,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "ms": 619.4626659999999
+          },
+          "timedOut": false
+        },
+        "w01": {
+          "attempts": [
+            {
+              "at": 2266.876375,
+              "base": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+              "callbacks": 1,
+              "git": {
+                "fetches": 1,
+                "local": 46,
+                "network": 2,
+                "networkMs": 56.85241799999949,
+                "pushes": 1,
+                "pushesOk": 0
+              },
+              "kind": "claim",
+              "ms": 919.2792909999998,
+              "outcome": "conflict",
+              "revision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+              "task": "task-001",
+              "error": {
+                "message": "native Git publication to refs/heads/main (prefix gitdb/v1) was rejected because the ref no longer holds 758883ba79c4ee31433ba9481f71cf60a7b46987; afterwards it held 6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3; nothing was published or retried",
+                "name": "GitDbRevisionConflictError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "observed": {
+                  "revision": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+                  "status": "observed"
+                }
+              }
+            },
+            {
+              "at": 3373.3185000000003,
+              "base": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+              "callbacks": 1,
+              "git": {
+                "fetches": 1,
+                "local": 46,
+                "network": 2,
+                "networkMs": 53.9413340000001,
+                "pushes": 1,
+                "pushesOk": 0
+              },
+              "kind": "claim",
+              "ms": 738.9972500000003,
+              "outcome": "conflict",
+              "revision": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+              "task": "task-001",
+              "error": {
+                "message": "native Git publication to refs/heads/main (prefix gitdb/v1) was rejected because the ref no longer holds 6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3; afterwards it held 3b4a6778667a4aa54c8f511238c325e43f5ccac6; nothing was published or retried",
+                "name": "GitDbRevisionConflictError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "6a99f6d9dbefc5c95f74f5f357f5eb33e8bd57c3",
+                "observed": {
+                  "revision": "3b4a6778667a4aa54c8f511238c325e43f5ccac6",
+                  "status": "observed"
+                }
+              }
+            }
+          ],
+          "confirmed": [],
+          "conflictRefreshes": [
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 30.509665999999925,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "incremental",
+              "ms": 185.93612499999972,
+              "newerThanRequested": false,
+              "observed": "observed"
+            },
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 31.700832999999875,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "incremental",
+              "ms": 183.78658299999915,
+              "newerThanRequested": false,
+              "observed": "observed"
+            }
+          ],
+          "cycleRefreshes": [
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 73.89995899999997
+            },
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 69.95500000000004
+            },
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 70.4565
+            },
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 71.39787499999989
+            },
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 70.15200000000004
+            },
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 73.00579200000016
+            },
+            {
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              },
+              "git": {
+                "fetches": 0,
+                "local": 6,
+                "network": 0,
+                "networkMs": 0,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": null,
+              "ms": 69.06325000000015
+            },
+            {
+              "error": null,
+              "git": {
+                "fetches": 1,
+                "local": 21,
+                "network": 1,
+                "networkMs": 36.55441699999983,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "kind": "full",
+              "ms": 323.57004199999983
+            }
+          ],
+          "decisions": [
+            {
+              "decision": "retry claim",
+              "kind": "claim",
+              "observedStatus": "pending",
+              "task": "task-001"
+            },
+            {
+              "decision": "decline (claimed by another worker)",
+              "kind": "claim",
+              "observedStatus": "claimed",
+              "task": "task-001"
+            }
+          ],
+          "errors": [
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 33.55725000000007,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 186.50191600000005,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 34.14629200000013,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 188.9156250000001,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 32.302832999999964,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 185.6489999999999,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 32.645500000000084,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 192.88200000000006,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 34.120792000000165,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 185.77462500000001,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 13,
+                "network": 1,
+                "networkMs": 31.873833999999988,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 190.952583,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "error": {
+                "message": "native Git publication attempt df9917596552844c54365e31cc078f4b of candidate 758883ba79c4ee31433ba9481f71cf60a7b46987 to refs/heads/main (prefix gitdb/v1) on 5266dd99e7f6f72d9718951a170e4ec897c2827c has no terminal outcome; resolve it with resolvePendingPublication() first; the refresh installed nothing and the handle is unchanged",
+                "name": "GitDbPublicationPendingError",
+                "ref": "refs/heads/main",
+                "expectedRevision": "5266dd99e7f6f72d9718951a170e4ec897c2827c",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "resolve after refresh",
+              "git": {
+                "fetches": 1,
+                "local": 23,
+                "network": 1,
+                "networkMs": 31.601458000000093,
+                "pushes": 0,
+                "pushesOk": 0
+              },
+              "ms": 310.28516599999966,
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "committed",
+                "attemptId": "df9917596552844c54365e31cc078f4b",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "evidence": "acknowledgement"
+              }
+            }
+          ],
+          "foreignPending": [
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "unknown",
+                "reason": "remoteAtExpected",
+                "attemptId": "df9917596552844c54365e31cc078f4b"
+              }
+            },
+            {
+              "at": "refresh",
+              "attemptId": "df9917596552844c54365e31cc078f4b",
+              "own": false,
+              "resolution": {
+                "status": "committed",
+                "attemptId": "df9917596552844c54365e31cc078f4b",
+                "candidateRevision": "758883ba79c4ee31433ba9481f71cf60a7b46987",
+                "evidence": "acknowledgement"
+              }
+            }
+          ],
+          "indeterminate": [],
+          "attemptsTotal": 2,
+          "callbacks": 2,
+          "elapsedMs": 4297.03675,
+          "finalRevision": "3b4a6778667a4aa54c8f511238c325e43f5ccac6",
+          "holding": null,
+          "ownUnresolved": [],
+          "open": {
+            "git": {
+              "fetches": 0,
+              "local": 20,
+              "network": 0,
+              "networkMs": 0,
+              "pushes": 0,
+              "pushesOk": 0
+            },
+            "ms": 530.997834
+          },
+          "timedOut": false
+        }
+      }
+    }
+  },
+  "passed": true,
+  "gitHead": "67272abce27397893a6f46249a9c24d12e8501bd",
+  "git": "git version 2.54.0 (Apple Git-157)"
+}

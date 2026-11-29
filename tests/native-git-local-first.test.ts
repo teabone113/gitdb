@@ -947,7 +947,7 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       // When: the local committed ref is locked by an in-flight local commit and sync writes.
       const lock = await lockRefAt(
         { args: ["--git-dir", cache], gitBinary: "git" },
-        { expected: await localTip(cache), ref: local.localCommittedRef },
+        { expected: await localTip(cache), ref: local.localCommittedRef, timeoutMs: 0 },
       )
       const attempt = sync.table(TeamTable).insert({ id: "t3", name: "Sync" })
 
