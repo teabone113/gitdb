@@ -132,7 +132,9 @@ export function logicalStateDocument(state) {
     })
     const names = columns.map((column) => column.name)
     const rows = table.rows.map((row) =>
-      Array.isArray(row) ? row : names.map((name) => (row[name] === undefined ? null : row[name])),
+      Array.isArray(row)
+        ? row
+        : names.map((name) => (Object.hasOwn(row, name) ? (row[name] ?? null) : null)),
     )
     for (const row of rows) {
       if (row.length !== names.length) {

@@ -51,6 +51,8 @@ Every structured document (manifest, envelope, checkpoint head, checkpoint page)
 
 A reader MUST reject a document whose bytes differ from the canonical serialization of what it parses (`nonCanonical`). This one check rejects duplicate member names (which JSON parsers resolve differently), alternative number spellings, insignificant whitespace and non-normalized escapes, so every conforming reader sees the same value for the same bytes, and content hashes are reproducible. All digests in this format are `sha256:` followed by the lowercase hexadecimal SHA-256 of such bytes.
 
+Invalid UTF-8 must be rejected before parsing. Compare the canonical encoding against the original bytes, including any byte-order mark. Object members refer only to fields explicitly present in the document. For example, a column named `__proto__` is an ordinary identifier and its value cannot be supplied by an inherited property.
+
 ## 4. Names
 
 Table, column and index names MUST match `^[A-Za-z_][A-Za-z0-9_]{0,127}$` (the GitDB table API identifier rule). Names are case-sensitive and compared by exact code points. Because visible-snapshot tables are directories, a writer MUST refuse to create or rename a table to a name equal, ignoring ASCII case, to an existing table, and to the reserved name `log` in any case. Index names are unique within their table. A schema whose names do not satisfy these rules cannot be captured (§14).
@@ -89,7 +91,7 @@ Indexes (`CREATE [UNIQUE] INDEX`) are `{name, columns, unique}` per table. Ident
 ## 7. Row identity
 
 - **Tables with a primary key**: a row's identity is its **key**, the array of its primary-key values in key order (example `04`: `["mel","a"]`). Key values MUST NOT be NULL (`null` in a key address is `malformed`; a NULL key value in a row is `integrity`). Identities are unique in a table under value equality (§5). A key change is an `update` of key columns: the operation addresses the row by its key before the operation, and the row's identity becomes the new key, which MUST NOT already exist.
-- **Tables without a primary key**: every row has a writer-assigned **row id** (`rid`), a positive integer unique in its table, assigned in insertion order, strictly greater than every rid the table ever had (checkpoints carry `nextRid`), never reused (example `07`). Identical rows stay distinguishable. Rids are journal addressing only: they are excluded from the logical state (§13), which treats such a table's rows as a multiset.
+- **Tables without a primary key**: every row has a writer-assigned **row id** (`rid`), a positive integer unique in its table, assigned in insertion order, strictly greater than every rid allocated since that table was created (checkpoints carry `nextRid`). Identical rows stay distinguishable. Dropping a table retires its row identities. An independent creation starts its own row IDs, even when it reuses a table name. Rids are journal addressing only: they are excluded from the logical state (§13), which treats such a table's rows as a multiset.
 - A unique constraint without a primary key does not make a table keyed; its rows use rids.
 
 AlaSQL's own key equality is lossy: it indexes a key as the string concatenation of its values joined by a backtick, so `1` and `'1'` collide, `('x`','y')` and `('x','`y')` collide, one row with a NULL key is accepted, and two NULLs in a `UNIQUE` column collide. A GitDB writer only ever records states the engine accepted, so recorded identities are always distinct under value equality. A GitDB materializer (#36) MUST reject a structured state whose distinct identities would collide in the engine's indexes rather than merge them (PG-9).
@@ -232,7 +234,7 @@ Refused before publication in structured mode:
 - dropping or renaming a table that takes part in a foreign key;
 - encrypted stores (structured mode is plaintext-only).
 
-Writers MUST also: emit canonical bytes (§3); write the version 3 manifest of a new structured database in its own first publication, before any segment exists (on non-atomic local filesystems, the manifest file first), so there is never a moment when structured files exist without a manifest (§17); never remove the manifest of a database with other files except by deleting all of them in one lifecycle operation.
+Writers MUST emit canonical bytes (§3). A new database's first visible state MUST include the version 3 manifest. An empty initialization publishes the manifest alone. An atomic creation that also installs a journal or checkpoint, including a migration, publishes those files and the manifest together. A writer that cannot publish them atomically MUST refuse that combined creation. Writers may remove the manifest only as part of removing the entire database in one lifecycle operation.
 
 ## 15. SQL, schema and constraint parity boundaries
 
@@ -282,7 +284,7 @@ Conclusions, which are requirements:
 
 1. **Layout.** Structured databases use manifest `version: 3` at the configured prefix (§2, §10). Every plaintext SQL-journal reader (local, GitHub REST, browser, native in all three publication modes, lifecycle-aware opens) refuses it at open and writes nothing, so a SQL reader never treats structured storage as a valid SQL journal.
 2. **Rejected alternatives.** A version 2 manifest with a marker is unsafe: zod strips unknown members, so SQL readers open the database from its visible snapshot and their next write silently drops the marker and appends SQL segments. A separate prefix is unsafe: readers at the default prefix see an empty database and initialize one.
-3. **Never without a manifest.** Local plaintext, REST, browser and native `sync` readers treat a prefix without a manifest as empty and write a new manifest over existing files. A missing manifest is therefore the one state structured writers must never produce (§14): the manifest is published first and alone at creation, is replaced only atomically, and is removed only together with every other file. Structured readers refuse that state too (M5).
+3. **Never without a manifest.** Local plaintext, REST, browser and native `sync` readers treat a prefix without a manifest as empty and write a new manifest over existing files. The first visible publication of a structured database always includes its manifest (§14). Replacing the manifest is atomic, and removal is supported only with the entire database. Structured readers refuse a missing manifest beside structured data (M5).
 4. **Separate refs for migration.** Migration targets a new ref (native Git) or a new root (local) by default (§18), so SQL clients of the source never see the target. Clients that must not touch a structured database should be pointed away from its ref and prefix; old encrypted clients cannot be protected by format design (¹).
 5. **Reader-version requirements.** Reading or writing a structured database requires a GitDB release implementing this format version (#36/#37). Every release up to and including 6f33cf2 refuses it as shown. After #35, a store opened in default SQL mode MUST keep refusing manifest version 3 (the `v3` row stays a regression guard).
 

@@ -135,7 +135,7 @@ function validate(root: JsonObject, schema: Schema, value: Json, path: string, e
     const object = value as JsonObject
     const properties = (s["properties"] ?? {}) as Record<string, Schema>
     for (const name of (s["required"] ?? []) as readonly string[]) {
-      if (!(name in object)) errors.push(`${path}: missing ${name}`)
+      if (!Object.hasOwn(object, name)) errors.push(`${path}: missing ${name}`)
     }
     if (typeof s["minProperties"] === "number" && Object.keys(object).length < s["minProperties"]) {
       errors.push(`${path}: fewer than ${s["minProperties"]} members`)
@@ -708,10 +708,13 @@ function createIndex(table: Table, index: JsonObject): void {
 
 function insertRow(table: Table, row: JsonObject, rid: number | null, fromJournal: boolean): void {
   const names = table.columns.map((column) => column.name)
-  if (Object.keys(row).length !== names.length || !names.every((name) => name in row)) {
+  if (
+    Object.keys(row).length !== names.length ||
+    !names.every((name) => Object.hasOwn(row, name))
+  ) {
     throw new StructuredJournalError("integrity", `insert into ${table.name} is not a full row`)
   }
-  const values: Record<string, EncodedValue> = {}
+  const values: Record<string, EncodedValue> = Object.create(null)
   for (const name of names) values[name] = row[name] as EncodedValue
   checkNotNull(table, values)
   if (table.primaryKey.length > 0) {
@@ -755,7 +758,7 @@ function locate(table: Table, op: JsonObject): Row {
 
 function assertMatches(table: Table, row: Row, before: JsonObject): void {
   for (const [column, value] of Object.entries(before)) {
-    if (!(column in row.values))
+    if (!Object.hasOwn(row.values, column))
       throw new StructuredJournalError("integrity", `no column ${column}`)
     if (canonicalJson(row.values[column] ?? null) !== canonicalJson(value)) {
       throw new StructuredJournalError(

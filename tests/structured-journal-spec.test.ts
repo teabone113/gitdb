@@ -206,6 +206,25 @@ describe("structured journal format v1 (#34)", () => {
     expect(() => parseDocument(v2, "transaction")).toThrow(/unsupportedVersion/)
   })
 
+  it("reads a column named __proto__ as an ordinary own member", () => {
+    const example = EXAMPLES[0] as Example
+    const source = stored(example.database)
+    const create = "00000000000000000001"
+    const insert = "00000000000000000002"
+    const schema = (source.segments[create] as string).replace('"name":"age"', '"name":"__proto__"')
+    const rows = (source.segments[insert] as string).replaceAll('"age":', '"__proto__":')
+    const database = { ...source, segments: { [create]: schema, [insert]: rows } }
+
+    const state = JSON.parse(stateDigest(replayStoredDatabase(database).state).canonical)
+    expect(state.tables[0].rows).toEqual([
+      ["p1", "Ada", 36],
+      ["p2", "Grace", null],
+    ])
+    expect(() =>
+      replayStoredDatabase({ ...database, segments: { ...source.segments, [create]: schema } }),
+    ).toThrow(/integrity: insert into people is not a full row/)
+  })
+
   it("is verified by the independent stdlib-only Python checker when Python is available", async () => {
     const python = await findPython()
     if (python === null) {
