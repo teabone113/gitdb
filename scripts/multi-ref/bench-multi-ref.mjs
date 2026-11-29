@@ -352,9 +352,11 @@ async function sequentialOpen(cache, refs, url, freshness, tips) {
 /**
  * Runs `action`; a selected ref that did not open (an `OpenFailure`) is
  * recorded in `log` (raw evidence of the #33 red finding, never hidden) and
- * the action is repeated, up to `limit` attempts. Other errors propagate.
+ * only that measurement is repeated (a fresh open on a new cache), up to
+ * `limit` attempts. A failed measurement's timing is not used. Other errors
+ * propagate.
  */
-async function recorded(log, label, action, limit = 5) {
+async function recorded(log, label, action, limit = 25) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await action()
@@ -443,37 +445,48 @@ for (const population of POPULATIONS) {
     )
     for (let i = 0; i < WARMUP + SAMPLES; i += 1) {
       const order = i % 2 === 0 ? ["batch", "sequential"] : ["sequential", "batch"]
-      const sample = await recorded(
-        cell.failedAttempts,
-        `sample ${i}`,
-        async () => await openSample(order),
-      )
+      const sample = await openSample(order, i)
       if (i >= WARMUP) cell.samples.push(sample)
     }
-    async function openSample(order) {
+    async function openSample(order, i) {
       const sample = {}
       for (const path of order) {
-        const freshCache = await newCache(`fresh-${path}`)
-        const fresh = await measure(async () =>
-          path === "batch"
-            ? await batchOpen(freshCache, refs, remote.url, "validate", remote.tips)
-            : await sequentialOpen(freshCache, refs, remote.url, "validate", remote.tips),
-        )
+        let freshCache
+        const fresh = await recorded(cell.failedAttempts, `sample ${i} ${path} fresh`, async () => {
+          if (freshCache !== undefined)
+            await rm(join(freshCache, ".."), { force: true, recursive: true })
+          freshCache = await newCache(`fresh-${path}`)
+          return await measure(async () =>
+            path === "batch"
+              ? await batchOpen(freshCache, refs, remote.url, "validate", remote.tips)
+              : await sequentialOpen(freshCache, refs, remote.url, "validate", remote.tips),
+          )
+        })
         const freshCacheStats = await cacheStats(freshCache)
         let hydratedUnselected = 0
         for (const name of unselected) {
           if (await hasObject(freshCache, remote.tips.get(name))) hydratedUnselected += 1
         }
         const warmCache = path === "batch" ? primedBatch : primedSequential
-        const warm = await measure(async () =>
-          path === "batch"
-            ? await batchOpen(warmCache, refs, remote.url, "validate", remote.tips)
-            : await sequentialOpen(warmCache, refs, remote.url, "validate", remote.tips),
+        const warm = await recorded(
+          cell.failedAttempts,
+          `sample ${i} ${path} warm`,
+          async () =>
+            await measure(async () =>
+              path === "batch"
+                ? await batchOpen(warmCache, refs, remote.url, "validate", remote.tips)
+                : await sequentialOpen(warmCache, refs, remote.url, "validate", remote.tips),
+            ),
         )
-        const cached = await measure(async () =>
-          path === "batch"
-            ? await batchOpen(warmCache, refs, remote.url, "cached", remote.tips)
-            : await sequentialOpen(warmCache, refs, remote.url, "cached", remote.tips),
+        const cached = await recorded(
+          cell.failedAttempts,
+          `sample ${i} ${path} cached`,
+          async () =>
+            await measure(async () =>
+              path === "batch"
+                ? await batchOpen(warmCache, refs, remote.url, "cached", remote.tips)
+                : await sequentialOpen(warmCache, refs, remote.url, "cached", remote.tips),
+            ),
         )
         const pack = (operations) =>
           operations?.reduce(
