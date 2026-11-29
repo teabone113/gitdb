@@ -570,6 +570,20 @@ describe("durable group recovery (#32)", { timeout: 600_000 }, () => {
       const refs = kinds(await journal(f.cacheDir))
       expect(refs.violations).toEqual([`refs/gitdb/groups/violations/${unknown.transactionId}`])
       expect(refs.blocks.length).toBe(2)
+      // Returning every ref to its original lease must not authorize a retry.
+      await remoteGit(f.remote, ["update-ref", r0, bases[0] as string])
+      const retryStart = (await f.control.calls()).length
+      expect(await resolveWith(f, unknown.transactionId, { retry: true })).toMatchObject({
+        status: "historyViolation",
+        violation: { kind: "mixed" },
+      })
+      expect(await remoteRefs(f)).toEqual(bases)
+      expect((await networkSince(f, retryStart)).filter((line) => / push /.test(line))).toEqual([])
+      await remoteGit(f.remote, [
+        "update-ref",
+        r0,
+        unknown.participants[0]?.candidateRevision as string,
+      ])
       // r1 advanced append-only without its candidate: still no exclusion.
       await advanceFromPeer(f, [r1], "peer-1")
       expect(await resolveWith(f, unknown.transactionId)).toMatchObject({

@@ -196,8 +196,8 @@ export type NativeGitGroupResolution =
  *     confirmed revision advances to its candidate;
  *   - some candidates landed and others not, or a deleted/rewritten ref
  *     without its candidate: `historyViolation`, recorded durably;
- *   - every ref at its expected revision: `unknown` (`remoteAtExpected`),
- *     or with `retry: true` the exact group retry (below);
+ *   - every ref at its expected revision and no recorded violation:
+ *     `unknown` (`remoteAtExpected`), or with `retry: true` the exact group retry;
  *   - no candidate landed and at least one ref advanced append-only past its
  *     lease (the others at expected or advanced too): `notCommitted`
  *     (`excluded`), decided only under the guards on a second observation
@@ -251,6 +251,15 @@ export async function resolveGroupPublication(
       context,
       group,
       async (current) => await decideObserved(context, current, false),
+    )
+  }
+  if (found.kind === "violation" && group.historyViolation === null) {
+    // Record new violations under the same guards as a retry. The guarded
+    // reread before sending then sees every violation recorded so far.
+    return await underGuards(
+      context,
+      group,
+      async (current) => await conclude(context, current, found, false),
     )
   }
   return await conclude(context, group, found, false)
@@ -580,6 +589,8 @@ function decide(
       reason: "historyIncomplete",
     }
   }
+  const recorded = recordedViolation(group, participants, summary)
+  if (recorded !== null) return recorded
   if (count("atExpected") === participants.length) {
     return {
       detail:
@@ -589,15 +600,21 @@ function decide(
       reason: "remoteAtExpected",
     }
   }
-  if (group.historyViolation !== null) {
-    return {
-      detail: `no candidate is on the remote (${summary}), but a history violation (${group.historyViolation.kind}) was recorded for this group at ${group.historyViolation.detectedAt}; it cannot be settled by exclusion`,
-      kind: "violation",
-      participants,
-      violation: group.historyViolation.kind,
-    }
-  }
   return { kind: "excluded", participants }
+}
+
+function recordedViolation(
+  group: NativeGitPendingGroupPublication,
+  participants: readonly NativeGitGroupParticipantEvidence[],
+  summary: string,
+): GroupEvidence | null {
+  if (group.historyViolation === null) return null
+  return {
+    detail: `a history violation (${group.historyViolation.kind}) was recorded for this group at ${group.historyViolation.detectedAt} (${summary}); the group stays unresolved until its publication is verified`,
+    kind: "violation",
+    participants,
+    violation: group.historyViolation.kind,
+  }
 }
 
 /**
@@ -632,8 +649,8 @@ function attributes(
  *   with that, or a candidate-holding ref deleted or rewritten: a history
  *   violation, recorded;
  * - every ref still at its lease (sources at their exact revision,
- *   destinations absent): `remoteAtExpected` (an orphaned push may land;
- *   only an explicit retry pushes again);
+ *   destinations absent) with no recorded violation: `remoteAtExpected`
+ *   (an orphaned push may land; only an explicit retry pushes again);
  * - no unique candidate landed and some ref advanced append-only past its
  *   lease: excluded (decided under the guards), unless a violation was
  *   recorded;
@@ -720,6 +737,8 @@ function decideLifecycle(
       reason: "historyIncomplete",
     }
   }
+  const recorded = recordedViolation(group, participants, summary)
+  if (recorded !== null) return recorded
   if (count("atExpected") === participants.length) {
     return {
       detail:
@@ -730,14 +749,6 @@ function decideLifecycle(
     }
   }
   if (uniqueLanded === 0 && count("excluded") > 0) {
-    if (group.historyViolation !== null) {
-      return {
-        detail: `no candidate is on the remote (${summary}), but a history violation (${group.historyViolation.kind}) was recorded for this group at ${group.historyViolation.detectedAt}; it cannot be settled by exclusion`,
-        kind: "violation",
-        participants,
-        violation: group.historyViolation.kind,
-      }
-    }
     return { kind: "excluded", participants }
   }
   return {

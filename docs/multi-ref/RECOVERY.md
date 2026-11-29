@@ -62,7 +62,7 @@ Both read functions are local (no network operation, no change).
 | `notCommitted`, `excluded` | no candidate on the remote and at least one ref advanced append-only past its lease (the others at their lease or advanced too); decided only under every participant's publication guard on a second observation, and only if no violation is recorded | outcome recorded |
 | `notCommitted`, `notSent` | the record was never armed (crash or failure while recording): no push was ever sent; decided under the guards with **no network operation** | outcome recorded |
 | `unknown` | every ref at its lease (`remoteAtExpected`: an orphaned push may still land), a ref unobservable (`remoteUnavailable`), incomplete history (`historyIncomplete`, for example a shallow cache), another physical repository (`repositoryChanged`), a refused or uncertain retry (`retryRejected`, `retryUncertain`) | nothing; the group stays recorded, pinned and blocking |
-| `historyViolation` | mixed candidate evidence (some candidates landed, others not, which one atomic push never produces), or a participant ref deleted or rewritten without its candidate | the first violation is recorded durably; afterwards the group is **never** settled by exclusion; only every candidate on the remote settles it |
+| `historyViolation` | mixed candidate evidence (some candidates landed, others not, which one atomic push never produces), or a participant ref deleted or rewritten without its candidate | the first violation is recorded durably and prevents exclusion and retry, even if the refs return to their original leases. Only verified publication evidence settles the group |
 | `notFound` | the transaction id is neither recorded nor settled in this cache | — |
 
 Each result carries per-participant evidence (`ref`, lease, candidate,
@@ -80,7 +80,7 @@ holding every participant's same-cache publication guard (the guard every
 publisher of those refs on the cache holds from its record to its
 settlement):
 
-1. the group is recorded, armed and has no recorded outcome;
+1. the group is recorded, armed and has neither a recorded outcome nor a recorded history violation;
 2. the remote certifies (#31, every requirement, unchanged) to the recorded
    physical repository: same real path, device and inode;
 3. a fresh batched observation verified **every** participant ref at exactly
