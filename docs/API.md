@@ -527,6 +527,91 @@ blocking a store's ref. Details, exact retry requirements and limits:
 Details, test matrix and preparation benchmark:
 [docs/multi-ref/STAGING.md](multi-ref/STAGING.md).
 
+#### Database lifecycle: conditional deletion, archive and restore (#39)
+
+```ts
+import { deleteDatabase, GitDb, moveDatabase, transactAcross } from "@3xhaust/gitdb"
+
+// Standalone: one leased push each.
+await deleteDatabase(leaseDb, { expectedRevision: leaseDb.getRevision()!.revision! })
+await moveDatabase(logDb, { expectedRevision: base, to: "refs/factory/archive/ws-1" })
+
+// Inside a cross-database transaction: write the database, archive it and
+// update an index database in ONE atomic push.
+await transactAcross({ log, index }, async (tx) => {
+  await tx.log.execute("INSERT INTO events (id, kind) VALUES ('e9', 'archived')")
+  tx.log.moveTo("refs/factory/archive/ws-1")
+  await tx.index.execute("INSERT INTO archived (id, ref) VALUES ('ws-1', 'refs/factory/archive/ws-1')")
+})
+
+// Lifecycle-aware open and explicit creation.
+const db = await GitDb.openExisting({ store })   // GitDbDatabaseNotFoundError when missing
+const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError when present
+```
+
+- **`tx.<alias>.delete({ expectedRevision? })`** deletes the participant's
+  ref under an exact expected-old lease on its installed revision `base`.
+  **`tx.<alias>.moveTo(ref, { expectedRevision? })`** deletes the source
+  under that lease and creates `ref` under a create-only lease, at `base`
+  itself (identical commit and history) or, when the participant was also
+  written in the transaction, at its newly staged candidate, a direct child
+  of `base`. A move keeps the database prefix. `expectedRevision`, when
+  given, must be exactly `base` (a full revision; refresh the handle
+  otherwise); the standalone `deleteDatabase` and `moveDatabase` require it.
+  A lifecycle participant counts as written (read-dependency rule), a
+  deleted participant cannot also be written, and destinations must not
+  collide with, differ only in case from, or nest under another ref of the
+  transaction (`GitDbParticipantSetError`). Every lifecycle operation is
+  published with the transaction's other candidates in the same single
+  `git push --atomic`, on the certified #31 transport only: GitHub and
+  every other provider fail closed with `GitDbGroupTransportUnsupportedError`
+  before the callback runs.
+- **All or nothing.** A stale source, a destination that exists (at any
+  revision, including exactly the moved revision) and a stale other
+  participant all refuse the whole push with the #29
+  `GitDbMultiRefConflictError`; no participant ref changes. Git skips a ref
+  that is already at its new value before checking its lease (and still
+  sends the other updates of an atomic push), so lifecycle pushes run behind
+  a push fence that refuses the push unless every participant is sent with
+  its exact lease; receive-pack then verifies every sent lease in one
+  reftable transaction.
+- **Outcome.** `result.participants[i].lifecycle` is `{ operation:
+  "delete" }` or `{ operation: "move", ref, revision }` and `revision` is
+  `null`: the handle (and its store) is **retired**, refusing every later
+  query, write, refresh and group claim with `GitDbDatabaseNotFoundError`
+  (`reason: "retired"`, `movedTo`). Open the destination explicitly.
+- **Missing and repeated requests.** A handle on an absent ref or a ref
+  without a database: `GitDbDatabaseNotFoundError` (`absent`,
+  `uninitialized`) with nothing sent. Repeating through the retired handle:
+  `GitDbDatabaseNotFoundError` (`retired`), no network. Repeating through
+  another stale handle: `GitDbMultiRefConflictError` (observed absent),
+  nothing changed, and that handle's ordinary writes get
+  `GitDbRevisionConflictError`: a stale handle never recreates the ref.
+- **Lifecycle-aware open.** `GitDb.openExisting` never creates: an absent
+  ref, a ref without a database, and a ref the cache had verified but the
+  remote no longer has fail with `GitDbDatabaseNotFoundError` (`absent`,
+  `uninitialized`, `deleted`). `GitDb.create` is the explicit (and the only
+  lifecycle-aware) way to create or intentionally recreate a database; it
+  fails with `GitDbDatabaseExistsError` when one exists. `GitDb.open` keeps
+  its legacy behavior: an absent ref opens an empty handle, `initialize:
+  "ifMissing"` creates it, and a write through such a handle creates the ref.
+- **Readiness.** Refused like any participant while the source or the
+  destination authority on the cache has an unresolved publication attempt,
+  an unresolved group, or unpublished or unresolved local-first work.
+- **Recovery (#32).** Lifecycle participants are recorded with their
+  operation (`delete`, `moveFrom`, `moveTo`, with `move: { from, to }`); a
+  deletion's `candidateRevision` is `null`. Resolution attributes a group
+  only through a candidate unique to its transaction (an ordinary
+  candidate, or a move destination's staged candidate); **absence alone
+  never settles a deletion**, so a lost acknowledgement of a deletion-only
+  group, or of a move without writes, stays `unknown`
+  (`lifecycleUnattributed`), pinned and blocking.
+- **Cleanup.** Only a confirmed outcome releases the deleted source's
+  confirmed revision in the cache (and confirms a move's destination);
+  objects stay wherever anything else reaches them. Deleting a ref is not
+  erasure. Details, limits, tests and benchmark:
+  [multi-ref/LIFECYCLE.md](multi-ref/LIFECYCLE.md).
+
 Each publication (batch, manifest, segment or visible snapshot) is one commit
 built on the exact ref commit this store last read or published, keeping every
 other file in that tree. When a batch carries an expected manifest sequence it

@@ -9,10 +9,11 @@ crash at any point) is resolved after a restart **as one group** from
 verified evidence. It generalizes the single-ref recovery journal of Phase 3
 (#12, [revision-aware/README.md](../revision-aware/README.md)).
 
-**Not here:** leased deletions, moves and lifecycle participants (#39; the
-record format has a per-participant `operation` field for them), Phase 5
-journals, any hosted provider (GitHub groups are still refused before
-anything is recorded, #31).
+Leased deletions, moves and lifecycle participants (#39) extend this
+journal (record version 2, joint attribution, absence never settles a
+deletion): see [LIFECYCLE.md](LIFECYCLE.md#recording-and-recovery-32-extended).
+**Not here:** Phase 5 journals, any hosted provider (GitHub groups are still
+refused before anything is recorded, #31).
 
 ## API (Node entry point)
 

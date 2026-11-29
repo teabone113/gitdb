@@ -10,8 +10,9 @@ closed before the callback runs.
 
 **Durable group recording and recovery after a restart** is #32
 ([RECOVERY.md](RECOVERY.md)): the default recorder of the seam below is now
-the durable group journal. **Not here:** lifecycle moves
-and deletions (#39), Phase 5 journals. No live GitHub publication: GitHub
+the durable group journal. Lifecycle moves and deletions (#39) use this
+same publication with a push fence, see [LIFECYCLE.md](LIFECYCLE.md).
+**Not here:** Phase 5 journals. No live GitHub publication: GitHub
 is refused (see the provider blocker below).
 
 ## Supported transport (the certified path)

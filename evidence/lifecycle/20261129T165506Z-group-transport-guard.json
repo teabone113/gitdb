@@ -1,0 +1,99 @@
+{
+  "checks": [
+    {
+      "certified": false,
+      "message": "atomic cross-database publication is not available through this remote: GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub; nothing was claimed, executed, staged or pushed, and participants are never published one after another",
+      "requirement": "provider",
+      "gitProcesses": [
+        "--git-dir <scratch>/cache-0.git remote get-url --all https://github.com/teabone113/gitdb_store.git",
+        "--git-dir <scratch>/cache-0.git config --null --get-regexp ^url\\..*insteadof$"
+      ],
+      "label": "GitHub HTTPS",
+      "networkOperations": 0,
+      "pushes": 0,
+      "remote": "https://github.com/teabone113/gitdb_store.git"
+    },
+    {
+      "certified": false,
+      "message": "atomic cross-database publication is not available through this remote: GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub; nothing was claimed, executed, staged or pushed, and participants are never published one after another",
+      "requirement": "provider",
+      "gitProcesses": [
+        "--git-dir <scratch>/cache-1.git remote get-url --all git@github.com:teabone113/gitdb_store.git",
+        "--git-dir <scratch>/cache-1.git config --null --get-regexp ^url\\..*insteadof$"
+      ],
+      "label": "GitHub SSH (scp-like)",
+      "networkOperations": 0,
+      "pushes": 0,
+      "remote": "git@github.com:teabone113/gitdb_store.git"
+    },
+    {
+      "certified": false,
+      "message": "atomic cross-database publication is not available through this remote: GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub; nothing was claimed, executed, staged or pushed, and participants are never published one after another",
+      "requirement": "provider",
+      "gitProcesses": [
+        "--git-dir <scratch>/cache-2.git remote get-url --all ssh://git@github.com/teabone113/gitdb_store.git",
+        "--git-dir <scratch>/cache-2.git config --null --get-regexp ^url\\..*insteadof$"
+      ],
+      "label": "GitHub SSH URL",
+      "networkOperations": 0,
+      "pushes": 0,
+      "remote": "ssh://git@github.com/teabone113/gitdb_store.git"
+    },
+    {
+      "certified": false,
+      "message": "atomic cross-database publication is not available through this remote: GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub; nothing was claimed, executed, staged or pushed, and participants are never published one after another",
+      "requirement": "provider",
+      "gitProcesses": [
+        "--git-dir <scratch>/cache-3.git remote get-url --all origin",
+        "--git-dir <scratch>/cache-3.git remote get-url --push --all origin"
+      ],
+      "label": "GitHub through named remote origin",
+      "networkOperations": 0,
+      "pushes": 0,
+      "remote": "origin"
+    },
+    {
+      "certified": false,
+      "message": "atomic cross-database publication is not available through this remote: the repository stores refs in the files backend, which commits a multi-ref transaction one ref after another; only reftable ref storage is certified; nothing was claimed, executed, staged or pushed, and participants are never published one after another",
+      "requirement": "refStorage",
+      "gitProcesses": [
+        "--git-dir <scratch>/cache-4.git remote get-url --all file:///var/folders/df/cqnsx8xx115cszjffd5gd6sc0000gn/T/gitdb-group-transport-check-xLPsNb/files.git",
+        "--git-dir <scratch>/cache-4.git config --null --get-regexp ^url\\..*insteadof$",
+        "--git-dir <scratch>/cache-4.git remote get-url --all file:///var/folders/df/cqnsx8xx115cszjffd5gd6sc0000gn/T/gitdb-group-transport-check-xLPsNb/files.git",
+        "--git-dir <scratch>/cache-4.git config --null --get-regexp ^url\\..*insteadof$",
+        "--git-dir /private<scratch>/files.git rev-parse --is-bare-repository --show-ref-format"
+      ],
+      "label": "local files backend (control)",
+      "networkOperations": 0,
+      "pushes": 0,
+      "remote": "file://<scratch>/..."
+    },
+    {
+      "certified": true,
+      "gitProcesses": [
+        "--git-dir <scratch>/cache-5.git remote get-url --all file:///var/folders/df/cqnsx8xx115cszjffd5gd6sc0000gn/T/gitdb-group-transport-check-xLPsNb/reftable.git",
+        "--git-dir <scratch>/cache-5.git config --null --get-regexp ^url\\..*insteadof$",
+        "--git-dir <scratch>/cache-5.git remote get-url --all file:///var/folders/df/cqnsx8xx115cszjffd5gd6sc0000gn/T/gitdb-group-transport-check-xLPsNb/reftable.git",
+        "--git-dir <scratch>/cache-5.git config --null --get-regexp ^url\\..*insteadof$",
+        "--git-dir /private<scratch>/reftable.git rev-parse --is-bare-repository --show-ref-format",
+        "--git-dir /private<scratch>/reftable.git config --null --get-regexp ^(receive|transfer)\\.(hiderefs|procreceiverefs|advertiseatomic)$",
+        "--git-dir /private<scratch>/reftable.git for-each-ref --format=%(refname)%00%(symref) -- refs/gitdb-group-guard/check/a refs/gitdb-group-guard/check/b",
+        "--git-dir /private<scratch>/reftable.git symbolic-ref --quiet --no-recurse refs/gitdb-group-guard/check/a",
+        "--git-dir /private<scratch>/reftable.git symbolic-ref --quiet --no-recurse refs/gitdb-group-guard/check/b"
+      ],
+      "label": "local reftable (certified control)",
+      "networkOperations": 0,
+      "pushes": 0,
+      "remote": "file://<scratch>/..."
+    }
+  ],
+  "command": "node scripts/multi-ref/check-group-transport.mjs",
+  "git": "git version 2.54.0 (Apple Git-157)",
+  "node": "v22.12.0",
+  "ok": true,
+  "priorLiveEvidence": [
+    "evidence/full-ref/ (runs 20261129T0105Z-fullref, 20261129T0112Z-fullref, 20261129T0120Z-fullref: probe 11 partial atomic push with a hidden ref; probe 12 unreliable per-ref report)"
+  ],
+  "revision": "4e4568c0b179faa067b5048d0d66de5e55895c1e",
+  "worktreeDirty": false
+}

@@ -673,7 +673,7 @@ Status words:
 | Factory lease/step/run, explicit refresh/retry; no duplicate claim, orphan or silent overwrite (#33) | mandatory | **met** today: tests and the 1/4/16-worker benchmark audit | §6 |
 | Local-first single-owner operation and handover contract unchanged (#25, #33) | mandatory | **met** today | §7, tests |
 | Phase 2 local latency targets (warm reopen < 100 ms, single local transaction < 200 ms; met only with the real Git binary in Phase 2) | provisional (Phase 2) | **not re-measured** with the Phase 2 profile. The factory ack drifted 240 → 276 ms with PATH `git`; see §7 | §7 |
-| Conditional deletion / archive / restore; mixed active/archive population (#25) | — | **n/a** here: #39, which depends on #33 | — |
+| Conditional deletion / archive / restore; mixed active/archive population (#25) | — | **n/a** here: #39, which depends on #33 (since delivered after this gate on the same line) | [LIFECYCLE.md](LIFECYCLE.md) |
 
 ## GitHub provider gate
 

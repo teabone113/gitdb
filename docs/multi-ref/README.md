@@ -15,7 +15,9 @@ Cross-database transaction staging (#30) is described in
 [STAGING.md](STAGING.md), its atomic publication (#31) in
 [PUBLICATION.md](PUBLICATION.md), and durable group recovery (#32) in
 [RECOVERY.md](RECOVERY.md). The Phase 4 verification matrix, gate verdict
-and target audit (#33) are in [VERIFICATION.md](VERIFICATION.md).
+and target audit (#33) are in [VERIFICATION.md](VERIFICATION.md). Database
+lifecycle (#39: conditional deletion, atomic archive/restore, lifecycle
+participants and the lifecycle-aware open) is in [LIFECYCLE.md](LIFECYCLE.md).
 
 ## Design
 

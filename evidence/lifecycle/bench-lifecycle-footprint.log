@@ -1,0 +1,3 @@
+N=10000 active=50%: refs/gitdb-bench/active/ 56.6 ms (5000 refs), refs/gitdb-bench/archive/ 57.3 ms (5000 refs); archive 1480/1539 ms, delete 1209/1239 ms, restore 1487/1546 ms, write 1822/1877 ms, writeArchive 2431/2559 ms; failures 0
+/Users/trevor/.t3/worktrees/GitDB/t3-bb514ddb-fbfe212a43070d18/evidence/lifecycle/20261129T173309Z-local-lifecycle.json
+EXIT 0
