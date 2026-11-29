@@ -1,0 +1,8092 @@
+{
+  "benchmark": "multi-ref-conflict-refresh",
+  "environment": {
+    "arch": "arm64",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "node": "v22.12.0",
+    "platform": "darwin 27.2.0"
+  },
+  "note": "Hermetic file:// remote. Group pushes use a TEST-ONLY atomic transport, not the #31 publisher; push latency and throughput are not transaction measurements.",
+  "parameters": {
+    "refs": 2,
+    "rounds": 8,
+    "warmup": 1,
+    "writers": [
+      1,
+      4,
+      16
+    ]
+  },
+  "report": {
+    "cells": [
+      {
+        "acceptedPushNetwork": {
+          "max": 1,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "n": 8,
+          "p95": 1
+        },
+        "conflictRate": 0,
+        "confirmedThroughputPerSec": 6.681743045427838,
+        "indeterminate": 0,
+        "n": 1,
+        "phase": "race",
+        "rounds": 8,
+        "variants": {
+          "seam": {
+            "conflictMs": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "conflictNetwork": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "materialization": {
+              "incremental": 0,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "refreshNetwork": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "refusedWriters": 0
+          },
+          "control": {
+            "conflictMs": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "conflictNetwork": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "materialization": {
+              "incremental": 0,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "refreshNetwork": {
+              "max": null,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "n": 0,
+              "p95": null
+            },
+            "refusedWriters": 0
+          }
+        },
+        "winnersPerRound": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "acceptedPushNetwork": {
+          "max": null,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "n": 0,
+          "p95": null
+        },
+        "conflictRate": 1,
+        "confirmedThroughputPerSec": 0,
+        "indeterminate": 0,
+        "n": 1,
+        "phase": "stale",
+        "rounds": 8,
+        "variants": {
+          "seam": {
+            "conflictMs": {
+              "max": 159.15916699999798,
+              "mean": 153.19372925000062,
+              "median": 152.17102100000193,
+              "min": 149.27370800000062,
+              "n": 4,
+              "p95": 159.15916699999798
+            },
+            "conflictNetwork": {
+              "max": 1,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "n": 4,
+              "p95": 1
+            },
+            "materialization": {
+              "incremental": 8,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 993.1024169999946,
+              "mean": 972.3964165000016,
+              "median": 973.5229995000045,
+              "min": 949.4372500000027,
+              "n": 4,
+              "p95": 993.1024169999946
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 4,
+              "p95": 2
+            },
+            "refusedWriters": 4
+          },
+          "control": {
+            "conflictMs": {
+              "max": 348.5589170000021,
+              "mean": 293.2727290000021,
+              "median": 280.0518540000012,
+              "min": 264.4282910000038,
+              "n": 4,
+              "p95": 348.5589170000021
+            },
+            "conflictNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 4,
+              "p95": 2
+            },
+            "materialization": {
+              "incremental": 8,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 995.1530830000047,
+              "mean": 956.6997290000036,
+              "median": 964.3885205000042,
+              "min": 902.8687920000011,
+              "n": 4,
+              "p95": 995.1530830000047
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 4,
+              "p95": 2
+            },
+            "refusedWriters": 4
+          }
+        },
+        "winnersPerRound": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "acceptedPushNetwork": {
+          "max": 1,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "n": 8,
+          "p95": 1
+        },
+        "conflictRate": 0.75,
+        "confirmedThroughputPerSec": 0.2874301599318603,
+        "indeterminate": 0,
+        "n": 4,
+        "phase": "race",
+        "rounds": 8,
+        "variants": {
+          "seam": {
+            "conflictMs": {
+              "max": 446.4448330000014,
+              "mean": 377.31705550000333,
+              "median": 378.1168334999966,
+              "min": 329.47891600002185,
+              "n": 12,
+              "p95": 446.4448330000014
+            },
+            "conflictNetwork": {
+              "max": 1,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "n": 12,
+              "p95": 1
+            },
+            "materialization": {
+              "incremental": 24,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 2629.4087919999874,
+              "mean": 2351.601454749998,
+              "median": 2336.9677290000036,
+              "min": 2085.7660409999953,
+              "n": 12,
+              "p95": 2629.4087919999874
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 12,
+              "p95": 2
+            },
+            "refusedWriters": 12
+          },
+          "control": {
+            "conflictMs": {
+              "max": 869.7852499999863,
+              "mean": 771.3886876666633,
+              "median": 776.5368539999981,
+              "min": 652.4814579999947,
+              "n": 12,
+              "p95": 869.7852499999863
+            },
+            "conflictNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 12,
+              "p95": 2
+            },
+            "materialization": {
+              "incremental": 24,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 2603.16624999998,
+              "mean": 2481.3964583333327,
+              "median": 2507.860249999998,
+              "min": 2318.8991249999963,
+              "n": 12,
+              "p95": 2603.16624999998
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 12,
+              "p95": 2
+            },
+            "refusedWriters": 12
+          }
+        },
+        "winnersPerRound": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "acceptedPushNetwork": {
+          "max": null,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "n": 0,
+          "p95": null
+        },
+        "conflictRate": 1,
+        "confirmedThroughputPerSec": 0,
+        "indeterminate": 0,
+        "n": 4,
+        "phase": "stale",
+        "rounds": 8,
+        "variants": {
+          "seam": {
+            "conflictMs": {
+              "max": 728.4819169999682,
+              "mean": 449.656619937492,
+              "median": 384.25331249999,
+              "min": 349.7662089999649,
+              "n": 16,
+              "p95": 728.4819169999682
+            },
+            "conflictNetwork": {
+              "max": 1,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "n": 16,
+              "p95": 1
+            },
+            "materialization": {
+              "incremental": 32,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 3288.073374999978,
+              "mean": 2570.235671812503,
+              "median": 2390.9172915000236,
+              "min": 2249.0158749999828,
+              "n": 16,
+              "p95": 3288.073374999978
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 16,
+              "p95": 2
+            },
+            "refusedWriters": 16
+          },
+          "control": {
+            "conflictMs": {
+              "max": 1196.7479590000003,
+              "mean": 866.0849323124949,
+              "median": 858.2131874999905,
+              "min": 620.9022910000058,
+              "n": 16,
+              "p95": 1196.7479590000003
+            },
+            "conflictNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 16,
+              "p95": 2
+            },
+            "materialization": {
+              "incremental": 32,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 2963.642583000008,
+              "mean": 2619.494236937504,
+              "median": 2606.602291499992,
+              "min": 2264.2601249999716,
+              "n": 16,
+              "p95": 2963.642583000008
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 16,
+              "p95": 2
+            },
+            "refusedWriters": 16
+          }
+        },
+        "winnersPerRound": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "acceptedPushNetwork": {
+          "max": 1,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "n": 8,
+          "p95": 1
+        },
+        "conflictRate": 0.9375,
+        "confirmedThroughputPerSec": 0.14189642456033022,
+        "indeterminate": 0,
+        "n": 16,
+        "phase": "race",
+        "rounds": 8,
+        "variants": {
+          "seam": {
+            "conflictMs": {
+              "max": 979.9606670000358,
+              "mean": 724.6431681166684,
+              "median": 713.5320420000062,
+              "min": 553.5311669999501,
+              "n": 60,
+              "p95": 872.9746249999152
+            },
+            "conflictNetwork": {
+              "max": 1,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "n": 60,
+              "p95": 1
+            },
+            "materialization": {
+              "incremental": 120,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 5406.668375000008,
+              "mean": 4902.568652750001,
+              "median": 4926.477895999968,
+              "min": 4400.384292000032,
+              "n": 60,
+              "p95": 5279.429500000086
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 60,
+              "p95": 2
+            },
+            "refusedWriters": 60
+          },
+          "control": {
+            "conflictMs": {
+              "max": 1594.2314999999944,
+              "mean": 1380.9129909499945,
+              "median": 1397.8418125000026,
+              "min": 1066.221375000081,
+              "n": 60,
+              "p95": 1564.7864589999663
+            },
+            "conflictNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 60,
+              "p95": 2
+            },
+            "materialization": {
+              "incremental": 120,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 5203.230374999926,
+              "mean": 4516.905610366673,
+              "median": 4501.456104000012,
+              "min": 3987.78237500001,
+              "n": 60,
+              "p95": 4895.666665999917
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 60,
+              "p95": 2
+            },
+            "refusedWriters": 60
+          }
+        },
+        "winnersPerRound": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "acceptedPushNetwork": {
+          "max": null,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "n": 0,
+          "p95": null
+        },
+        "conflictRate": 1,
+        "confirmedThroughputPerSec": 0,
+        "indeterminate": 0,
+        "n": 16,
+        "phase": "stale",
+        "rounds": 8,
+        "variants": {
+          "seam": {
+            "conflictMs": {
+              "max": 836.6271669999696,
+              "mean": 661.7397200312535,
+              "median": 690.6554580000229,
+              "min": 473.4462079999503,
+              "n": 64,
+              "p95": 781.4342920000199
+            },
+            "conflictNetwork": {
+              "max": 1,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "n": 64,
+              "p95": 1
+            },
+            "materialization": {
+              "incremental": 128,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 5270.767666999949,
+              "mean": 4325.863969999993,
+              "median": 4492.869979499956,
+              "min": 2966.0287910001352,
+              "n": 64,
+              "p95": 5190.881083999993
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 64,
+              "p95": 2
+            },
+            "refusedWriters": 64
+          },
+          "control": {
+            "conflictMs": {
+              "max": 1635.8977090000408,
+              "mean": 1214.959471359376,
+              "median": 1300.7347919999738,
+              "min": 818.1065830001608,
+              "n": 64,
+              "p95": 1530.12591599999
+            },
+            "conflictNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 64,
+              "p95": 2
+            },
+            "materialization": {
+              "incremental": 128,
+              "full": 0,
+              "unchanged": 0
+            },
+            "refreshMs": {
+              "max": 5765.300667000003,
+              "mean": 4379.819184874994,
+              "median": 4380.71716650005,
+              "min": 3056.649333000183,
+              "n": 64,
+              "p95": 5703.62737500004
+            },
+            "refreshNetwork": {
+              "max": 2,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "n": 64,
+              "p95": 2
+            },
+            "refusedWriters": 64
+          }
+        },
+        "winnersPerRound": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "revision": "610be7ddb92180d6c097f7212cf78124f0ce11e1",
+  "samples": [
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 0,
+      "settleMs": 172.97237500000028,
+      "variant": "control",
+      "warmup": true
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 1,
+      "settleMs": 152.03579200000058,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 2,
+      "settleMs": 143.47354199999972,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 3,
+      "settleMs": 147.50274999999965,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 4,
+      "settleMs": 148.54170800000065,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 5,
+      "settleMs": 160.94141699999818,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 6,
+      "settleMs": 145.74412499999744,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 7,
+      "settleMs": 151.68395800000144,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [],
+      "n": 1,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 8,
+      "settleMs": 147.36908299999777,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 279.76158399999986,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 1074.3385420000013,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 0,
+      "settleMs": 1457.3470419999976,
+      "variant": "control",
+      "warmup": true
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 154.580292000006,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 993.1024169999946,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 1,
+      "settleMs": 1244.3405830000047,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 266.54899999999907,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 995.1530830000047,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 2,
+      "settleMs": 1347.5324589999946,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 159.15916699999798,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 968.8330410000053,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 3,
+      "settleMs": 1214.1136669999978,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 293.5547080000033,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 967.208083000005,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 4,
+      "settleMs": 1349.7262910000063,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 149.27370800000062,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 978.2129580000037,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 5,
+      "settleMs": 1221.0943750000006,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 348.5589170000021,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 961.5689580000035,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 6,
+      "settleMs": 1438.0812499999956,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 149.76174999999785,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 949.4372500000027,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 7,
+      "settleMs": 1185.671875,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 264.4282910000038,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 902.8687920000011,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 1,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 8,
+      "settleMs": 1251.0955830000094,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 662.9883339999942,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2872.5972499999916,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 733.9048340000008,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2864.5905829999974,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 714.4139589999977,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2820.642166000005,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 0,
+      "settleMs": 4041.966625000001,
+      "variant": "control",
+      "warmup": true
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 446.4448330000014,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2629.4087919999874,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 380.43537500000093,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2542.8018329999904,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 375.7982919999922,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2490.561167000007,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 1,
+      "settleMs": 3485.0663330000098,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 834.5155839999934,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2507.876250000001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 787.463499999998,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2539.8242919999902,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 792.309500000003,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2506.8826249999984,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 2,
+      "settleMs": 3828.4296669999894,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 355.4569999999949,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2287.9449170000007,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 388.5022920000047,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2284.3259169999947,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 367.57804100000067,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2195.535707999996,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        }
+      ],
+      "round": 3,
+      "settleMs": 3123.1614170000103,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 837.6033339999849,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2579.703165999992,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 869.7852499999863,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2518.080958000006,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 806.2920839999861,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2475.677167000016,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 4,
+      "settleMs": 3878.8004169999913,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 401.9634580000129,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2447.184083,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 401.19308399999863,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2477.671916000021,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 392.5649170000106,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2385.9905410000065,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 5,
+      "settleMs": 3350.909416999988,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 733.8786250000121,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2356.1041670000122,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 765.6102079999982,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2323.5453330000164,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 752.8872919999994,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2318.8991249999963,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 6,
+      "settleMs": 3554.0312080000003,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 355.9477499999921,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2191.817541999975,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 329.47891600002185,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2085.7660409999953,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 332.4407080000092,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2200.2090000000026,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 7,
+      "settleMs": 2927.6959580000257,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 665.6377919999941,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2603.16624999998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 758.1996250000084,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2507.8442499999946,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 652.4814579999947,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2539.1539169999887,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 8,
+      "settleMs": 3684.7537500000035,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 718.7744999999995,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2846.7387920000183,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 747.0681249999907,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2880.9258329999866,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 669.4544999999925,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2786.2986669999955,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 732.3672500000102,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 2825.358124999999,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 0,
+      "settleMs": 3933.348457999993,
+      "variant": "control",
+      "warmup": true
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 375.64991699997336,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2551.613000000012,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 371.12175000002026,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2515.3573330000218,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 389.26404100001673,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2390.970250000013,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 371.1499580000236,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2502.4878749999916,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 1,
+      "settleMs": 3196.9889170000097,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1082.9770830000052,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2963.334791000001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1072.6519160000025,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2819.712916999997,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1196.7479590000003,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2946.991915999999,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1067.2626669999736,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2963.642583000008,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 2,
+      "settleMs": 4528.176875000005,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 728.4819169999682,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3070.05579199997,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 693.6759580000071,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3288.073374999978,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 656.969374999986,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3145.2268329999642,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 575.1507090000086,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3235.164041000011,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 3,
+      "settleMs": 4278.50441600004,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 716.5166670000181,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2732.207417000027,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 653.4240829999908,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2606.666249999951,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 620.9022910000058,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2587.9908340000547,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 670.9432910000323,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2606.538333000033,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 4,
+      "settleMs": 3733.090208000038,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 382.6432499999646,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2264.9631250000093,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 425.1849589999765,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2317.3594169999706,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 394.3005830000038,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2268.0465420000255,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 385.86337500001537,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2249.0158749999828,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 5,
+      "settleMs": 3152.43533399998,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 720.466958999983,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2264.2601249999716,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 780.7268339999719,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2378.8382499999716,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 779.6693329999689,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2278.5241249999963,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 791.7527499999851,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2358.718333000026,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 6,
+      "settleMs": 3378.674667000014,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 367.68420899997,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2281.283624999982,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 360.6165000000037,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2333.814500000037,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 366.98320899996907,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2319.474833000044,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 349.7662089999649,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2390.864333000034,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 7,
+      "settleMs": 2982.6621659999946,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 925.4682090000133,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2603.453291999991,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 926.0428749999846,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2614.7167090000003,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 927.1323749999865,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2608.402250000043,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 924.6736249999958,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2577.9096659999923,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 4,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 8,
+      "settleMs": 3852.9955419999897,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1670.0371670000022,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 6831.211417000042,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1734.0907080000034,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7076.811999999976,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1760.1834160000435,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7024.614457999996,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1474.151957999973,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 6852.786167000013,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1632.481208000041,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7304.106124999991,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1535.6637499999488,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 6811.739834000007,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1681.8562079999829,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7157.120750000002,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1782.9872500000056,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7104.72991699999,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1518.485417000018,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7205.422499999986,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1711.385666999966,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7133.461291000014,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1452.9436250000144,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 6506.529209,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1477.1687499999534,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 6993.387500000012,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1610.8547499999986,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7185.297416999994,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1729.5160419999738,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7097.5632500000065,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1787.9245830000145,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 7157.642625000037,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 0,
+      "settleMs": 10360.337832999998,
+      "variant": "control",
+      "warmup": true
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 653.7552499999874,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4404.590958000044,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 610.6104170000181,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4469.694415999984,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 854.8118329999852,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4430.595749999979,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 611.9891250000219,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4548.121290999989,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 616.6455410000053,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4443.731290999975,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 646.1920420000097,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4658.33929199999,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 663.4713750000228,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4633.381416000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 618.6769999999669,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4689.98662500002,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 712.5161250000237,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4538.002666999993,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 610.3682499999995,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4444.317459000042,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 718.2187920000288,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4605.313167000015,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 560.8298749999958,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4489.607166999951,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 632.8544999999576,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4400.384292000032,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 602.0832919999957,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4691.92966699996,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 630.78125,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4663.951250000042,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 1,
+      "settleMs": 6312.225625000021,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1400.8603340000263,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4412.652541999996,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1351.3160419999622,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4442.615666999947,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1375.5981659999816,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4459.676582999993,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1467.1277920000139,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3987.78237500001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1560.3540839999914,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4106.5328750000335,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1247.2902919999906,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4502.0247910000035,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1238.1676659999648,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4298.788375000004,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1576.794916999992,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4336.4310410000035,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1333.209916999971,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4345.463167000038,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1350.3612500000163,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4566.133582999988,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1428.558416999993,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4391.362708000001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1410.5569160000305,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4400.268125000002,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1394.8232909999788,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4403.820291000011,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1327.5333329999703,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4519.909833999991,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1547.3697089999914,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4152.618875000044,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 2,
+      "settleMs": 6851.072042000014,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 694.7349169999361,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5296.976916999905,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 806.73675000004,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5137.150167000014,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 693.4331249999814,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5406.668375000008,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 758.6419590000296,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5249.673000000068,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 872.9746249999152,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4844.406207999913,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 779.1730840000091,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4951.7969590000575,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 714.5479589999886,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5186.4256659999955,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 755.7183339999756,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5111.9067920000525,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 798.8184580000816,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5083.285625000019,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 684.1443340000696,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5271.9371670000255,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 698.4132920000702,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5226.562542000087,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 683.5961670000106,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5154.155749999918,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 879.6072500000009,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5047.871500000008,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 778.8325839999598,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5226.183874999988,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 843.2591249999823,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4991.764333999949,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 3,
+      "settleMs": 7270.630666999961,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1516.0728329999838,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4868.577707999968,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1148.0661669999827,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5146.393250000081,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1419.0902909999713,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4828.558457999956,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1316.1684589999495,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4854.002041999949,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1066.221375000081,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5203.230374999926,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1077.4305419999873,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4399.537750000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1198.1975829999428,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4892.005292000016,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1135.0828749999637,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4787.559040999971,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1454.189708000049,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4782.536750000087,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1384.4404159999685,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4777.0161670000525,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1448.1153329999652,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4617.892583000008,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1394.5761250000214,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4730.881000000052,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1115.7535839999327,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4694.361249999958,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1564.7864589999663,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4597.276041000034,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1380.2755830000388,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4899.7827080000425,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 4,
+      "settleMs": 7458.072167000035,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 842.4887909999816,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5147.430042000022,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 795.8837920000078,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5247.07116599998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 724.857416999992,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5351.401959000039,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 709.8264160000253,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5276.159417000017,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 740.5281249999534,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4988.526792000048,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 835.1526249999879,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5164.311624999973,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 696.6285419999622,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5279.429500000086,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 846.3143329999875,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5077.15716599999,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 828.5371659999946,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5105.303084000014,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 979.9606670000358,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4951.282292000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 831.2721250000177,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5006.419832999934,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 804.0521660000086,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5123.1558749999385,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 737.517625000095,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5207.395666999975,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 776.2389170000097,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5203.181207999936,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 875.0551249999553,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5080.627540999907,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 5,
+      "settleMs": 7263.186665999936,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1347.2707080000546,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4487.412209000089,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1231.01883299998,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4615.662542000064,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1246.7895410000347,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4500.88741700002,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1403.1871249999385,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4895.666665999917,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1422.154291999992,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4638.850458999979,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1405.6093330000294,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4628.7046670001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1383.8256249999395,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4599.09837500006,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1411.358540999936,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4651.308707999997,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1531.5952080000425,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4642.482166999951,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1379.454749999917,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4764.86391700001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1423.7790830000304,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4802.808874999988,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1504.2572919999948,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4790.663792000036,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1374.8547920000274,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4526.2036659999285,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1328.2882499999832,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4774.921665999922,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1287.2230419999687,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4671.862000000081,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 6,
+      "settleMs": 7237.978459000005,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 686.4405419999966,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4650.207041000016,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 553.5311669999501,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4514.878040999989,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 746.861125000054,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4892.725250000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 678.546417000005,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4925.675667000003,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 619.8560409999918,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4620.574166000006,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 725.2827090000501,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4813.524916000082,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 728.4083330000285,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4532.34149999998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 657.1763749999227,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4917.116416000063,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 726.7090829999652,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4804.9204590000445,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 733.8525830000872,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4779.59158300003,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 712.3035829999717,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4855.840666999924,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 677.0499169999966,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4927.280124999932,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 651.9331669999519,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4853.617290999973,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 680.1285830000415,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4882.421583000105,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 689.7600000000093,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4675.839707999956,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 7,
+      "settleMs": 6973.553665999905,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1286.5269580000313,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4425.300582999946,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1421.254083000007,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4189.506167000043,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1436.3069169999799,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4363.6075420000125,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1277.123249999946,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4268.176041000057,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1489.93758300005,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4260.861584000057,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1557.2920000000158,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4217.2207909999415,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1425.000791999977,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4276.564374999958,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1389.299207999953,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4185.430541000096,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1433.472833000007,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4156.414541999926,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1400.9004999999888,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4292.5507080000825,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1594.2314999999944,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4230.456790999975,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1589.4752500000177,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4251.7780839999905,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1307.70229200006,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4212.728499999968,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1494.0912500000559,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4225.759500000044,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1443.109167000046,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4060.892499999958,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "race",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "accepted"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 8,
+      "settleMs": 7012.432083999971,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1206.0270419999724,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4853.67983300006,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1331.5361250001006,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4909.034916999983,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1447.6600420000032,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4928.864082999993,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1237.1640410000691,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5010.374916000059,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1330.4406670000171,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4992.291124999989,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1249.8332500000251,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5109.427292000037,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1453.8490000000456,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4774.687292000046,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1332.0424170000479,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4841.908124999958,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1249.2508330000564,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5073.59054200002,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1467.70074999996,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4946.412875000038,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1313.6317499999423,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5101.844250000082,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1250.4024999999674,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5100.212958000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1246.8978339999449,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5052.592625000048,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1303.3781660000095,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5025.9818339999765,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1241.813084000023,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 5002.368208999978,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1242.0171669999836,
+            "network": 2
+          },
+          "kinds": [
+            "full",
+            "full"
+          ],
+          "refresh": {
+            "ms": 4626.6224999999395,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 0,
+      "settleMs": 6959.829499999993,
+      "variant": "control",
+      "warmup": true
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 710.5367910000496,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4970.950625000056,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 718.83050000004,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5270.767666999949,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 836.6271669999696,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5053.981665999978,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 745.2078749999637,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5108.408832999994,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 605.93420899997,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4885.196332999971,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 781.295374999987,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4886.193125000107,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 699.5645830000285,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5168.372541000019,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 598.9435410000151,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5061.587124999962,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 622.8601249998901,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5097.958165999968,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 748.6947919999948,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5232.463457999984,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 781.4342920000199,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5190.881083999993,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 718.4104589999188,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5092.709042000002,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 810.7067090000492,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5036.161416999996,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 808.5353330000071,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5124.651750000077,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 727.5726670000004,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5139.746958000003,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 732.9890000000596,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5230.520709000062,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 1,
+      "settleMs": 6527.3559589999495,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1366.546624999959,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4358.694917000015,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1362.2331669999985,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4589.540290999925,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1314.6022499999963,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4627.049624999985,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1378.5709169999463,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4515.196291999891,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1389.7537920000032,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4618.0320409999695,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1356.5742500000633,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4349.131749999942,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1347.4916250000242,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4179.478375000064,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1349.387207999942,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4463.866541000083,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1382.1673749999609,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4557.273249999969,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1312.4495419999585,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4499.229541999986,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1344.0737080000108,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4585.309125000029,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1352.5648339999607,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4562.145041999989,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1340.5949580000015,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4243.917417000048,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1421.2836670000106,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4582.985999999917,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1322.9580409999471,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4466.147166999988,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1289.0200419999892,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4628.052458999911,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 2,
+      "settleMs": 6509.045916999923,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 767.0184169999557,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4236.262165999971,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 621.0587920000544,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4473.502041999949,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 721.629791000043,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4284.954167000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 625.7885839999653,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4456.219415999949,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 763.8590420000255,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4235.67737499997,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 628.8295830000425,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4259.500249999925,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 769.4984579999,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4323.48758299998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 620.6816660000477,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4563.1099170000525,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 707.5420829999493,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4339.052415999933,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 663.3176250000251,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4403.711167000001,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 706.6021669999463,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4081.105165999965,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 592.2724160000216,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4328.85241599998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 670.6060000000289,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4345.099999999977,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 710.6122499998892,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4403.741082999972,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 748.2955000000075,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4377.344832999981,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 582.5131250000559,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4465.775582999922,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 3,
+      "settleMs": 5726.051124999998,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1495.656125000096,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5562.18191699998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1418.9307079999708,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5416.171290999977,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1458.3066249999683,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5765.300667000003,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1549.9776250000577,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5693.464999999967,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1322.7311660000123,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5374.002665999928,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1363.1487919999054,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5731.490375000052,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1530.12591599999,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5561.223708000034,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1635.8977090000408,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5682.146999999997,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1521.262875000015,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5694.164958000067,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1419.3540410000132,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5561.3898329999065,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1377.3419170000125,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5754.509582999977,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1433.6022909999592,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5464.295999999973,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1585.472458000062,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5481.5942920000525,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1489.237833000021,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5235.091250000056,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1409.922709000064,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5555.48212499998,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1393.1151250000112,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 5703.62737500004,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 4,
+      "settleMs": 7879.199250000063,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 640.59612500004,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4390.797917000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 751.2557080000406,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4870.584999999963,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 765.8927499999991,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4730.483083000057,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 703.2478330000304,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4897.519792000065,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 760.3604999999516,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4644.088958000066,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 755.2317909999983,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4566.416708000004,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 681.7463330000173,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4805.05712500005,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 744.7234590000007,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4834.769624999957,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 753.9480840000324,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4652.314917000011,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 754.34375,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4645.086416000035,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 745.5874169999734,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4648.459749999922,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 676.2120000000577,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4729.616625000024,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 712.2810419999296,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4977.222458000062,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 675.4926249999553,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4730.930334000033,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 772.7824170000385,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4512.237916999962,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 623.2626249999739,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4763.30245800002,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 5,
+      "settleMs": 6172.752916999976,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 1193.3577499999665,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4365.956082999939,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1229.2507500000065,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4248.817124999943,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1169.9247919999762,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4379.721375000081,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1158.7229580000276,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4436.192124999943,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1190.121374999988,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4272.938166999957,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1152.3327500000596,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4420.746916999924,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1220.044957999955,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4030.6738749999786,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1148.7883750000037,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4381.712958000018,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1167.627666000044,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4320.831875000033,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1198.8234580000862,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4181.4866659999825,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1143.9981670000125,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4428.475333000068,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1157.9161250001052,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4358.011290999944,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1329.2009170000674,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4114.605959000066,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1164.2285420000553,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4159.642749999999,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1153.1187919999938,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3946.7205420000246,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 1171.2299159999238,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 4225.82170900004,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 6,
+      "settleMs": 6096.593292000005,
+      "variant": "control",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 536.8724580002017,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3214.924875000026,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 487.625042000087,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3105.199082999956,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 507.2107500000857,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3005.354874999961,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 517.6495829999913,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3228.5271670001093,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 503.3857919999864,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3237.6959170000628,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 554.6542909999844,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2966.0287910001352,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 502.921875,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3233.8156249998137,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 554.3375840000808,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3242.5789589998312,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 496.06945799989626,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 2999.8289999999106,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 550.4432909998577,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3143.682291999925,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 499.3075409999583,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3126.9035829999484,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 551.1154580002185,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3151.4341250001453,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 511.0964579998981,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3005.2448750000913,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 514.9449589999858,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3250.7632079999894,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 473.4462079999503,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3275.8533339998685,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 525.0279580000788,
+            "network": 1
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3140.6232089998666,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 7,
+      "settleMs": 4121.364832999883,
+      "variant": "seam",
+      "warmup": false
+    },
+    {
+      "losers": [
+        {
+          "conflict": {
+            "ms": 837.5705420000013,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3056.649333000183,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 837.0552499999758,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3215.8934580001514,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 836.6891249998007,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3194.729666999774,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 835.3851250000298,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3171.786208000034,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 882.995583999902,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3153.1094159998465,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 886.2869169998448,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3214.8500830000266,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 854.3992920001037,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3159.241625000024,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 890.701209000079,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3237.315500000026,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 851.5366660000291,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3274.0532919999678,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 889.1064999999944,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3225.9936249998864,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 887.8270000000484,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3235.0232500000857,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 865.07412499981,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3136.1818329999223,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 863.4661669998895,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3232.566792000085,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 859.1000000000931,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3162.0192499998957,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 879.0628750000615,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3070.8845420000143,
+            "network": 2
+          },
+          "stale": 2
+        },
+        {
+          "conflict": {
+            "ms": 818.1065830001608,
+            "network": 2
+          },
+          "kinds": [
+            "incremental",
+            "incremental"
+          ],
+          "refresh": {
+            "ms": 3233.58733400004,
+            "network": 2
+          },
+          "stale": 2
+        }
+      ],
+      "n": 16,
+      "phase": "stale",
+      "pushes": [
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        },
+        {
+          "network": 1,
+          "outcome": "refused"
+        }
+      ],
+      "round": 8,
+      "settleMs": 4425.2362079999875,
+      "variant": "control",
+      "warmup": false
+    }
+  ]
+}
