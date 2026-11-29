@@ -1,0 +1,7 @@
+refs=1: group publish 3692.9 / 4021.7 ms (total 4702.1), pushes 1, net 2; single publish 2592.3 / 2919.5 ms (total 3453.0), pushes 1
+refs=2: group publish 4155.6 / 4267.5 ms (total 5212.1), pushes 1, net 2; sequential publish 5068.3 / 5176.8 ms (total 6419.5), pushes 2
+refs=5: group publish 4196.9 / 4272.2 ms (total 5184.7), pushes 1, net 2; sequential publish 11686.1 / 11845.6 ms (total 14315.7), pushes 5
+refs=10: group publish 5513.1 / 5848.0 ms (total 7019.0), pushes 1, net 2; sequential publish 23936.4 / 24625.4 ms (total 29991.5), pushes 10
+audit healthy
+/Users/trevor/.t3/worktrees/GitDB/phase-4-github-atomic-review/evidence/multi-ref/github-atomic-live/20261130t0915z-ghpub-github-group-publication.json
+exit 0

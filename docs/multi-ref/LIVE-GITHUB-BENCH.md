@@ -191,6 +191,158 @@ changed.
 GitHub gate check: `--target github` for both benchmarks, with 20 and 69
 planned refs. Both returned `status: "blocked"` (`provider`) and exit 2, with
 0 network operations, 0 pushes, no credential read and no REST call.
+(That gate check predates the opt-in wiring in `9d4c1fb`/`b334a51`. On
+`b334a51`, the gate certifies the run namespace. See below.)
+
+## Live GitHub results (`b334a51`, 2026-11-29 UTC)
+
+Raw files are in
+[`evidence/multi-ref/github-atomic-live/`](../../evidence/multi-ref/github-atomic-live/).
+For each run there is the JSON evidence, the console log, the exact command
+(`*.command.txt`), and the start/end timestamps with load averages
+(`*.env.txt`).
+
+**Provenance.**
+
+- **Code.** Revision `b334a51` (clean `src`, built with `corepack pnpm build`).
+  The factory JSON records `worktreeDirty: true` only because the publication
+  run's evidence files were untracked at that point.
+- **Environment.** Apple M1 Pro (8 cores, 16 GB), Node 22.12.0, Apple Git
+  2.54.0, HTTPS to `https://github.com/teabone113/gitdb_store.git`. The
+  credential came from `gh auth token`, was held in the process, and every
+  evidence file was scanned for it.
+- **Machine load.** The machine was shared with other work and heavily
+  loaded. Load averages were 86/121/172 at the start of the publication run,
+  8/56/117 at its end, 35/58/116 at the start of the factory run and 80/63/74
+  at its end.
+- **Sample size.** The sample is small. Publication used 3 measured samples
+  per side after 1 warm-up, so its "p95" is the maximum of 3. The factory ran
+  once per worker count, with 4 tasks.
+- **Bytes.** `packBytes` is the reconstructed thin pack. It is not wire bytes:
+  live HTTPS bytes were not measured.
+- **Comparability.** Live numbers include GitHub round trips and are not
+  comparable with the hermetic tables.
+- **Run order.** The runs were sequential, so each outside-ref audit saw only
+  its own writes. The publication run created 20 refs and the factory run 33,
+  which uses the whole authorized budget of 53. No ref was deleted or forced,
+  and no setting was read or changed.
+
+### Group publication: run `20261130t0915z-ghpub`
+
+The run id was stamped with local time (UTC+11). The run itself took place
+22:13–22:22 UTC.
+
+```sh
+GITDB_BASELINE_OWNER=teabone113 GITDB_BASELINE_REPO=gitdb_store \
+  node scripts/multi-ref/bench-group-publication.mjs --target github --run-id 20261130t0915z-ghpub \
+    --refs 1,2,5,10 --samples 3 --warmup 1 --max-live-refs 20 --out evidence/multi-ref/github-atomic-live
+```
+
+The run reported `status: "completed"` and exited 0.
+
+| Check | Result |
+| --- | --- |
+| Gate | Certified for `refs/gitdb-bench-live/20261130t0915z-ghpub/publication/`, with 0 network operations and 0 pushes |
+| Preflight | `teabone113/gitdb_store` is `private: true`. The namespace was empty and 114 refs were outside it |
+| Audit | Healthy: 16 group transactions, each on exactly its N refs. 0 control refs carry a group id, 0 group records are pending and 0 candidate refs were left over |
+| Final check | Healthy: still private, 20 refs created, 0 missing, 0 unexpected, 0 of the 114 outside refs changed, and `ls-remote` agreed with REST |
+
+Publication times are in ms: median / p95 (p95 = max of 3).
+
+| N | Group publication | Control publication | Group total | Control total | Network ops: group / control | Pushes: group / control | Git processes: group / control | `packBytes` median: group / control |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 3,692.9 / 4,021.7 | 2,592.3 / 2,919.5 (single) | 4,702.1 | 3,453.0 | 2 / 1 | 1 / 1 | 66 / 45 | 1,203 / 1,171 |
+| 2 | 4,155.6 / 4,267.5 | 5,068.3 / 5,176.8 (sequential) | 5,212.1 | 6,419.5 | 2 / 2 | 1 / 2 | 95 / 90 | 2,312 / 2,358 |
+| 5 | 4,196.9 / 4,272.2 | 11,686.1 / 11,845.6 | 5,184.7 | 14,315.7 | 2 / 5 | 1 / 5 | 182 / 225 | 4,530 / 5,908 |
+| 10 | 5,513.1 / 5,848.0 | 23,936.4 / 24,625.4 | 7,019.0 | 29,991.5 | 2 / 10 | 1 / 10 | 327 / 450 | 12,131 / 11,899 |
+
+- **Network operations.** A GitHub group makes 2 network operations: one
+  fenced atomic push and one exact `ls-remote` read-back. No collision listing
+  is needed, because publication groups create no refs. Admission took
+  133–209 ms per group, with no network.
+- **10-ref ≤ 2× target (#25/#31). Missed, narrowly.** The 10-ref group
+  median is 2.13× the matched 1-ref single-ref median (p95/p95: 2.00×). It is
+  1.49× the 1-ref *group* median. The fixed group overhead at N = 1 (read-back
+  plus admission) is 1.42× the single push.
+- **Group versus sequential.** The group is 1.22× faster at 2 refs, 2.78× at
+  5 and 4.34× at 10.
+- **Confidence.** Three samples on a loaded machine. The 2.13× ratio is within
+  the noise of a rerun.
+
+### Factory: run `20261129t2225z-ghfac` (22:22–22:38 UTC)
+
+```sh
+GITDB_BASELINE_OWNER=teabone113 GITDB_BASELINE_REPO=gitdb_store \
+  node scripts/multi-ref/bench-factory.mjs --target github --run-id 20261129t2225z-ghfac \
+    --workers 1,4,16 --tasks 4 --max-live-refs 33 --out evidence/multi-ref/github-atomic-live
+```
+
+The run reported **`status: "auditFailed"` and exited 1**, because the
+4-worker sub-run hit one unknown outcome (details below).
+
+- **Gate.** Certified for the run's `factory/` namespace, with 0 network
+  operations and 0 pushes.
+- **Preflight.** The repository was private and the namespace empty. 134 refs
+  were outside it: the earlier 114 plus the publication run's 20.
+- **Final check.** Healthy: 33 refs created, 0 missing, 0 unexpected, 0 of
+  the 134 outside refs changed, and `ls-remote` agreed with REST.
+
+Latencies are in ms: median / p95.
+
+| Workers | Confirmed transitions | Elapsed | Per second | Confirmed latency | Claim | Step | Completion | Conflicts = explicit retries = abandoned claims | Conflict latency | Refresh | Uncertain pushes resolved by recovery | Unknown | Pushes / other network ops | Git processes | Audit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 24 / 24 | 139.9 s | 0.172 | 5,533 / 6,690 | 5,404 / 6,282 | 5,837 / 7,873 | 5,708 / 6,690 | 0 | — | — | 0 | 0 | 24 / 24 | 2,525 | **healthy** |
+| 4 | 23 / 24 | 89.1 s | 0.258 | 6,930 / 7,841 | 7,392 / 7,841 | 6,887 / 8,031 | 6,929 / 7,157 (n = 3) | 10 | 8,863 / 21,322 | 2,308 / 2,701 | 6 calls: 5 `excluded`, 1 `unknown` (median 5,688 ms) | **1** | 34 / 54 | 4,254 | **failed** (unknown outcome) |
+| 16 | 24 / 24 | 122.0 s | 0.197 | 11,252 / 17,158 | 14,122 / 17,945 | 10,809 / 17,158 | 7,438 / 14,128 | 60 | 17,082 / 27,209 | 3,668 / 4,504 | 24 calls: 24 `excluded`, 0 committed (median 12,536 ms) | 0 | 84 / 192 | 12,572 | **healthy** |
+
+Healthy audits (1 and 16 workers) found:
+
+- every task `done` exactly once, with one lease, one owner and six events;
+- one completed run per task, with six steps;
+- 24 group transactions, 0 misplaced and 0 merges;
+- 0 pending records and 0 worker failures.
+
+At 16 workers, GitHub refused 24 pushes on the server after the fence passed
+(the expected lease races). All 24 came back as unknown outcomes. Recovery
+then classified each one `excluded` from remote history, and the worker
+refreshed and re-evaluated its claim. None was taken as a commit.
+
+**The 4-worker unknown outcome.** Worker `w03` sent its final completion of
+`t1`, the group `9476788548a802acdd6966cb3413cfde` over
+`factory/w4/runs/w03` and `factory/w4/tasks/t1`.
+
+- **The failure.** The fence passed and GitHub answered with exit 1 (`failed
+  to push some refs`). Durable recovery (`resolveGroupPublication`, 2,141 ms)
+  returned `unknown`, as specified: neither participant had moved, so no
+  exclusion could be proven and a GitHub refusal is never taken as proof. The
+  worker stopped and the audit failed closed.
+- **No partial publication.** A later read-only check is in
+  [`20261129t2225z-ghfac-unknown-group-verification.txt`](../../evidence/multi-ref/github-atomic-live/20261129t2225z-ghfac-unknown-group-verification.txt).
+  It used `ls-remote` and REST `matching-refs`, which agree on all 8 `w4`
+  refs, and a fresh fetch with a scan of the transaction trailers. **Neither
+  ref carries the transaction.** Both tips still carry the previous group
+  `d831f242…` together (`t1` at step 5, `w03:t1` running with 5 steps). The
+  group applied to neither ref, and the harness audit agrees (23 group
+  commits, 0 misplaced).
+- **Cause not determined.** The other three workers were pushing to disjoint
+  refs at the same moment. A concurrent-push or transient GitHub refusal is
+  the leading hypothesis but is unverified, because only the summary line of
+  Git's stderr is kept.
+- **Not retried.** The worker cache holding the pending record was removed
+  with the harness scratch directory, so the recorded group cannot be resent
+  with `retry: true`. The whole 53-ref budget was also used. No fallback was
+  attempted.
+- **Valid results.** The 4-worker throughput and latency are reported only as
+  partial (23/24). The 1- and 16-worker results are valid.
+
+Not verified live:
+
+- wire bytes;
+- 16 tasks (the factory was capped at 4 tasks to fit the ref budget);
+- more than one run per worker count;
+- a production-API archive/restore/delete smoke. The existing
+  `check-lifecycle-github.mjs` is a read-only refusal check, and a write smoke
+  would need a new, unreviewed script.
 
 ## Known limits
 
