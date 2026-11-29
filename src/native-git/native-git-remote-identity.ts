@@ -1,3 +1,6 @@
+import { realpath, stat } from "node:fs/promises"
+import { isAbsolute, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { ConfigError } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials, remoteIdentityKey, validateRemote } from "./native-git-config.js"
@@ -180,4 +183,49 @@ function rewriteUrl(url: string, rules: readonly Rewrite[]): string | null | und
   if (best === undefined) return null
   if (tie) return undefined
   return best.base + url.slice(best.prefix.length)
+}
+
+/**
+ * The filesystem path of a local-transport endpoint, or `null` for any
+ * other transport (`<scheme>://`, scp-like `host:path`, remote helpers).
+ */
+export function localTransportPath(endpoint: string): string | null {
+  if (/^file:\/\//i.test(endpoint)) {
+    try {
+      return fileURLToPath(endpoint)
+    } catch {
+      return null
+    }
+  }
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(endpoint) || endpoint.includes("::")) return null
+  // Git treats `<host>:<path>` (a colon before any slash) as scp-like SSH.
+  const colon = endpoint.indexOf(":")
+  const slash = endpoint.indexOf("/")
+  if (colon >= 0 && (slash < 0 || colon < slash)) return null
+  return isAbsolute(endpoint) ? endpoint : resolve(endpoint)
+}
+
+/**
+ * Whether `remote`, resolved now exactly as the cache's Git would fetch from
+ * and push to it (and, when `endpoint` is given, to exactly that endpoint),
+ * is Git's local transport to the physical repository `at` (real path,
+ * device and inode). Local only: no network operation, nothing written.
+ */
+export async function reachesRepositoryAt(
+  input: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
+  at: { readonly path: string; readonly device: string; readonly inode: string },
+  endpoint?: string,
+): Promise<boolean> {
+  const resolved = await resolveRemoteRepository(input)
+  if (resolved.status !== "verified") return false
+  if (endpoint !== undefined && resolved.endpoint !== endpoint) return false
+  const local = localTransportPath(resolved.endpoint)
+  if (local === null) return false
+  try {
+    const path = await realpath(local)
+    const info = await stat(path, { bigint: true })
+    return path === at.path && info.dev.toString() === at.device && info.ino.toString() === at.inode
+  } catch {
+    return false
+  }
 }

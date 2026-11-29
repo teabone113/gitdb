@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises"
+import { join } from "node:path"
 import {
   ConfigError,
   type GitDbGroupParticipantAttempt,
@@ -9,6 +9,7 @@ import {
 import { runGitAllowFailure } from "./git-cli.js"
 import { validateGitBinary, validateRemote } from "./native-git-config.js"
 import {
+  acquireGroupFence,
   groupGuardRef,
   NativeGitGroupExclusionRefusedError,
   type NativeGitGroupHistoryViolation,
@@ -18,9 +19,13 @@ import {
 } from "./native-git-group-journal.js"
 import {
   certifyGroupTransport,
+  containsAt,
   type NativeGitCertifiedTransport,
+  physicalEndpoint,
   pushGroup,
+  readRefsAt,
   samePhysical,
+  stillReaches,
 } from "./native-git-group-publication.js"
 import {
   lockRefAt,
@@ -46,6 +51,16 @@ import { observeRefsPinned } from "./native-git-ref-observation.js"
 
 /** How long a resolution waits for the participants' same-cache publication guards. */
 const GUARD_TIMEOUT_MS = 60_000
+
+/**
+ * The environment of ancestry checks: no graft file (a path that never
+ * exists in the cache) and no replace-ref base from the caller.
+ */
+const NO_GRAFTS = (cacheDir: string): NodeJS.ProcessEnv => ({
+  GIT_GRAFT_FILE: join(cacheDir, "gitdb-no-grafts"),
+  GIT_NO_REPLACE_OBJECTS: "1",
+  GIT_REPLACE_REF_BASE: undefined,
+})
 
 export type NativeGitReadPendingGroupsInput = {
   readonly cacheDir: string
@@ -260,7 +275,12 @@ async function transportOf(
   context: Context,
   group: NativeGitPendingGroupPublication,
 ): Promise<
-  | { readonly transport: NativeGitCertifiedTransport }
+  | {
+      /** The certification of the given remote spelling. */
+      readonly transport: NativeGitCertifiedTransport
+      /** The same, with the canonical URL of the physical repository as its endpoint. */
+      readonly physical: NativeGitCertifiedTransport
+    }
   | { readonly reason: NativeGitGroupUnknownReason; readonly detail: string }
 > {
   try {
@@ -276,7 +296,19 @@ async function transportOf(
         reason: "repositoryChanged",
       }
     }
-    return { transport }
+    // Recovery fetches and retries through the physical location itself (the
+    // canonical file:// URL of the certified real path), never through the
+    // given spelling: a symlink or rewrite re-pointed after this
+    // certification cannot route it to another repository. That URL must not
+    // be rewritten itself.
+    const physical = { ...transport, endpoint: physicalEndpoint(transport) }
+    if (!(await stillReaches({ ...context, remote: physical.endpoint }, physical))) {
+      return {
+        detail: `the recorded repository's own location ${transport.path} is rewritten by the cache's URL configuration (insteadOf) or no longer reaches it; nothing was fetched`,
+        reason: "repositoryChanged",
+      }
+    }
+    return { physical, transport }
   } catch (error: unknown) {
     if (!(error instanceof GitDbGroupTransportUnsupportedError || error instanceof ConfigError)) {
       throw error
@@ -306,18 +338,17 @@ async function observe(
     env: { GIT_NAMESPACE: undefined },
     gitBinary: context.gitBinary,
     refs,
-    remote: certified.transport.endpoint,
+    remote: certified.physical.endpoint,
   })
   try {
-    // The repository must still be the recorded one after the fetch, or
-    // nothing observed is attributed to it.
-    if (!(await stillPhysical(group))) {
-      return {
-        detail: "the recorded repository was replaced while it was observed",
-        kind: "unknown",
-        participants: [],
-        reason: "repositoryChanged",
-      }
+    // Nothing observed is attributed to the recorded repository unless,
+    // after the fetch, the given remote and the physical URL still resolve
+    // to it unrewritten, and every fetched tip is exactly what the recorded
+    // repository itself holds, read directly at its real path (no transport,
+    // remote name or URL involved).
+    const changed = await bindingChanged(context, group, certified, observed.observations)
+    if (changed !== null) {
+      return { detail: changed, kind: "unknown", participants: [], reason: "repositoryChanged" }
     }
     const confirmed = await confirmedRevisions(context, group)
     const participants: NativeGitGroupParticipantEvidence[] = []
@@ -335,15 +366,47 @@ async function observe(
   }
 }
 
-async function stillPhysical(group: NativeGitPendingGroupPublication): Promise<boolean> {
-  try {
-    const info = await stat(group.endpoint.path, { bigint: true })
-    return (
-      info.dev.toString() === group.endpoint.device && info.ino.toString() === group.endpoint.inode
-    )
-  } catch {
-    return false
+/**
+ * Why an observation through `certified` cannot be attributed to the
+ * recorded repository, or `null` when it can (see `observe`). Local only.
+ */
+async function bindingChanged(
+  context: Context,
+  group: NativeGitPendingGroupPublication,
+  certified: {
+    readonly transport: NativeGitCertifiedTransport
+    readonly physical: NativeGitCertifiedTransport
+  },
+  observations: ReadonlyMap<string, GitDbObservedRevision>,
+): Promise<string | null> {
+  if (!(await stillReaches(context, certified.transport))) {
+    return "the remote was re-pointed or rewritten while the recorded repository was observed; nothing observed is attributed to it"
   }
+  if (
+    !(await stillReaches({ ...context, remote: certified.physical.endpoint }, certified.physical))
+  ) {
+    return "the recorded repository was replaced, moved or rewritten while it was observed; nothing observed is attributed to it"
+  }
+  const direct = await readRefsAt(
+    context,
+    group.endpoint.path,
+    group.participants.map((entry) => entry.ref),
+  )
+  if (direct === undefined) {
+    return "the recorded repository's refs cannot be read at its real path; nothing observed is attributed to it"
+  }
+  for (const [ref, seen] of observations) {
+    if (seen.status === "observed" && direct.get(ref) !== seen.revision) {
+      return `the fetch served ${ref} at ${seen.revision ?? "(absent)"}, but the recorded repository holds ${direct.get(ref) ?? "(absent)"} at its real path; nothing observed is attributed to it (resolve again)`
+    }
+  }
+  // The direct read must still have been the recorded repository.
+  if (
+    !(await stillReaches({ ...context, remote: certified.physical.endpoint }, certified.physical))
+  ) {
+    return "the recorded repository was replaced while it was observed; nothing observed is attributed to it"
+  }
+  return null
 }
 
 /** Each participant authority's confirmed revision on the cache (local). */
@@ -386,8 +449,13 @@ async function classify(
   if (seen.status !== "observed") return "unavailable"
   const tip = seen.revision
   const { candidateRevision: candidate, expectedRevision: expected } = participant
+  // Ancestry of the original objects only: replace refs and grafts of the
+  // cache (or the environment) never make a candidate look landed.
   const git = (args: readonly string[]) =>
-    runGitAllowFailure(["--git-dir", context.cacheDir, ...args], { gitBinary: context.gitBinary })
+    runGitAllowFailure(["--no-replace-objects", "--git-dir", context.cacheDir, ...args], {
+      env: NO_GRAFTS(context.cacheDir),
+      gitBinary: context.gitBinary,
+    })
   const ancestor = async (commit: string, descendant: string): Promise<boolean | null> => {
     const result = await git(["merge-base", "--is-ancestor", commit, descendant])
     return result.exitCode === 0 ? true : result.exitCode === 1 ? false : null
@@ -579,17 +647,6 @@ async function retry(
   context: Context,
   group: NativeGitPendingGroupPublication,
 ): Promise<NativeGitGroupResolution> {
-  const certified = await transportOf(context, group)
-  if (!("transport" in certified)) {
-    return {
-      detail: certified.detail,
-      group,
-      participants: [],
-      reason: certified.reason,
-      retried: false,
-      status: "unknown",
-    }
-  }
   const found = await observe(context, group)
   if (found.kind !== "unknown" || found.reason !== "remoteAtExpected") {
     // Anything but every ref verified at its lease is never retried.
@@ -597,19 +654,48 @@ async function retry(
       ? await decideObserved(context, group, false)
       : await conclude(context, group, found, false)
   }
+  // Certified again at the send boundary, after the observation: never a
+  // transport captured before it. The push goes to the physical location.
+  const certified = await transportOf(context, group)
+  if (!("transport" in certified)) {
+    return {
+      detail: certified.detail,
+      group,
+      participants: found.participants,
+      reason: certified.reason,
+      retried: false,
+      status: "unknown",
+    }
+  }
   const pushed = await pushGroup(
     { cacheDir: context.cacheDir, gitBinary: context.gitBinary },
-    certified.transport,
+    certified.physical,
     group.participants,
   )
   switch (pushed.kind) {
-    case "acknowledged":
+    case "acknowledged": {
+      // The acknowledgement is attributed to the recorded repository only if
+      // it still is the one at the physical location and holds every
+      // candidate (read directly, no network operation); otherwise nothing
+      // is settled and nothing is pushed again.
+      const unattributed = await acknowledgementUnattributed(context, group, certified.physical)
+      if (unattributed !== null) {
+        return {
+          detail: `the retried group push was acknowledged, but ${unattributed}; the group stays unresolved`,
+          group,
+          participants: found.participants,
+          reason: "repositoryChanged",
+          retried: true,
+          status: "unknown",
+        }
+      }
       return await context.journal.settle(group, {
         evidence: "acknowledgement",
         observed: Object.fromEntries(
           group.participants.map((entry) => [entry.ref, entry.candidateRevision]),
         ),
       })
+    }
     case "conflict":
       // A stale lease settles nothing by itself: observe and classify again,
       // still under the guards, without another push.
@@ -634,8 +720,40 @@ async function retry(
 }
 
 /**
+ * Why an acknowledged retry cannot be attributed to the recorded repository,
+ * or `null`: the physical location must still be the recorded repository,
+ * unrewritten, and hold every candidate as its tip or in its history
+ * (original objects only). Local only.
+ */
+async function acknowledgementUnattributed(
+  context: Context,
+  group: NativeGitPendingGroupPublication,
+  physical: NativeGitCertifiedTransport,
+): Promise<string | null> {
+  if (!(await stillReaches({ ...context, remote: physical.endpoint }, physical))) {
+    return "the recorded repository was replaced, moved or rewritten during the push"
+  }
+  const direct = await readRefsAt(
+    context,
+    group.endpoint.path,
+    group.participants.map((entry) => entry.ref),
+  )
+  if (direct === undefined) return "the recorded repository's refs cannot be read at its real path"
+  for (const participant of group.participants) {
+    const tip = direct.get(participant.ref) ?? null
+    const contains =
+      tip !== null &&
+      (await containsAt(context, group.endpoint.path, participant.candidateRevision, tip))
+    if (!contains) {
+      return `the recorded repository holds ${participant.ref} at ${tip ?? "(absent)"}, without its candidate`
+    }
+  }
+  return null
+}
+
+/**
  * Runs `decide` holding every participant's same-cache publication guard
- * (in group order, the order every publisher uses), with the group as
+ * and publication fence (in group order, the order every publisher uses), with the group as
  * re-read under them. When another resolver or publisher finished it first,
  * its recorded outcome is returned instead.
  */
@@ -649,6 +767,10 @@ async function underGuards(
   try {
     for (const participant of group.participants) {
       locks.push(await lockGuard(context, groupGuardRef(group.remoteKey, participant.ref)))
+      // And the ref's spelling-independent fence (after its guard, as every
+      // publisher takes them), so no writer through another remote spelling
+      // of this cache pushes the ref while the group is decided or retried.
+      locks.push(await acquireGroupFence(context, participant.ref, GUARD_TIMEOUT_MS))
     }
     const current = await context.journal.read(group.transactionId)
     if (current?.recordId === group.recordId && current.outcome === null) {

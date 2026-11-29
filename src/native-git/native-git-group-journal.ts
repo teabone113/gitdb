@@ -6,7 +6,12 @@ import {
   GitDbStorageError,
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
-import { readCommitRef } from "./native-git-publication.js"
+import {
+  lockRefAt,
+  NativeGitLocalRefConflictError,
+  type RefLock,
+  readCommitRef,
+} from "./native-git-publication.js"
 import {
   NativeGitRecoveryRecordError,
   nativeGitRecoveryRefs,
@@ -90,6 +95,65 @@ const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 /** The block ref of `ref` on a cache (see the module comment). */
 export function groupBlockRef(ref: string): string {
   return `${GROUP_NAMESPACE}/blocks/${createHash("sha256").update(ref, "utf8").digest("hex").slice(0, 32)}`
+}
+
+/**
+ * The publication fence of `ref` on a cache: a ref that never exists and is
+ * only ever locked (`lockRefAt` of an absent ref, a prepared and then aborted
+ * ref transaction). Unlike the publication guard, which is keyed by the
+ * configured remote spelling, it is keyed by the full ref name only, so
+ * every native publisher of that ref name on the cache serializes on it,
+ * whatever remote spelling (another path, a symlink, a rewritten URL),
+ * prefix or publication mode it uses:
+ *
+ * - every publication through a store's publication guard (sync and
+ *   remote-authoritative writes, initialization, single-ref record and
+ *   retry, every group participant) holds it from its group block check
+ *   through its push and settlement;
+ * - a local-first push holds it from its block check through the push;
+ * - a group holds every participant's fence (after the guard, in ref order)
+ *   from before its record through its settlement; group resolution holds
+ *   them under the guards as well.
+ *
+ * A writer therefore can never pass its block check, wait, and push while a
+ * group that armed meanwhile is unresolved: the group cannot record or arm
+ * until the writer has pushed and released the fence, and every writer
+ * after it sees the block. Fences of different refs never interact. The
+ * lock is held by a `git update-ref --stdin` child that aborts (removing the
+ * lock file) when its parent exits or dies, so a crash leaves no fence held.
+ */
+export function groupFenceRef(ref: string): string {
+  return `${GROUP_NAMESPACE}/fences/${createHash("sha256").update(ref, "utf8").digest("hex").slice(0, 32)}`
+}
+
+/** How long a publisher waits for another holder of a ref's fence (a push of that ref in flight). */
+export const GROUP_FENCE_TIMEOUT_MS = 60_000
+
+/**
+ * Acquires the publication fence of `ref` (see `groupFenceRef`), waiting at
+ * most `timeoutMs` for another holder. A `GitDbStorageError` when it cannot
+ * be acquired: nothing may be published then.
+ */
+export async function acquireGroupFence(
+  input: { readonly cacheDir: string; readonly gitBinary: string },
+  ref: string,
+  timeoutMs: number = GROUP_FENCE_TIMEOUT_MS,
+): Promise<RefLock> {
+  const fence = groupFenceRef(ref)
+  try {
+    return await lockRefAt(
+      // `gitdb.lock=fence` changes nothing in Git; it only names the process
+      // (diagnostics and tests tell it from a publication guard's lock).
+      { args: ["-c", "gitdb.lock=fence", "--git-dir", input.cacheDir], gitBinary: input.gitBinary },
+      { expected: null, ref: fence, timeoutMs },
+    )
+  } catch (error: unknown) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new GitDbStorageError(
+      `native Git could not acquire the publication fence of ${ref} (${fence}) on cache ${input.cacheDir}${error instanceof NativeGitLocalRefConflictError ? ` within ${timeoutMs} ms (another publication of this ref on the cache is in flight)` : ""}; nothing was published: ${detail}`,
+      { cause: error },
+    )
+  }
 }
 
 /** Prefix of every block ref (a `for-each-ref` pattern). */

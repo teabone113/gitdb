@@ -70,6 +70,7 @@ import {
   validateRemote,
 } from "./native-git-config.js"
 import {
+  acquireGroupFence,
   groupBlockRef,
   groupPendingError,
   NativeGitGroupJournal,
@@ -114,7 +115,7 @@ import {
   pendingError,
 } from "./native-git-recovery.js"
 import { type NativeGitDatabaseRef, resolveDatabaseRef } from "./native-git-ref.js"
-import { requireRemoteRepository } from "./native-git-remote-identity.js"
+import { reachesRepositoryAt, requireRemoteRepository } from "./native-git-remote-identity.js"
 import {
   type NativeGitSyncRefs,
   NativeGitSyncState,
@@ -488,6 +489,18 @@ type PinnedTree = {
  * without one is bootstrapped from the remote or initialized empty only when
  * `bootstrap` asks for it.
  */
+/**
+ * What keeps an authority from installing or confirming a new revision (see
+ * `#unresolvedHere`). `expectedRevision` is the base the attempt or group was
+ * built on when it is this authority's own verified state, `undefined` when
+ * the blocking group belongs to another repository or prefix (never served).
+ */
+type Unresolved = {
+  /** Resolved only when a pending view needs it (a local check, no network). */
+  expectedRevision(): Promise<string | null | undefined>
+  refusal(detail: string): Error
+}
+
 export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly capabilities: GitDbStoreCapabilities
   readonly #mode: NativeGitPublicationMode
@@ -1285,7 +1298,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (input.installed !== undefined) {
         throw unresolved.refusal("the refresh installed nothing and the handle is unchanged")
       }
-      const view = await this.#pendingView(unresolved.expectedRevision)
+      const view = await this.#pendingView(unresolved)
       this.#pinnedPending = true
       return view
     }
@@ -1387,8 +1400,19 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * the ordinary typed conflict if the remote moved on. Nothing is replayed
    * or promoted implicitly.
    */
-  async #pendingView(expectedRevision: string | null): Promise<GitDbPinnedRevision> {
+  async #pendingView(unresolved: Unresolved): Promise<GitDbPinnedRevision> {
     const confirmed = await this.#confirmedHistory(null)
+    const expected = confirmed === null ? await unresolved.expectedRevision() : undefined
+    if (confirmed === null && expected === undefined) {
+      // A group recorded through another authority (another repository's
+      // remote spelling or another prefix sharing this cache and ref name):
+      // its base is that authority's verified state, never this one's, so it
+      // is never served here. Fail closed, with no network operation.
+      throw unresolved.refusal(
+        `this cache has no confirmed revision of ${this.#branch} (prefix ${this.#prefix}) for this remote, and the group's recorded base belongs to another repository or prefix; nothing was served, fetched or installed`,
+      )
+    }
+    const expectedRevision = expected ?? null
     const view =
       confirmed ??
       (await this.#historyView(
@@ -1419,10 +1443,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * includes its ref (#32), with the revision the attempt or group was built
    * on and the typed refusal. `null` when neither; one local process then.
    */
-  async #unresolvedHere(): Promise<{
-    readonly expectedRevision: string | null
-    refusal(detail: string): Error
-  } | null> {
+  async #unresolvedHere(): Promise<Unresolved | null> {
     const listed = (
       await this.#git([
         "for-each-ref",
@@ -1439,7 +1460,21 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       const group = await this.#groups.blockingRecord(this.#databaseRef.ref, block)
       const own = group.participants.find((entry) => entry.ref === this.#databaseRef.ref)
       return {
-        expectedRevision: own?.expectedRevision ?? null,
+        // The group's base is served only for the same prefix of the very
+        // repository the group recorded: the same configured remote spelling
+        // (bookkeeping key), or another spelling that resolves now, locally,
+        // to the recorded physical repository (real path, device, inode). A
+        // group of another repository sharing the cache and the ref name
+        // blocks this ref too, but its base is never served here.
+        expectedRevision: async () => {
+          if (own === undefined || own.prefix !== this.#prefix) return undefined
+          if (group.remoteKey === this.#remoteKey) return own.expectedRevision
+          const same = await reachesRepositoryAt(
+            { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
+            group.endpoint,
+          )
+          return same ? own.expectedRevision : undefined
+        },
         refusal: (detail) => groupPendingError(group, this.#databaseRef.ref, detail),
       }
     }
@@ -1447,7 +1482,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const pending = await this.#recovery.readPending()
     if (pending === null) return null
     return {
-      expectedRevision: pending.expectedRevision,
+      expectedRevision: async () => pending.expectedRevision,
       refusal: (detail) => pendingError(pending, detail),
     }
   }
@@ -2435,16 +2470,38 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         { cause: error },
       )
     }
-    // Under the guard: an unresolved group including this ref (#32) refuses
-    // every publication of it through this cache, whatever the prefix or
-    // mode. A group records its blocks while holding the same guard.
+    // Then the ref's publication fence (#32), keyed by the ref name alone:
+    // every publisher of this ref on the cache holds it from its block check
+    // through its push, whatever remote spelling, prefix or mode it uses, and
+    // a group holds it from before its record through its settlement. So no
+    // group can arm between the check below and this publication's push.
+    let fence: RefLock
     try {
-      await this.#assertNoGroupBlock("nothing was published")
+      fence = await acquireGroupFence(
+        { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary },
+        this.#databaseRef.ref,
+      )
     } catch (error: unknown) {
       await lock.release().catch(() => undefined)
       throw error
     }
-    return lock
+    const both: RefLock = {
+      release: async () => {
+        // Reverse order; releasing aborts ref transactions that change nothing.
+        await fence.release().catch(() => undefined)
+        await lock.release()
+      },
+    }
+    // Under the guard and the fence: an unresolved group including this ref
+    // (#32) refuses every publication of it through this cache, whatever the
+    // remote spelling, prefix or mode.
+    try {
+      await this.#assertNoGroupBlock("nothing was published")
+    } catch (error: unknown) {
+      await both.release().catch(() => undefined)
+      throw error
+    }
+    return both
   }
 
   /**
@@ -2585,23 +2642,45 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         readonly expectedUpstream: string | null
       }) => {
         await this.#ensureCache()
-        // An unresolved group including this ref (#32) refuses the push
-        // before anything is sent; the local commits stay pending.
-        const group = await this.#groups.readBlocking(this.#databaseRef.ref)
-        if (group !== null) {
-          const refusal = groupPendingError(
-            group,
+        // The ref's publication fence (#32), held from the block check
+        // through the push: a group recorded through any remote spelling of
+        // this cache cannot arm in between. Local commits never take it.
+        let fence: RefLock
+        try {
+          fence = await acquireGroupFence(
+            { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary },
             this.#databaseRef.ref,
-            "the local-first commits were not pushed and stay pending",
           )
-          throw new NativeGitPublicationRejectedError(refusal.message, { cause: refusal })
+        } catch (error: unknown) {
+          const failure = error instanceof Error ? error : new Error(String(error))
+          throw new NativeGitPublicationRejectedError(
+            `${failure.message}; the local-first commits were not pushed and stay pending`,
+            { cause: failure },
+          )
         }
-        await pushWithLease(this.#gitRunner(), {
-          ...this.#pushTarget(),
-          commit: attempt.candidate,
-          expected: attempt.expectedUpstream,
-          remote: this.#remote,
-        })
+        try {
+          // An unresolved group including this ref (#32) refuses the push
+          // before anything is sent; the local commits stay pending.
+          const group = await this.#groups.readBlocking(this.#databaseRef.ref)
+          if (group !== null) {
+            const refusal = groupPendingError(
+              group,
+              this.#databaseRef.ref,
+              "the local-first commits were not pushed and stay pending",
+            )
+            throw new NativeGitPublicationRejectedError(refusal.message, { cause: refusal })
+          }
+          await pushWithLease(this.#gitRunner(), {
+            ...this.#pushTarget(),
+            commit: attempt.candidate,
+            expected: attempt.expectedUpstream,
+            remote: this.#remote,
+          })
+        } finally {
+          // Releasing aborts a ref transaction that changes nothing; it never
+          // turns an acknowledged push into a failure.
+          await fence.release().catch(() => undefined)
+        }
       },
       readLocal: async () => {
         await this.#ensureCache()

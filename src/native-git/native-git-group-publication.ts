@@ -1,6 +1,6 @@
 import { lstat, realpath, stat } from "node:fs/promises"
-import { isAbsolute, join, resolve } from "node:path"
-import { fileURLToPath, pathToFileURL } from "node:url"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import {
   ConfigError,
   type GitDbGroupParticipantAttempt,
@@ -33,7 +33,11 @@ import {
 } from "./native-git-plaintext-store.js"
 import type { RefLock } from "./native-git-publication.js"
 import { observeMultiRefConflict } from "./native-git-ref-observation.js"
-import { resolveRemoteRepository } from "./native-git-remote-identity.js"
+import {
+  localTransportPath,
+  reachesRepositoryAt,
+  resolveRemoteRepository,
+} from "./native-git-remote-identity.js"
 
 /**
  * Atomic publication of a cross-database transaction (#31): every staged
@@ -355,6 +359,80 @@ export async function certifyGroupTransport(input: {
 }
 
 /**
+ * Whether `remote` still resolves, locally and exactly as Git would fetch
+ * from and push to it now, to the endpoint `transport` was certified with,
+ * and that endpoint still reaches the same physical repository (real path,
+ * device and inode). Local only: no network operation. Group recovery (#32)
+ * runs it around each observation and retry, so evidence is attributed only
+ * to the recorded repository.
+ */
+export async function stillReaches(
+  input: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
+  transport: Pick<NativeGitCertifiedTransport, "endpoint" | "path" | "device" | "inode">,
+): Promise<boolean> {
+  return await reachesRepositoryAt(input, transport, transport.endpoint)
+}
+
+/**
+ * The canonical `file://` URL of a certified repository's real path: the
+ * physical location itself, with no symlink component a concurrent change
+ * could re-point. Group recovery (#32) fetches and retries through it.
+ */
+export function physicalEndpoint(transport: Pick<NativeGitCertifiedTransport, "path">): string {
+  return pathToFileURL(transport.path).href
+}
+
+/**
+ * Exactly the participant refs of the repository at `path` (a certified real
+ * path), read directly from it in receive-pack's scrubbed environment: no
+ * transport, remote name or URL rewriting is involved. `null` for an absent
+ * ref; `undefined` when the repository cannot be read. Local only.
+ */
+export async function readRefsAt(
+  input: { readonly gitBinary: string },
+  path: string,
+  refs: readonly string[],
+): Promise<ReadonlyMap<string, string | null> | undefined> {
+  const listed = await runGitAllowFailure(
+    ["--git-dir", path, "for-each-ref", "--format=%(refname) %(objectname)", "--", ...refs],
+    { env: { ...RECEIVE_PACK_SCRUBBED, GIT_NAMESPACE: undefined }, gitBinary: input.gitBinary },
+  ).catch(() => undefined)
+  if (listed === undefined || listed.exitCode !== 0) return undefined
+  const found = new Map<string, string | null>(refs.map((ref) => [ref, null]))
+  for (const line of listed.stdout.toString("utf8").split("\n")) {
+    const [name, oid] = line.split(" ")
+    if (name !== undefined && oid !== undefined && found.has(name)) found.set(name, oid)
+  }
+  return found
+}
+
+/**
+ * Whether `commit` is `descendant` or one of its ancestors in the
+ * repository at `path`, from its original objects (no replace refs or
+ * grafts), read directly in receive-pack's scrubbed environment. Local only.
+ */
+export async function containsAt(
+  input: { readonly gitBinary: string },
+  path: string,
+  commit: string,
+  descendant: string,
+): Promise<boolean> {
+  if (commit === descendant) return true
+  const result = await runGitAllowFailure(
+    ["--no-replace-objects", "--git-dir", path, "merge-base", "--is-ancestor", commit, descendant],
+    {
+      env: {
+        ...RECEIVE_PACK_SCRUBBED,
+        GIT_GRAFT_FILE: join(path, "gitdb-no-grafts"),
+        GIT_NAMESPACE: undefined,
+      },
+      gitBinary: input.gitBinary,
+    },
+  ).catch(() => undefined)
+  return result?.exitCode === 0
+}
+
+/**
  * The environment Git's local transport gives `git receive-pack`: Git
  * unsets its `local_repo_env` variables for the child (verified with stock
  * Git 2.54: `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`
@@ -378,26 +456,6 @@ const RECEIVE_PACK_SCRUBBED: NodeJS.ProcessEnv = Object.freeze({
   GIT_SHALLOW_FILE: undefined,
   GIT_WORK_TREE: undefined,
 })
-
-/**
- * The filesystem path of a local-transport endpoint, or `null` for any
- * other transport (`<scheme>://`, scp-like `host:path`, remote helpers).
- */
-function localTransportPath(endpoint: string): string | null {
-  if (/^file:\/\//i.test(endpoint)) {
-    try {
-      return fileURLToPath(endpoint)
-    } catch {
-      return null
-    }
-  }
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(endpoint) || endpoint.includes("::")) return null
-  // Git treats `<host>:<path>` (a colon before any slash) as scp-like SSH.
-  const colon = endpoint.indexOf(":")
-  const slash = endpoint.indexOf("/")
-  if (colon >= 0 && (slash < 0 || colon < slash)) return null
-  return isAbsolute(endpoint) ? endpoint : resolve(endpoint)
-}
 
 function configTrue(value: string | null): boolean {
   if (value === null) return true
