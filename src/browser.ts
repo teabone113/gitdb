@@ -15,12 +15,28 @@ export type {
 } from "./browser/github-fetch-types.js"
 export { createWebAesGcmCipher, type WebAesGcmCipher } from "./browser/web-aes-gcm.js"
 export {
+  GitDbDatabaseExistsError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  GitDbDatabaseNotFoundError,
+  type GitDbDatabaseNotFoundReason,
+  type GitDbGroupLifecycleOperation,
+  type GitDbGroupParticipantAttempt,
+  GitDbGroupPromotionError,
+  GitDbGroupPublicationPendingError,
+  GitDbGroupPublicationRejectedError,
+  GitDbGroupPublicationUncertainError,
+  type GitDbGroupTransportRequirement,
+  GitDbGroupTransportUnsupportedError,
+  GitDbHandleInvalidatedError,
   type GitDbObservedRevision,
+  GitDbParticipantBusyError,
+  GitDbParticipantSetError,
+  type GitDbParticipantSetProblem,
   GitDbPublicationPendingError,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
+  GitDbReadDependencyUnsupportedError,
   GitDbRevisionCacheMissError,
   GitDbRevisionConflictError,
   GitDbRevisionHistoryError,
@@ -29,18 +45,44 @@ export {
 } from "./errors.js"
 export {
   defineTable,
+  deleteDatabase,
   GitDb,
   type GitDbColumnType,
+  type GitDbCrossDatabaseResult,
   type GitDbInsertResult,
+  type GitDbLifecycleOptions,
+  type GitDbLifecycleResult,
   type GitDbOpenOptions,
+  type GitDbParticipantLifecycle,
+  type GitDbParticipantOutcome,
+  type GitDbParticipants,
+  type GitDbParticipantTransaction,
+  type GitDbParticipantTransactions,
   GitDbTable,
   type GitDbTableDefinition,
+  type GitDbTableExecutor,
   type GitDbTableIndexDefinition,
   type GitDbUpsertResult,
   type GitDbWhere,
+  moveDatabase,
   openGitDb,
+  transactAcross,
 } from "./gitdb/index.js"
 export type { GitHubConfig } from "./github/types.js"
+export {
+  type GitDbDatabaseIdentity,
+  GitDbMultiRefConflictError,
+  type GitDbParticipantConflict,
+  type GitDbParticipantObservation,
+  type GitDbRefConflictState,
+  participantConflictState,
+} from "./multi-ref/conflict.js"
+export {
+  type GitDbConflictRefreshOptions,
+  type GitDbConflictRefreshResult,
+  type GitDbParticipantRefresh,
+  refreshConflictedHandles,
+} from "./multi-ref/refresh.js"
 export {
   type GitDbCheckpointDiagnostics,
   type GitDbCheckpointTrust,

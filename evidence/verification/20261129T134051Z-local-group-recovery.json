@@ -1,0 +1,1832 @@
+{
+  "command": "node scripts/multi-ref/bench-group-recovery.mjs --samples 15 --warmup 2 --out evidence/verification",
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "node": "v22.12.0",
+    "platform": "darwin",
+    "release": "27.2.0"
+  },
+  "kind": "gitdb.multiRef.groupRecoveryBenchmark",
+  "revision": "14f9687a8c2aa4dfa41ce530a3355fdcf3165a6b",
+  "results": [
+    {
+      "fetches": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "gitProcesses": {
+        "max": 41,
+        "mean": 41,
+        "median": 41,
+        "min": 41,
+        "n": 15,
+        "p95": 41
+      },
+      "ms": {
+        "max": 1209.262167000008,
+        "mean": 1106.6311528666681,
+        "median": 1094.5167500000098,
+        "min": 1048.363416999986,
+        "n": 15,
+        "p95": 1209.262167000008
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "healthy",
+      "pushes": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "refs": 2,
+      "samples": [
+        {
+          "gitProcesses": 41,
+          "ms": 1081.179250000001,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1094.3997090000048,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1048.363416999986,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1073.375,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1115.463374999992,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1113.812791000004,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1148.2026250000054,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1209.262167000008,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1143.1062499999825,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1090.9346670000232,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1094.5167500000098,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1107.7758330000215,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1112.8880419999768,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1085.0732500000158,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1081.1141669999924,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "gitProcesses": {
+        "max": 92,
+        "mean": 92,
+        "median": 92,
+        "min": 92,
+        "n": 15,
+        "p95": 92
+      },
+      "ms": {
+        "max": 2150.450332999986,
+        "mean": 2046.5279361333364,
+        "median": 2044.5058340000105,
+        "min": 1979.056666999997,
+        "n": 15,
+        "p95": 2150.450332999986
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "publish",
+      "pushes": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "refs": 2,
+      "samples": [
+        {
+          "gitProcesses": 92,
+          "ms": 2015.8129590000026,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2038.4257920000018,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2049.259917000003,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2031.921708000009,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2001.1768750000047,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2064.243917,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2049.756540999995,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2044.5058340000105,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2055.0054579999996,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2043.6420410000137,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2052.408208000008,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2150.450332999986,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2098.4200420000125,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 1979.056666999997,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 92,
+          "ms": 2023.8327500000014,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "gitProcesses": {
+        "max": 80,
+        "mean": 80,
+        "median": 80,
+        "min": 80,
+        "n": 15,
+        "p95": 80
+      },
+      "ms": {
+        "max": 1705.4909580000094,
+        "mean": 1612.290430533335,
+        "median": 1604.0557079999999,
+        "min": 1573.921875,
+        "n": 15,
+        "p95": 1705.4909580000094
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "publishUnrecorded",
+      "pushes": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "refs": 2,
+      "samples": [
+        {
+          "gitProcesses": 80,
+          "ms": 1616.1005420000001,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1622.1452500000014,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1594.7705419999984,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1573.921875,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1584.8732500000042,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1604.0557079999999,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1615.1467919999996,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1581.1620840000105,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1588.684500000003,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1592.1947909999872,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1610.101874999993,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1705.4909580000094,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1632.2845830000006,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1668.7118330000085,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 80,
+          "ms": 1594.7118750000081,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "gitProcesses": {
+        "max": 26,
+        "mean": 26,
+        "median": 26,
+        "min": 26,
+        "n": 15,
+        "p95": 26
+      },
+      "ms": {
+        "max": 761.4625000000233,
+        "mean": 648.7730000666683,
+        "median": 641.2388749999955,
+        "min": 609.2540840000001,
+        "n": 15,
+        "p95": 761.4625000000233
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "unavailable",
+      "pushes": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "refs": 2,
+      "samples": [
+        {
+          "gitProcesses": 26,
+          "ms": 609.2540840000001,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 638.6060419999994,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 637.8696250000066,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 653.986625000005,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 617.9185419999994,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 641.2388749999955,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 648.3347499999945,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 648.5872500000114,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 623.0782910000125,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 686.2179169999727,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 761.4625000000233,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 634.0060829999857,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 642.6348750000179,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 631.4890000000014,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 656.9105419999978,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "gitProcesses": {
+        "max": 41,
+        "mean": 41,
+        "median": 41,
+        "min": 41,
+        "n": 15,
+        "p95": 41
+      },
+      "ms": {
+        "max": 1136.685375000001,
+        "mean": 1113.277269666673,
+        "median": 1114.6030420000316,
+        "min": 1087.116417000012,
+        "n": 15,
+        "p95": 1136.685375000001
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "healthy",
+      "pushes": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "refs": 5,
+      "samples": [
+        {
+          "gitProcesses": 41,
+          "ms": 1135.2340420000255,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1127.4726249999949,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1109.046417000005,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1107.4347089999937,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1136.685375000001,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1096.429541999998,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1114.6030420000316,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1087.9123329999857,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1125.3716669999994,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1126.480750000046,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1087.116417000012,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1105.5230829999782,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1122.7905419999734,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1097.3091669999994,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1119.749334000051,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "gitProcesses": {
+        "max": 179,
+        "mean": 179,
+        "median": 179,
+        "min": 179,
+        "n": 15,
+        "p95": 179
+      },
+      "ms": {
+        "max": 2932.9749160000356,
+        "mean": 2771.0157473999852,
+        "median": 2753.218292000005,
+        "min": 2672.9087500000023,
+        "n": 15,
+        "p95": 2932.9749160000356
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "publish",
+      "pushes": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "refs": 5,
+      "samples": [
+        {
+          "gitProcesses": 179,
+          "ms": 2834.290624999965,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2790.8829999999725,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2812.9195419999887,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2932.9749160000356,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2752.6858340000035,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2806.242833999975,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2728.7094170000055,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2782.3172499999637,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2672.9087500000023,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2816.294041999965,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2742.5711249999586,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2703.372875000001,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2708.9266669999924,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2753.218292000005,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 179,
+          "ms": 2726.9210419999436,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "gitProcesses": {
+        "max": 176,
+        "mean": 176,
+        "median": 176,
+        "min": 176,
+        "n": 15,
+        "p95": 176
+      },
+      "ms": {
+        "max": 2417.491708000016,
+        "mean": 2309.612074933341,
+        "median": 2306.403457999986,
+        "min": 2250.198083000025,
+        "n": 15,
+        "p95": 2417.491708000016
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "publishUnrecorded",
+      "pushes": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "refs": 5,
+      "samples": [
+        {
+          "gitProcesses": 176,
+          "ms": 2339.468458999996,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2272.1885410000104,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2283.2036250000237,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2296.698207999987,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2279.9427499999874,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2323.6768339999835,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2250.198083000025,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2417.491708000016,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2323.923999999999,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2322.6389999999665,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2282.1944170000497,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2306.403457999986,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2281.530625000014,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2334.842125000083,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 176,
+          "ms": 2329.7792909999844,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "gitProcesses": {
+        "max": 26,
+        "mean": 26,
+        "median": 26,
+        "min": 26,
+        "n": 15,
+        "p95": 26
+      },
+      "ms": {
+        "max": 679.0719999999856,
+        "mean": 644.1983499999934,
+        "median": 637.7172909999499,
+        "min": 616.2724579999922,
+        "n": 15,
+        "p95": 679.0719999999856
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "unavailable",
+      "pushes": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "refs": 5,
+      "samples": [
+        {
+          "gitProcesses": 26,
+          "ms": 636.4779169999529,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 632.4207079999615,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 639.9465830000117,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 651.0444160000188,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 679.0719999999856,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 627.0125000000116,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 633.7034589999821,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 646.552166999958,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 637.7172909999499,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 678.5756670000264,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 632.5106249999953,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 651.0521249999874,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 616.2724579999922,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 636.6462920000777,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 663.9710419999901,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "gitProcesses": {
+        "max": 41,
+        "mean": 41,
+        "median": 41,
+        "min": 41,
+        "n": 15,
+        "p95": 41
+      },
+      "ms": {
+        "max": 1192.655374999973,
+        "mean": 1160.1393333999983,
+        "median": 1167.6153750000522,
+        "min": 1112.1401250000345,
+        "n": 15,
+        "p95": 1192.655374999973
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "healthy",
+      "pushes": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "refs": 10,
+      "samples": [
+        {
+          "gitProcesses": 41,
+          "ms": 1148.139084000024,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1178.6336250000168,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1192.655374999973,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1164.9157500000438,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1170.0386660000077,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1167.6153750000522,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1150.6022919999668,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1112.1401250000345,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1130.5744170000544,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1129.4972919999855,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1134.5401249999413,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1186.6553330000024,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1182.7519590000156,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1184.4839999999385,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 41,
+          "ms": 1168.8465829999186,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "gitProcesses": {
+        "max": 324,
+        "mean": 324,
+        "median": 324,
+        "min": 324,
+        "n": 15,
+        "p95": 324
+      },
+      "ms": {
+        "max": 4331.087375000003,
+        "mean": 4182.594533266655,
+        "median": 4173.10712499998,
+        "min": 4060.063208000036,
+        "n": 15,
+        "p95": 4331.087375000003
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "publish",
+      "pushes": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "refs": 10,
+      "samples": [
+        {
+          "gitProcesses": 324,
+          "ms": 4060.063208000036,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4304.505209000083,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4134.863832999952,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4331.087375000003,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4122.592042000033,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4190.380458,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4164.303083000006,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4128.7819579999195,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4161.197792000021,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4185.819332999992,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4155.735749999993,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4173.10712499998,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4186.393791999901,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4197.958040999947,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 324,
+          "ms": 4242.128999999957,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "gitProcesses": {
+        "max": 336,
+        "mean": 336,
+        "median": 336,
+        "min": 336,
+        "n": 15,
+        "p95": 336
+      },
+      "ms": {
+        "max": 3874.6768340000417,
+        "mean": 3747.039230733349,
+        "median": 3753.393167000031,
+        "min": 3615.2710419999203,
+        "n": 15,
+        "p95": 3874.6768340000417
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "publishUnrecorded",
+      "pushes": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "refs": 10,
+      "samples": [
+        {
+          "gitProcesses": 336,
+          "ms": 3652.8762919999426,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3824.1525839999085,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3707.5245000000577,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3712.262667000061,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3765.69299999997,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3737.8498329999857,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3874.6768340000417,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3615.2710419999203,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3851.353417000035,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3760.8696250000503,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3698.9139999999898,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3753.393167000031,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3654.1628750001546,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3777.4560420000926,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        },
+        {
+          "gitProcesses": 336,
+          "ms": 3819.1325829999987,
+          "network": 1,
+          "pushes": 1,
+          "fetches": 0
+        }
+      ]
+    },
+    {
+      "fetches": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "gitProcesses": {
+        "max": 26,
+        "mean": 26,
+        "median": 26,
+        "min": 26,
+        "n": 15,
+        "p95": 26
+      },
+      "ms": {
+        "max": 647.1876250000205,
+        "mean": 635.0212332666619,
+        "median": 635.6895419999491,
+        "min": 611.7801250000484,
+        "n": 15,
+        "p95": 647.1876250000205
+      },
+      "network": {
+        "max": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "n": 15,
+        "p95": 1
+      },
+      "path": "unavailable",
+      "pushes": {
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "n": 15,
+        "p95": 0
+      },
+      "refs": 10,
+      "samples": [
+        {
+          "gitProcesses": 26,
+          "ms": 646.3813340000343,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 641.4808329999214,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 634.7010410000803,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 641.7989999999991,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 627.6785000000382,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 634.7544580000686,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 642.2711659999331,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 622.4734160000226,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 646.7746659999248,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 611.7801250000484,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 647.1876250000205,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 635.6895419999491,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 646.6668340000324,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 633.3653339999728,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        },
+        {
+          "gitProcesses": 26,
+          "ms": 612.3146249998827,
+          "network": 1,
+          "pushes": 0,
+          "fetches": 1
+        }
+      ]
+    }
+  ],
+  "samples": 15,
+  "timestamp": "20261129T134051Z",
+  "untouchedRefs": 200,
+  "warmup": 2
+}

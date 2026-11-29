@@ -679,7 +679,7 @@ describe("NativeGitPlaintextStore publication", { timeout: 120_000 }, () => {
       [
         "#!/bin/sh",
         'case " $* " in',
-        `  *' update-ref refs/gitdb/remotes/'*) printf '%s\\n' "$*" >> '${log}'; echo "fatal: cannot lock ref" >&2; exit 128 ;;`,
+        `  *' update-ref refs/gitdb/local/'*'/tracking/'*) printf '%s\\n' "$*" >> '${log}'; echo "fatal: cannot lock ref" >&2; exit 128 ;;`,
         "esac",
         `exec '${realGit}' "$@"`,
         "",

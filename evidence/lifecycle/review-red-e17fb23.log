@@ -1,0 +1,27 @@
+# Red: tests/database-lifecycle-safety.test.ts run against the draft e17fb23 (only the two observedAbsent field assertions neutralized, as the draft has no such field)
+       × refuses deleting a source with offline local-first work through its path spelling 7033ms
+       × refuses deleting a source with offline local-first work through its symlink spelling 7356ms
+       × refuses a move whose destination has unpublished local-first work through another spelling 4717ms
+       × refuses with an unresolved single-ref attempt under another prefix or spelling, on the source or the destination 7589ms
+       × a local-first commit through another spelling cannot land between the readiness check and the push, and never waits for it 7417ms
+       × an observed absence survives a restart: a deletion's source recreated at its exact lease is never deleted again 7447ms
+       × a move without writes: source absent, then everything back at its lease, is never retried 5430ms
+       × a mixed write-and-archive: never retried after an observed absence, still committed once its unique candidate is demonstrable 9224ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected Error: expected a rejection to be an instance of NativeGitModeConflictError
+AssertionError: expected Error: expected a rejection to be an instance of NativeGitModeConflictError
+AssertionError: expected Error: expected a rejection to be an instance of NativeGitModeConflictError
+AssertionError: expected Error: expected a rejection to be an instance of GitDbPublicationPendingError
+AssertionError: expected 1 to be +0 // Object.is equality
+- Expected
++ Received
+AssertionError: expected 'committed' to be 'historyViolation' // Object.is equality
+Expected: "historyViolation"
+Received: "committed"
+AssertionError: expected 'committed' to be 'historyViolation' // Object.is equality
+Expected: "historyViolation"
+Received: "committed"
+AssertionError: expected 'committed' to be 'historyViolation' // Object.is equality
+Expected: "historyViolation"
+Received: "committed"
+      Tests  8 failed | 3 passed (11)

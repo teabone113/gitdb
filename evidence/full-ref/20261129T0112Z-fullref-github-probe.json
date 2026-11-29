@@ -1,0 +1,615 @@
+{
+  "issue": 27,
+  "run": {
+    "command": "node scripts/full-ref/probe-github-refs.mjs --run-id 20261129T0112Z-fullref",
+    "credentialSource": "gh auth token (in-process)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "gitVersion": "git version 2.54.0 (Apple Git-157)",
+    "runId": "20261129T0112Z-fullref",
+    "startedAt": "2026-11-29T00:56:05.963Z",
+    "transport": "https (one credential helper scoped to https://github.com; no user or system Git config)",
+    "finishedAt": "2026-11-29T00:57:00.995Z"
+  },
+  "repository": {
+    "before": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "after": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    }
+  },
+  "refs": {
+    "a": "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a",
+    "b": "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b",
+    "control": "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control",
+    "reserved": "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head"
+  },
+  "commits": {
+    "c1": "434f81b4f886a15f29b0765b859a93a8cabee620",
+    "c2": "9c808987b50622f3c8b65be3b8777d019abdd724",
+    "c3": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+    "c4": "96b96bd47717633f0c3624faac15dbbf1d0fd4d9",
+    "c5": "d292d69984d0be6248a6e21769b0894e448e6f1e",
+    "race": {
+      "aBase": "d292d69984d0be6248a6e21769b0894e448e6f1e",
+      "bx": "23c8df9ff32812cc42979d9c0afebb313be0c981",
+      "by": "a1998bd95ca05711a5318a49ad1aafc2768eda9d",
+      "x": "8b87d9d0cd94d3edecf469329183193d4af9c39f",
+      "y": "f96c0d09c0b1416f8f7383729da5c83890550484"
+    }
+  },
+  "probes": [
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": null
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "name": "create custom ref (create-only lease)",
+      "outcome": {
+        "code": 0,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": "*",
+            "summary": "[new reference]"
+          }
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "name": "discover custom ref",
+      "outcome": {
+        "fullAdvertisementContainsRef": true,
+        "lsRemotePattern": [
+          "434f81b4f886a15f29b0765b859a93a8cabee620\trefs/gitdb-fullref-probe/20261129T0112Z-fullref/a"
+        ],
+        "restMatchingRefs": {
+          "refs": [
+            "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a 434f81b4f886a15f29b0765b859a93a8cabee620"
+          ],
+          "status": 200
+        }
+      }
+    },
+    {
+      "name": "fetch custom ref (fresh bare)",
+      "outcome": {
+        "code": 0,
+        "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+        "stderr": ""
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "9c808987b50622f3c8b65be3b8777d019abdd724"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "name": "exact leased advance c1->c2",
+      "outcome": {
+        "code": 0,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": " ",
+            "summary": "434f81b..9c80898"
+          }
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "9c808987b50622f3c8b65be3b8777d019abdd724"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "9c808987b50622f3c8b65be3b8777d019abdd724"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          }
+        }
+      },
+      "name": "stale lease single ref (expects c1, ref at c2)",
+      "outcome": {
+        "code": 1,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": "!",
+            "summary": "[rejected] (stale info)"
+          }
+        },
+        "stderr": "error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'"
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "9c808987b50622f3c8b65be3b8777d019abdd724"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "9c808987b50622f3c8b65be3b8777d019abdd724"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          }
+        }
+      },
+      "name": "create-only lease on existing ref",
+      "outcome": {
+        "code": 1,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": "!",
+            "summary": "[rejected] (stale info)"
+          }
+        },
+        "stderr": "error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'"
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+            "status": 200
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "9c808987b50622f3c8b65be3b8777d019abdd724",
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": null
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "name": "atomic two-ref push (advance a, create b)",
+      "outcome": {
+        "code": 0,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": " ",
+            "summary": "9c80898..371c0c2"
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "flag": "*",
+            "summary": "[new reference]"
+          }
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+            "status": 200
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+            "status": 200
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "name": "atomic two-ref push with one stale lease",
+      "outcome": {
+        "code": 1,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": "!",
+            "summary": "[rejected] (atomic push failed)"
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "flag": "!",
+            "summary": "[rejected] (stale info)"
+          }
+        },
+        "stderr": "error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'"
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": null
+        },
+        "rest": {
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "name": "create branch control (create-only lease)",
+      "outcome": {
+        "code": 0,
+        "statuses": {
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+            "flag": "*",
+            "summary": "[new branch]"
+          }
+        },
+        "stderr": "remote: \nremote: Create a pull request for 'gitdb-fullref-probe/20261129T0112Z-fullref/control' on GitHub by visiting:        \nremote:      https://github.com/teabone113/gitdb_store/pull/new/gitdb-fullref-probe/20261129T0112Z-fullref/control        \nremote:"
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "96b96bd47717633f0c3624faac15dbbf1d0fd4d9",
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": "9c808987b50622f3c8b65be3b8777d019abdd724"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "96b96bd47717633f0c3624faac15dbbf1d0fd4d9",
+            "status": 200
+          },
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+            "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "371c0c2291bcbe254e1a27da56ac536f5bc53a3b",
+            "status": 200
+          },
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "name": "atomic mixed branch + custom ref advance",
+      "outcome": {
+        "code": 0,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": " ",
+            "summary": "371c0c2..96b96bd"
+          },
+          "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+            "flag": " ",
+            "summary": "434f81b..9c80898"
+          }
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": null
+        },
+        "rest": {
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": null
+        },
+        "rest": {
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "name": "push to provider-reserved refs/pull/* (create-only lease)",
+      "outcome": {
+        "code": 1,
+        "statuses": {
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+            "flag": "!",
+            "summary": "[remote rejected] (deny updating a hidden ref)"
+          }
+        },
+        "stderr": "error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'"
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "d292d69984d0be6248a6e21769b0894e448e6f1e",
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": null
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "d292d69984d0be6248a6e21769b0894e448e6f1e",
+            "status": 200
+          },
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "96b96bd47717633f0c3624faac15dbbf1d0fd4d9",
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": null
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "96b96bd47717633f0c3624faac15dbbf1d0fd4d9",
+            "status": 200
+          },
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+            "sha": null,
+            "status": 404
+          }
+        }
+      },
+      "name": "atomic push: valid custom advance + server-refused hidden ref",
+      "outcome": {
+        "code": 1,
+        "statuses": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "flag": " ",
+            "summary": "96b96bd..d292d69"
+          },
+          "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+            "flag": "!",
+            "summary": "[remote rejected] (deny updating a hidden ref)"
+          }
+        },
+        "stderr": "error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'"
+      }
+    },
+    {
+      "after": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "f96c0d09c0b1416f8f7383729da5c83890550484",
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": "a1998bd95ca05711a5318a49ad1aafc2768eda9d"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "f96c0d09c0b1416f8f7383729da5c83890550484",
+            "status": 200
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "sha": "a1998bd95ca05711a5318a49ad1aafc2768eda9d",
+            "status": 200
+          }
+        }
+      },
+      "before": {
+        "lsRemote": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "d292d69984d0be6248a6e21769b0894e448e6f1e",
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": "434f81b4f886a15f29b0765b859a93a8cabee620"
+        },
+        "rest": {
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+            "sha": "d292d69984d0be6248a6e21769b0894e448e6f1e",
+            "status": 200
+          },
+          "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+            "sha": "434f81b4f886a15f29b0765b859a93a8cabee620",
+            "status": 200
+          }
+        }
+      },
+      "name": "concurrent atomic pushes race on both refs",
+      "outcome": {
+        "first": {
+          "code": 1,
+          "statuses": {
+            "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+              "flag": " ",
+              "summary": "434f81b..23c8df9"
+            },
+            "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+              "flag": "!",
+              "summary": "[remote rejected] (cannot lock ref 'refs/gitdb-fullref-probe/20261129T0112Z-fullref/a': is at f96c0d09c0b1416f8f7383729da5c83890550484 but expected d292d69984d0be6248a6e21769b0894e448e6f1e)"
+            }
+          },
+          "stderr": "error: failed to push some refs to 'https://github.com/teabone113/gitdb_store.git'"
+        },
+        "second": {
+          "code": 0,
+          "statuses": {
+            "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+              "flag": " ",
+              "summary": "d292d69..f96c0d0"
+            },
+            "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+              "flag": " ",
+              "summary": "434f81b..a1998bd"
+            }
+          },
+          "stderr": ""
+        }
+      }
+    }
+  ],
+  "conclusions": {
+    "atomicMultiRefPublication": true,
+    "atomicStaleLeaseRejectsAll": true,
+    "atomicServerRefusalRejectsAll": "NOT ATOMIC: custom ref moved to d292d69984d0be6248a6e21769b0894e448e6f1e while the hidden ref was refused",
+    "concurrentAtomicRace": "one pair applied whole",
+    "customRefRoundTrip": true,
+    "customRefVisibleToGitTransport": true,
+    "reservedNamespaceRefused": true
+  },
+  "preflight": {
+    "lsRemote": {
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": null,
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": null,
+      "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": null,
+      "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": null
+    },
+    "rest": {
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+        "sha": null,
+        "status": 404
+      },
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+        "sha": null,
+        "status": 404
+      },
+      "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+        "sha": null,
+        "status": 404
+      },
+      "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+        "sha": null,
+        "status": 404
+      }
+    }
+  },
+  "final": {
+    "lsRemote": {
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": "f96c0d09c0b1416f8f7383729da5c83890550484",
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": "a1998bd95ca05711a5318a49ad1aafc2768eda9d",
+      "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": "9c808987b50622f3c8b65be3b8777d019abdd724",
+      "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": null
+    },
+    "rest": {
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/a": {
+        "sha": "f96c0d09c0b1416f8f7383729da5c83890550484",
+        "status": 200
+      },
+      "refs/gitdb-fullref-probe/20261129T0112Z-fullref/b": {
+        "sha": "a1998bd95ca05711a5318a49ad1aafc2768eda9d",
+        "status": 200
+      },
+      "refs/heads/gitdb-fullref-probe/20261129T0112Z-fullref/control": {
+        "sha": "9c808987b50622f3c8b65be3b8777d019abdd724",
+        "status": 200
+      },
+      "refs/pull/gitdb-fullref-probe-20261129T0112Z-fullref/head": {
+        "sha": null,
+        "status": 404
+      }
+    }
+  }
+}

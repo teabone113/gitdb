@@ -200,6 +200,439 @@ are validated when the store is constructed: option-like values, invalid ref
 names, `..`/`.git` path components and remote-helper `<transport>::<address>`
 URLs are rejected with `ConfigError`.
 
+#### Database refs (custom refs, #27)
+
+A store addresses one Git ref. `branch: "main"` (the default) is
+`refs/heads/main`. Instead of `branch`, pass a full `ref` to keep a database
+outside the branch namespace, for example one database per workflow, task,
+project or record:
+
+```ts
+new NativeGitPlaintextStore({
+  cacheDir: ".gitdb/native-cache.git",
+  ref: "refs/gitdb-data/projects/p-27",
+  remote: "https://github.com/acme/app-data.git",
+})
+```
+
+- `ref: "refs/heads/<branch>"` is exactly `branch: "<branch>"`: it is accepted
+  by precisely the `branch` rules (so `ref: "refs/heads/team/-task"` is valid
+  because `branch: "team/-task"` is), with the same cache bookkeeping, records
+  and on-disk identity, so existing caches (including unpublished local-first
+  work) reopen unchanged. `branch` and `ref` together are allowed only when
+  they name the same branch.
+- Every publication mode (`sync`, `localFirst`, `remoteAuthoritative`) works on
+  a custom ref. It is fetched and published under its own name with the same
+  leases; it is never mapped to a branch and never falls back to one.
+  A fetched ref must point directly to a commit. A non-commit object or an
+  unreadable fetched ref fails the operation before any initialization.
+- `validateDatabaseRef` (also applied by the constructor) accepts only valid,
+  writable commit refs of the form `refs/<namespace>/<name>`. It refuses with
+  `ConfigError`: short names (`main`), Git-invalid names (`git
+  check-ref-format`), outside `refs/heads/` option-like (`-x`) and pseudo-ref
+  (`HEAD`) components,
+  `refs/tags/`, `refs/remotes/`, `refs/notes/`, `refs/replace/`, `refs/stash`
+  and other Git-defined namespaces, GitDB's own `refs/gitdb/`, and
+  provider-managed namespaces (`refs/pull/`, `refs/merge-requests/`,
+  `refs/for/`, `refs/changes/`, `refs/__*`, ...). Namespaces are compared
+  case-insensitively.
+- A remote that refuses to store the ref fails the publication with
+  `NativeGitProviderRefusedError` (a `NativeGitPublicationRejectedError`) and
+  `reason` `hiddenRef`, `protectedRef`, `refName` or `hook`. It is a definite
+  non-commit, not a conflict, and is never retried. In `remoteAuthoritative`
+  mode it surfaces as `GitDbPublicationRejectedError` with that error as
+  `cause`.
+- Cache bookkeeping of a custom ref lives at
+  `refs/gitdb/<area>/<remote key>/.../ref/<ref key>/<kind>`, where the ref key
+  is a hash of the full ref, so custom refs, nested names (`refs/x/a` and
+  `refs/x/a/b`), case variants and other remotes never collide with each other
+  or with any branch. `NativeGitSyncTarget.branch` and
+  `NativeGitPublicationTarget.branch` stay `string`: the branch name for a
+  branch (unchanged), and the full ref for a custom ref. The canonical full ref
+  is `NativeGitSyncTarget.remoteRef` / `NativeGitPublicationTarget.ref`; compare
+  it, not `branch`, to tell a branch from a custom ref.
+- `sync` reads are pinned per fetch: each open fetches the database ref into a
+  ref private to that call and reads the revision from it, so a concurrent
+  open of another remote through the same cache can never substitute its
+  revision. The last fetched or published revision is recorded, as
+  bookkeeping only, in the remote-scoped
+  `refs/gitdb/local/<remote key>/tracking/<branch>` (custom ref:
+  `.../ref/<ref key>/tracking`). Through Phase 3 a branch used the unscoped
+  `refs/gitdb/remotes/<branch>`, shared by every remote on the cache; it is no
+  longer read or written, and is left in place. The first `sync` open of such
+  a cache verifies by its ordinary single fetch, reusing the cached objects,
+  and its `fetchEvidence()` reports `previousCommit: null`.
+
+#### Discovering and batch-opening many database refs (#28)
+
+With one database per workflow, task or record, an application can list the
+databases under a ref namespace and open a selection of them through one
+shared cache. See [multi-ref/README.md](multi-ref/README.md) for the design,
+test matrix and benchmark.
+
+```ts
+import { discoverNativeGitRefs, openNativeGitDatabases } from "@3xhaust/gitdb"
+
+const listing = await discoverNativeGitRefs({
+  prefix: "refs/gitdb-data/runs/",
+  remote: "https://github.com/acme/app-data.git",
+})
+const { entries, remoteOperations } = await openNativeGitDatabases({
+  cacheDir: ".gitdb/native-cache.git",
+  refs: listing.refs.slice(0, 100).map((entry) => entry.ref),
+  remote: "https://github.com/acme/app-data.git",
+  // publication: "remoteAuthoritative" (default) | "sync" | "localFirst"
+  // freshness: "validate" (default) | "cached"
+})
+for (const entry of entries) {
+  if (entry.status === "opened") await entry.db.query("SELECT * FROM runs")
+}
+```
+
+`discoverNativeGitRefs({ remote, prefix, gitBinary?, cacheDir? })`:
+
+- Runs exactly one `git ls-remote --refs`: no fetch, no object transfer, no
+  write to the remote or a cache (an optional existing bare `cacheDir` only
+  supplies its Git configuration).
+- A relative local `remote` path resolves against the process working
+  directory, with or without `cacheDir` (without one, an existing relative
+  local directory is made absolute because the listing runs outside any
+  repository). URLs, scp-like `host:path` addresses and names that are not a
+  local path are passed to Git unchanged.
+- `prefix` is a ref namespace ending in `/` (`refs/<namespace>/` or deeper,
+  `refs/heads/<dir>/` included) under which a database ref can exist;
+  anything else is a `ConfigError` (`validateRefPrefix`). Matching is an exact
+  string prefix of the full ref name, nested refs included. Git's
+  `ls-remote` patterns are tail matches (`refs/x/refs/gitdb-data/runs/a`
+  matches too); those are dropped and counted in `outsidePrefix`.
+- `refs` lists `{ ref, advertised }` sorted by name, where `advertised` is
+  the object the remote advertised at listing time, unverified. Refs under
+  the prefix that are not valid database refs (`validateDatabaseRef`, for
+  example a `HEAD` component) are reported in `ignored` with the reason.
+- A listing is one point in time, not a catalog: nothing is stored, it does
+  not report refs deleted since an earlier listing (compare two listings to
+  find them), and it is not a consistent snapshot with any later open.
+- The remote sends its whole ref advertisement to a listing (Git does not
+  pass `ls-remote` patterns to the server), so the listing's transfer grows
+  with every ref of the repository, not only those under the prefix.
+
+`openNativeGitDatabases(input)` opens each requested ref with its own
+`NativeGitPlaintextStore` (all sharing `cacheDir`, `remote`, `prefix`,
+`identity`, `gitBinary`, page size and, for local-first, a manual
+`synchronization`) and returns `{ entries, remoteOperations }`:
+
+- `refs` are full refs (`refs/heads/<branch>` is that branch). Each canonical
+  ref may appear once (`ConfigError` otherwise, before any work). An entry
+  that is not a non-empty string (`undefined`, `null`, a number, a hole of a
+  sparse array) fails at its own position with `stage: "config"`; it never
+  selects the default branch.
+- `synchronization` is accepted only with `localFirst` and only as
+  `{ mode: "manual" }` (the default). An automatic policy is a `ConfigError`
+  before any read or write, because opening a store with one resumes
+  publication of pending local work, and a batched open never reaches the
+  remote. Publish a batch-opened local-first handle explicitly with
+  `store.flush()` or `store.sync()`, or open that database singly with an
+  automatic policy (single-store behavior is unchanged). `batchSize`
+  (refs per fetch, default 100, at most 1000) and `concurrency` (databases
+  verified and materialized at once, default 8, at most 64) bound the work.
+- `remoteAuthoritative` with `freshness: "validate"` (default) and `sync`:
+  the requested refs are fetched in batches, one `git fetch` per batch, with
+  exact refspecs only (never a glob), so unselected databases are never
+  hydrated. Each ref lands in a private ref named by its own store
+  (`.../fetch/<time>-<nonce>/...`). The store then runs exactly the checks of
+  `GitDb.open`: the pre-network checks first (unpublished local-first work,
+  a pending publication, the confirmed revision read before the batch fetch),
+  then the fetched revision's object type (it must be a commit), append-only
+  history against that confirmed revision, and the database layout. The
+  private refs are removed before the call returns. A store never takes a
+  revision from the caller.
+- When a batch fetch fails because some requested refs do not exist, one
+  `git ls-remote` of exactly those refs and one fetch of the refs it shows
+  follow; there is never a fetch per ref and no further retry. Any other
+  fetch failure fails every ref of that batch (`stage: "fetch"`) with nothing
+  changed. `remoteOperations` records each fetch and listing with its outcome,
+  duration and (with `transferDiagnostics: true`) the received pack size and
+  object count.
+- `remoteAuthoritative` with `freshness: "cached"` and `localFirst` (always
+  cached) run no network operation: each database opens its confirmed
+  revision, or its local committed state. Nothing is bootstrapped.
+- Every entry is independent: `opened` (with `db`, `store`, `revision`,
+  `pendingPublication`, `batch`), `missing` (`reason: "absent"`: no such ref
+  and the cache never confirmed one; `reason: "uninitialized"`: `sync` or
+  `localFirst` revision without a database) or `failed` with `stage`
+  (`config`, `prepare`, `fetch`, `open`) and the same typed error a single
+  open raises, for example `GitDbRevisionHistoryError` for a ref deleted or
+  rewritten after the cache confirmed it (the confirmed revision is kept),
+  `GitDbRevisionCacheMissError` for a cached open without one, or
+  `NativeGitModeConflictError` for unpublished local-first work.
+- A batched open never initializes a database, writes no schema, and never
+  writes to the remote. A remote-authoritative ref without a database opens as
+  an empty handle (as `GitDb.open` with `initialize: "never"`); in `sync` and
+  `localFirst`, where an ordinary open would write a manifest, such a ref is
+  `missing` (`uninitialized`) and an empty journal (sequence 0) fails.
+- A remote-authoritative database with a pending publication attempt is not
+  fetched: it opens its last confirmed view offline, its record is kept, and
+  `resolvePendingPublication` works as before. `pendingPublication` reports
+  the pin each handle actually installed: `true` for a pending view, also on
+  cached opens and when the attempt started while the batch fetch ran (the
+  fetched revision is then discarded, no further network operation). If an
+  attempt pending at the pre-network check (so not fetched) settles before
+  the open, that ref fails with `stage: "open"` and
+  `GitDbBatchOpenRetryError`, nothing installed or changed; the batch never
+  falls back to a fetch of that ref alone, so open it again. Unpublished
+  local-first work of a ref fails that ref only and is untouched.
+- Revisions are observed independently per ref (different batches are
+  different fetches, and one fetch gives no cross-ref guarantee): the opened
+  handles are not a consistent snapshot of the repository. Each handle then
+  behaves exactly as one opened by `GitDb.open`: writes, `refresh()`,
+  recovery and bookkeeping stay per database ref.
+- Store `fetchEvidence()` does not include the batch fetch; use
+  `remoteOperations` with `transferDiagnostics`.
+
+#### Cross-database transactions over an explicit ref set (#30, staging)
+
+```ts
+import { transactAcross } from "@3xhaust/gitdb"
+
+const result = await transactAcross({ run: runDb, lease: leaseDb }, async (tx) => {
+  const [lease] = await tx.lease.query("SELECT * FROM leases WHERE id = 'l1'")
+  if (lease?.holder !== "") return "taken"
+  await tx.lease.execute("UPDATE leases SET holder = 'worker-7' WHERE id = 'l1'")
+  await tx.run.table(Run).insert({ id: "r42", lease: "l1", status: "claimed" })
+  return "claimed"
+})
+// result.value, result.transactionId, result.participants (ref, base, revision, sequence, writes)
+```
+
+Every participant is declared up front, by alias, as a `GitDb` handle. The
+set must be remote-authoritative handles (`publication:
+"remoteAuthoritative"`) of **one remote repository on one shared cache**, one
+handle per **distinct database ref**. Refused before anything is claimed or
+run (`GitDbParticipantSetError`, with `problem`): no participants or more than
+100 (`size`), a bad alias (`alias`), a non-handle (`handle`), the same handle
+twice (`duplicateHandle`), any other store, mode or a handle without
+exact-base publication (`unsupported`), different repositories
+(`mixedRepository`; cross-repository transactions do not exist) or caches
+(`mixedCache`), two handles on one ref whatever their prefixes
+(`duplicateRef`, including `branch: "main"` and `ref: "refs/heads/main"`),
+and refs equal except for case or nested below one another (`ambiguousRef`).
+
+**Publication (#31): one atomic push, certified transports only.**
+`transactAcross` publishes every candidate in one `git push --atomic` with an
+exact lease per ref ([multi-ref/PUBLICATION.md](multi-ref/PUBLICATION.md)),
+but only through a transport whose all-or-nothing behavior GitDB can
+establish: Git's local transport (direct path or canonical `file://` URL) to stock `git
+receive-pack` on a bare repository with **reftable** ref storage, without
+`receive.hideRefs`/`transfer.hideRefs`/`receive.procReceiveRefs` (inspected
+as receive-pack itself reads them, whatever an ambient `GIT_CONFIG` says),
+without a symbolic participant ref (reachable or dangling), and without a
+nondefault `GIT_NAMESPACE` (`requirement: "namespace"`). Paths with parent
+components and bare endpoints containing a nested `.git` are refused because
+Git and the certification check can select different repositories. Any other
+remote, **including GitHub**, fails closed with
+`GitDbGroupTransportUnsupportedError` (a `GitDbRevisionWriteUnavailableError`,
+with `requirement`) before anything is claimed or the callback runs; it never
+publishes participants one after another. Outcomes:
+
+- success: every handle serves its candidate (promoted in one step);
+- a stale lease: `GitDbMultiRefConflictError` (#29) for the exact participant
+  set; refresh with `refreshConflictedHandles`, re-evaluate, retry explicitly;
+- another definite refusal (for example a server hook):
+  `GitDbGroupPublicationRejectedError` with per-ref `reasons`;
+- an unknown outcome: `GitDbGroupPublicationUncertainError` (`transactionId`,
+  `repository`, and every participant's `ref`, `prefix`, `expectedRevision`,
+  `candidateRevision`). Every candidate or none may have landed; nothing was
+  installed or retried. Do not re-run the transaction: resolve it (below).
+
+**Durable group recovery (#32).** Every group is recorded in the shared cache
+before its push (all candidates and bases pinned against `cleanNativeGitCache`
+and `git gc`), and its participant refs stay blocked on that cache until the
+group has an outcome: writes, refreshes, initializations, overlapping groups
+and `sync`/`localFirst` pushes of those refs fail with
+`GitDbGroupPublicationPendingError` (a `GitDbPublicationPendingError` with
+`transactionId` and `participants`), whatever prefix, mode or remote
+spelling is used (every native publisher of a ref on the cache serializes on
+the ref's publication fence from its block check through its push), while
+remote-authoritative opens serve the last confirmed view and unrelated refs
+work normally. An authority of the cache that has no confirmed view of a
+blocked ref is served the group's recorded base only when the group was
+recorded through that very authority (same remote spelling and prefix);
+every other authority, notably another repository sharing the cache and ref
+name, is refused with `GitDbGroupPublicationPendingError` and never sees the
+group's data. After an unknown outcome or a crash:
+
+```ts
+import { readPendingGroupPublications, resolveGroupPublication } from "@3xhaust/gitdb"
+
+const pending = await readPendingGroupPublications({ cacheDir }) // local, no network
+const result = await resolveGroupPublication({ cacheDir, remote, transactionId, retry: false })
+// result.status: "committed" | "notCommitted" | "unknown" | "historyViolation" | "notFound"
+```
+
+Resolution is always for the whole group: one batched fetch of exactly the
+participant refs from the recorded physical repository itself (the canonical
+URL of its certified real path, device and inode), attributed to it only when
+the remote and that URL still resolve to it unrewritten afterwards and every
+fetched tip equals the tip read directly in that repository; `committed` only
+when every candidate is at its ref's tip or in its verified history of
+original objects (replace refs and grafts ignored), also after later advances;
+unchanged tips stay `unknown`; mixed, deleted or rewritten evidence is a
+durable `historyViolation`. `retry: true` pushes the original candidate set
+again, as one atomic push with every original lease, only when every ref was
+verified at its lease under the publication guards; never a subset, never
+SQL or the callback. `store.readPendingGroupPublication()` reports the group
+blocking a store's ref. Details, exact retry requirements and limits:
+[multi-ref/RECOVERY.md](multi-ref/RECOVERY.md).
+
+- **Claims, not queues.** All handles are claimed at once; work queued on
+  them before the claim finishes first. While claimed, writes, transactions,
+  `refresh()` and other group transactions on those handles are **refused**
+  with `GitDbParticipantBusyError` rather than queued, so a callback that
+  uses a participant handle directly fails at once instead of deadlocking,
+  and overlapping groups never wait on each other. Ordinary reads of the
+  handles continue and see their installed state. Each participant is then
+  checked for an unresolved publication attempt
+  (`GitDbPublicationPendingError`) or unpublished local-first work on its
+  authority (`NativeGitModeConflictError`).
+- **Reads inside the callback** run on each participant's installed
+  revision plus its own staged writes (`tx.<alias>.execute/query/table`).
+  Refs are independent observations: there is **no consistent snapshot
+  across refs**.
+- **Read-only participants are refused.** A transaction that writes must
+  write every declared participant, otherwise
+  `GitDbReadDependencyUnsupportedError` (nothing published): exact-base
+  leases guard only refs that are updated, and a no-op refspec or preflight
+  read does not protect a read. To guard a read dependency, make a real
+  write to it (for example a version row the invariant depends on); its
+  lease then fails the whole group if that ref moved. A transaction that
+  writes nothing publishes nothing (`transactionId: null`).
+- **Candidates** are staged exactly as single-ref writes are (exact base,
+  journal and manifest checked, the due visible snapshot in the same
+  candidate and read back, unrelated files preserved), each carrying a
+  `GitDB-Transaction: <id>` trailer; the store refuses to publish such a
+  candidate on its own.
+- **Visibility.** Handles keep their committed rows, revision and indexes
+  until the group publication acknowledged every candidate; then all are
+  promoted in one synchronous step. If that cannot be done safely, none is
+  installed and every participant is invalidated as a group
+  (`GitDbGroupPromotionError`; the handles throw
+  `GitDbHandleInvalidatedError` until a validating `refresh()` reaches the
+  acknowledged candidate or a descendant; a `cached` refresh, a different
+  `target`, or a result still at the base is refused and changes nothing;
+  `getRevision()` keeps the installed base). A callback
+  error, failed write, preparation failure or refused publication changes
+  no handle and no ref, discards every candidate and releases the claim.
+  The callback is never retried.
+
+Details, test matrix and preparation benchmark:
+[docs/multi-ref/STAGING.md](multi-ref/STAGING.md).
+
+#### Database lifecycle: conditional deletion, archive and restore (#39)
+
+```ts
+import { deleteDatabase, GitDb, moveDatabase, transactAcross } from "@3xhaust/gitdb"
+
+// Standalone: one leased push each.
+await deleteDatabase(leaseDb, { expectedRevision: leaseDb.getRevision()!.revision! })
+await moveDatabase(logDb, { expectedRevision: base, to: "refs/factory/archive/ws-1" })
+
+// Inside a cross-database transaction: write the database, archive it and
+// update an index database in ONE atomic push.
+await transactAcross({ log, index }, async (tx) => {
+  await tx.log.execute("INSERT INTO events (id, kind) VALUES ('e9', 'archived')")
+  tx.log.moveTo("refs/factory/archive/ws-1")
+  await tx.index.execute("INSERT INTO archived (id, ref) VALUES ('ws-1', 'refs/factory/archive/ws-1')")
+})
+
+// Lifecycle-aware open and explicit creation.
+const db = await GitDb.openExisting({ store })   // GitDbDatabaseNotFoundError when missing
+const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError when present
+```
+
+- **`tx.<alias>.delete({ expectedRevision? })`** deletes the participant's
+  ref under an exact expected-old lease on its installed revision `base`.
+  **`tx.<alias>.moveTo(ref, { expectedRevision? })`** deletes the source
+  under that lease and creates `ref` under a create-only lease, at `base`
+  itself (identical commit and history) or, when the participant was also
+  written in the transaction, at its newly staged candidate, a direct child
+  of `base`. A move keeps the database prefix. `expectedRevision`, when
+  given, must be exactly `base` (a full revision; refresh the handle
+  otherwise); the standalone `deleteDatabase` and `moveDatabase` require it.
+  A lifecycle participant counts as written (read-dependency rule), a
+  deleted participant cannot also be written, and destinations must not
+  collide with, differ only in case from, or nest under another ref of the
+  transaction (`GitDbParticipantSetError`). Every lifecycle operation is
+  published with the transaction's other candidates in the same single
+  `git push --atomic`, on the certified #31 transport only: GitHub and
+  every other provider fail closed with `GitDbGroupTransportUnsupportedError`
+  before the callback runs.
+- **All or nothing.** A stale source, a destination that exists (at any
+  revision, including exactly the moved revision) and a stale other
+  participant all refuse the whole push with the #29
+  `GitDbMultiRefConflictError`; no participant ref changes. Git skips a ref
+  that is already at its new value before checking its lease (and still
+  sends the other updates of an atomic push), so lifecycle pushes run behind
+  a push fence that refuses the push unless every participant is sent with
+  its exact lease; receive-pack then verifies every sent lease in one
+  reftable transaction.
+- **Outcome.** `result.participants[i].lifecycle` is `{ operation:
+  "delete" }` or `{ operation: "move", ref, revision }` and `revision` is
+  `null`: the handle (and its store) is **retired**, refusing every later
+  query, write, refresh and group claim with `GitDbDatabaseNotFoundError`
+  (`reason: "retired"`, `movedTo`). Open the destination explicitly.
+- **Missing and repeated requests.** A handle on an absent ref or a ref
+  without a database: `GitDbDatabaseNotFoundError` (`absent`,
+  `uninitialized`) with nothing sent. Repeating through the retired handle:
+  `GitDbDatabaseNotFoundError` (`retired`), no network. Repeating through
+  another stale handle: `GitDbMultiRefConflictError` (observed absent),
+  nothing changed, and that handle's ordinary writes get
+  `GitDbRevisionConflictError`: a stale handle never recreates the ref.
+- **Lifecycle-aware open.** `GitDb.openExisting` never creates: an absent
+  ref, a ref without a database, and a ref the cache had verified but the
+  remote no longer has fail with `GitDbDatabaseNotFoundError` (`absent`,
+  `uninitialized`, `deleted`). It refuses `syncSchema` before contacting
+  the remote. `GitDb.create` is the explicit (and the only
+  lifecycle-aware) way to create or intentionally recreate a database; it
+  fails with `GitDbDatabaseExistsError` when one exists. If the cache still
+  holds a deleted database's confirmation, `create` first verifies remote
+  absence and uses a create-only lease. The pending attempt pins the prior
+  confirmation as `replacesConfirmed` and replaces it only after the new
+  root commit is confirmed. Previously opened handles retain their exact
+  leases. `GitDb.open` keeps
+  its legacy behavior: an absent ref opens an empty handle, `initialize:
+  "ifMissing"` creates it, and a write through such a handle creates the ref.
+- **Readiness.** Refused like any participant while the source or the
+  destination authority on the cache has an unresolved publication attempt,
+  an unresolved group, or unpublished or unresolved local-first work. For
+  the deleted, moved and created refs this covers **every authority of the
+  shared cache**: the same ref name through another remote spelling of the
+  repository (raw path, symlink, rewritten URL) or another prefix refuses
+  too (`NativeGitModeConflictError`, `GitDbPublicationPendingError`), with
+  nothing recorded or pushed. Remote keys are one-way hashes, so this is a
+  conservative per-cache, per-ref-name refusal. A local-first commit of
+  such a ref on the cache is refused at once while the lifecycle push is
+  in flight (it never waits for any push). Other caches are not covered.
+- **Recovery (#32).** Lifecycle participants are recorded with their
+  operation (`delete`, `moveFrom`, `moveTo`, with `move: { from, to }`); a
+  deletion's `candidateRevision` is `null`. Resolution attributes a group
+  only through a candidate unique to its transaction (an ordinary
+  candidate, or a move destination's staged candidate); **absence alone
+  never settles a deletion**, so a lost acknowledgement of a deletion-only
+  group, or of a move without writes, stays `unknown`
+  (`lifecycleUnattributed`), pinned and blocking. A deleted source that a
+  resolution verified absent is recorded (`group.observedAbsent`, durable
+  across restarts); if it is later seen present again, even at exactly its
+  lease, the group is a `historyViolation` (`kind: "recreated"`) and is
+  never retried or settled by exclusion. Observation and retry share the
+  same publication guards so a retry sees any absence already recorded.
+  A recreation entirely between two
+  observations (or before the first) remains undetectable.
+- **Cleanup.** Only a confirmed outcome releases the deleted source's
+  confirmed revision in the cache (and confirms a move's destination);
+  objects stay wherever anything else reaches them. Deleting a ref is not
+  erasure. Details, limits, tests and benchmark:
+  [multi-ref/LIFECYCLE.md](multi-ref/LIFECYCLE.md).
+
 Each publication (batch, manifest, segment or visible snapshot) is one commit
 built on the exact ref commit this store last read or published, keeping every
 other file in that tree. When a batch carries an expected manifest sequence it
@@ -1155,6 +1588,112 @@ result.revision // the revision actually installed
 writing with one store, then open the next one. See
 [`examples/backend-switching`](../examples/backend-switching/README.md) for a
 REST, native Git, REST round trip.
+
+#### Multi-ref conflicts and refresh primitives (Phase 4, #29)
+
+These are the conflict and refresh primitives a multi-ref transaction uses
+after a refusal. They reuse the Phase 3 single-ref model and refresh path.
+GitDB does not publish multi-ref transactions yet: staging is #30, the
+atomic publisher is #31 and group recovery is #32. Nothing here publishes
+anything, and nothing here makes publication across refs atomic.
+
+- `GitDbMultiRefConflictError` (exported from both `@3xhaust/gitdb` and
+  `@3xhaust/gitdb/browser`) reports that a group publication over one
+  repository was refused as a whole. `repository` is the credential-free
+  key of the verified repository (see `resolveDatabaseIdentity` below). `participants` lists one entry per participating database, in
+  order: `identity` (`{ repository, ref, prefix }`), `expectedRevision` (the
+  lease; `null` means the ref had to be absent), `observed` (the Phase 3
+  `GitDbObservedRevision`), and `state`:
+  - `stale`: the observed revision differs from the expected one. The ref
+    was verified stale, whether it was found present or absent.
+  - `notShownStale`: the ref was observed at exactly the expected revision.
+    The refusal may have come from another ref, so nothing shows this one
+    was stale.
+  - `unavailable`: the ref could not be observed, so its state is unknown.
+
+  Use `stale`, `notShownStale`, `unavailable` and `participant(identity)` to
+  select entries. `participantConflictState(expected, observed)` is the same
+  classification. Databases that share one ref share its lease and
+  observation. Duplicate or contradictory entries are a `ConfigError`.
+  Observations happen after the refusal, one per ref, at different moments.
+  They show what each ref held when it was observed, not what it held at
+  the refusal, and taken together they are not a consistent cross-ref
+  snapshot. A publication with an unknown outcome is never reported as a
+  conflict.
+- `await GitDb.resolveDatabaseIdentity()` returns the store's
+  `resolveDatabaseIdentity()`, or `undefined` for stores that cannot name
+  their database exactly. For `NativeGitPlaintextStore` it is
+  `{ repository, ref, prefix }`, where `repository` is a credential-free key
+  of the one repository the cache's Git actually fetches from and pushes to
+  for the configured remote. It is resolved again on every call from the
+  cache's current Git configuration, locally and with no network operation:
+  a remote name is resolved through `git remote get-url --all` and
+  `--push --all`, and a URL or path is rewritten with the
+  `url.<base>.insteadOf` / `pushInsteadOf` rules `git config` reports. Two
+  caches whose `origin` (or whose identical URL, through `insteadOf`) leads
+  to different repositories get different identities. It rejects with
+  `ConfigError` when the repository cannot be verified: several URLs on one
+  remote, fetch and push resolving to different repositories (`pushurl`,
+  `pushInsteadOf`), two equally long rewrite rules, or unreadable
+  configuration. An explicit URL without rewrites keeps the key it had
+  before. The key is not the cache bookkeeping key, which stays keyed by
+  the configured remote spelling (#27 namespaces are unchanged).
+- `refreshConflictedHandles(conflict, handles, { notShownStale })` refreshes
+  the caller's existing handles. Each refresh goes through the handle's own
+  `refresh()`, so incremental replay is used where it is safe, and the
+  handles run one at a time. It returns `{ snapshot: "independent",
+  refreshes }` with exactly one entry per participant, in conflict order:
+  - Every refreshed ref observed present (`stale`, and `notShownStale` with
+    `notShownStale: "refresh"`) is refreshed with
+    `refresh({ target: observed })`. The result is `installed` only with
+    exactly the observed revision or a verified newer one containing it,
+    with the Phase 3 `GitDbRefreshResult` and `newerThanObserved`
+    (`newerThanRequested` of that refresh). If the ref has since been
+    rewound, or moved onto a history without the observed revision, the
+    refresh fails (`GitDbRevisionTargetError`) and the handle keeps its
+    state.
+  - A `stale` ref observed absent, or an `unavailable` ref, gets a plain
+    `refresh()`. That refresh observes and verifies the ref itself, so a
+    deleted database fails with `GitDbRevisionHistoryError`. Its
+    `newerThanObserved` is `null`: no present revision was observed to
+    compare with.
+  - A `notShownStale` ref is `skipped` (`reason: "notShownStale"`) unless
+    `notShownStale: "refresh"` is passed. A participant with no handle is
+    `skipped` (`noHandle`).
+  - A refresh that fails is reported as `failed`, with `error` and the
+    unchanged `revision`. That handle keeps its previous coherent state, and
+    the other handles are still refreshed.
+
+  Before anything runs, every handle's identity is resolved. Each refresh also
+  verifies that identity immediately before and after pinning the revision.
+  If it changes, the refresh releases its pin and preserves the installed and
+  confirmed states. A handle
+  without an identity, a handle whose repository cannot be verified, a
+  handle from another repository, ref or prefix, and two handles for one
+  database are each refused with `ConfigError`, and then no handle is
+  refreshed. No handle is opened or replaced, no
+  transaction callback is run, and no mutation is replayed. The caller
+  re-reads and re-evaluates the entire transaction on the refreshed handles
+  and decides whether to retry it. Refreshed handles do not form a globally
+  consistent snapshot.
+- Node-only internal seam for #31, not part of the public API:
+  `observeRefsAfterRejection` and `observeMultiRefConflict` in
+  `src/native-git/native-git-ref-observation.ts`. They are called only after
+  a definite group refusal. They fetch exactly the participant refs into
+  private cache pins under `refs/gitdb/observations/`, which are deleted
+  afterwards. This is one batched fetch, plus one more for each ref the
+  remote reports missing. No prefix listing is involved. A pin is accepted
+  only when it points directly to a commit, and any other failure makes
+  the ref `unknown`. A successful publication never calls them, so they add
+  no remote requests to it. `observeMultiRefConflict` resolves the
+  repository of its remote (as above) before observing and again after: an
+  unverifiable remote, or one that no longer matches the `repository` the
+  publisher passes, is refused with `ConfigError` before anything is
+  fetched, and a resolution that changed while observing turns every
+  observation `unknown`.
+
+See [multi-ref/CONFLICT-REFRESH.md](multi-ref/CONFLICT-REFRESH.md) for the
+test matrix and benchmark.
 
 ## Compaction
 

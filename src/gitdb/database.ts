@@ -1,4 +1,5 @@
-import { GitDbRevisionWriteUnavailableError } from "../errors.js"
+import { ConfigError, GitDbRevisionWriteUnavailableError } from "../errors.js"
+import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import {
   GitDbEngine,
   type GitDbEngineOptions,
@@ -48,7 +49,64 @@ export class GitDb {
     this.#engine = engine
   }
 
+  /**
+   * Lifecycle-aware open (#39): opens an existing database and never
+   * creates one. A missing ref, a ref without a database and a ref the cache
+   * had verified and the remote no longer has fail with
+   * `GitDbDatabaseNotFoundError` (`absent`, `uninitialized`, `deleted`),
+   * having written nothing. Revision-aware stores only; `initialize` is not
+   * accepted (create explicitly with `GitDb.create`). Schema sync is also
+   * refused here. `GitDb.open` keeps its
+   * legacy behavior: an absent ref opens empty (and `initialize: "ifMissing"`
+   * creates it).
+   */
+  static async openExisting(
+    options: Omit<GitDbOpenOptions, "initialize" | "syncSchema">,
+  ): Promise<GitDb> {
+    if ((options as GitDbOpenOptions).syncSchema === true) {
+      throw new ConfigError("GitDb.openExisting is read-only and does not accept syncSchema")
+    }
+    return await GitDb.#openLifecycle(options, "require")
+  }
+
+  /**
+   * Explicit creation (#39): publishes a new, empty database (and the
+   * requested schema) on exactly the verified revision, which must hold no
+   * database: a database already there fails with `GitDbDatabaseExistsError`
+   * and nothing is written. Creating an absent ref uses a create-only lease,
+   * so a concurrent creator makes it a typed conflict. This is the only
+   * lifecycle-aware way to bring a deleted ref back (intentional
+   * recreation). Revision-aware stores only.
+   */
+  static async create(options: Omit<GitDbOpenOptions, "initialize" | "freshness">): Promise<GitDb> {
+    return await GitDb.#openLifecycle(options, "create")
+  }
+
+  static async #openLifecycle(
+    options: GitDbOpenOptions,
+    existence: "require" | "create",
+  ): Promise<GitDb> {
+    if ((options as { initialize?: unknown }).initialize !== undefined) {
+      throw new ConfigError(
+        "a lifecycle-aware open decides creation itself; use GitDb.openExisting or GitDb.create without initialize",
+      )
+    }
+    if (options.store.capabilities?.pinnedRevisions !== true) {
+      throw new ConfigError(
+        "a lifecycle-aware open requires a store with revision-aware reads (capabilities.pinnedRevisions)",
+      )
+    }
+    return await GitDb.#open(options, existence)
+  }
+
   static async open(options: GitDbOpenOptions): Promise<GitDb> {
+    return await GitDb.#open(options, undefined)
+  }
+
+  static async #open(
+    options: GitDbOpenOptions,
+    existence: "require" | "create" | undefined,
+  ): Promise<GitDb> {
     const tables = options.syncSchema === true ? (options.tables ?? []) : []
     const capabilities = options.store.capabilities
     if (
@@ -62,7 +120,10 @@ export class GitDb {
         "syncSchema writes through this revision-aware database are not available: its store cannot publish exact-base writes (capabilities.conditionalPublication); nothing was staged or published",
       )
     }
-    const engine = await GitDbEngine.open(engineOptions(options))
+    const engine = await GitDbEngine.open({
+      ...engineOptions(options),
+      ...(existence === undefined ? {} : { existence }),
+    })
     const db = new GitDb(engine)
     if (engine.getRevision() !== undefined) {
       // Revision-aware: every missing table in one exact-base publication,
@@ -119,6 +180,17 @@ export class GitDb {
   /** The revision this handle serves; `undefined` on the legacy store path. */
   getRevision(): GitDbRevisionState | undefined {
     return this.#engine.getRevision()
+  }
+
+  /**
+   * The exact repository, ref and prefix this handle's store serves, resolved
+   * now from the store's current configuration without any network operation,
+   * or `undefined` when the store cannot state it. Rejects (`ConfigError` for
+   * the native Git store) when the repository the store fetches from and
+   * publishes to cannot be verified.
+   */
+  async resolveDatabaseIdentity(): Promise<GitDbDatabaseIdentity | undefined> {
+    return await this.#engine.resolveDatabaseIdentity()
   }
 
   getEngine(): GitDbEngine {

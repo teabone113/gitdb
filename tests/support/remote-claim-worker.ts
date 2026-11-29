@@ -38,6 +38,10 @@ const db = await GitDb.open({
     cacheDir,
     gitBinary,
     publication: "remoteAuthoritative",
+    // The database ref of a parameterized suite (#27); the branch default otherwise.
+    ...(process.env["GITDB_TEST_DATABASE_REF"] === undefined
+      ? {}
+      : { ref: process.env["GITDB_TEST_DATABASE_REF"] }),
     remote,
   }),
 })

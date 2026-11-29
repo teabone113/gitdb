@@ -108,7 +108,12 @@ describe("same-cache boundary lock: transient absent-ref race", { timeout: 300_0
 
   const lockAttempts = async (control: GitControl) =>
     (await control.calls()).filter(
-      (line) => /core\.filesRefLockTimeout=[1-9]/.test(line) && / update-ref --stdin$/.test(line),
+      (line) =>
+        /core\.filesRefLockTimeout=[1-9]/.test(line) &&
+        / update-ref --stdin$/.test(line) &&
+        // The ref's group publication fence (#32) is a separate lock, taken
+        // once after the boundary lock; only the boundary lock is raced here.
+        !line.includes("gitdb.lock=fence"),
     ).length
 
   function store(

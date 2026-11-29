@@ -1,0 +1,127 @@
+{
+  "issue": 39,
+  "run": {
+    "command": "node scripts/multi-ref/check-lifecycle-github.mjs --run-id 20261129T1654Z-lifecycle --reuse-run 20261129T0330Z-multiref",
+    "credentialSource": "gh auth token (in-process)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "mode": "readOnly",
+    "runId": "20261129T1654Z-lifecycle",
+    "startedAt": "2026-11-29T16:54:56.971Z",
+    "transport": "https (one credential helper scoped to https://github.com; no user or system Git config)",
+    "gitVersion": "git version 2.54.0 (Apple Git-157)"
+  },
+  "refs": {
+    "absent": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/never-created",
+    "archiveDestination": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/archive-never-created",
+    "databases": [
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3",
+      "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4"
+    ],
+    "namespace": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/"
+  },
+  "repository": {
+    "before": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "after": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    }
+  },
+  "namespace": {
+    "before": {
+      "lsRemote": {
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+      },
+      "rest": {
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+      }
+    },
+    "after": {
+      "lsRemote": {
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+      },
+      "rest": {
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0": "cc454952314a2ba48cc1016163fd4e7843f334f3",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1": "35d48947f8226bda1326f2c82e0820752dd4391b",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-2": "ae41a7b0fdd1f53058a73e4dc7114804d71abfd2",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-3": "a5fbfc6f1511ceb49610644d723fe818bca7012f",
+        "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-4": "bcab5d5ef955c869cc15cac84ba3cc98a9f14717"
+      }
+    },
+    "unchanged": true
+  },
+  "opened": [
+    {
+      "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-0",
+      "revision": "cc454952314a2ba48cc1016163fd4e7843f334f3"
+    },
+    {
+      "ref": "refs/gitdb-multiref-probe/20261129T0330Z-multiref/db-1",
+      "revision": "35d48947f8226bda1326f2c82e0820752dd4391b"
+    }
+  ],
+  "attempts": [
+    {
+      "label": "deleteDatabase",
+      "name": "GitDbGroupTransportUnsupportedError",
+      "refused": true,
+      "requirement": "provider",
+      "gitProcesses": 2,
+      "network": 0,
+      "pushes": 0
+    },
+    {
+      "label": "moveDatabase (archive)",
+      "name": "GitDbGroupTransportUnsupportedError",
+      "refused": true,
+      "requirement": "provider",
+      "gitProcesses": 2,
+      "network": 0,
+      "pushes": 0
+    },
+    {
+      "label": "transactAcross write + archive",
+      "name": "GitDbGroupTransportUnsupportedError",
+      "refused": true,
+      "requirement": "provider",
+      "gitProcesses": 2,
+      "network": 0,
+      "pushes": 0
+    }
+  ],
+  "callbackRan": false,
+  "pushes": 0,
+  "ok": true
+}

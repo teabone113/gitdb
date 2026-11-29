@@ -1,0 +1,5 @@
+[full-ref-bench] sync {"open":{"medianOverheadPct":1.34,"p95OverheadPct":1.35,"withinTarget10Pct":true},"write":{"medianOverheadPct":-0.03,"p95OverheadPct":-0.44,"withinTarget10Pct":true}}
+[full-ref-bench] localFirst {"open":{"medianOverheadPct":0.47,"p95OverheadPct":-1.71,"withinTarget10Pct":true},"write":{"medianOverheadPct":-0.44,"p95OverheadPct":-3.05,"withinTarget10Pct":true}}
+[full-ref-bench] remoteAuthoritative(validate) {"open":{"medianOverheadPct":-0.05,"p95OverheadPct":7.34,"withinTarget10Pct":true},"write":{"medianOverheadPct":0.7,"p95OverheadPct":12.03,"withinTarget10Pct":true}}
+[full-ref-bench] remoteAuthoritative(cached open) {"open":{"medianOverheadPct":0.66,"p95OverheadPct":-1.43,"withinTarget10Pct":true}}
+[full-ref-bench] wrote <repo>/evidence/verification/20261129T1217Z-local-bench.json

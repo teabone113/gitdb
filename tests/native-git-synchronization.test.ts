@@ -479,7 +479,14 @@ describe("NativeGitPlaintextStore local-first synchronization", { timeout: 120_0
       // Given: a pending commit and a confirm transaction that fails locally.
       const remote = await bareRemote()
       const cache = await cacheDir()
-      const git = await gitControl({ fail: { pattern: REF_TRANSACTION, script: FAIL } })
+      // The push's group publication fence (#32) is also an `update-ref
+      // --stdin` lock; only the confirmation transaction fails here.
+      const git = await gitControl({
+        fail: {
+          pattern: REF_TRANSACTION,
+          script: `case " $* " in *gitdb.lock=fence*) ;; *) ${FAIL} ;; esac`,
+        },
+      })
       const target = store(remote, cache, { gitBinary: git.binary })
       const db = await openDb(target)
       await insertTeams(db, "t1")

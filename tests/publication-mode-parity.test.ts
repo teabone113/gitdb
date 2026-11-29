@@ -7,6 +7,7 @@ import {
 } from "../examples/backend-switching/round-trip.mjs"
 import { defineTable, GitDb, type SnapshotPolicy } from "../src/index.js"
 import { hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { DATABASE_REFS } from "./support/database-refs.js"
 import {
   type ParityScenario,
   PublicationModeLab,
@@ -60,10 +61,15 @@ const JOIN_SQL =
 const NO_SNAPSHOTS: SnapshotPolicy = { mode: "interval", mutations: 1_000 }
 const EVERY_MUTATION: SnapshotPolicy = { mode: "everyMutation" }
 
-describe("application parity across publication modes", { timeout: 300_000 }, () => {
-  const lab = new PublicationModeLab((remote) => {
-    github.remote = remote
-  })
+describe.each(DATABASE_REFS)("application parity across publication modes ($name)", {
+  timeout: 300_000,
+}, ({ ref }) => {
+  const lab = new PublicationModeLab(
+    (remote) => {
+      github.remote = remote
+    },
+    { ref },
+  )
 
   beforeAll(() => {
     hermeticGitEnvironment()

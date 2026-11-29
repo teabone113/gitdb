@@ -1,4 +1,5 @@
 import { GitDbStorageError } from "../errors.js"
+import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import type {
   GitDbManifest,
   PersistedMutation,
@@ -8,6 +9,16 @@ import type {
 
 export interface GitDbStore {
   readonly capabilities?: GitDbStoreCapabilities
+  /**
+   * Resolves the exact repository, ref and prefix of the database this store
+   * serves, when the store can state it, from its current configuration and
+   * without any network operation; rejects when the repository the store
+   * actually fetches from and publishes to cannot be verified. Multi-ref
+   * conflict handling (`refreshConflictedHandles`) matches handles to
+   * participants by it and refuses handles without one. Absent for stores
+   * that cannot identify their database exactly.
+   */
+  resolveDatabaseIdentity?(): Promise<GitDbDatabaseIdentity>
   readManifest(): Promise<GitDbManifest | null>
   writeManifest(manifest: GitDbManifest): Promise<void>
   appendMutation(mutation: PersistedMutation): Promise<SegmentId>
@@ -88,6 +99,8 @@ export type GitDbInitialization = "never" | "ifMissing"
 
 export type GitDbPinRevisionInput = {
   readonly freshness: GitDbRevisionFreshness
+  /** Allow explicit initialization after freshly verifying that a previously confirmed ref is absent. */
+  readonly recreateIfDeleted?: true
   /**
    * The revision the caller has installed (`null`: the absent ref), when
    * refreshing a handle. The pinned revision must be an append-only
@@ -157,6 +170,17 @@ export type GitDbRevisionCandidate = {
    * visible snapshot in the same revision as its journal and manifest.
    */
   readonly visibleSnapshot?: VisibleDatabaseSnapshot
+  /**
+   * Cross-database transactions (#30): the candidate is one participant of
+   * the group transaction `id` (32 lowercase hexadecimal characters), staged
+   * to be published only together with the other participants by one group
+   * publication. A store that supports it records the identity in the
+   * candidate revision and refuses the candidate's own single-ref
+   * `publish()`, so a participant can never be published individually; a
+   * store that does not support it refuses to stage it. Absent: an ordinary
+   * single-ref candidate.
+   */
+  readonly transaction?: { readonly id: string }
 }
 
 /**

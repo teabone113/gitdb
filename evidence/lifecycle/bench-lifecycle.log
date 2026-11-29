@@ -1,0 +1,11 @@
+N=100 active=100%: refs/gitdb-bench/active/ 36.4 ms (100 refs)
+N=100 active=50%: refs/gitdb-bench/active/ 36.5 ms (50 refs), refs/gitdb-bench/archive/ 36.5 ms (50 refs); archive 1434/1506 ms, delete 1174/1212 ms, restore 1433/1693 ms, write 1790/1839 ms, writeArchive 2349/2474 ms; failures 0
+N=100 active=10%: refs/gitdb-bench/active/ 35.7 ms (10 refs), refs/gitdb-bench/archive/ 36.5 ms (90 refs)
+N=1000 active=100%: refs/gitdb-bench/active/ 39.2 ms (1000 refs)
+N=1000 active=50%: refs/gitdb-bench/active/ 39.2 ms (500 refs), refs/gitdb-bench/archive/ 37.8 ms (500 refs); archive 1440/1487 ms, delete 1174/1221 ms, restore 1447/1533 ms, write 1784/1893 ms, writeArchive 2347/2699 ms; failures 0
+N=1000 active=10%: refs/gitdb-bench/active/ 38.9 ms (100 refs), refs/gitdb-bench/archive/ 39.1 ms (900 refs)
+N=10000 active=100%: refs/gitdb-bench/active/ 60.8 ms (10000 refs)
+N=10000 active=50%: refs/gitdb-bench/active/ 56.2 ms (5000 refs), refs/gitdb-bench/archive/ 55.6 ms (5000 refs); archive 1493/1606 ms, delete 1221/1298 ms, restore 1511/1538 ms, write 1829/1866 ms, writeArchive 2466/2503 ms; failures 0
+N=10000 active=10%: refs/gitdb-bench/active/ 50.9 ms (1000 refs), refs/gitdb-bench/archive/ 60.7 ms (9000 refs)
+/Users/trevor/.t3/worktrees/GitDB/t3-bb514ddb-fbfe212a43070d18/evidence/lifecycle/20261129T172933Z-local-lifecycle.json
+EXIT 0

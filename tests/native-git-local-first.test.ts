@@ -65,8 +65,14 @@ const UNRELATED_FILES = {
   "gitdb/NOTICE": "owned by another tool\n",
 } as const
 const LOCAL_NAMESPACE = "refs/gitdb/local/"
-/** Matches a git invocation that updates any local committed or seeded ref directly. */
-const LOCAL_REF_UPDATE = `*' update-ref ${LOCAL_NAMESPACE}'*`
+/**
+ * Matches a git invocation that updates any local committed or seeded ref
+ * directly, including a local-first commit's own ref transaction: since the
+ * #39 review fix every local commit is one `update-ref --stdin` that also
+ * verifies the ref's lifecycle fence, run with the local write configuration
+ * (`core.filesRefLockTimeout=0`, which no other ref transaction uses).
+ */
+const LOCAL_REF_UPDATE = `*' update-ref ${LOCAL_NAMESPACE}'*|*'core.filesRefLockTimeout=0 --git-dir '*' update-ref --stdin '*`
 const NETWORK_COMMANDS = ["fetch", "push", "ls-remote", "clone"]
 const SUPPORT = fileURLToPath(new URL("./support/", import.meta.url))
 
@@ -1286,7 +1292,8 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
         async (args, options = {}) =>
           await runGitAllowFailure(["--git-dir", cache, ...args], options),
         {
-          branch: "main",
+          label: "main",
+          ref: "refs/heads/main",
           commit: revisions.local ?? fail(),
           expected: revisions.upstream,
           remote: remote.url,
@@ -1470,7 +1477,13 @@ describe("NativeGitPlaintextStore local-first transactions", { timeout: 120_000 
       const push = pushWithLease(
         async (args, options = {}) =>
           await runGitAllowFailure(["--git-dir", cache, ...args], options),
-        { branch: "main", commit: local, expected: revisions.upstream, remote: remote.url },
+        {
+          commit: local,
+          label: "main",
+          ref: "refs/heads/main",
+          expected: revisions.upstream,
+          remote: remote.url,
+        },
       )
 
       // Then: the existing remote branch is not overwritten, and the cache keeps its state.

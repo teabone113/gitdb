@@ -1,0 +1,6 @@
+[local-first] run 20261129T154826Z target=local profiles=p1-small sections=factory
+[local-first]   factory syncPerTransition: ack median 632.9 ms, all confirmed after 16152.3 ms, 48 pushes, handover verified
+[local-first]   factory flushPerTransition: ack median 273.5 ms, all confirmed after 22518.4 ms, 24 pushes, handover verified
+[local-first]   factory automaticBatched: ack median 272.1 ms, all confirmed after 9320.2 ms, 14 pushes, handover verified
+[local-first]   factory manualHandover: ack median 277.6 ms, all confirmed after 9542.4 ms, 1 pushes, handover verified
+[local-first] wrote <repo>/evidence/verification/before-after/c259cfa/20261129T154826Z-local-p1-small.json

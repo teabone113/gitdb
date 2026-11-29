@@ -1,0 +1,294 @@
+{
+  "issue": 27,
+  "run": {
+    "command": "node scripts/full-ref/bench-full-ref.mjs --samples 31 --warmup 3",
+    "environment": {
+      "arch": "arm64",
+      "cpus": 8,
+      "cpuModel": "Apple M1 Pro",
+      "gitVersion": "git version 2.54.0 (Apple Git-157)",
+      "node": "v22.12.0",
+      "platform": "darwin",
+      "release": "27.2.0"
+    },
+    "finishedAt": "2026-11-29T01:42:46.881Z",
+    "revision": "a612e796f2e93de4765acf7d895b5945fa2e4ea3",
+    "worktreeDirty": false,
+    "samples": 31,
+    "warmup": 3,
+    "transport": "file:// bare remote, no user or system Git config"
+  },
+  "fixture": {
+    "commits": 10,
+    "refs": [
+      "refs/heads/bench",
+      "refs/gitdb-bench/projects/p-27"
+    ],
+    "remoteRefs": [
+      "refs/gitdb-bench/projects/p-27",
+      "refs/heads/bench"
+    ],
+    "rows": 100,
+    "rowsPerCommit": 10,
+    "snapshotPolicy": "default"
+  },
+  "results": {
+    "sync": {
+      "overhead": {
+        "open": {
+          "medianOverheadPct": -0.06,
+          "p95OverheadPct": -4.63,
+          "withinTarget10Pct": true
+        },
+        "write": {
+          "medianOverheadPct": 0.35,
+          "p95OverheadPct": 0.94,
+          "withinTarget10Pct": true
+        }
+      },
+      "summary": {
+        "branch": {
+          "open": {
+            "gitProcessesPerOp": 11,
+            "ms": {
+              "max": 377.02445799999987,
+              "mean": 318.15467603225756,
+              "median": 316.2269169999927,
+              "min": 291.51416600000084,
+              "n": 31,
+              "p95": 343.1732919999995
+            },
+            "networkOpsMax": 1,
+            "networkOpsPerOp": 1
+          },
+          "write": {
+            "gitProcessesPerOp": 25,
+            "ms": {
+              "max": 822.5997080000016,
+              "mean": 772.9013264516121,
+              "median": 773.2284159999981,
+              "min": 721.010083000001,
+              "n": 31,
+              "p95": 802.6267909999988
+            },
+            "networkOpsMax": 2,
+            "networkOpsPerOp": 2
+          }
+        },
+        "customRef": {
+          "open": {
+            "gitProcessesPerOp": 11,
+            "ms": {
+              "max": 327.84708300000057,
+              "mean": 315.79348383870865,
+              "median": 316.02399999999034,
+              "min": 297.4464169999992,
+              "n": 31,
+              "p95": 327.2779999999984
+            },
+            "networkOpsMax": 1,
+            "networkOpsPerOp": 1
+          },
+          "write": {
+            "gitProcessesPerOp": 25,
+            "ms": {
+              "max": 833.9232079999929,
+              "mean": 774.5228104516141,
+              "median": 775.9189579999984,
+              "min": 724.6944159999985,
+              "n": 31,
+              "p95": 810.1962080000012
+            },
+            "networkOpsMax": 2,
+            "networkOpsPerOp": 2
+          }
+        }
+      }
+    },
+    "localFirst": {
+      "overhead": {
+        "open": {
+          "medianOverheadPct": 0.81,
+          "p95OverheadPct": -2.97,
+          "withinTarget10Pct": true
+        },
+        "write": {
+          "medianOverheadPct": -0.74,
+          "p95OverheadPct": -3.64,
+          "withinTarget10Pct": true
+        }
+      },
+      "summary": {
+        "branch": {
+          "open": {
+            "gitProcessesPerOp": 9,
+            "ms": {
+              "max": 275.09283300000243,
+              "mean": 240.21974458064247,
+              "median": 236.92474999997648,
+              "min": 223.06237499999406,
+              "n": 31,
+              "p95": 272.75104100001045
+            },
+            "networkOpsMax": 0,
+            "networkOpsPerOp": 0
+          },
+          "write": {
+            "gitProcessesPerOp": 9,
+            "ms": {
+              "max": 336.03091600000334,
+              "mean": 303.70103899999793,
+              "median": 302.1592079999973,
+              "min": 285.7027919999964,
+              "n": 31,
+              "p95": 323.6982080000016
+            },
+            "networkOpsMax": 0,
+            "networkOpsPerOp": 0
+          }
+        },
+        "customRef": {
+          "open": {
+            "gitProcessesPerOp": 9,
+            "ms": {
+              "max": 270.46604200001457,
+              "mean": 237.70268287096968,
+              "median": 238.83216700001503,
+              "min": 214.58800000000338,
+              "n": 31,
+              "p95": 264.658500000005
+            },
+            "networkOpsMax": 0,
+            "networkOpsPerOp": 0
+          },
+          "write": {
+            "gitProcessesPerOp": 9,
+            "ms": {
+              "max": 321.4116670000076,
+              "mean": 300.0653265161297,
+              "median": 299.93029099999694,
+              "min": 287.6744169999729,
+              "n": 31,
+              "p95": 311.9031670000113
+            },
+            "networkOpsMax": 0,
+            "networkOpsPerOp": 0
+          }
+        }
+      }
+    },
+    "remoteAuthoritative(validate)": {
+      "overhead": {
+        "open": {
+          "medianOverheadPct": -0.35,
+          "p95OverheadPct": 0.69,
+          "withinTarget10Pct": true
+        },
+        "write": {
+          "medianOverheadPct": 0.54,
+          "p95OverheadPct": -0.41,
+          "withinTarget10Pct": true
+        }
+      },
+      "summary": {
+        "branch": {
+          "open": {
+            "gitProcessesPerOp": 17,
+            "ms": {
+              "max": 520.58383399999,
+              "mean": 460.3050981290383,
+              "median": 456.96924999999464,
+              "min": 434.2861250000424,
+              "n": 31,
+              "p95": 477.7060000000056
+            },
+            "networkOpsMax": 1,
+            "networkOpsPerOp": 1
+          },
+          "write": {
+            "gitProcessesPerOp": 43,
+            "ms": {
+              "max": 1324.9416249999776,
+              "mean": 1254.8337244193488,
+              "median": 1251.3510829999868,
+              "min": 1204.2993329999736,
+              "n": 31,
+              "p95": 1311.793458
+            },
+            "networkOpsMax": 1,
+            "networkOpsPerOp": 1
+          }
+        },
+        "customRef": {
+          "open": {
+            "gitProcessesPerOp": 17,
+            "ms": {
+              "max": 497.85820799999055,
+              "mean": 459.18890867741675,
+              "median": 455.38099999999395,
+              "min": 439.8328749999928,
+              "n": 31,
+              "p95": 481.01733299999614
+            },
+            "networkOpsMax": 1,
+            "networkOpsPerOp": 1
+          },
+          "write": {
+            "gitProcessesPerOp": 43,
+            "ms": {
+              "max": 1308.1742079999822,
+              "mean": 1255.7538466451638,
+              "median": 1258.1621250000026,
+              "min": 1200.823040999996,
+              "n": 31,
+              "p95": 1306.4261669999978
+            },
+            "networkOpsMax": 1,
+            "networkOpsPerOp": 1
+          }
+        }
+      }
+    },
+    "remoteAuthoritative(cached open)": {
+      "overhead": {
+        "open": {
+          "medianOverheadPct": -0.17,
+          "p95OverheadPct": 0.89,
+          "withinTarget10Pct": true
+        }
+      },
+      "summary": {
+        "branch": {
+          "open": {
+            "gitProcessesPerOp": 13,
+            "ms": {
+              "max": 356.930250000034,
+              "mean": 331.04622987096553,
+              "median": 331.07333300000755,
+              "min": 311.3074170000036,
+              "n": 31,
+              "p95": 353.725792000012
+            },
+            "networkOpsMax": 0,
+            "networkOpsPerOp": 0
+          }
+        },
+        "customRef": {
+          "open": {
+            "gitProcessesPerOp": 13,
+            "ms": {
+              "max": 371.5818749999744,
+              "mean": 333.2152835806445,
+              "median": 330.5177089999779,
+              "min": 314.88175000000047,
+              "n": 31,
+              "p95": 356.858499999973
+            },
+            "networkOpsMax": 0,
+            "networkOpsPerOp": 0
+          }
+        }
+      }
+    }
+  }
+}

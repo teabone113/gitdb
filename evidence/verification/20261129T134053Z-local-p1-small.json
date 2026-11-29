@@ -1,0 +1,2598 @@
+{
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpuCount": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitHead": "14f9687a8c2aa4dfa41ce530a3355fdcf3165a6b",
+    "node": "v22.12.0",
+    "platform": "darwin",
+    "productionCodeCleanAtHead": true,
+    "release": "27.2.0",
+    "totalMemoryGiB": 16
+  },
+  "equality": {
+    "durability": "Local-first commits use the store's fixed core.fsync=committed/core.fsyncMethod=fsync for local objects and refs; sync mode is acknowledged after both pushes (data, then visible snapshot). Unchanged store defaults on every side.",
+    "fixture": "seeded locally with the #3 commit plan",
+    "fixtureCommit": "53dd9b8ed827f0980c30427585382a2b7b1a28f1",
+    "history": {
+      "commits": 10,
+      "manifestSequence": 10
+    },
+    "pageSizeBytes": "store default (4 MiB) on every side",
+    "prefix": "gitdb/v1",
+    "snapshotPolicy": {
+      "mode": "everyMutation"
+    },
+    "writeStatements": "identical UPDATE statements and revisions in every mode, per sample index"
+  },
+  "fixture": {
+    "commitCount": 10,
+    "commitSha": "53dd9b8ed827f0980c30427585382a2b7b1a28f1",
+    "manifestSequence": 10,
+    "seedMs": 1166.141584,
+    "statements": 10,
+    "source": "seeded locally with the #3 commit plan",
+    "id": "p1-small",
+    "commits": 10,
+    "description": "100 rows, 10 commits: smallest realistic database; isolates fixed per-request cost.",
+    "rows": 100
+  },
+  "hotQueryDefinitions": [
+    {
+      "key": "point-lookup",
+      "sql": "SELECT * FROM items WHERE id = 'p50'"
+    },
+    {
+      "key": "indexed-filter",
+      "sql": "SELECT * FROM items WHERE team_id = 't3'"
+    },
+    {
+      "key": "group-count",
+      "sql": "SELECT team_id, COUNT(*) AS n FROM items GROUP BY team_id"
+    }
+  ],
+  "phase1Reference": {
+    "networkOperationsPerTransaction": 2,
+    "singleTransactionMs": 3948,
+    "warmReopenMs": 933
+  },
+  "remote": {
+    "branches": {
+      "sync": "lf/p1-small/sync",
+      "manual": "lf/p1-small/manual",
+      "automatic": "lf/p1-small/automatic",
+      "factory-syncPerTransition": "lf/p1-small/factory-syncPerTransition",
+      "factory-flushPerTransition": "lf/p1-small/factory-flushPerTransition",
+      "factory-automaticBatched": "lf/p1-small/factory-automaticBatched",
+      "factory-manualHandover": "lf/p1-small/factory-manualHandover"
+    },
+    "transport": "file://<scratch>/remote.git"
+  },
+  "run": {
+    "command": [
+      "node",
+      "scripts/local-first/run-local-first.mjs",
+      "--target",
+      "local",
+      "--profiles",
+      "p1-small",
+      "--sections",
+      "factory",
+      "--out",
+      "evidence/verification"
+    ],
+    "credentialSource": null,
+    "gitBinary": "git (PATH)",
+    "gitEnvKeys": [
+      "GIT_CONFIG_COUNT",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_CONFIG_KEY_0",
+      "GIT_CONFIG_KEY_1",
+      "GIT_CONFIG_KEY_2",
+      "GIT_CONFIG_KEY_3",
+      "GIT_CONFIG_KEY_4",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_VALUE_0",
+      "GIT_CONFIG_VALUE_1",
+      "GIT_CONFIG_VALUE_2",
+      "GIT_CONFIG_VALUE_3",
+      "GIT_CONFIG_VALUE_4",
+      "GIT_TERMINAL_PROMPT"
+    ],
+    "offlineControl": "bare remote directory renamed away for the offline phase",
+    "runId": "20261129T134053Z",
+    "samplePlan": {
+      "automaticDelayMs": 100,
+      "burst": 20,
+      "confirmTimeoutMs": 180000,
+      "factoryTransitions": 6,
+      "factoryWorkflows": 4,
+      "hot": 200,
+      "hotWarmup": 20,
+      "offlineWrites": 10,
+      "paceMs": 0,
+      "restart": 5,
+      "warm": 20,
+      "writes": {
+        "1": 15,
+        "10": 7,
+        "100": 7
+      }
+    },
+    "sections": [
+      "factory"
+    ],
+    "startedAt": "2026-11-29T13:40:55.332Z",
+    "target": "local",
+    "transport": "file:// bare remote",
+    "finishedAt": "2026-11-29T13:42:07.366Z"
+  },
+  "targets": {
+    "hotQueryMs": 1,
+    "localTransactionMs": 200,
+    "networkOperationsPerLocalTransaction": 0,
+    "warmLocalReopenMs": 100
+  },
+  "factory": {
+    "config": {
+      "states": [
+        "queued",
+        "claimed",
+        "planning",
+        "implementing",
+        "testing",
+        "review",
+        "done"
+      ],
+      "transitions": 6,
+      "workflows": 4
+    },
+    "variants": {
+      "syncPerTransition": {
+        "cycles": [],
+        "handover": {
+          "pendingBeforeFlush": 0,
+          "inFlightBeforeFlush": false,
+          "finalTip": "46c884c42b0c8d3f39dec28f3fe229ae154d95b9",
+          "verify": {
+            "ms": 17.17054199999984,
+            "rest": null,
+            "sha": "46c884c42b0c8d3f39dec28f3fe229ae154d95b9"
+          },
+          "statusAfter": null,
+          "verified": true,
+          "newOwnerOpenMs": 511.11583299999984,
+          "newOwnerState": {
+            "events": 24,
+            "ok": true,
+            "problems": [],
+            "workflows": 4
+          },
+          "newOwnerPublished": true
+        },
+        "mode": "sync",
+        "outcomes": {
+          "backgroundCycles": {},
+          "conflicted": 0,
+          "failedTransitions": 0,
+          "pendingAtHandover": 0
+        },
+        "pack": null,
+        "setupMs": 692.6542079999999,
+        "totals": {
+          "acknowledgedMs": 17660.146834,
+          "allConfirmedMs": 17714.946084,
+          "confirmedThroughputPerSecond": 1.3547882046153452,
+          "fetches": 0,
+          "networkMs": 3576.027710999994,
+          "pushes": 48,
+          "remoteCommitsGained": 48,
+          "remoteMerges": 0,
+          "transactionPathNetwork": 48,
+          "transitions": 24
+        },
+        "transitions": {
+          "ack": {
+            "max": 759.502708,
+            "mean": 698.9801511666665,
+            "median": 695.2589999999996,
+            "min": 669.2283750000006,
+            "n": 24,
+            "p95": 733.1440839999996
+          },
+          "flush": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "n": 0,
+            "p95": null
+          },
+          "records": [
+            {
+              "ackMs": 681.5905419999999,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 0.038000000000010914,
+              "step": {
+                "index": 0,
+                "step": 1
+              },
+              "commit": "bc9e173f423150291df59f2df90136175ab56782",
+              "confirmedAt": 681.6285419999999
+            },
+            {
+              "ackMs": 699.9555419999997,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 722.9027919999999,
+              "step": {
+                "index": 1,
+                "step": 1
+              },
+              "commit": "c65842aec2a07f1683135507e6c461c18c704135",
+              "confirmedAt": 1422.8583339999996
+            },
+            {
+              "ackMs": 759.502708,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 1458.1614170000003,
+              "step": {
+                "index": 2,
+                "step": 1
+              },
+              "commit": "a8d915a577565bc124801d78674cdf759a19268a",
+              "confirmedAt": 2217.6641250000002
+            },
+            {
+              "ackMs": 696.3237909999998,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 2254.080959,
+              "step": {
+                "index": 3,
+                "step": 1
+              },
+              "commit": "f1fd0f15260704562f4c95cdd9cf42bff2ffa9ab",
+              "confirmedAt": 2950.4047499999997
+            },
+            {
+              "ackMs": 699.1853340000007,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 2985.3843749999996,
+              "step": {
+                "index": 0,
+                "step": 2
+              },
+              "commit": "c6a9e38c3dadafe5f47f7784a73781225d13bf15",
+              "confirmedAt": 3684.5697090000003
+            },
+            {
+              "ackMs": 682.0150000000003,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 3720.9592919999996,
+              "step": {
+                "index": 1,
+                "step": 2
+              },
+              "commit": "0dfb2800beb02128b864db9c26039bb8617b0f53",
+              "confirmedAt": 4402.974292
+            },
+            {
+              "ackMs": 691.0217919999996,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 4437.406125,
+              "step": {
+                "index": 2,
+                "step": 2
+              },
+              "commit": "8534ae70d80e9d6a42dfc744244ec93c4ffc03f2",
+              "confirmedAt": 5128.427917
+            },
+            {
+              "ackMs": 669.2283750000006,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 5164.695459,
+              "step": {
+                "index": 3,
+                "step": 2
+              },
+              "commit": "e3dbd15da682e62667a8a17eddffc04bdfabf85e",
+              "confirmedAt": 5833.923834
+            },
+            {
+              "ackMs": 717.9554580000004,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 5873.965708999999,
+              "step": {
+                "index": 0,
+                "step": 3
+              },
+              "commit": "dd9e448c46e1d1f74c1daf04d248476a246c9295",
+              "confirmedAt": 6591.9211669999995
+            },
+            {
+              "ackMs": 703.6822080000002,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 6627.357333999999,
+              "step": {
+                "index": 1,
+                "step": 3
+              },
+              "commit": "0efd8c0613fc229bd43f5a8b84409fcbd3f162e4",
+              "confirmedAt": 7331.0395419999995
+            },
+            {
+              "ackMs": 714.5543749999997,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 7365.754125,
+              "step": {
+                "index": 2,
+                "step": 3
+              },
+              "commit": "d05c1e8daea16372d8ad1a510f355bd9206b704d",
+              "confirmedAt": 8080.3085
+            },
+            {
+              "ackMs": 733.1440839999996,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 8127.470625000001,
+              "step": {
+                "index": 3,
+                "step": 3
+              },
+              "commit": "16bb06f73f63bb6501e6f8526831645a113c9680",
+              "confirmedAt": 8860.614709000001
+            },
+            {
+              "ackMs": 694.1942089999993,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 8895.499875000001,
+              "step": {
+                "index": 0,
+                "step": 4
+              },
+              "commit": "86e20624d969e4319150ae8b2c13d96247de3207",
+              "confirmedAt": 9589.694083999999
+            },
+            {
+              "ackMs": 705.1832079999986,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 9624.634709000002,
+              "step": {
+                "index": 1,
+                "step": 4
+              },
+              "commit": "caf6ba8926bc7dd6fb3f52c9d8090b38b71c921f",
+              "confirmedAt": 10329.817917
+            },
+            {
+              "ackMs": 688.8116250000003,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 10365.952334000001,
+              "step": {
+                "index": 2,
+                "step": 4
+              },
+              "commit": "06b93f6f47bb86d085c931ba4fa21c743301ca79",
+              "confirmedAt": 11054.763959
+            },
+            {
+              "ackMs": 686.9686249999995,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 11091.968459,
+              "step": {
+                "index": 3,
+                "step": 4
+              },
+              "commit": "2715f245b8a491821d3a54deed3fadf5464d6d0e",
+              "confirmedAt": 11778.937084000001
+            },
+            {
+              "ackMs": 683.7302920000002,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 11815.031542,
+              "step": {
+                "index": 0,
+                "step": 5
+              },
+              "commit": "adcc32ba1ea43107235f7dcce64b4b3805ac7555",
+              "confirmedAt": 12498.761834
+            },
+            {
+              "ackMs": 685.2210840000007,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 12535.474624999999,
+              "step": {
+                "index": 1,
+                "step": 5
+              },
+              "commit": "ce122786f9d57e4855501ac1fc46ebec38702afb",
+              "confirmedAt": 13220.695709
+            },
+            {
+              "ackMs": 684.2877079999998,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 13258.233166999999,
+              "step": {
+                "index": 2,
+                "step": 5
+              },
+              "commit": "46c715ac2693dd4c31c43d9382f3dbb4d21fe60d",
+              "confirmedAt": 13942.520874999998
+            },
+            {
+              "ackMs": 722.0778339999997,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 13982.573874999998,
+              "step": {
+                "index": 3,
+                "step": 5
+              },
+              "commit": "8498949989f3605e44b4d0015b503630cd6bca15",
+              "confirmedAt": 14704.651708999998
+            },
+            {
+              "ackMs": 673.461583999997,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 14741.13275,
+              "step": {
+                "index": 0,
+                "step": 6
+              },
+              "commit": "bd633cb6b7ac9aabfaab5ad530f782057bf44973",
+              "confirmedAt": 15414.594333999998
+            },
+            {
+              "ackMs": 674.6504999999997,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 15448.728083999998,
+              "step": {
+                "index": 1,
+                "step": 6
+              },
+              "commit": "3afa68e69afb457a49643aefa6b73acd04afe182",
+              "confirmedAt": 16123.378583999998
+            },
+            {
+              "ackMs": 713.4808329999978,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 16160.672584,
+              "step": {
+                "index": 2,
+                "step": 6
+              },
+              "commit": "105e66d3ed95d4e3b7de2beaaf9e9ee4f846a126",
+              "confirmedAt": 16874.153416999998
+            },
+            {
+              "ackMs": 715.2969169999997,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 27,
+                "total": 2,
+                "transactionPath": 2
+              },
+              "startedAt": 16908.1645,
+              "step": {
+                "index": 3,
+                "step": 6
+              },
+              "commit": "46c884c42b0c8d3f39dec28f3fe229ae154d95b9",
+              "confirmedAt": 17623.461417
+            }
+          ],
+          "timeToConfirm": {
+            "max": 759.502708,
+            "mean": 698.9801511666664,
+            "median": 695.2589999999987,
+            "min": 669.2283750000006,
+            "n": 24,
+            "p95": 733.1440840000005
+          }
+        },
+        "variant": "syncPerTransition"
+      },
+      "flushPerTransition": {
+        "cycles": [],
+        "handover": {
+          "pendingBeforeFlush": 0,
+          "inFlightBeforeFlush": false,
+          "stopMs": 0.08987499999784632,
+          "flush": {
+            "ms": 103.99004199999763,
+            "status": "confirmed",
+            "target": "2be1577c069e0df63b35a8cacdd035803cfa3916"
+          },
+          "flushConfirmedAt": 23414.173041000002,
+          "finalTip": "2be1577c069e0df63b35a8cacdd035803cfa3916",
+          "verify": {
+            "ms": 16.852209000004223,
+            "rest": null,
+            "sha": "2be1577c069e0df63b35a8cacdd035803cfa3916"
+          },
+          "statusAfter": {
+            "inFlight": null,
+            "inFlightCommits": 0,
+            "lastError": null,
+            "local": "2be1577c069e0df63b35a8cacdd035803cfa3916",
+            "pending": false,
+            "pendingCommits": 0,
+            "queuedCommits": 0,
+            "target": {
+              "branch": "lf/p1-small/factory-flushPerTransition",
+              "remoteKey": "c7e621d43f471b0a3bfd1834dbc47a38",
+              "remoteRef": "refs/heads/lf/p1-small/factory-flushPerTransition"
+            },
+            "upstream": "2be1577c069e0df63b35a8cacdd035803cfa3916"
+          },
+          "verified": true,
+          "newOwnerOpenMs": 573.9551670000001,
+          "newOwnerBootstrapRevision": "2be1577c069e0df63b35a8cacdd035803cfa3916",
+          "newOwnerState": {
+            "events": 24,
+            "ok": true,
+            "problems": [],
+            "workflows": 4
+          },
+          "newOwnerFirstFlush": "confirmed",
+          "newOwnerPublished": true
+        },
+        "mode": "manual",
+        "outcomes": {
+          "backgroundCycles": {},
+          "conflicted": 0,
+          "failedTransitions": 0,
+          "pendingAtHandover": 0
+        },
+        "pack": {
+          "objects": 431,
+          "packBytes": 40000
+        },
+        "setupMs": 1021.8672920000026,
+        "totals": {
+          "acknowledgedMs": 23173.377958000005,
+          "allConfirmedMs": 23633.148,
+          "confirmedThroughputPerSecond": 1.015522773352073,
+          "fetches": 0,
+          "networkMs": 1844.2049990000123,
+          "pushes": 24,
+          "remoteCommitsGained": 24,
+          "remoteMerges": 0,
+          "transactionPathNetwork": 0,
+          "transitions": 24
+        },
+        "transitions": {
+          "ack": {
+            "max": 304.7757500000007,
+            "mean": 277.7406840416661,
+            "median": 276.107937499999,
+            "min": 264.44891700000153,
+            "n": 24,
+            "p95": 295.424583
+          },
+          "flush": {
+            "max": 694.859708,
+            "mean": 613.3385330000011,
+            "median": 604.9997915000022,
+            "min": 577.5640410000051,
+            "n": 24,
+            "p95": 680.9800829999949
+          },
+          "records": [
+            {
+              "ackMs": 295.424583,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 0.011333000002196059,
+              "step": {
+                "index": 0,
+                "step": 1
+              },
+              "commit": "4e682f616a5de378b8d48e598e5ea3f99939c225",
+              "flush": {
+                "ms": 599.9624590000021,
+                "status": "confirmed"
+              },
+              "confirmedAt": 971.0975000000035
+            },
+            {
+              "ackMs": 276.31983299999774,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 971.1108330000025,
+              "step": {
+                "index": 1,
+                "step": 1
+              },
+              "commit": "ce215dac49206cf991b6b2b07506c8a3969160fb",
+              "flush": {
+                "ms": 631.1647500000036,
+                "status": "confirmed"
+              },
+              "confirmedAt": 1951.549833000001
+            },
+            {
+              "ackMs": 267.28091700000004,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 1951.5769160000018,
+              "step": {
+                "index": 2,
+                "step": 1
+              },
+              "commit": "693ac2372059eb7b7d4dd9b706019638c6faf809",
+              "flush": {
+                "ms": 608.2330000000002,
+                "status": "confirmed"
+              },
+              "confirmedAt": 2902.3592080000017
+            },
+            {
+              "ackMs": 276.2510000000002,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 2902.373625,
+              "step": {
+                "index": 3,
+                "step": 1
+              },
+              "commit": "bf56b7bc0c9aac2749df4e5f90f0a268fa798eef",
+              "flush": {
+                "ms": 630.221625000002,
+                "status": "confirmed"
+              },
+              "confirmedAt": 3880.050666000003
+            },
+            {
+              "ackMs": 287.2882090000021,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 3880.063166,
+              "step": {
+                "index": 0,
+                "step": 2
+              },
+              "commit": "1e1d54161c3943c61b7325a6d988d690bba8ccf1",
+              "flush": {
+                "ms": 612.6518749999996,
+                "status": "confirmed"
+              },
+              "confirmedAt": 4854.984916000001
+            },
+            {
+              "ackMs": 269.46158300000025,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 4854.9988330000015,
+              "step": {
+                "index": 1,
+                "step": 2
+              },
+              "commit": "70112894562f5e2f9603d381797f7acf73efb90f",
+              "flush": {
+                "ms": 620.9030419999981,
+                "status": "confirmed"
+              },
+              "confirmedAt": 5819.250291
+            },
+            {
+              "ackMs": 278.7620419999985,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 5819.264333000003,
+              "step": {
+                "index": 2,
+                "step": 2
+              },
+              "commit": "1b1bf4f61d598f008beedcf10eb59ee697471757",
+              "flush": {
+                "ms": 600.1350420000017,
+                "status": "confirmed"
+              },
+              "confirmedAt": 6772.2953750000015
+            },
+            {
+              "ackMs": 274.3107920000002,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 6772.3110830000005,
+              "step": {
+                "index": 3,
+                "step": 2
+              },
+              "commit": "97e925882e3dc75ed0832c7d030ce18c1b1af1c8",
+              "flush": {
+                "ms": 583.8253750000003,
+                "status": "confirmed"
+              },
+              "confirmedAt": 7701.362916000002
+            },
+            {
+              "ackMs": 267.1772089999977,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 7701.377041000003,
+              "step": {
+                "index": 0,
+                "step": 3
+              },
+              "commit": "99b2e0847d672f393d395a81caeaed420de3d566",
+              "flush": {
+                "ms": 694.859708,
+                "status": "confirmed"
+              },
+              "confirmedAt": 8732.723125
+            },
+            {
+              "ackMs": 275.18012499999895,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 8732.737000000001,
+              "step": {
+                "index": 1,
+                "step": 3
+              },
+              "commit": "79c727a421ab724d1a3c2397e5db51859adc7585",
+              "flush": {
+                "ms": 607.6999580000047,
+                "status": "confirmed"
+              },
+              "confirmedAt": 9690.243875
+            },
+            {
+              "ackMs": 289.38204199999745,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 9690.258333000005,
+              "step": {
+                "index": 2,
+                "step": 3
+              },
+              "commit": "7deeebc855635811515bbe2da5fff8b994dea22a",
+              "flush": {
+                "ms": 602.2996249999997,
+                "status": "confirmed"
+              },
+              "confirmedAt": 10654.598375000001
+            },
+            {
+              "ackMs": 274.4485829999976,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 10654.620000000003,
+              "step": {
+                "index": 3,
+                "step": 3
+              },
+              "commit": "d5ac814e59263b22702d966244669b4055626169",
+              "flush": {
+                "ms": 631.5504159999982,
+                "status": "confirmed"
+              },
+              "confirmedAt": 11635.878000000004
+            },
+            {
+              "ackMs": 278.51491699999315,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 11635.890791000005,
+              "step": {
+                "index": 0,
+                "step": 4
+              },
+              "commit": "5c4d3e025cd67ec44d1394ffd4c590bab8a569c6",
+              "flush": {
+                "ms": 624.2753340000054,
+                "status": "confirmed"
+              },
+              "confirmedAt": 12616.510583000003
+            },
+            {
+              "ackMs": 304.7757500000007,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 12616.524624999998,
+              "step": {
+                "index": 1,
+                "step": 4
+              },
+              "commit": "a7ff34c5af2c41501b14b5898b60352c241392f3",
+              "flush": {
+                "ms": 598.5292919999993,
+                "status": "confirmed"
+              },
+              "confirmedAt": 13594.825875000002
+            },
+            {
+              "ackMs": 281.81587500000023,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 13594.839,
+              "step": {
+                "index": 2,
+                "step": 4
+              },
+              "commit": "e796bd65db3962435f405be7fe9154b19757ec70",
+              "flush": {
+                "ms": 611.3379170000044,
+                "status": "confirmed"
+              },
+              "confirmedAt": 14559.576708
+            },
+            {
+              "ackMs": 291.172040999998,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 14559.590875000002,
+              "step": {
+                "index": 3,
+                "step": 4
+              },
+              "commit": "e39069c56880c7269ff3136e87f8807c7ca8b269",
+              "flush": {
+                "ms": 584.9091250000056,
+                "status": "confirmed"
+              },
+              "confirmedAt": 15506.2425
+            },
+            {
+              "ackMs": 275.96487499999785,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 15506.257083000004,
+              "step": {
+                "index": 0,
+                "step": 5
+              },
+              "commit": "c1022af3d307f230e13ac3514884be4678eb638a",
+              "flush": {
+                "ms": 592.8585000000021,
+                "status": "confirmed"
+              },
+              "confirmedAt": 16449.535541000005
+            },
+            {
+              "ackMs": 268.3989170000059,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 16449.548333,
+              "step": {
+                "index": 1,
+                "step": 5
+              },
+              "commit": "a8b81542c7cd052c8a53bf27191b6d73f3eada73",
+              "flush": {
+                "ms": 577.5640410000051,
+                "status": "confirmed"
+              },
+              "confirmedAt": 17371.249416
+            },
+            {
+              "ackMs": 272.67704100000265,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 17371.264375,
+              "step": {
+                "index": 2,
+                "step": 5
+              },
+              "commit": "e8bebd217d03bf77108421fc3491aefe5e11c9c9",
+              "flush": {
+                "ms": 600.3251670000027,
+                "status": "confirmed"
+              },
+              "confirmedAt": 18325.043458
+            },
+            {
+              "ackMs": 269.1455829999977,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 18325.058833000003,
+              "step": {
+                "index": 3,
+                "step": 5
+              },
+              "commit": "dbb3a7453381f7703d2d560c87d0086392382df8",
+              "flush": {
+                "ms": 601.7457080000022,
+                "status": "confirmed"
+              },
+              "confirmedAt": 19267.3185
+            },
+            {
+              "ackMs": 278.2943749999977,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 19267.333083000005,
+              "step": {
+                "index": 0,
+                "step": 6
+              },
+              "commit": "80f8fa611b4d65ac73ea7ab71ee1f5dc5ae6435b",
+              "flush": {
+                "ms": 680.9800829999949,
+                "status": "confirmed"
+              },
+              "confirmedAt": 20300.515916000004
+            },
+            {
+              "ackMs": 278.2955000000002,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 20300.530333000002,
+              "step": {
+                "index": 1,
+                "step": 6
+              },
+              "commit": "298c28cb92383f0f4b2803fab3f47aa64b8e1ff1",
+              "flush": {
+                "ms": 600.7988750000004,
+                "status": "confirmed"
+              },
+              "confirmedAt": 21255.935958000002
+            },
+            {
+              "ackMs": 270.98570800000016,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 21255.949958000005,
+              "step": {
+                "index": 2,
+                "step": 6
+              },
+              "commit": "2e54abdcf07fe414108bb5e1f1da4441865a6415",
+              "flush": {
+                "ms": 599.7197499999966,
+                "status": "confirmed"
+              },
+              "confirmedAt": 22211.541416
+            },
+            {
+              "ackMs": 264.44891700000153,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 22211.555708,
+              "step": {
+                "index": 3,
+                "step": 6
+              },
+              "commit": "2be1577c069e0df63b35a8cacdd035803cfa3916",
+              "flush": {
+                "ms": 623.5741249999992,
+                "status": "confirmed"
+              },
+              "confirmedAt": 23173.373458000002
+            }
+          ],
+          "timeToConfirm": {
+            "max": 1033.182832999999,
+            "mean": 965.5424131666664,
+            "median": 963.0346040000004,
+            "min": 921.7010829999999,
+            "n": 24,
+            "p95": 1031.346083999997
+          }
+        },
+        "variant": "flushPerTransition"
+      },
+      "automaticBatched": {
+        "cycles": [
+          {
+            "at": 50936.784041,
+            "blocked": false,
+            "candidate": "b065c733bb3447be49069822e5057208198dd8ee",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 51502.65925,
+            "blocked": false,
+            "candidate": "6d31956a34746272787aae4edd0061461eb3c1a3",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 52071.861416,
+            "blocked": false,
+            "candidate": "8afd95072e2fcde1603c5d3689b614199ef91ca5",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 52663.397375,
+            "blocked": false,
+            "candidate": "f7b94ff5738256d863b5bcc9453302644244770e",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 53206.717791,
+            "blocked": false,
+            "candidate": "ea0e20395935779c8e1c2fe702620dd154e91c53",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 53772.876208,
+            "blocked": false,
+            "candidate": "35412268ce84317e682b4ec0e9a6d3f56e7b814a",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 54326.924416,
+            "blocked": false,
+            "candidate": "672039985f4cb7e711ca3b00343684ca2a9c5d7b",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 54904.7845,
+            "blocked": false,
+            "candidate": "faa80d84fd6616b55c29be1e3a329012c54e7772",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 55445.37875,
+            "blocked": false,
+            "candidate": "6fd701495445ef718248a6f68b2857755af022d3",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 55972.738875,
+            "blocked": false,
+            "candidate": "de0f1da3155fd53692938bf32ba7df12944c187c",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 56525.662375,
+            "blocked": false,
+            "candidate": "6b3cc669081a378fdd39acaa74ddbc1927c670a1",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 57086.493416,
+            "blocked": false,
+            "candidate": "9ac0d37304b109d20bf2aaac45056dca0c5a676a",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 57667.993166,
+            "blocked": false,
+            "candidate": "4a5537474a109cd6bfb7735cf008cfad748b5a21",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 58226.59325,
+            "blocked": false,
+            "candidate": "d1410180507ddd74313c4698353fa0414aae4d34",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          },
+          {
+            "at": 58773.717208,
+            "blocked": false,
+            "candidate": "71bca3a5bcab096a8ffc6eb2f304f55c7bfba777",
+            "confirmedBy": "acknowledgement",
+            "consecutiveFailures": 0,
+            "error": null,
+            "nextDelayMs": 100,
+            "status": "confirmed"
+          }
+        ],
+        "handover": {
+          "pendingBeforeFlush": 2,
+          "inFlightBeforeFlush": true,
+          "stopMs": 0.03837499999644933,
+          "flush": {
+            "ms": 611.6466250000012,
+            "status": "confirmed",
+            "target": "416e90869e02d8226f8392d292ca2cfe0f07c178"
+          },
+          "flushConfirmedAt": 9315.718542000002,
+          "finalTip": "416e90869e02d8226f8392d292ca2cfe0f07c178",
+          "verify": {
+            "ms": 21.30091700000048,
+            "rest": null,
+            "sha": "416e90869e02d8226f8392d292ca2cfe0f07c178"
+          },
+          "statusAfter": {
+            "inFlight": null,
+            "inFlightCommits": 0,
+            "lastError": null,
+            "local": "416e90869e02d8226f8392d292ca2cfe0f07c178",
+            "pending": false,
+            "pendingCommits": 0,
+            "queuedCommits": 0,
+            "target": {
+              "branch": "lf/p1-small/factory-automaticBatched",
+              "remoteKey": "c7e621d43f471b0a3bfd1834dbc47a38",
+              "remoteRef": "refs/heads/lf/p1-small/factory-automaticBatched"
+            },
+            "upstream": "416e90869e02d8226f8392d292ca2cfe0f07c178"
+          },
+          "verified": true,
+          "newOwnerOpenMs": 524.567332999999,
+          "newOwnerBootstrapRevision": "416e90869e02d8226f8392d292ca2cfe0f07c178",
+          "newOwnerState": {
+            "events": 24,
+            "ok": true,
+            "problems": [],
+            "workflows": 4
+          },
+          "newOwnerFirstFlush": "confirmed",
+          "newOwnerPublished": true
+        },
+        "mode": "automatic",
+        "outcomes": {
+          "backgroundCycles": {
+            "confirmed": 15
+          },
+          "conflicted": 0,
+          "failedTransitions": 0,
+          "pendingAtHandover": 2
+        },
+        "pack": {
+          "objects": 431,
+          "packBytes": 39371
+        },
+        "setupMs": 853.7830420000028,
+        "totals": {
+          "acknowledgedMs": 8475.996334000003,
+          "allConfirmedMs": 9534.802584000005,
+          "confirmedThroughputPerSecond": 2.517094589905144,
+          "fetches": 0,
+          "networkMs": 930.3111650000064,
+          "pushes": 11,
+          "remoteCommitsGained": 24,
+          "remoteMerges": 0,
+          "transactionPathNetwork": 0,
+          "transitions": 24
+        },
+        "transitions": {
+          "ack": {
+            "max": 307.31779200000165,
+            "mean": 278.07824129166664,
+            "median": 276.87804150000375,
+            "min": 267.26654099999723,
+            "n": 24,
+            "p95": 289.6832910000012
+          },
+          "flush": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "n": 0,
+            "p95": null
+          },
+          "records": [
+            {
+              "ackMs": 282.98258299999725,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 0.013209000004280824,
+              "step": {
+                "index": 0,
+                "step": 1
+              },
+              "commit": "b065c733bb3447be49069822e5057208198dd8ee",
+              "confirmedAt": 833.5276250000024
+            },
+            {
+              "ackMs": 276.6884580000042,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 13,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 353.29145900000003,
+              "step": {
+                "index": 1,
+                "step": 1
+              },
+              "commit": "6d31956a34746272787aae4edd0061461eb3c1a3",
+              "confirmedAt": 1399.4028340000004
+            },
+            {
+              "ackMs": 281.2639169999966,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 7,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 701.7598750000034,
+              "step": {
+                "index": 2,
+                "step": 1
+              },
+              "commit": "b43b0241c22612bba1e9ff3bea5b75dcf7efb380",
+              "confirmedAt": 1968.6050000000032
+            },
+            {
+              "ackMs": 269.7738329999993,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 83.34412499999598,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 1055.5110420000055,
+              "step": {
+                "index": 3,
+                "step": 1
+              },
+              "commit": "8afd95072e2fcde1603c5d3689b614199ef91ca5",
+              "confirmedAt": 1968.6050000000032
+            },
+            {
+              "ackMs": 289.6832910000012,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 1396.4490839999999,
+              "step": {
+                "index": 0,
+                "step": 2
+              },
+              "commit": "c0bccd1c1ae402eaba1264ca1197911a1ebada3b",
+              "confirmedAt": 2560.140959000004
+            },
+            {
+              "ackMs": 275.9135000000024,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 87.83170800000516,
+                "localBackground": 5,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 1760.3372920000038,
+              "step": {
+                "index": 1,
+                "step": 2
+              },
+              "commit": "f7b94ff5738256d863b5bcc9453302644244770e",
+              "confirmedAt": 2560.140959000004
+            },
+            {
+              "ackMs": 271.7506250000006,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 0,
+                "localBackground": 11,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 2138.887625000003,
+              "step": {
+                "index": 2,
+                "step": 2
+              },
+              "commit": "ea0e20395935779c8e1c2fe702620dd154e91c53",
+              "confirmedAt": 3103.4613750000062
+            },
+            {
+              "ackMs": 287.32312499999534,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 10,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 2494.267875000005,
+              "step": {
+                "index": 3,
+                "step": 2
+              },
+              "commit": "d091476770f584e7af0d777dd5f516e53dca505a",
+              "confirmedAt": 3669.619792000005
+            },
+            {
+              "ackMs": 281.33820900000137,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 72.49874999999884,
+                "localBackground": 8,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 2853.4248750000042,
+              "step": {
+                "index": 0,
+                "step": 3
+              },
+              "commit": "35412268ce84317e682b4ec0e9a6d3f56e7b814a",
+              "confirmedAt": 3669.619792000005
+            },
+            {
+              "ackMs": 273.0512080000044,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 13,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 3208.3403340000004,
+              "step": {
+                "index": 1,
+                "step": 3
+              },
+              "commit": "672039985f4cb7e711ca3b00343684ca2a9c5d7b",
+              "confirmedAt": 4223.668000000005
+            },
+            {
+              "ackMs": 283.07600000000093,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 8,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 3556.173917,
+              "step": {
+                "index": 2,
+                "step": 3
+              },
+              "commit": "5c974e4b7ba57881ce825b47136f3aec6e39588e",
+              "confirmedAt": 4801.528084000005
+            },
+            {
+              "ackMs": 281.3242089999985,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 91.700874999995,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 3918.803500000002,
+              "step": {
+                "index": 3,
+                "step": 3
+              },
+              "commit": "faa80d84fd6616b55c29be1e3a329012c54e7772",
+              "confirmedAt": 4801.528084000005
+            },
+            {
+              "ackMs": 277.1738340000011,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 11,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 4269.635750000001,
+              "step": {
+                "index": 0,
+                "step": 4
+              },
+              "commit": "19e45b30228801ca2adec8a967c2ae8c302c675d",
+              "confirmedAt": 5342.122334000007
+            },
+            {
+              "ackMs": 275.38045799999963,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 4,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 4622.503834000003,
+              "step": {
+                "index": 1,
+                "step": 4
+              },
+              "commit": "6fd701495445ef718248a6f68b2857755af022d3",
+              "confirmedAt": 5342.122334000007
+            },
+            {
+              "ackMs": 278.4513330000045,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 0,
+                "localBackground": 10,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 4968.449542000002,
+              "step": {
+                "index": 2,
+                "step": 4
+              },
+              "commit": "de0f1da3155fd53692938bf32ba7df12944c187c",
+              "confirmedAt": 5869.482459000006
+            },
+            {
+              "ackMs": 277.0676250000033,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 5325.888292000003,
+              "step": {
+                "index": 3,
+                "step": 4
+              },
+              "commit": "f90e16c2a2bf04c6102228b7c2a1d394e8b9b2bd",
+              "confirmedAt": 6422.405959000003
+            },
+            {
+              "ackMs": 280.2659579999963,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 76.04970799999865,
+                "localBackground": 6,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 5672.943667000007,
+              "step": {
+                "index": 0,
+                "step": 5
+              },
+              "commit": "6b3cc669081a378fdd39acaa74ddbc1927c670a1",
+              "confirmedAt": 6422.405959000003
+            },
+            {
+              "ackMs": 271.60191699999996,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 0,
+                "localBackground": 10,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 6024.5714170000065,
+              "step": {
+                "index": 1,
+                "step": 5
+              },
+              "commit": "9ac0d37304b109d20bf2aaac45056dca0c5a676a",
+              "confirmedAt": 6983.237000000001
+            },
+            {
+              "ackMs": 267.26654099999723,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 6364.004209000006,
+              "step": {
+                "index": 2,
+                "step": 5
+              },
+              "commit": "6b4335823ed8cb6d4764fdcc0cd546b415a04801",
+              "confirmedAt": 7564.736750000004
+            },
+            {
+              "ackMs": 269.32274999999936,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 86.22483300000022,
+                "localBackground": 8,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 6705.1498340000035,
+              "step": {
+                "index": 3,
+                "step": 5
+              },
+              "commit": "4a5537474a109cd6bfb7735cf008cfad748b5a21",
+              "confirmedAt": 7564.736750000004
+            },
+            {
+              "ackMs": 307.31779200000165,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 13,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 7046.283625000004,
+              "step": {
+                "index": 0,
+                "step": 6
+              },
+              "commit": "96dbaf1c6da551ad68b12fbee1dc724499d54d98",
+              "confirmedAt": 8123.3368340000015
+            },
+            {
+              "ackMs": 272.07774999999674,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 6,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 7422.367042000005,
+              "step": {
+                "index": 1,
+                "step": 6
+              },
+              "commit": "d1410180507ddd74313c4698353fa0414aae4d34",
+              "confirmedAt": 8123.3368340000015
+            },
+            {
+              "ackMs": 270.68649999999616,
+              "error": null,
+              "network": {
+                "background": 1,
+                "backgroundMs": 93.90149999999994,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 1,
+                "transactionPath": 0
+              },
+              "startedAt": 7775.330417000005,
+              "step": {
+                "index": 2,
+                "step": 6
+              },
+              "commit": "71bca3a5bcab096a8ffc6eb2f304f55c7bfba777",
+              "confirmedAt": 8670.460792000005
+            },
+            {
+              "ackMs": 273.096375000001,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 9,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 8119.812750000005,
+              "step": {
+                "index": 3,
+                "step": 6
+              },
+              "commit": "416e90869e02d8226f8392d292ca2cfe0f07c178",
+              "confirmedAt": 9315.718542000002
+            }
+          ],
+          "timeToConfirm": {
+            "max": 1266.8451249999998,
+            "mean": 981.2395660416672,
+            "median": 961.6196664999989,
+            "min": 700.9697919999962,
+            "n": 24,
+            "p95": 1245.354167000005
+          }
+        },
+        "variant": "automaticBatched"
+      },
+      "manualHandover": {
+        "cycles": [],
+        "handover": {
+          "pendingBeforeFlush": 24,
+          "inFlightBeforeFlush": false,
+          "stopMs": 0.007875000010244548,
+          "flush": {
+            "ms": 666.1633750000037,
+            "status": "confirmed",
+            "target": "6ac4994db6bccdd84f10a6e9895b64ffc9482567"
+          },
+          "flushConfirmedAt": 9268.451874999992,
+          "finalTip": "6ac4994db6bccdd84f10a6e9895b64ffc9482567",
+          "verify": {
+            "ms": 17.01166699999885,
+            "rest": null,
+            "sha": "6ac4994db6bccdd84f10a6e9895b64ffc9482567"
+          },
+          "statusAfter": {
+            "inFlight": null,
+            "inFlightCommits": 0,
+            "lastError": null,
+            "local": "6ac4994db6bccdd84f10a6e9895b64ffc9482567",
+            "pending": false,
+            "pendingCommits": 0,
+            "queuedCommits": 0,
+            "target": {
+              "branch": "lf/p1-small/factory-manualHandover",
+              "remoteKey": "c7e621d43f471b0a3bfd1834dbc47a38",
+              "remoteRef": "refs/heads/lf/p1-small/factory-manualHandover"
+            },
+            "upstream": "6ac4994db6bccdd84f10a6e9895b64ffc9482567"
+          },
+          "verified": true,
+          "newOwnerOpenMs": 478.4919579999987,
+          "newOwnerBootstrapRevision": "6ac4994db6bccdd84f10a6e9895b64ffc9482567",
+          "newOwnerState": {
+            "events": 24,
+            "ok": true,
+            "problems": [],
+            "workflows": 4
+          },
+          "newOwnerFirstFlush": "confirmed",
+          "newOwnerPublished": true
+        },
+        "mode": "manual",
+        "outcomes": {
+          "backgroundCycles": {},
+          "conflicted": 0,
+          "failedTransitions": 0,
+          "pendingAtHandover": 24
+        },
+        "pack": {
+          "objects": 431,
+          "packBytes": 39329
+        },
+        "setupMs": 998.9089590000003,
+        "totals": {
+          "acknowledgedMs": 8474.931124999996,
+          "allConfirmedMs": 9485.815916999993,
+          "confirmedThroughputPerSecond": 2.5300933741491263,
+          "fetches": 0,
+          "networkMs": 147.60983300000953,
+          "pushes": 1,
+          "remoteCommitsGained": 24,
+          "remoteMerges": 0,
+          "transactionPathNetwork": 0,
+          "transitions": 24
+        },
+        "transitions": {
+          "ack": {
+            "max": 297.0246249999909,
+            "mean": 277.9541475416672,
+            "median": 276.91731249999793,
+            "min": 263.6496249999982,
+            "n": 24,
+            "p95": 295.374708000003
+          },
+          "flush": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "n": 0,
+            "p95": null
+          },
+          "records": [
+            {
+              "ackMs": 293.3592080000017,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 0.009916999995766673,
+              "step": {
+                "index": 0,
+                "step": 1
+              },
+              "commit": "7bcd04abf5be422a1e9c5effe256d6f95c6d8644",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 275.8663329999981,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 365.3738749999975,
+              "step": {
+                "index": 1,
+                "step": 1
+              },
+              "commit": "ead6230e76be932a4b7ba7bd6003cf7825999efd",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 277.0872920000038,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 713.1646249999976,
+              "step": {
+                "index": 2,
+                "step": 1
+              },
+              "commit": "1192f0a753a1cc2c7213300b3b88a550023525d7",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 295.374708000003,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 1061.6927499999947,
+              "step": {
+                "index": 3,
+                "step": 1
+              },
+              "commit": "617819274a533b641a979edc4dae09a705afc65d",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 279.87179200000537,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 1432.7538749999949,
+              "step": {
+                "index": 0,
+                "step": 2
+              },
+              "commit": "c54bf04b1ac9f2e2d3d15d3aff936ea531321292",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 276.8039159999971,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 1788.5067920000001,
+              "step": {
+                "index": 1,
+                "step": 2
+              },
+              "commit": "2027bf881f85d98ce4c0e98988fb69695a8bd613",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 285.12558400000125,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 2139.637582999996,
+              "step": {
+                "index": 2,
+                "step": 2
+              },
+              "commit": "ddf45c0163f473097928bf02db1ec7c3b3593ecf",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 263.6496249999982,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 2501.994749999998,
+              "step": {
+                "index": 3,
+                "step": 2
+              },
+              "commit": "b075c502c884461f5e18702edbeba5de6820290a",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 263.74550000000454,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 2842.3701669999937,
+              "step": {
+                "index": 0,
+                "step": 3
+              },
+              "commit": "59b183437d9d74af5db12cc8d204d84e8051ab6c",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 291.48116599999776,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 3195.6901670000007,
+              "step": {
+                "index": 1,
+                "step": 3
+              },
+              "commit": "9a912b4127b25d4d67f84e58fc7b3f86b10a22f6",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 274.351542000004,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 3565.4713330000013,
+              "step": {
+                "index": 2,
+                "step": 3
+              },
+              "commit": "dd6bae0b199a0f2617808d4b431146a3bd5f5d67",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 268.58812499999476,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 3914.9270000000033,
+              "step": {
+                "index": 3,
+                "step": 3
+              },
+              "commit": "277020e7b8f303c46000e7684a952e2e66e79607",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 276.4902080000029,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 4261.6740419999915,
+              "step": {
+                "index": 0,
+                "step": 4
+              },
+              "commit": "0e080745e42c264a5f0e40a9c9fb3151b28252d7",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 284.52387499999895,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 4611.893707999996,
+              "step": {
+                "index": 1,
+                "step": 4
+              },
+              "commit": "4aed7f54f7c85684ceac196ee1f519b667e023cf",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 274.08533300001,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 4967.852666999992,
+              "step": {
+                "index": 2,
+                "step": 4
+              },
+              "commit": "9b2b3e8584801a19ab25bc826527272996f78baf",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 269.8146659999911,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 5315.024792000004,
+              "step": {
+                "index": 3,
+                "step": 4
+              },
+              "commit": "a169eb765a083efd27548eb82c529465f8f62ef9",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 280.3364169999986,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 5660.396249999998,
+              "step": {
+                "index": 0,
+                "step": 5
+              },
+              "commit": "382e2e71f22d0d9672fa40606e61b70dc536740b",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 277.6886250000098,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 6015.965791999995,
+              "step": {
+                "index": 1,
+                "step": 5
+              },
+              "commit": "939a54c8ea70eb1dd174ef62ca2b7c2876f38bf5",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 277.2315840000083,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 6370.853582999996,
+              "step": {
+                "index": 2,
+                "step": 5
+              },
+              "commit": "e6e8ffd36211682c4fdae0f0979e319ae101291b",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 274.0654579999973,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 6722.638167000005,
+              "step": {
+                "index": 3,
+                "step": 5
+              },
+              "commit": "9bb35758b7fb04c82c654affddcef79568f4db74",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 297.0246249999909,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 7073.871833000005,
+              "step": {
+                "index": 0,
+                "step": 6
+              },
+              "commit": "53ef3f5e7ba0926894bee2f6a9712265b9ea4c56",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 277.03070899999875,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 7443.697082999999,
+              "step": {
+                "index": 1,
+                "step": 6
+              },
+              "commit": "ec6f5c535a81a6846681fa68ecb096c3ea7b03b0",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 272.3968329999916,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 7791.518000000004,
+              "step": {
+                "index": 2,
+                "step": 6
+              },
+              "commit": "35331ac82414b265425f1cfd3adb4a06f40efd71",
+              "confirmedAt": 9268.451874999992
+            },
+            {
+              "ackMs": 264.9064170000056,
+              "error": null,
+              "network": {
+                "background": 0,
+                "backgroundMs": 0,
+                "localBackground": 0,
+                "localStore": 9,
+                "total": 0,
+                "transactionPath": 0
+              },
+              "startedAt": 8138.838249999993,
+              "step": {
+                "index": 3,
+                "step": 6
+              },
+              "commit": "6ac4994db6bccdd84f10a6e9895b64ffc9482567",
+              "confirmedAt": 9268.451874999992
+            }
+          ],
+          "timeToConfirm": {
+            "max": 9268.441957999996,
+            "mean": 5189.459499958327,
+            "median": 5180.151353999994,
+            "min": 1129.6136249999981,
+            "n": 24,
+            "p95": 8903.077999999994
+          }
+        },
+        "variant": "manualHandover"
+      }
+    }
+  },
+  "targetEvaluation": null
+}

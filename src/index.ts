@@ -1,12 +1,29 @@
 export { generateKey } from "./cli/keygen.js"
 export { createAesGcmCipher } from "./crypto/aes-gcm.js"
 export {
+  GitDbBatchOpenRetryError,
+  GitDbDatabaseExistsError,
   GitDbDatabaseLayoutError,
   type GitDbDatabaseLayoutProblem,
+  GitDbDatabaseNotFoundError,
+  type GitDbDatabaseNotFoundReason,
+  type GitDbGroupLifecycleOperation,
+  type GitDbGroupParticipantAttempt,
+  GitDbGroupPromotionError,
+  GitDbGroupPublicationPendingError,
+  GitDbGroupPublicationRejectedError,
+  GitDbGroupPublicationUncertainError,
+  type GitDbGroupTransportRequirement,
+  GitDbGroupTransportUnsupportedError,
+  GitDbHandleInvalidatedError,
   type GitDbObservedRevision,
+  GitDbParticipantBusyError,
+  GitDbParticipantSetError,
+  type GitDbParticipantSetProblem,
   GitDbPublicationPendingError,
   GitDbPublicationRejectedError,
   GitDbPublicationUncertainError,
+  GitDbReadDependencyUnsupportedError,
   GitDbRevisionCacheMissError,
   GitDbRevisionConflictError,
   GitDbRevisionHistoryError,
@@ -15,19 +32,80 @@ export {
 } from "./errors.js"
 export {
   defineTable,
+  deleteDatabase,
   GitDb,
   type GitDbColumnType,
+  type GitDbCrossDatabaseResult,
   type GitDbInsertResult,
+  type GitDbLifecycleOptions,
+  type GitDbLifecycleResult,
   type GitDbOpenOptions,
+  type GitDbParticipantLifecycle,
+  type GitDbParticipantOutcome,
+  type GitDbParticipants,
+  type GitDbParticipantTransaction,
+  type GitDbParticipantTransactions,
   GitDbTable,
   type GitDbTableDefinition,
+  type GitDbTableExecutor,
   type GitDbTableIndexDefinition,
   type GitDbUpsertResult,
   type GitDbWhere,
+  moveDatabase,
   openGitDb,
+  transactAcross,
 } from "./gitdb/index.js"
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
+export {
+  type GitDbDatabaseIdentity,
+  GitDbMultiRefConflictError,
+  type GitDbParticipantConflict,
+  type GitDbParticipantObservation,
+  type GitDbRefConflictState,
+  participantConflictState,
+} from "./multi-ref/conflict.js"
+export {
+  type GitDbConflictRefreshOptions,
+  type GitDbConflictRefreshResult,
+  type GitDbParticipantRefresh,
+  refreshConflictedHandles,
+} from "./multi-ref/refresh.js"
+// Registers the native Git atomic group publisher for `transactAcross` (#31).
+import "./native-git/native-git-group-publication.js"
+
+export type {
+  NativeGitGroupCommittedEvidence,
+  NativeGitGroupEndpoint,
+  NativeGitGroupHistoryViolation,
+  NativeGitGroupNotCommittedEvidence,
+  NativeGitGroupPublicationOutcome,
+  NativeGitPendingGroupPublication,
+} from "./native-git/native-git-group-journal.js"
+export {
+  type NativeGitGroupParticipantEvidence,
+  type NativeGitGroupResolution,
+  type NativeGitGroupUnknownReason,
+  type NativeGitReadPendingGroupsInput,
+  type NativeGitResolveGroupInput,
+  readPendingGroupPublications,
+  resolveGroupPublication,
+} from "./native-git/native-git-group-recovery.js"
+
+export {
+  discoverNativeGitRefs,
+  type NativeGitBatchFetch,
+  type NativeGitBatchOpenEntry,
+  type NativeGitBatchOpenInput,
+  type NativeGitBatchOpenResult,
+  type NativeGitBatchPublication,
+  type NativeGitDiscoveredRef,
+  type NativeGitIgnoredRef,
+  type NativeGitRefDiscovery,
+  type NativeGitRefDiscoveryInput,
+  openNativeGitDatabases,
+  validateRefPrefix,
+} from "./native-git/native-git-multi-ref.js"
 export {
   type NativeGitCommittedEvidence,
   type NativeGitFetchEvidence,
@@ -44,6 +122,8 @@ export {
   type NativeGitPendingPublication,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
+  type NativeGitProviderRefusalReason,
+  NativeGitProviderRefusedError,
   type NativeGitPublication,
   type NativeGitPublicationFailure,
   type NativeGitPublicationMode,
@@ -63,6 +143,7 @@ export {
   type NativeGitSynchronizationPolicy,
   type NativeGitSyncResult,
   type NativeGitUnknownOutcomeReason,
+  validateDatabaseRef,
 } from "./native-git/native-git-plaintext-store.js"
 export {
   cleanNativeGitCache,

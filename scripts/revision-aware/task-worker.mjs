@@ -42,7 +42,8 @@ const out = (event) =>
   process.stdout.write(`${JSON.stringify({ worker: config.worker, ...event })}\n`)
 
 const store = new NativeGitPlaintextStore({
-  branch: config.branch,
+  // A full custom ref (#33 `--task-refs custom`) or a branch name.
+  ...(config.branch.startsWith("refs/") ? { ref: config.branch } : { branch: config.branch }),
   cacheDir: config.cacheDir,
   identity: config.identity,
   prefix: config.prefix,

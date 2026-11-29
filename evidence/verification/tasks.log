@@ -1,0 +1,12 @@
+[revision-aware] run 20261129T124100Z target=local sections=tasks git=default
+[revision-aware] task seed f1f704298b38a0ec29ea97cf7fab0b44f08a70ae on ra/seed/tasks (32 tasks)
+[revision-aware] tasks sameRef-separate-w1: 4 verified writes in 6319 ms (0.63/s), conflicts 0/4, indeterminate 0, healthy true
+[revision-aware] tasks independent-separate-w1: 4 verified writes in 6263 ms (0.64/s), conflicts 0/4, indeterminate 0, healthy true
+[revision-aware] tasks sameRef-separate-w4: 16 verified writes in 28332 ms (0.56/s), conflicts 40/56, indeterminate 0, healthy true
+[revision-aware] tasks sameRef-shared-w4: 16 verified writes in 28632 ms (0.56/s), conflicts 36/52, indeterminate 0, healthy true
+[revision-aware] tasks independent-separate-w4: 16 verified writes in 7611 ms (2.10/s), conflicts 0/16, indeterminate 0, healthy true
+[revision-aware] tasks sameRef-separate-w16: 64 verified writes in 292225 ms (0.22/s), conflicts 755/819, indeterminate 0, healthy true
+[revision-aware] tasks sameRef-shared-w16: 64 verified writes in 152807 ms (0.42/s), conflicts 215/283, indeterminate 0, healthy true
+[revision-aware] tasks independent-separate-w16: 64 verified writes in 22908 ms (2.79/s), conflicts 0/64, indeterminate 0, healthy true
+[revision-aware] wrote <repo>/evidence/verification/20261129T124100Z-local-tasks.json
+[revision-aware] done

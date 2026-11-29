@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { z } from "zod"
 import {
   type GitDbObservedRevision,
@@ -6,15 +7,18 @@ import {
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { readCommitRef } from "./native-git-publication.js"
+import type { NativeGitDatabaseRef } from "./native-git-ref.js"
 
 /**
  * Durable recovery journal of remote-authoritative publication (#12), for one
- * local authority: one persistent bare cache, remote identity, branch and
- * database prefix. Everything is a Git ref under the authority's revision
+ * local authority: one persistent bare cache, remote identity, database ref
+ * and database prefix. Everything is a Git ref under the authority's revision
  * root (`refs/gitdb/revisions/<remote key>/<prefix key>/`), written with
  * Git's locked, fsynced compare-and-swap ref updates, so it survives restart,
  * is shared safely by processes using the same cache, and is a Git
- * maintenance root (`cleanNativeGitCache` never prunes what it reaches):
+ * maintenance root (`cleanNativeGitCache` never prunes what it reaches).
+ * For a branch the refs below are `<kind>/<branch>` (the Phase 3 layout); a
+ * custom database ref uses `ref/<ref key>/<kind>` (see `NativeGitDatabaseRef`):
  *
  * - `pending/<branch>`: the one publication attempt of this authority that has
  *   no terminal outcome yet. It points at an attempt record commit whose
@@ -67,7 +71,13 @@ const RECORD_IDENTITY = {
 }
 const ADVANCE_ATTEMPTS = 20
 
-/** The remote ref and database a recovery record belongs to. `remoteKey` is credential-free. */
+/**
+ * The remote ref and database a recovery record belongs to. `remoteKey` is
+ * credential-free. `ref` is the canonical full ref. `branch` is how the
+ * database ref is named: the branch name when `ref` is `refs/heads/<branch>`
+ * (unchanged from Phase 3), and the full ref itself for a custom database ref
+ * (#27), so it is always a string; compare `ref` to tell them apart.
+ */
 export type NativeGitPublicationTarget = {
   readonly branch: string
   readonly prefix: string
@@ -157,6 +167,8 @@ export type NativeGitPendingPublication = {
   readonly target: NativeGitPublicationTarget
   /** The exact revision the push is conditioned on; `null`: the ref had to be absent. */
   readonly expectedRevision: string | null
+  /** The prior confirmed revision replaced only after a create-only recreation commits. */
+  readonly replacesConfirmed?: string
   /** The exact candidate offered to the remote. */
   readonly candidateRevision: string
   readonly recordedAt: string
@@ -259,6 +271,7 @@ const AttemptRecord = z.object({
   kind: z.literal("gitdb.remotePublicationAttempt"),
   operation: z.enum(["initialize", "write"]),
   recordedAt: z.string(),
+  replacesConfirmed: OID.optional(),
   version: z.literal(1),
 })
 const Violation = z.object({
@@ -314,12 +327,33 @@ export type NativeGitRecoveryRefs = {
   readonly violations: string
 }
 
-export function nativeGitRecoveryRefs(root: string, branch: string): NativeGitRecoveryRefs {
+/** The revision bookkeeping refs of one remote-authoritative authority (remote key, prefix, ref). */
+export type NativeGitRevisionRefs = {
+  readonly confirmed: string
+  readonly root: string
+}
+
+export const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
+
+export function nativeGitRevisionRefs(
+  remoteKey: string,
+  prefix: string,
+  databaseRef: NativeGitDatabaseRef,
+): NativeGitRevisionRefs {
+  const prefixKey = createHash("sha256").update(prefix, "utf8").digest("hex").slice(0, 16)
+  const root = `${REVISION_REF_NAMESPACE}/${remoteKey}/${prefixKey}`
+  return { confirmed: databaseRef.slot(root, "confirmed"), root }
+}
+
+export function nativeGitRecoveryRefs(
+  root: string,
+  databaseRef: NativeGitDatabaseRef,
+): NativeGitRecoveryRefs {
   return {
-    confirmed: `${root}/confirmed/${branch}`,
-    pending: `${root}/pending/${branch}`,
-    settled: `${root}/settled/${branch}/`,
-    violations: `${root}/violations/${branch}/`,
+    confirmed: databaseRef.slot(root, "confirmed"),
+    pending: databaseRef.slot(root, "pending"),
+    settled: `${databaseRef.slot(root, "settled")}/`,
+    violations: `${databaseRef.slot(root, "violations")}/`,
   }
 }
 
@@ -353,15 +387,22 @@ export class NativeGitRecoveryJournal {
   readonly target: NativeGitPublicationTarget
   readonly #cacheDir: string
   readonly #gitBinary: string
+  readonly #blockedBy: readonly string[]
 
   constructor(input: {
     readonly cacheDir: string
     readonly gitBinary: string
     readonly refs: NativeGitRecoveryRefs
     readonly target: NativeGitPublicationTarget
+    /**
+     * Refs that must be absent for a new attempt to be recorded, verified in
+     * the record's ref transaction (the #32 group block of this ref).
+     */
+    readonly blockedBy?: readonly string[]
   }) {
     this.refs = input.refs
     this.target = input.target
+    this.#blockedBy = input.blockedBy ?? []
     this.#cacheDir = input.cacheDir
     this.#gitBinary = input.gitBinary
   }
@@ -462,7 +503,8 @@ export class NativeGitRecoveryJournal {
 
   /**
    * Durably records the attempt before anything is pushed: the record commit
-   * pins the candidate and expected base, and the pending ref is created only
+   * pins the candidate and expected base (or the prior confirmation for a
+   * create-only recreation), and the pending ref is created only
    * if this authority has no pending attempt (create-only). Throws
    * `GitDbPublicationPendingError` naming the attempt that is pending instead.
    */
@@ -471,8 +513,10 @@ export class NativeGitRecoveryJournal {
     readonly candidate: string
     readonly expected: string | null
     readonly operation: "initialize" | "write"
+    readonly replacesConfirmed?: string
   }): Promise<NativeGitPendingPublication> {
     const recordedAt = new Date().toISOString()
+    const previous = input.expected ?? input.replacesConfirmed
     const recordId = await this.#writeRecord(
       ATTEMPT_FILE,
       {
@@ -483,22 +527,37 @@ export class NativeGitRecoveryJournal {
         kind: "gitdb.remotePublicationAttempt",
         operation: input.operation,
         recordedAt,
+        ...(input.replacesConfirmed === undefined
+          ? {}
+          : { replacesConfirmed: input.replacesConfirmed }),
         version: 1,
       } satisfies z.infer<typeof AttemptRecord>,
-      input.expected === null ? [input.candidate] : [input.candidate, input.expected],
+      previous === undefined ? [input.candidate] : [input.candidate, previous],
       `gitdb remote publication attempt ${input.attemptId}`,
     )
-    const created = await this.#git([
-      ...DURABLE_REF_CONFIG,
-      "update-ref",
-      this.refs.pending,
-      recordId,
-      zeroOid(recordId),
-    ])
+    // Create-only, and only while no unresolved group blocks this ref (#32),
+    // checked in the same locked ref transaction (one ref is written).
+    const created = await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
+      input: [
+        `create ${this.refs.pending} ${recordId}`,
+        ...this.#blockedBy.map((ref) => `verify ${ref} ${zeroOid(recordId)}`),
+        ...(input.replacesConfirmed === undefined
+          ? []
+          : [`verify ${this.refs.confirmed} ${input.replacesConfirmed}`]),
+        "",
+      ].join("\n"),
+    })
     if (created.exitCode !== 0) {
       const existing = await this.readPending()
       if (existing !== null) {
         throw pendingError(existing, "no new publication was recorded or pushed")
+      }
+      for (const ref of this.#blockedBy) {
+        if ((await this.#resolve(ref)) !== null) {
+          throw new GitDbStorageError(
+            `native Git did not record publication attempt ${input.attemptId}: ${this.target.ref} is blocked by an unresolved cross-database group (${ref}); resolve it with resolveGroupPublication() first; nothing was pushed`,
+          )
+        }
       }
       throw new GitDbStorageError(
         `native Git could not record publication attempt ${input.attemptId} in ${this.refs.pending}; nothing was pushed: ${created.stderr.trim()}`,
@@ -513,6 +572,9 @@ export class NativeGitRecoveryJournal {
       outcome: null,
       recordId,
       recordedAt,
+      ...(input.replacesConfirmed === undefined
+        ? {}
+        : { replacesConfirmed: input.replacesConfirmed }),
       target: this.target,
     }
   }
@@ -522,7 +584,8 @@ export class NativeGitRecoveryJournal {
    * order). Idempotent: an outcome already recorded for the attempt is kept
    * and returned (it is never replaced), and the remaining bookkeeping is
    * finished. `isAncestor` decides whether the confirmed revision may advance
-   * to a committed candidate (never backwards, never across a rewrite). An
+   * to a committed candidate, except that a confirmed create-only recreation
+   * may replace the exact prior confirmation stored in its attempt. An
    * `excluded` outcome is recorded only if no history violation is recorded
    * for the attempt, checked in the same ref transaction; otherwise it fails
    * with `NativeGitExclusionRefusedError` and the attempt stays pending.
@@ -638,7 +701,8 @@ export class NativeGitRecoveryJournal {
    * compare-and-swap, verifying under the same ref transaction that the
    * attempt is still the pending one (a single ref write). A confirmed
    * revision that already contains the candidate, or that the candidate does
-   * not descend from (a rewrite), is left as it is.
+   * not descend from (a rewrite), is left as it is, except for the exact
+   * confirmed revision superseded by an explicit create-only recreation.
    */
   async #advanceConfirmed(
     attempt: NativeGitPendingPublication,
@@ -648,7 +712,7 @@ export class NativeGitRecoveryJournal {
     for (let round = 0; round < ADVANCE_ATTEMPTS; round += 1) {
       const current = await this.#resolve(this.refs.confirmed)
       if (current === candidate) return
-      if (current !== null) {
+      if (current !== null && current !== attempt.replacesConfirmed) {
         if (await isAncestor(candidate, current)) return
         if (!(await isAncestor(current, candidate))) return
       }
@@ -674,11 +738,17 @@ export class NativeGitRecoveryJournal {
   ): Promise<Omit<NativeGitPendingPublication, "historyViolation" | "outcome">> {
     const record = this.#parse(AttemptRecord, await this.#blob(id, ATTEMPT_FILE), id)
     this.#assertTarget(record, id)
+    if (
+      record.replacesConfirmed !== undefined &&
+      (record.expected !== null || record.operation !== "initialize")
+    ) {
+      throw corrupt(id, "only a create-only initialization can replace the previous confirmation")
+    }
     const parents = await this.#parents(id)
-    const expected =
-      record.expected === null ? [record.candidate] : [record.candidate, record.expected]
+    const previous = record.expected ?? record.replacesConfirmed
+    const expected = previous === undefined ? [record.candidate] : [record.candidate, previous]
     if (parents.join(" ") !== expected.join(" ")) {
-      throw corrupt(id, "its parents do not pin the recorded candidate and expected base")
+      throw corrupt(id, "its parents do not pin the recorded candidate and previous revision")
     }
     return {
       attemptId: record.attemptId,
@@ -687,6 +757,9 @@ export class NativeGitRecoveryJournal {
       operation: record.operation,
       recordId: id,
       recordedAt: record.recordedAt,
+      ...(record.replacesConfirmed === undefined
+        ? {}
+        : { replacesConfirmed: record.replacesConfirmed }),
       target: this.target,
     }
   }
@@ -878,4 +951,34 @@ function corrupt(id: string, reason: string): NativeGitRecoveryRecordError {
   return new NativeGitRecoveryRecordError(
     `native Git recovery record ${id} is not valid for this database: ${reason}; it was left unchanged`,
   )
+}
+
+/**
+ * The authority (remote key, prefix, ref and branch label) a single-ref
+ * attempt record commit names, read without binding it to any authority
+ * first. Used only to bind a pending attempt found under another remote
+ * spelling or prefix of the same cache (#39 lifecycle readiness) to the
+ * journal that then verifies it completely. Local only.
+ */
+export async function readAttemptTarget(
+  input: { readonly cacheDir: string; readonly gitBinary: string },
+  recordId: string,
+): Promise<NativeGitPublicationTarget> {
+  const result = await runGitAllowFailure(
+    ["--git-dir", input.cacheDir, "cat-file", "blob", `${recordId}:${ATTEMPT_FILE}`],
+    { gitBinary: input.gitBinary },
+  )
+  if (result.exitCode !== 0) {
+    throw corrupt(recordId, `its ${ATTEMPT_FILE} cannot be read: ${result.stderr.trim()}`)
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(result.stdout.toString("utf8"))
+  } catch {
+    throw corrupt(recordId, "its record is not JSON")
+  }
+  const parsed = AttemptRecord.safeParse(value)
+  if (!parsed.success) throw corrupt(recordId, "its record has an unexpected shape")
+  const { branch, prefix, ref, remoteKey } = parsed.data
+  return { branch, prefix, ref, remoteKey }
 }

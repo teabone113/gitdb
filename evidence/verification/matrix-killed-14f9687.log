@@ -1,0 +1,22 @@
+seeding 100 refs
+discovery 100: median 36.1 ms
+  failed attempts 0 (0 ref opens)
+open N=100 K=1: fresh 516 vs 469 ms, warm 507 vs 450 ms, cached 322 vs 330 ms
+  failed attempts 0 (0 ref opens)
+open N=100 K=10: fresh 1023 vs 4431 ms, warm 1028 vs 4505 ms, cached 751 vs 3197 ms
+  failed attempts 14 (16 ref opens)
+open N=100 K=100: fresh 6770 vs 45969 ms, warm 7081 vs 47331 ms, cached 5517 vs 32258 ms
+seeding 1000 refs
+discovery 1000: median 44.9 ms
+  failed attempts 0 (0 ref opens)
+open N=1000 K=1: fresh 500 vs 442 ms, warm 497 vs 448 ms, cached 330 vs 327 ms
+  failed attempts 2 (2 ref opens)
+open N=1000 K=10: fresh 1028 vs 4431 ms, warm 1040 vs 4406 ms, cached 765 vs 3238 ms
+  failed attempts 6 (6 ref opens)
+open N=1000 K=100: fresh 6854 vs 45954 ms, warm 7073 vs 46868 ms, cached 5580 vs 32404 ms
+seeding 10000 refs
+discovery 10000: median 72.4 ms
+  failed attempts 0 (0 ref opens)
+open N=10000 K=1: fresh 507 vs 451 ms, warm 499 vs 446 ms, cached 335 vs 340 ms
+  failed attempts 2 (2 ref opens)
+open N=10000 K=10: fresh 1017 vs 4402 ms, warm 1049 vs 4438 ms, cached 755 vs 3227 ms
