@@ -444,8 +444,8 @@ export const ABSENT_REF_LOCK_ATTEMPTS = 8
  * of the same ABSENT ref on one cache can therefore interleave so that one
  * fails with `Unable to create '<cache>/<ref>.lock': No such file or
  * directory` or `unable to create directory for <cache>/<ref>`: the lock was
- * not held by anyone and nothing changed. Only these two messages, for exactly
- * this ref, are recognized; any other failure is not.
+ * not held by anyone and nothing changed. Match only these two messages for
+ * the named ref, whether Git prepares the transaction explicitly or implicitly.
  */
 export function isAbsentRefDirectoryRace(stderr: string, ref: string): boolean {
   const lines = stderr
@@ -455,8 +455,8 @@ export function isAbsentRefDirectoryRace(stderr: string, ref: string): boolean {
   if (lines.length !== 1) {
     return false
   }
-  const prefix = `fatal: prepare: cannot lock ref '${ref}': `
-  const line = lines[0] ?? ""
+  const prefix = `fatal: cannot lock ref '${ref}': `
+  const line = (lines[0] ?? "").replace(/^fatal: prepare: /, "fatal: ")
   if (!line.startsWith(prefix)) {
     return false
   }

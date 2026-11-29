@@ -78,6 +78,7 @@ import {
 } from "./native-git-group-journal.js"
 import {
   advanceLocalRef,
+  isAbsentRefDirectoryRace,
   isRefLockContention,
   isRefValueMismatch,
   lockRefAt,
@@ -2038,7 +2039,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         throw pendingError(pending, `revision ${revision} was not recorded as confirmed`)
       }
       await this.#assertNoGroupBlock(`revision ${revision} was not recorded as confirmed`)
-      if (!isRefValueMismatch(result.stderr) && !isRefLockContention(result.stderr)) {
+      // Verifying an absent group block creates a lock under the shared
+      // blocks directory. A concurrent confirmation can remove that empty
+      // directory while Git prepares this transaction. Retry the entire CAS.
+      if (
+        !isRefValueMismatch(result.stderr) &&
+        !isRefLockContention(result.stderr) &&
+        !isAbsentRefDirectoryRace(result.stderr, this.#groupBlock)
+      ) {
         throw new GitDbStorageError(
           `native Git could not record confirmed revision ${revision} in ${ref}: ${result.stderr.trim()}`,
         )

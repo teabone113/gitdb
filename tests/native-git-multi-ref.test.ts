@@ -21,6 +21,7 @@ import {
   validateRefPrefix,
 } from "../src/index.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
+import { groupBlockRef } from "../src/native-git/native-git-group-journal.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { disconnect, gitControl, supportProcess } from "./support/git-control.js"
 
@@ -891,6 +892,49 @@ describe("batched open read-only and race boundaries", { timeout: 300_000 }, () 
       release: async () => await writeFile(release, ""),
     }
   }
+
+  it("retries a transient group block directory race in a fresh shared cache", async () => {
+    const remote = await remoteFixture()
+    await seedDatabases(remote, [A, B])
+    const cache = await cacheDir()
+    const root = await scratch("group-block-race")
+    const injected = join(root, "injected")
+    const block = groupBlockRef(A)
+    const real = `${(await runGit(["--exec-path"])).stdout.toString("utf8").trim()}/git`
+    const control = await gitControl(root, {
+      race: {
+        pattern: "*' update-ref --stdin '*",
+        script: [
+          "commands=$(cat)",
+          `case "$commands" in *'verify ${block} '*)`,
+          `if [ ! -e '${injected}' ]; then`,
+          `  touch '${injected}'`,
+          `  echo "fatal: cannot lock ref '${block}': unable to create directory for ${cache}/${block}" >&2`,
+          "  exit 128",
+          "fi ;; esac",
+          `printf '%s\\n' "$commands" | '${real}' "$@"`,
+          "exit $?",
+        ].join("\n"),
+      },
+    })
+    const before = await remote.allRefs()
+    await control.arm("race")
+    const opened = await openNativeGitDatabases({
+      cacheDir: cache,
+      gitBinary: control.binary,
+      refs: [A, B],
+      remote: remote.url,
+    })
+    expect(existsSync(injected)).toBe(true)
+    expect(opened.entries.map((entry) => entry.status)).toEqual(["opened", "opened"])
+    expect(opened.entries.map((entry) => entry.status === "opened" && entry.revision)).toEqual([
+      before[A],
+      before[B],
+    ])
+    expect(opened.remoteOperations.map((operation) => operation.operation)).toEqual(["fetch"])
+    expect(await control.pushes()).toEqual([])
+    expect(await remote.allRefs()).toEqual(before)
+  })
 
   it("refuses automatic synchronization before any effect and never pushes pending local-first work", async () => {
     const remote = await remoteFixture()
