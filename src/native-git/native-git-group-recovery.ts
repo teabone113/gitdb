@@ -27,6 +27,7 @@ import {
   samePhysical,
   stillReaches,
 } from "./native-git-group-publication.js"
+import { acquireLifecycleFence, assertLifecycleRefReady } from "./native-git-lifecycle-readiness.js"
 import {
   lockRefAt,
   NativeGitLocalRefConflictError,
@@ -264,7 +265,7 @@ type GroupEvidence =
     }
   | {
       readonly kind: "violation"
-      readonly violation: "mixed" | "deleted" | "rewritten"
+      readonly violation: "mixed" | "deleted" | "rewritten" | "recreated"
       readonly participants: readonly NativeGitGroupParticipantEvidence[]
       readonly detail: string
     }
@@ -375,7 +376,22 @@ async function observe(
         state: await classify(context, participant, seen, confirmed.get(participant.ref) ?? null),
       })
     }
-    return decide(group, participants)
+    // A deleted source verified absent is durable evidence (#39): from now
+    // on, the ref found present again is a recreation, never the original
+    // ref still at its lease (see `decideLifecycle`).
+    const absent = participants
+      .filter(
+        (entry) =>
+          entry.candidateRevision === null &&
+          entry.state === "absent" &&
+          !group.observedAbsent.some((recorded) => recorded.ref === entry.ref),
+      )
+      .map((entry) => entry.ref)
+    const evidence =
+      absent.length === 0
+        ? group
+        : { ...group, observedAbsent: await context.journal.recordAbsences(group, absent) }
+    return decide(evidence, participants)
   } finally {
     await observed.release()
   }
@@ -641,6 +657,33 @@ function decideLifecycle(
       violation: "mixed",
     }
   }
+  // A deleted source that an earlier verified observation found absent and
+  // that is present now (at its exact lease or anywhere else) was recreated:
+  // the deletion may have landed before it, so neither an exact retry (it
+  // would delete the new incarnation) nor an exclusion may be decided.
+  const recreated = participants.filter(
+    (entry) =>
+      entry.candidateRevision === null &&
+      entry.state !== "absent" &&
+      entry.state !== "unavailable" &&
+      entry.state !== "incomplete" &&
+      group.observedAbsent.some((recorded) => recorded.ref === entry.ref),
+  )
+  if (recreated.length > 0) {
+    const at = recreated
+      .map((entry) => {
+        const seen = group.observedAbsent.find((recorded) => recorded.ref === entry.ref)
+        const tip = entry.observed.status === "observed" ? entry.observed.revision : null
+        return `${entry.ref} (verified absent at ${seen?.observedAt}, now ${tip ?? "(absent)"}${tip === entry.expectedRevision ? ", exactly its lease" : ""})`
+      })
+      .join(", ")
+    return {
+      detail: `a deleted source this group's resolution already verified absent is present again: ${at} (${summary}); it is a recreated ref, not the original one at its lease, so the group is never retried or settled by exclusion from it`,
+      kind: "violation",
+      participants,
+      violation: "recreated",
+    }
+  }
   const broken = participants.find(
     (entry) => entry.state === "deleted" || entry.state === "rewritten",
   )
@@ -796,6 +839,17 @@ async function retry(
       ? await decideObserved(context, group, false)
       : await conclude(context, group, found, false)
   }
+  // A lifecycle retry deletes or creates refs again: every authority of the
+  // cache must be ready for them, as for the first push (#39). Nothing is
+  // pushed otherwise; the group stays unresolved.
+  for (const participant of group.participants) {
+    if (participant.operation === undefined) continue
+    await assertLifecycleRefReady(
+      context,
+      participant.ref,
+      `the retry of cross-database transaction ${group.transactionId} was not pushed; the group stays unresolved`,
+    )
+  }
   // Certified again at the send boundary, after the observation: never a
   // transport captured before it. The push goes to the physical location.
   const certified = await transportOf(context, group)
@@ -917,6 +971,13 @@ async function underGuards(
       // publisher takes them), so no writer through another remote spelling
       // of this cache pushes the ref while the group is decided or retried.
       locks.push(await acquireGroupFence(context, participant.ref, GUARD_TIMEOUT_MS))
+    }
+    // A lifecycle group (#39) may be retried here: its deleted and created
+    // refs' lifecycle fences keep local-first commits of them (through any
+    // remote spelling of this cache) from landing meanwhile.
+    for (const participant of group.participants) {
+      if (participant.operation === undefined) continue
+      locks.push(await acquireLifecycleFence(context, participant.ref, GUARD_TIMEOUT_MS))
     }
     const current = await context.journal.read(group.transactionId)
     if (current?.recordId === group.recordId && current.outcome === null) {

@@ -86,6 +86,36 @@ recording, recovery) as grouped lifecycle operations.
   ownership/handover precondition applies unchanged: an offline owner's
   unpublished local-first work cannot be observed remotely, so hand over
   (publish) before another machine deletes or moves the database.
+- **Same-cache readiness of lifecycle refs (review fix).** The guard and
+  the #30 check above are keyed by one store's remote spelling and prefix,
+  but one cache can reach the same repository through several spellings
+  (the `file://` URL, its raw path, a symlink, a rewritten URL), each with
+  its own bookkeeping namespace, and hold the same ref under other
+  prefixes. For every ref a lifecycle group deletes or creates (deleted
+  and moved sources, move destinations) the readiness check therefore
+  covers **every authority of the cache for that ref name**: unpublished
+  local-first commits or an unresolved local-first attempt under any remote
+  key (`NativeGitModeConflictError`) and an unresolved single-ref attempt
+  under any remote key and prefix (`GitDbPublicationPendingError`, the
+  attempt verified through its own journal) refuse the group with nothing
+  recorded or pushed and the work kept. A remote key is a one-way hash of a
+  spelling, so the cache cannot prove whether another key reaches the same
+  repository: the refusal is conservative per cache and ref name (work on
+  the same ref name for another repository sharing the cache refuses too).
+  Clean local-first state (everything published), other ref names, ordinary
+  writes and archived history are unaffected. The check runs at staging
+  (early refusal) and again under every guard, publication fence and the
+  ref's **lifecycle fence**: a cache-wide, ref-name-keyed lock taken only by
+  lifecycle publications and lifecycle retries, from before the check
+  through the push and settlement. Every local-first commit verifies that
+  fence absent in its own ref transaction (no extra process), so a
+  local-first commit of the ref through any spelling cannot land between the
+  check and the push: it is refused at once (`NativeGitLocalRefConflictError`,
+  nothing committed). Local-first commits never take the lifecycle fence or
+  wait for any push; ordinary pushes never take it, so they never delay a
+  local-first commit. An explicit `retry: true` of a lifecycle group takes
+  the same fences and runs the same check before it pushes again. Other
+  caches are not covered (see Limits).
 
 ## Why a push fence: Git skips refs before checking their leases
 
@@ -143,6 +173,21 @@ before, without the hook.
   never proof of it), `atExpected` (exactly its lease), `excluded`
   (advanced append-only past its lease: the deletion can no longer apply),
   `rewritten`.
+- **Sticky absence (review fix).** When a verified observation (the
+  certified, physically bound batched fetch) finds a deleted source
+  absent, the group journal records it durably
+  (`refs/gitdb/groups/absences/<id>`: the attempt record id and, per ref,
+  the exact lease it was deleted at and the observation time; only ever
+  added to while the group is unresolved, removed on settlement). It is
+  exposed as `group.observedAbsent`. From then on the ref seen **present
+  again** (at exactly its lease, past it, or rewritten) cannot be the
+  original incarnation still at its lease: the deletion may have landed
+  before someone recreated it. That is a recorded `historyViolation`
+  (`kind: "recreated"`): never an exact retry (which would delete the new
+  incarnation again) and never an exclusion; the group stays pinned and
+  blocking. A later positive whole-group attribution still settles it
+  (`committed` when a unique candidate landed and every deleted source is
+  absent again).
 - **Joint attribution.** A lifecycle group is `committed` only when at
   least one participant's candidate is **unique to the transaction** (an
   ordinary candidate or a move destination's staged candidate: both carry
@@ -162,9 +207,17 @@ before, without the hook.
   `retry: true` is passed and every ref was verified exactly at its lease
   under the guards. A source deleted and recreated by someone else is
   `rewritten` (a new root) or `excluded` (an append-only descendant), never
-  retried. A source recreated at **exactly the same revision** cannot be
-  told apart from one never deleted (Git refs have no identity beyond their
-  value): an explicit `retry: true` would then delete it again.
+  retried, and once any resolution verified it absent, a recreation at
+  **exactly the same revision** is the `recreated` violation above, never
+  retried either. An unknown send whose sources were never observed absent
+  (every ref still at its lease, for example a lost report with nothing
+  sent) may still be retried explicitly with the original leases. **Unchanged
+  caveat:** a source deleted and recreated at exactly the same revision
+  **entirely between observations** (after the push, before the first
+  resolution observes it, or between two resolutions that both see it at
+  its lease) cannot be told apart from one never deleted (Git refs have no
+  identity beyond their value): an explicit `retry: true` would then delete
+  it again.
 - **Settlement and cleanup.** A committed outcome confirms each move
   destination at its candidate and **releases** the deleted source's
   confirmed revision (only if it is still the deleted revision or an
@@ -198,8 +251,20 @@ before, without the hook.
   that cache (and only there). Add a written participant (for example an
   archive-index row) to make a lifecycle group attributable.
 - **Same-revision identity.** A deleted ref recreated at the same revision
-  is indistinguishable from the original (see recovery); a destination
-  created by someone else at exactly the moved revision refuses the move.
+  is indistinguishable from the original unless a resolution observed it
+  absent in between (then it is the recorded `recreated` violation, see
+  recovery); a destination created by someone else at exactly the moved
+  revision refuses the move.
+- **Same-cache readiness is per cache.** The cross-spelling, cross-prefix
+  readiness and the lifecycle fence cover the one shared cache only: local
+  work in another cache (another machine, another cache directory) is never
+  observed or fenced, exactly as the ownership/handover precondition above
+  states. Within the cache the refusal is per ref name (conservative across
+  repositories that share a cache and a ref name). A lifecycle group with
+  same-cache local-first work on its ref cannot be retried until that work
+  is published, and that work's push is refused while the group is
+  unresolved: resolve without `retry` (observation only) or publish the
+  local work once the group is settled.
 - **Remote maintenance.** Stock receive-pack drops the old-value check of a
   deletion whose old object it cannot read ("deleting a non-existent ref",
   read from Git's `receive-pack` source, not reproduced here). A concurrent
@@ -250,6 +315,23 @@ in a separate Node process killed with SIGKILL at an exact Git command,
 | Lifecycle-aware open / creation | `openExisting` of an absent ref: not found, nothing written; `initialize` refused with it; `create` creates, `create` again is `GitDbDatabaseExistsError` with the ref unchanged; legacy `GitDb.open` of a deleted ref opens empty and writes nothing; a retired store cannot be reopened; a files-backend remote is refused (`GitDbGroupTransportUnsupportedError`) |
 | Cleanup and GC | after a delete and a move, no settled outcome pins the deleted revision, both sources' confirmed pins are released, the destination confirmed; after `cleanNativeGitCache` and `gc --prune=now` the archived database and an unrelated database open `cached` with 0 network; the remote still holds the deleted objects (no erasure) |
 | Push fence | a fence that cannot run refuses the group before anything is recorded or pushed (empty journal, both refs unchanged); classification: acknowledged only with the fence passed and every ref `-`/`*`; a push without the fence or with an `=` (up to date) participant is `unknown`; a fence refusal is a definite conflict |
+
+Review fixes:
+[`tests/database-lifecycle-safety.test.ts`](../../tests/database-lifecycle-safety.test.ts)
+(11 tests, public API, real reftable bare remotes):
+
+| Area | Covered |
+| --- | --- |
+| Source local-first work through another spelling (raw path, symlink) | `deleteDatabase` refused (`NativeGitModeConflictError`), 0 pushes, ref at its base, empty journal, the offline row and pending commit kept, the handle not retired; an unrelated ref deletes; after `flush()` and an explicit refresh the deletion proceeds |
+| Destination local-first work through a symlink spelling | `moveDatabase` refused, 0 pushes, destination absent, source unchanged, local commits kept |
+| Single-ref attempts under another prefix (source) and the raw path spelling (destination) | `GitDbPublicationPendingError` naming exactly that attempt, 0 pushes, both refs unchanged, both attempts still pending and their candidates pinned |
+| Preservation | a clean local-first spelling of the source and unpublished local-first work on an unrelated ref do not block a move; the unrelated work flushes afterwards |
+| Concurrency | with the lifecycle push held in flight (after readiness, record and fences), a local-first commit of the ref through the raw path is refused at once (< 10 s, nothing committed) while a local-first commit of another ref succeeds; the deletion then completes |
+| Ordinary pushes never delay local-first | with an ordinary single-ref push of the ref held in flight, a local-first commit through the raw path succeeds at once |
+| Sticky absence (deletion) | lost acknowledgement, resolution `lifecycleUnattributed` with the source `absent`, `observedAbsent` recorded with the lease; source recreated at exactly the lease (`git update-ref` on the remote): `historyViolation` (`recreated`) with and without `retry`, 0 pushes, ref kept; still pending, pinned through `cleanNativeGitCache` and `gc --prune=now`, blocked; advancing the recreated ref never becomes an exclusion |
+| Sticky absence (move without writes) | source absent and destination present, then destination removed and source recreated at the lease: `recreated`, never retried |
+| Mixed write-and-archive | destination candidate removed before resolution (unattributed, source absent recorded): source recreated at the lease is `recreated` and never retried; the destination candidate back on the remote instead settles `committed` (`remoteHistory`) with 0 pushes |
+| Unknown send, no observed absence | `remoteAtExpected`, `observedAbsent` empty, `retry: true` pushes exactly once and commits |
 
 The existing suites run unchanged; three existing tests got type-only
 adjustments for the widened `candidateRevision: string | null` (`as string`

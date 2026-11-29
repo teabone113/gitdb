@@ -31,7 +31,7 @@ import type { NativeGitDatabaseRef } from "./native-git-ref.js"
  * immediately after a local commit advanced `heads` loses nothing and needs no
  * secondary bookkeeping on restart.
  */
-const LOCAL_NAMESPACE = "refs/gitdb/local"
+export const LOCAL_NAMESPACE = "refs/gitdb/local"
 const ATTEMPT_FILE = "attempt.json"
 const ERROR_FILE = "error.json"
 /** Same durability as local commits: objects and refs are fsynced, ref locks are never waited for. */

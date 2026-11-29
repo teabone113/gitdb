@@ -27,6 +27,7 @@ import {
   NativeGitGroupJournal,
   type NativeGitPendingGroupPublication,
 } from "./native-git-group-journal.js"
+import { acquireLifecycleFence, assertLifecycleRefReady } from "./native-git-lifecycle-readiness.js"
 import { NativeGitPlaintextStore, nativeGitGroupAccess } from "./native-git-plaintext-store.js"
 import type { RefLock } from "./native-git-publication.js"
 import { observeMultiRefConflict } from "./native-git-ref-observation.js"
@@ -672,6 +673,27 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
       // local-first work appeared since the claim.
       for (const participant of participants) {
         await access.assertReady(participant.store)
+      }
+      // A lifecycle ref (a deleted or moved source, a move's destination,
+      // #39) must be ready for EVERY authority of the cache, not only the
+      // participant's own spelling and prefix: no unpublished or unresolved
+      // local-first work and no unresolved single-ref attempt of that ref
+      // name through any remote spelling or prefix. Its lifecycle fence is
+      // taken first and held through the push and settlement, so no
+      // local-first commit of the ref can land after this check (such a
+      // commit is refused at once, it never waits).
+      const lifecycleRefs = participants
+        .filter((participant) => participant.attempt.operation !== undefined)
+        .map((participant) => participant.attempt.ref)
+      for (const ref of lifecycleRefs) {
+        locks.push(await acquireLifecycleFence(target, ref))
+      }
+      for (const ref of lifecycleRefs) {
+        await assertLifecycleRefReady(
+          target,
+          ref,
+          `cross-database transaction ${group.transactionId} cannot delete, move or create ${ref} while it does; nothing was recorded or pushed`,
+        )
       }
       const transport = await certifyGroupTransport({ ...target, refs })
       if (

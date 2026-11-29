@@ -80,6 +80,7 @@ const GROUP_NAMESPACE = "refs/gitdb/groups"
 const ATTEMPT_FILE = "group-attempt.json"
 const OUTCOME_FILE = "group-outcome.json"
 const VIOLATION_FILE = "group-violation.json"
+const ABSENCE_FILE = "group-absence.json"
 const DURABLE = ["-c", "core.fsync=committed", "-c", "core.fsyncMethod=fsync"]
 /** Records are internal metadata; their identity never depends on user Git configuration. */
 const RECORD_IDENTITY = {
@@ -170,6 +171,21 @@ export type NativeGitGroupEndpoint = {
   readonly inode: string
 }
 
+/**
+ * Durable evidence (#39) that a verified observation found a deleted
+ * source (a `delete` or `moveFrom` participant) absent while the group was
+ * unresolved. Tied to the attempt record and to the participant's exact
+ * lease (the source revision it was deleted at). Absence alone never proves
+ * the deletion; but once observed, the ref seen present again later is a
+ * recreation, never the original ref still at its lease.
+ */
+export type NativeGitObservedAbsence = {
+  readonly ref: string
+  /** The participant's exact lease: the source revision the deletion was conditioned on. */
+  readonly expectedRevision: string
+  readonly observedAt: string
+}
+
 /** What a group record holds (see `NativeGitPendingGroupPublication`). */
 export type NativeGitGroupRecordInput = {
   readonly transactionId: string
@@ -189,9 +205,12 @@ export type NativeGitGroupHistoryViolation = {
    * atomic push never produces (a ref was rewritten, or the transport was not
    * all-or-nothing); `deleted` / `rewritten`: a participant ref was deleted,
    * or no longer descends from its expected or confirmed revision, without
-   * its candidate.
+   * its candidate; `recreated` (#39): a deleted source that a verified
+   * observation found absent is present again (even at exactly its lease),
+   * so the ref is not one continuous original incarnation and neither a
+   * retry nor an exclusion may be decided from it.
    */
-  readonly kind: "mixed" | "deleted" | "rewritten"
+  readonly kind: "mixed" | "deleted" | "rewritten" | "recreated"
   /** The remote revision observed per ref (`null`: absent); refs that could not be observed are omitted. */
   readonly observed: Readonly<Record<string, string | null>>
   readonly detectedAt: string
@@ -243,6 +262,11 @@ export type NativeGitPendingGroupPublication = NativeGitGroupRecordInput & {
   /** Whether every participant's block holds this record: only an armed group can have been sent. */
   readonly armed: boolean
   readonly historyViolation: NativeGitGroupHistoryViolation | null
+  /**
+   * Deleted sources a verified observation already found absent (#39),
+   * durable across processes and restarts; empty for ordinary groups.
+   */
+  readonly observedAbsent: readonly NativeGitObservedAbsence[]
   /** A terminal outcome already recorded whose bookkeeping was interrupted; resolution finishes it. */
   readonly outcome: NativeGitGroupPublicationOutcome | null
 }
@@ -271,13 +295,20 @@ const Observed = z.record(z.string(), OID.nullable())
 const Violation = z.object({
   detail: z.string(),
   detectedAt: z.string(),
-  kind: z.enum(["mixed", "deleted", "rewritten"]),
+  kind: z.enum(["mixed", "deleted", "rewritten", "recreated"]),
   observed: Observed,
 })
 const ViolationRecord = Violation.extend({
   record: OID,
   transactionId: TRANSACTION_ID,
   type: z.literal("gitdb.groupPublicationHistoryViolation"),
+  version: z.literal(1),
+})
+const AbsenceRecord = z.object({
+  absent: z.array(z.object({ expected: OID, observedAt: z.string(), ref: z.string() })).min(1),
+  record: OID,
+  transactionId: TRANSACTION_ID,
+  type: z.literal("gitdb.groupPublicationAbsence"),
   version: z.literal(1),
 })
 const OutcomeRecord = z.object({
@@ -395,6 +426,7 @@ export class NativeGitGroupJournal {
       ...record,
       armed: record.participants.every((entry) => blocks.get(entry.ref) === recordId),
       historyViolation: await this.readViolation(transactionId),
+      observedAbsent: await this.readAbsences(transactionId, recordId, record.participants),
       outcome: await this.readOutcome(transactionId),
       recordId,
     }
@@ -428,6 +460,7 @@ export class NativeGitGroupJournal {
       ...record,
       armed: false,
       historyViolation: await this.readViolation(record.transactionId),
+      observedAbsent: await this.readAbsences(record.transactionId, recordId, record.participants),
       outcome: await this.readOutcome(record.transactionId),
       recordId,
     }
@@ -553,6 +586,7 @@ export class NativeGitGroupJournal {
       ...input,
       armed: false,
       historyViolation: null,
+      observedAbsent: [],
       outcome: null,
       recordId,
       recordedAt,
@@ -615,6 +649,121 @@ export class NativeGitGroupJournal {
       )
     }
     return null
+  }
+
+  /**
+   * The observed absences recorded for the attempt `recordId` (#39), each
+   * verified to name a deleted source of that record at its exact lease.
+   * Evidence of another (earlier) record of the same transaction id is not
+   * this attempt's evidence: it is ignored.
+   */
+  async readAbsences(
+    transactionId: string,
+    recordId: string,
+    participants: readonly GitDbGroupParticipantAttempt[],
+  ): Promise<readonly NativeGitObservedAbsence[]> {
+    if (!TRANSACTION_ID.safeParse(transactionId).success) return []
+    const id = await this.#resolve(`${GROUP_NAMESPACE}/absences/${transactionId}`)
+    if (id === null) return []
+    const record = this.#parse(AbsenceRecord, await this.#blob(id, ABSENCE_FILE), id)
+    if (record.transactionId !== transactionId || (await this.#parents(id)).length !== 0) {
+      throw corrupt(id, `it is not absence evidence of group ${transactionId}`)
+    }
+    if (record.record !== recordId) return []
+    const seen = new Set<string>()
+    return Object.freeze(
+      record.absent.map((entry) => {
+        const participant = participants.find((candidate) => candidate.ref === entry.ref)
+        if (
+          participant === undefined ||
+          participant.candidateRevision !== null ||
+          participant.expectedRevision !== entry.expected ||
+          seen.has(entry.ref)
+        ) {
+          throw corrupt(
+            id,
+            `${entry.ref} is not a deleted source of group ${transactionId} at its lease`,
+          )
+        }
+        seen.add(entry.ref)
+        return Object.freeze({
+          expectedRevision: entry.expected,
+          observedAt: entry.observedAt,
+          ref: entry.ref,
+        })
+      }),
+    )
+  }
+
+  /**
+   * Durably adds `refs` (deleted sources a verified observation just found
+   * absent) to the group's absence evidence (#39), conditioned on the
+   * attempt still being recorded. Evidence is only ever added, never
+   * removed while the group is unresolved. Returns the evidence recorded.
+   */
+  async recordAbsences(
+    group: NativeGitPendingGroupPublication,
+    refs: readonly string[],
+  ): Promise<readonly NativeGitObservedAbsence[]> {
+    const ref = `${GROUP_NAMESPACE}/absences/${group.transactionId}`
+    const attemptRef = `${GROUP_NAMESPACE}/attempts/${group.transactionId}`
+    for (let round = 0; round < ADVANCE_ATTEMPTS; round += 1) {
+      const current = await this.#resolve(ref)
+      const existing = await this.readAbsences(
+        group.transactionId,
+        group.recordId,
+        group.participants,
+      )
+      const missing = refs.filter((name) => !existing.some((entry) => entry.ref === name))
+      if (missing.length === 0) return existing
+      const observedAt = new Date().toISOString()
+      const absent = [
+        ...existing.map((entry) => ({
+          expected: entry.expectedRevision,
+          observedAt: entry.observedAt,
+          ref: entry.ref,
+        })),
+        ...missing.map((name) => {
+          const participant = group.participants.find((entry) => entry.ref === name)
+          if (participant === undefined || participant.candidateRevision !== null) {
+            throw new GitDbStorageError(
+              `${name} is not a deleted source of cross-database transaction ${group.transactionId}; no absence was recorded`,
+            )
+          }
+          return { expected: participant.expectedRevision as string, observedAt, ref: name }
+        }),
+      ]
+      const id = await this.#writeRecord(
+        ABSENCE_FILE,
+        {
+          absent,
+          record: group.recordId,
+          transactionId: group.transactionId,
+          type: "gitdb.groupPublicationAbsence",
+          version: 1,
+        } satisfies z.infer<typeof AbsenceRecord>,
+        [],
+        `gitdb group publication absence ${group.transactionId}`,
+      )
+      const result = await this.#git(
+        [...DURABLE, "update-ref", "-m", "gitdb-group:absence", "--stdin"],
+        {
+          input: `update ${ref} ${id} ${current ?? zeroOid(id)}\nverify ${attemptRef} ${group.recordId}\n`,
+        },
+      )
+      if (result.exitCode === 0) {
+        return await this.readAbsences(group.transactionId, group.recordId, group.participants)
+      }
+      if ((await this.#resolve(attemptRef)) !== group.recordId) {
+        throw new GitDbStorageError(
+          `cross-database transaction ${group.transactionId} is no longer recorded as attempt ${group.recordId}; no absence was recorded`,
+        )
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5 + round * 5))
+    }
+    throw new GitDbStorageError(
+      `native Git could not record the observed absence of ${refs.join(", ")} for cross-database transaction ${group.transactionId}; nothing was decided`,
+    )
   }
 
   /**
@@ -760,6 +909,20 @@ export class NativeGitGroupJournal {
           }
         }
       }
+    }
+    // The absence evidence (#39) only matters while the group is unresolved.
+    const absenceRef = `${GROUP_NAMESPACE}/absences/${group.transactionId}`
+    const absence = await this.#resolve(absenceRef)
+    if (absence !== null) {
+      await this.#git([
+        ...DURABLE,
+        "update-ref",
+        "-m",
+        "gitdb-group:clear",
+        "-d",
+        absenceRef,
+        absence,
+      ])
     }
     const attemptRef = `${GROUP_NAMESPACE}/attempts/${group.transactionId}`
     const cleared = await this.#git([

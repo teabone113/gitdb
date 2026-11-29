@@ -331,17 +331,44 @@ export async function advanceLocalRef(
      * `null`), verified under the same ref transaction. Its value is never changed.
      */
     readonly absent?: string
+    /**
+     * The lifecycle fence of the database ref (#39, `lifecycleFenceRef`):
+     * verified absent in the same ref transaction, so the commit is refused
+     * at once (never waits) while a lifecycle publication of that ref name
+     * on this cache holds it. Never written.
+     */
+    readonly fence?: string
   },
 ): Promise<void> {
   const zero = "0".repeat(input.commit.length)
   const expected = input.expected ?? zero
-  const result =
-    input.absent === undefined || input.expected !== null
-      ? await git(["update-ref", input.ref, input.commit, expected])
-      : await updateRefsAtomically(git, [
-          `update ${input.ref} ${input.commit} ${zero}`,
-          `verify ${input.absent} ${zero}`,
-        ])
+  const transactional =
+    input.fence !== undefined || (input.absent !== undefined && input.expected === null)
+  const commands = [
+    `update ${input.ref} ${input.commit} ${expected}`,
+    ...(input.absent !== undefined && input.expected === null
+      ? [`verify ${input.absent} ${zero}`]
+      : []),
+    ...(input.fence === undefined ? [] : [`verify ${input.fence} ${zero}`]),
+  ]
+  let result: { readonly exitCode: number; readonly stderr: string }
+  for (let attempt = 1; ; attempt += 1) {
+    result = transactional
+      ? await updateRefsAtomically(git, commands)
+      : await git(["update-ref", input.ref, input.commit, expected])
+    // Verifying the absent fence creates (and removes) a lock under the
+    // shared fence directory; a concurrent lifecycle publication of another
+    // ref can remove that empty directory meanwhile. Nothing changed: retry.
+    if (
+      result.exitCode === 0 ||
+      input.fence === undefined ||
+      !isAbsentRefDirectoryRace(result.stderr, input.fence) ||
+      attempt >= ABSENT_REF_LOCK_ATTEMPTS
+    ) {
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5 * attempt))
+  }
   if (result.exitCode === 0) {
     return
   }
@@ -353,6 +380,11 @@ export async function advanceLocalRef(
   if (tip !== input.expected) {
     throw new NativeGitLocalRefConflictError(
       `native Git local commit was rejected because ${input.ref} moved from ${input.expected ?? "(absent)"} to ${tip ?? "(absent)"}; reopen the database`,
+    )
+  }
+  if (input.fence !== undefined && result.stderr.includes(`${input.fence}.lock`)) {
+    throw new NativeGitLocalRefConflictError(
+      `native Git local commit was rejected because a deletion or move of this database ref on this cache is being published (it holds ${input.fence}); nothing was committed`,
     )
   }
   if (isRefLockContention(result.stderr)) {

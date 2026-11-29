@@ -330,7 +330,7 @@ export type NativeGitRevisionRefs = {
   readonly root: string
 }
 
-const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
+export const REVISION_REF_NAMESPACE = "refs/gitdb/revisions"
 
 export function nativeGitRevisionRefs(
   remoteKey: string,
@@ -925,4 +925,34 @@ function corrupt(id: string, reason: string): NativeGitRecoveryRecordError {
   return new NativeGitRecoveryRecordError(
     `native Git recovery record ${id} is not valid for this database: ${reason}; it was left unchanged`,
   )
+}
+
+/**
+ * The authority (remote key, prefix, ref and branch label) a single-ref
+ * attempt record commit names, read without binding it to any authority
+ * first. Used only to bind a pending attempt found under another remote
+ * spelling or prefix of the same cache (#39 lifecycle readiness) to the
+ * journal that then verifies it completely. Local only.
+ */
+export async function readAttemptTarget(
+  input: { readonly cacheDir: string; readonly gitBinary: string },
+  recordId: string,
+): Promise<NativeGitPublicationTarget> {
+  const result = await runGitAllowFailure(
+    ["--git-dir", input.cacheDir, "cat-file", "blob", `${recordId}:${ATTEMPT_FILE}`],
+    { gitBinary: input.gitBinary },
+  )
+  if (result.exitCode !== 0) {
+    throw corrupt(recordId, `its ${ATTEMPT_FILE} cannot be read: ${result.stderr.trim()}`)
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(result.stdout.toString("utf8"))
+  } catch {
+    throw corrupt(recordId, "its record is not JSON")
+  }
+  const parsed = AttemptRecord.safeParse(value)
+  if (!parsed.success) throw corrupt(recordId, "its record has an unexpected shape")
+  const { branch, prefix, ref, remoteKey } = parsed.data
+  return { branch, prefix, ref, remoteKey }
 }

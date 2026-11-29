@@ -597,7 +597,15 @@ const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError whe
   "ifMissing"` creates it, and a write through such a handle creates the ref.
 - **Readiness.** Refused like any participant while the source or the
   destination authority on the cache has an unresolved publication attempt,
-  an unresolved group, or unpublished or unresolved local-first work.
+  an unresolved group, or unpublished or unresolved local-first work. For
+  the deleted, moved and created refs this covers **every authority of the
+  shared cache**: the same ref name through another remote spelling of the
+  repository (raw path, symlink, rewritten URL) or another prefix refuses
+  too (`NativeGitModeConflictError`, `GitDbPublicationPendingError`), with
+  nothing recorded or pushed. Remote keys are one-way hashes, so this is a
+  conservative per-cache, per-ref-name refusal. A local-first commit of
+  such a ref on the cache is refused at once while the lifecycle push is
+  in flight (it never waits for any push). Other caches are not covered.
 - **Recovery (#32).** Lifecycle participants are recorded with their
   operation (`delete`, `moveFrom`, `moveTo`, with `move: { from, to }`); a
   deletion's `candidateRevision` is `null`. Resolution attributes a group
@@ -605,7 +613,12 @@ const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError whe
   candidate, or a move destination's staged candidate); **absence alone
   never settles a deletion**, so a lost acknowledgement of a deletion-only
   group, or of a move without writes, stays `unknown`
-  (`lifecycleUnattributed`), pinned and blocking.
+  (`lifecycleUnattributed`), pinned and blocking. A deleted source that a
+  resolution verified absent is recorded (`group.observedAbsent`, durable
+  across restarts); if it is later seen present again, even at exactly its
+  lease, the group is a `historyViolation` (`kind: "recreated"`) and is
+  never retried or settled by exclusion. A recreation entirely between two
+  observations (or before the first) remains undetectable.
 - **Cleanup.** Only a confirmed outcome releases the deleted source's
   confirmed revision in the cache (and confirms a move's destination);
   objects stay wherever anything else reaches them. Deleting a ref is not

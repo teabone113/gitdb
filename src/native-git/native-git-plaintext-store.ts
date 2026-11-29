@@ -82,6 +82,7 @@ import {
   NativeGitGroupJournal,
   type NativeGitPendingGroupPublication,
 } from "./native-git-group-journal.js"
+import { assertLifecycleRefReady, lifecycleFenceRef } from "./native-git-lifecycle-readiness.js"
 import {
   advanceLocalRef,
   isAbsentRefDirectoryRace,
@@ -811,6 +812,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       throw refuse("it needs the exact revision the ref holds")
     }
     let destination: NativeGitLifecycleEntry["destination"] = null
+    const cache = { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary }
+    const notStaged =
+      "a lifecycle operation cannot delete or move a ref with such work; nothing was staged or published"
     if (request.operation === "move") {
       const target = resolveDatabaseRef({ ref: request.destination })
       if (target.ref === this.#databaseRef.ref) {
@@ -818,6 +822,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           `a move of ${this.#databaseRef.ref} needs a different destination ref; nothing was staged or published`,
         )
       }
+      // Early refusal; checked again under every guard and fence by the publisher.
+      await assertLifecycleRefReady(cache, this.#databaseRef.ref, notStaged)
+      await assertLifecycleRefReady(
+        cache,
+        target.ref,
+        "a lifecycle move cannot create a destination ref with such work; nothing was staged or published",
+      )
       let staged: NativeGitGroupCandidate | null = null
       if (request.staged !== null) {
         staged = groupCandidates.get(request.staged) ?? null
@@ -840,6 +851,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
     } else if ((request as { staged?: unknown }).staged !== undefined) {
       throw refuse("a deleted database is not written")
+    } else {
+      await assertLifecycleRefReady(cache, this.#databaseRef.ref, notStaged)
     }
     let offered = false
     const operation = request.operation
@@ -2558,6 +2571,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             absent: this.#upstreamRef(),
             commit,
             expected: base?.commit ?? null,
+            // Refused at once while a deletion or move of this ref name is
+            // being published from this cache, whatever its remote spelling
+            // (#39); never waits for an ordinary push.
+            fence: lifecycleFenceRef(this.#databaseRef.ref),
             ref: this.#localRef(),
           })
         } catch (error: unknown) {
