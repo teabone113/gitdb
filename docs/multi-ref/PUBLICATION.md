@@ -79,6 +79,12 @@ leases are exact SHAs.
 
 ### Provider blocker: GitHub
 
+Follow-up live evidence (research only, no admission change):
+[GITHUB-ATOMIC.md](GITHUB-ATOMIC.md). Fenced custom-ref groups, including
+lifecycle groups, did not partially publish under injected races, D/F
+collisions or policy refusals. Per-ref ACKs were wrong in every failed
+atomic push. Branch protection and rulesets are untestable on this plan.
+
 GitHub is refused (`requirement: "provider"`, message naming #27 probes 11
 and 12) for HTTPS, SSH and named-remote spellings. Prior live evidence
 ([full-ref/README.md](../full-ref/README.md#live-github-capability-probes),
