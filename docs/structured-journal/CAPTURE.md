@@ -72,6 +72,52 @@ Capture records what AlaSQL 4.17.3 stores, so these engine behaviors (pre-existi
 - `tests/structured-journal-parity.test.ts`: the shared constraint cases (`tests/sql-constraint-cases.ts`) and a CRUD flow against SQL and structured native databases with identical fixtures; every step's outcome must match, and the reopened SQL database's logical state (schemas, keys, constraints, identity counters, indexes, rows) must equal the structured handle's and the reference reader's replay of the structured bytes, before and after the after-reopen steps.
 - Every test replays the published bytes with the independent reference reader and requires its digest to equal the writing handle's.
 
-## Benchmarks
+## Capture benchmark
 
-See [Capture benchmark](#capture-benchmark) below.
+Local and hermetic (temporary bare remotes over `file://`, no network remote, no credentials, no user Git configuration); no live GitHub run. Apple M1 Pro (8 cores), 16 GiB, macOS (Darwin 27.2.0), Node v22.12.0, git 2.54.0. Revision `3ed272d` (code identical to the final #35 commit; only documentation changed after it). One run, 9 samples per cell after one discarded warm-up, so p95 is close to the slowest sample.
+
+```bash
+corepack pnpm build
+node scripts/structured-journal/run-capture.mjs --rev <sha> --rows 100,10000,100000 \
+  --mutations 1,10,100 --write-samples 9 --capture-samples 9 \
+  --out evidence/structured-journal/capture-20261130-local.json
+```
+
+Fixtures and workload are #34's (`scripts/structured-journal/run-baseline.mjs`): the 10-commit plan of the keyless `items` table at 100/10k/100k rows, then transactions of 1/10/100 single-row UPDATEs on a native Git local-first store, snapshot policy never. Unlike #34, **both modes build the fixture through `GitDb` in the measured mode** (a structured database can neither be bootstrapped from the SQL fixture nor reopened before #36), each build is checked against the plan's state digest, and both modes are measured in the same run, one fresh process per cell. Raw samples: [`evidence/structured-journal/capture-20261130-local.json`](../../evidence/structured-journal/capture-20261130-local.json).
+
+### Local acknowledgement and journal bytes (median / p95)
+
+| Rows | Rows/tx | SQL ack ms | Structured ack ms | Δ median | SQL CPU ms | Structured CPU ms | SQL journal B | Structured envelope B | Network processes | Peak RSS MiB (SQL / structured) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 1 | 188.4 / 206.4 | 186.9 / 197.6 | −0.8 % | 16.1 | 16.6 | 121 | 303 | 0 / 0 | 117 / 126 |
+| 100 | 10 | 252.4 / 275.3 | 205.7 / 223.4 | −18.5 % | 26.3 | 22.6 | 1,210 | 1,200 | 0 / 0 | 129 / 125 |
+| 100 | 100 | 762.8 / 793.8 | 244.4 / 373.0 | −68.0 % | 83.1 | 56.8 | 12,190 | 10,203 | 0 / 0 | 136 / 136 |
+| 10,000 | 1 | 220.9 / 242.8 | 213.2 / 238.8 | −3.5 % | 39.2 | 35.9 | 121 | 303 | 0 / 0 | 177 / 239 |
+| 10,000 | 10 | 279.4 / 291.3 | 226.1 / 232.0 | −19.1 % | 58.0 | 54.8 | 1,220 | 1,159 | 0 / 0 | 211 / 193 |
+| 10,000 | 100 | 892.8 / 962.0 | 354.2 / 370.7 | −60.3 % | 267.8 | 240.1 | 12,400 | 9,811 | 0 / 0 | 229 / 239 |
+| 100,000 | 1 | 402.6 / 651.4 | 402.0 / 505.5 | −0.1 % | 269.6 | 307.7 | 121 | 303 | 0 / 0 | 732 / 782 |
+| 100,000 | 10 | 488.9 / 519.5 | 386.1 / 508.8 | −21.0 % | 321.6 | 264.0 | 1,220 | 1,159 | 0 / 0 | 940 / 962 |
+| 100,000 | 100 | 1,297.8 / 1,364.5 | 771.1 / 863.7 | −40.6 % | 758.8 | 721.4 | 12,400 | 9,811 | 0 / 0 | 814 / 965 |
+
+CPU is process user+system time during the call (median). Journal bytes are what the publication hands the store: SQL mode's *k* pretty-printed segments, structured mode's one canonical envelope; the structured manifest adds about 40 bytes per listed segment per publication (it lists every envelope since the last checkpoint). SQL mode publishes *k* segment blobs per transaction, structured mode one, which is most of the multi-row saving.
+
+### Capture only (median / p95, ms; no Git, no store)
+
+| Rows | Rows/tx | SQL execute + encode | Structured capture + envelope | Capture cost | Stage (SQL / structured) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 1 | 0.165 | 0.355 | +0.179 / 0.424 | 0.20 / 0.20 |
+| 100 | 10 | 1.534 | 2.685 | +1.087 / 2.060 | 0.23 / 0.20 |
+| 100 | 100 | 11.683 | 22.058 | +10.542 / 11.152 | 0.23 / 0.22 |
+| 10,000 | 1 | 1.133 | 2.157 | +0.861 / 6.155 | 0.84 / 3.53 |
+| 10,000 | 10 | 15.783 | 18.687 | +3.005 / 6.243 | 1.02 / 3.64 |
+| 10,000 | 100 | 107.770 | 119.844 | +15.107 / 18.773 | 0.88 / 2.71 |
+| 100,000 | 1 | 9.424 | 23.529 | +12.834 / 24.071 | 8.08 / 36.55 |
+| 100,000 | 10 | 38.421 | 57.640 | +15.672 / 158.241 | 7.34 / 46.86 |
+| 100,000 | 100 | 336.798 | 375.727 | +34.092 / 74.683 | 8.21 / 42.19 |
+
+### Reading the benchmark
+
+- **Provisional target met on this run**: small single-row local ack is within noise of SQL mode at every size (−0.8 %, −3.5 %, −0.1 % median; target ≤ +25 %), and no measured transaction ran a network process.
+- **Capture cost** is 0.2–1 ms per small transaction plus about 0.1–0.3 ms per captured row change, and a fixed per-transaction cost that grows with stored rows: staging a keyless table also carries every row id into the copy (`onRowCopy`, a `WeakMap` set per row), 3.5 ms at 10k and 37–47 ms at 100k rows versus 1 and 8 ms. It is hidden in local ack by the Git commit cost here, but it is the first thing to optimize (keyed tables, which need no row ids, do not pay it).
+- **Memory**: peak RSS is similar to SQL mode at 100 and 10k rows and up to about 150 MiB higher at 100k rows (the row-id map and encoded rows of the staged copy). Heap deltas per cell are dominated by garbage collection timing and are recorded only in the evidence.
+- **Limits**: one machine, one run, local only; the snapshot policy writes no checkpoint, so checkpoint cost (an O(n log n) state digest and content-addressed pages of the whole state at every due snapshot) is not measured here (#36/#38); the default `everyMutation` policy therefore makes every structured transaction write a checkpoint. Fixtures differ from #34's committed SQL journal in history shape (structured: 10 envelopes; SQL: 10 segments), not in state.
