@@ -1,0 +1,31 @@
+{
+  "command": "node scripts/multi-ref/bench-factory.mjs --target github --run-id 20261130-gate-fac --workers 1,4,16 --tasks 16 --max-live-refs 69 --out evidence/multi-ref/github-atomic-harness",
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0",
+    "transport": "github"
+  },
+  "gate": {
+    "certified": false,
+    "message": "atomic cross-database publication is not available through this remote: GitHub's atomic push is not all-or-nothing for every update (#27 probes 11 and 12: an atomic push applied a valid ref update while refusing another ref, and a failed atomic race reported an update that did not land), so GitDB never sends a group to GitHub; nothing was claimed, executed, staged or pushed, and participants are never published one after another",
+    "requirement": "provider",
+    "networkOperations": 0,
+    "pushes": 0,
+    "optInWired": {
+      "publisherOptions": false,
+      "storeOptions": false,
+      "transactAcrossOptions": false
+    }
+  },
+  "plannedRefs": 69,
+  "remoteWrites": 0,
+  "revision": "6f33cf230b40b7f56841c4382bd8097adcf1a4bf",
+  "runId": "20261130-gate-fac",
+  "status": "blocked",
+  "target": "github",
+  "worktreeDirty": true
+}

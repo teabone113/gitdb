@@ -1,7 +1,22 @@
-// Multi-database factory workload benchmark (#33), hermetic.
+// Multi-database factory workload benchmark (#33).
 //
 //   corepack pnpm build && node scripts/multi-ref/bench-factory.mjs \
 //     [--workers 1,4,16] [--tasks 16] [--out evidence/multi-ref]
+//     [--target local|rehearsal|github] [--run-id <id>] [--max-live-refs <n>]
+//     [--preflight-only]
+//
+// Default (`--target local`): hermetic, one fresh reftable bare remote per
+// worker count (below). `--target rehearsal|github`: the live pipeline of
+// live-target.mjs (gate, credential, preflight of identity, privacy and a
+// fresh namespace, final checks) with the same workload and audit; each
+// worker count uses its own sub-namespace
+// `refs/gitdb-bench-live/<run id>/factory/w<n>/{tasks,runs}/` of one remote
+// (`sum(tasks + n)` refs in all, bounded by `--max-live-refs`), the audit
+// reads a read-only mirror of the namespace, and remote object growth is not
+// measured. GitHub is refused by the publisher today: a `--target github`
+// run stops at the gate with zero network operations and `status: "blocked"`
+// (exit 2) until the opt-in in live-target.mjs (`GITHUB_GROUP_OPT_IN`) is
+// wired.
 //
 // The Phase 2 synthetic factory (scripts/local-first/run-local-first.mjs:
 // `queued -> claimed -> planning -> implementing -> testing -> review ->
@@ -50,7 +65,14 @@ import { performance } from "node:perf_hooks"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { z } from "zod"
-import { summarize } from "../baseline/stats.mjs"
+import { assertNoSecrets, summarize } from "../baseline/stats.mjs"
+import {
+  evidenceName,
+  LiveGateRefused,
+  liveNamespace,
+  parseTargetArgs,
+  prepareLiveTarget,
+} from "./live-target.mjs"
 
 const run = promisify(execFile)
 const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)))
@@ -64,6 +86,8 @@ const WORKERS = option("--workers", "1,4,16")
   .map((value) => Number.parseInt(value, 10))
 const TASKS = Number.parseInt(option("--tasks", "16"), 10)
 const outDir = resolve(repoRoot, option("--out", "evidence/multi-ref"))
+const flag = (name) => args.includes(name)
+const { live, maxLiveRefs, preflightOnly, runId, target } = parseTargetArgs(option, flag)
 
 Object.assign(process.env, {
   GIT_AUTHOR_EMAIL: "bench@gitdb.invalid",
@@ -78,6 +102,7 @@ const {
   defineTable,
   GitDb,
   GitDbGroupPublicationUncertainError,
+  GitDbGroupTransportUnsupportedError,
   GitDbMultiRefConflictError,
   NativeGitPlaintextStore,
   readPendingGroupPublications,
@@ -116,14 +141,124 @@ const RunStep = defineTable({
   primaryKey: "id",
   row: z.object({ id: z.string(), run: z.string(), state: z.string() }),
 })
-const taskRef = (i) => `refs/gitdb-factory/tasks/t${i}`
-const runRef = (name) => `refs/gitdb-factory/runs/${name}`
+const liveRoot = live ? liveNamespace(runId, "factory").bench : null
+/** Ref root of one worker count: per-scenario remote (local) or sub-namespace (live). */
+const scenarioRoot = (workerCount) => (live ? `${liveRoot}w${workerCount}/` : "refs/gitdb-factory/")
+const workerNames = (workerCount) =>
+  Array.from({ length: workerCount }, (_, i) => `w${String(i).padStart(2, "0")}`)
+const plannedRefs = WORKERS.flatMap((workerCount) => [
+  ...Array.from({ length: TASKS }, (_, i) => `${scenarioRoot(workerCount)}tasks/t${i}`),
+  ...workerNames(workerCount).map((name) => `${scenarioRoot(workerCount)}runs/${name}`),
+])
 const NETWORK = /(?:^| )(fetch|push|ls-remote|clone)(?: |$)/
 
 const scratch = await mkdtemp(join(tmpdir(), "gitdb-factory-bench-"))
 const realGit = (await run("sh", ["-c", "command -v git"])).stdout.trim()
 const git = async (argv) =>
   (await run(realGit, argv, { maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
+
+const command = `node scripts/multi-ref/bench-factory.mjs ${args.join(" ")}`.trim()
+const revision = (await run("git", ["-C", repoRoot, "rev-parse", "HEAD"])).stdout.trim()
+const dirty = (await run("git", ["-C", repoRoot, "status", "--porcelain"])).stdout.trim() !== ""
+const stamp = new Date()
+  .toISOString()
+  .replace(/[-:]/g, "")
+  .replace(/\.\d+Z$/, "Z")
+const environment = async (transport) => ({
+  arch: arch(),
+  cpu: cpus()[0]?.model,
+  cpus: cpus().length,
+  git: (await run(realGit, ["--version"])).stdout.trim(),
+  node: process.version,
+  os: `${platform()} ${release()}`,
+  transport,
+})
+let secrets = []
+async function writeEvidence(body) {
+  await mkdir(outDir, { recursive: true })
+  const file = join(outDir, evidenceName({ runId, stamp, suffix: "factory", target }))
+  const serialized = `${JSON.stringify(body, null, 2)}\n`.replaceAll(scratch, "<tmp>")
+  assertNoSecrets(serialized, secrets)
+  await writeFile(file, serialized)
+  return file
+}
+
+let liveContext = null
+let storeOptions = {}
+let transactArgs = []
+if (live) {
+  const gateLog = join(scratch, "gate.log")
+  const gateWrapper = join(scratch, "gate-git")
+  await writeFile(gateLog, "")
+  await writeFile(
+    gateWrapper,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${gateLog}'\nexec '${realGit}' "$@"\n`,
+  )
+  await chmod(gateWrapper, 0o755)
+  const { NativeGitGroupPublisher } = await import(
+    "../../dist/src/native-git/native-git-group-publication.js"
+  )
+  try {
+    liveContext = await prepareLiveTarget({
+      bench: "factory",
+      lib: {
+        GitDbGroupTransportUnsupportedError,
+        NativeGitGroupPublisher,
+        NativeGitPlaintextStore,
+      },
+      logFile: gateLog,
+      maxLiveRefs,
+      plannedRefs,
+      realGit,
+      runId,
+      scratch,
+      target,
+      wrapper: gateWrapper,
+    })
+  } catch (error) {
+    if (!(error instanceof LiveGateRefused)) throw error
+    const file = await writeEvidence({
+      command,
+      environment: await environment(target),
+      gate: error.gate,
+      plannedRefs: plannedRefs.length,
+      remoteWrites: 0,
+      revision,
+      runId,
+      status: "blocked",
+      target,
+      worktreeDirty: dirty,
+    })
+    console.error(`blocked at the gate (${error.gate.requirement}); nothing was read or written`)
+    await rm(scratch, { force: true, recursive: true })
+    console.log(file)
+    process.exit(2)
+  }
+  secrets = liveContext.secrets
+  storeOptions = liveContext.optIn.storeOptions
+  if (liveContext.optIn.transactAcrossOptions !== undefined) {
+    transactArgs = [liveContext.optIn.transactAcrossOptions]
+  }
+  if (preflightOnly) {
+    const file = await writeEvidence({
+      command,
+      environment: await environment(liveContext.remoteLabel),
+      gate: liveContext.gate,
+      namespace: liveContext.namespace,
+      plannedRefs: plannedRefs.length,
+      preflight: liveContext.preflight,
+      remoteWrites: 0,
+      revision,
+      runId,
+      status: "preflightOnly",
+      target,
+      worktreeDirty: dirty,
+    })
+    await rm(scratch, { force: true, recursive: true })
+    console.log(file)
+    process.exit(0)
+  }
+}
 
 async function wrapperFor(label) {
   const log = join(scratch, `${label}.log`)
@@ -146,9 +281,25 @@ async function objectKiB(gitDir) {
 
 async function scenario(workerCount) {
   const root = await mkdtemp(join(scratch, `w${workerCount}-`))
-  const gitDir = join(root, "remote.git")
-  await git(["init", "--bare", "--quiet", "--initial-branch=main", "--ref-format=reftable", gitDir])
-  const url = `file://${gitDir}`
+  const refRoot = scenarioRoot(workerCount)
+  const taskRef = (i) => `${refRoot}tasks/t${i}`
+  const runRef = (name) => `${refRoot}runs/${name}`
+  let gitDir = null
+  let url
+  if (live) {
+    url = liveContext.remote
+  } else {
+    gitDir = join(root, "remote.git")
+    await git([
+      "init",
+      "--bare",
+      "--quiet",
+      "--initial-branch=main",
+      "--ref-format=reftable",
+      gitDir,
+    ])
+    url = `file://${gitDir}`
+  }
   const seedCache = join(root, "seed.git")
   const open = async (ref, cacheDir, tables, gitBinary) =>
     await GitDb.open({
@@ -159,6 +310,7 @@ async function scenario(workerCount) {
         ref,
         remote: url,
         ...(gitBinary === undefined ? {} : { gitBinary }),
+        ...storeOptions,
       }),
       syncSchema: true,
       tables,
@@ -167,13 +319,15 @@ async function scenario(workerCount) {
     const db = await open(taskRef(i), seedCache, [Task, TaskEvent])
     await db.table(Task).insert({ holder: "", id: `t${i}`, lease: 0, state: "queued", step: 0 })
   }
-  const names = Array.from({ length: workerCount }, (_, i) => `w${String(i).padStart(2, "0")}`)
+  const names = workerNames(workerCount)
   for (const name of names) await open(runRef(name), seedCache, [Run, RunStep])
-  const bases = new Map(
-    (await git(["--git-dir", gitDir, "for-each-ref", "--format=%(refname) %(objectname)"]))
-      .split("\n")
-      .map((line) => line.split(" ")),
-  )
+  const bases = live
+    ? new Map(Object.entries(await liveContext.remoteRefs(refRoot)))
+    : new Map(
+        (await git(["--git-dir", gitDir, "for-each-ref", "--format=%(refname) %(objectname)"]))
+          .split("\n")
+          .map((line) => line.split(" ")),
+      )
   const workers = []
   for (const name of names) {
     const wrapper = await wrapperFor(`w${workerCount}-${name}`)
@@ -198,43 +352,47 @@ async function scenario(workerCount) {
       linesBefore: (await wrapper.lines()).length,
     })
   }
-  const remoteBefore = await objectKiB(gitDir)
+  const remoteBefore = gitDir === null ? null : await objectKiB(gitDir)
   const startedAt = performance.now()
 
   async function transition(w, i, mine) {
-    return await transactAcross({ run: w.run, task: w.tasks[i] }, async (tx) => {
-      w.callbacks += 1
-      const [task] = await tx.task.table(Task).select({ id: `t${i}` })
-      const runId = `${w.name}:t${i}`
-      if (mine === null) {
-        if (task.state !== "queued" || task.holder !== "") return { kind: "taken" }
-        const lease = task.lease + 1
+    return await transactAcross(
+      { run: w.run, task: w.tasks[i] },
+      async (tx) => {
+        w.callbacks += 1
+        const [task] = await tx.task.table(Task).select({ id: `t${i}` })
+        const runId = `${w.name}:t${i}`
+        if (mine === null) {
+          if (task.state !== "queued" || task.holder !== "") return { kind: "taken" }
+          const lease = task.lease + 1
+          await tx.task.execute(
+            `UPDATE tasks SET state = 'claimed', holder = '${w.name}', lease = ${lease}, step = 1 WHERE id = 't${i}'`,
+          )
+          await tx.task
+            .table(TaskEvent)
+            .insert({ id: `t${i}:1`, lease, state: "claimed", worker: w.name })
+          await tx.run.table(Run).insert({ id: runId, state: "running", steps: 1, task: `t${i}` })
+          await tx.run.table(RunStep).insert({ id: `${runId}:1`, run: runId, state: "claimed" })
+          return { kind: "claimed", lease }
+        }
+        if (task.holder !== w.name || task.lease !== mine.lease) return { kind: "lost" }
+        const step = task.step + 1
+        const state = STATES[step]
+        const done = state === "done"
         await tx.task.execute(
-          `UPDATE tasks SET state = 'claimed', holder = '${w.name}', lease = ${lease}, step = 1 WHERE id = 't${i}'`,
+          `UPDATE tasks SET state = '${state}', step = ${step}${done ? ", holder = ''" : ""} WHERE id = 't${i}'`,
         )
         await tx.task
           .table(TaskEvent)
-          .insert({ id: `t${i}:1`, lease, state: "claimed", worker: w.name })
-        await tx.run.table(Run).insert({ id: runId, state: "running", steps: 1, task: `t${i}` })
-        await tx.run.table(RunStep).insert({ id: `${runId}:1`, run: runId, state: "claimed" })
-        return { kind: "claimed", lease }
-      }
-      if (task.holder !== w.name || task.lease !== mine.lease) return { kind: "lost" }
-      const step = task.step + 1
-      const state = STATES[step]
-      const done = state === "done"
-      await tx.task.execute(
-        `UPDATE tasks SET state = '${state}', step = ${step}${done ? ", holder = ''" : ""} WHERE id = 't${i}'`,
-      )
-      await tx.task
-        .table(TaskEvent)
-        .insert({ id: `t${i}:${step}`, lease: mine.lease, state, worker: w.name })
-      await tx.run.execute(
-        `UPDATE runs SET steps = ${step}${done ? ", state = 'completed'" : ""} WHERE id = '${runId}'`,
-      )
-      await tx.run.table(RunStep).insert({ id: `${runId}:${step}`, run: runId, state })
-      return { kind: done ? "completed" : "stepped" }
-    })
+          .insert({ id: `t${i}:${step}`, lease: mine.lease, state, worker: w.name })
+        await tx.run.execute(
+          `UPDATE runs SET steps = ${step}${done ? ", state = 'completed'" : ""} WHERE id = '${runId}'`,
+        )
+        await tx.run.table(RunStep).insert({ id: `${runId}:${step}`, run: runId, state })
+        return { kind: done ? "completed" : "stepped" }
+      },
+      ...transactArgs,
+    )
   }
 
   async function drive(w) {
@@ -304,7 +462,9 @@ async function scenario(workerCount) {
 
   const settled = await Promise.allSettled(workers.map(async (w) => await drive(w)))
   const elapsedMs = performance.now() - startedAt
-  const remoteAfter = await objectKiB(gitDir)
+  const remoteAfter = gitDir === null ? null : await objectKiB(gitDir)
+  // Cold audit reads: the remote itself (local) or a read-only mirror of the namespace (live).
+  const auditDir = gitDir ?? (await liveContext.auditMirror())
 
   // Audit from cold opens of the committed state.
   const problems = []
@@ -316,6 +476,7 @@ async function scenario(workerCount) {
         publication: "remoteAuthoritative",
         ref,
         remote: url,
+        ...storeOptions,
       }),
     })
   const runs = []
@@ -329,7 +490,7 @@ async function scenario(workerCount) {
   const gainedOf = async (ref) => {
     const out = await git([
       "--git-dir",
-      gitDir,
+      auditDir,
       "log",
       "--format=%(trailers:key=GitDB-Transaction,valueonly,separator=)",
       `${bases.get(ref)}..${ref}`,
@@ -365,7 +526,7 @@ async function scenario(workerCount) {
     merges += Number.parseInt(
       await git([
         "--git-dir",
-        gitDir,
+        auditDir,
         "rev-list",
         "--count",
         "--merges",
@@ -427,11 +588,16 @@ async function scenario(workerCount) {
     latency: {
       confirmedTransition: summarize(confirmed.map((a) => a.ms)),
       claim: summarize(confirmed.filter((a) => a.kind === "claim").map((a) => a.ms)),
+      step: summarize(confirmed.filter((a) => a.outcome === "stepped").map((a) => a.ms)),
+      completion: summarize(confirmed.filter((a) => a.outcome === "completed").map((a) => a.ms)),
       conflict: summarize(attempts.filter((a) => a.outcome === "conflict").map((a) => a.ms)),
       refresh: summarize(workers.flatMap((w) => w.refreshes.map((r) => r.ms))),
     },
     network: { other: otherNetwork, pushes },
-    remoteGrowthKiB: remoteAfter - remoteBefore,
+    groupTransactions: trailers.size,
+    misplacedTransactions: misplaced,
+    refRoot,
+    remoteGrowthKiB: remoteBefore === null ? null : remoteAfter - remoteBefore,
     tasks: TASKS,
     unknown: workers.reduce((sum, w) => sum + w.unknown, 0),
     workers: workerCount,
@@ -458,37 +624,38 @@ for (const workerCount of WORKERS) {
   )
 }
 
-const revision = (await run("git", ["-C", repoRoot, "rev-parse", "HEAD"])).stdout.trim()
-const dirty = (await run("git", ["-C", repoRoot, "status", "--porcelain"])).stdout.trim() !== ""
-const stamp = new Date()
-  .toISOString()
-  .replace(/[-:]/g, "")
-  .replace(/\.\d+Z$/, "Z")
-await mkdir(outDir, { recursive: true })
-const file = join(outDir, `${stamp}-local-factory.json`)
-await writeFile(
-  file,
-  `${JSON.stringify(
-    {
-      command: `node scripts/multi-ref/bench-factory.mjs ${args.join(" ")}`.trim(),
-      durability: "remoteAuthoritative: acknowledgement = remote confirmation (one atomic push)",
-      environment: {
-        arch: arch(),
-        cpu: cpus()[0]?.model,
-        cpus: cpus().length,
-        git: (await run(realGit, ["--version"])).stdout.trim(),
-        node: process.version,
-        os: `${platform()} ${release()}`,
-        transport: "file:// local reftable bare remote (certified group transport)",
-      },
-      results,
-      revision,
-      snapshotPolicy: "store default (everyMutation)",
-      worktreeDirty: dirty,
-    },
-    null,
-    2,
-  )}\n`,
-)
+const finalCheck = liveContext === null ? null : await liveContext.finalCheck()
+if (finalCheck !== null && !finalCheck.healthy) {
+  console.error(`final check: ${JSON.stringify(finalCheck.problems)}`)
+}
+const healthy = results.every((r) => r.audit.healthy) && (finalCheck?.healthy ?? true)
+const file = await writeEvidence({
+  command,
+  durability: "remoteAuthoritative: acknowledgement = remote confirmation (one atomic push)",
+  environment: await environment(
+    live
+      ? `${liveContext.remoteLabel} (${target})`
+      : "file:// local reftable bare remote (certified group transport)",
+  ),
+  ...(live
+    ? {
+        final: finalCheck,
+        gate: liveContext.gate,
+        namespace: liveContext.namespace,
+        plannedRefs: plannedRefs.length,
+        preflight: liveContext.preflight,
+        runId,
+      }
+    : {}),
+  results,
+  revision,
+  snapshotPolicy: "store default (everyMutation)",
+  status: healthy ? "completed" : "auditFailed",
+  target,
+  wireBytes:
+    "not measured: no wire counter for file://; live HTTPS byte counts would need packet or curl tracing",
+  worktreeDirty: dirty,
+})
 await rm(scratch, { force: true, recursive: true })
 console.log(file)
+if (!healthy) process.exitCode = 1
