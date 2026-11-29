@@ -220,9 +220,79 @@ command: [`tests/support/group-recovery-worker.ts`](../../tests/support/group-re
 The #30 staging and #31 publication suites run unchanged on top of the
 durable recorder (their gated recorders replace it where they gate a push).
 
-## Results
+## Benchmark (hermetic)
 
-See "Benchmark" below and the evidence file it names.
+```sh
+corepack pnpm build && node scripts/multi-ref/bench-group-recovery.mjs --refs 2,5,10 --samples 15 --warmup 2
+```
+
+Evidence:
+[`20261129T101806Z-local-group-recovery.json`](../../evidence/multi-ref/20261129T101806Z-local-group-recovery.json),
+revision `27947b8` (clean `src`), Apple M1 Pro, darwin 27.2.0, Apple Git
+2.54.0, Node 22.12.0, `file://` reftable bare remote with 200 untouched refs,
+20 seed rows per ref, one inserted row per participant per sample. 15
+samples after 2 warm-ups. Fixture and paths are described in the script
+header. *healthy*: resolution after a lost acknowledgement of a landed group
+(committed). *unavailable*: the same while every fetch fails (unknown).
+*publish*: a successful `transactAcross` with the durable recorder;
+*publishUnrecorded*: the same transaction through the same publisher with the
+#31 no-op recorder (the matched baseline).
+
+| Refs | Path | Median / p95 (ms) | Fetches | Pushes | Network ops | Git processes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | healthy resolution | 866.5 / 1116.4 | 1 | 0 | 1 | 32 |
+| 2 | unavailable resolution | 407.3 / 422.1 | 1 | 0 | 1 | 17 |
+| 2 | publish (durable) | 1982.7 / 2076.3 | 0 | 1 | 1 | 90 |
+| 2 | publish (unrecorded, #31) | 1547.1 / 1663.9 | 0 | 1 | 1 | 78 |
+| 5 | healthy resolution | 899.1 / 1015.4 | 1 | 0 | 1 | 32 |
+| 5 | unavailable resolution | 403.8 / 543.1 | 1 | 0 | 1 | 17 |
+| 5 | publish (durable) | 2609.2 / 2950.7 | 0 | 1 | 1 | 174 |
+| 5 | publish (unrecorded, #31) | 2174.5 / 2208.7 | 0 | 1 | 1 | 171 |
+| 10 | healthy resolution | 932.7 / 975.3 | 1 | 0 | 1 | 32 |
+| 10 | unavailable resolution | 408.3 / 419.8 | 1 | 0 | 1 | 17 |
+| 10 | publish (durable) | 3824.2 / 3854.2 | 0 | 1 | 1 | 314 |
+| 10 | publish (unrecorded, #31) | 3375.2 / 3954.7 | 0 | 1 | 1 | 326 |
+
+Network operations were constant in every sample (max = median).
+
+| Target | Result |
+| --- | --- |
+| Batched reconciliation, no per-ref fetch when one batch suffices | **met**: exactly 1 fetch naming every participant ref for 2/5/10 refs, healthy and unavailable |
+| No partial retry; idempotency | **met** (tests): resolution never pushes a subset; a settled group returns its outcome with 0 network operations |
+| One atomic push per successful group (kept from #31) | **met**: 1 push, 0 other network operations, with durable recording |
+
+Readings and limits:
+
+- Healthy resolution is nearly flat in the participant count (867 → 933 ms
+  median from 2 to 10 refs) and runs the same 32 local Git processes: the
+  candidates are at the tips, so no ancestry walk runs, and the confirmed
+  revisions and blocks are each one batched ref transaction. Candidates
+  deeper in history add one `merge-base` per ref (not benchmarked).
+  It includes one #31 transport certification (measured at about 160 ms in
+  #31; not broken down here), the fetch and the fsynced settlement.
+- Unavailable resolution (≈ 405 ms, 17 processes) is certification plus
+  one failing fetch; a remote whose directory is gone is refused by the
+  certification with 0 network operations (tested, not benchmarked).
+- Durable recording adds about 435–450 ms median per successful group at
+  every size (record commit, attempt and block transactions before the
+  push; outcome, confirmed batch, block batch and attempt deletion after
+  it, all fsynced); it is constant because each step is one batched
+  transaction. The Git process counts of the two publish paths differ by
+  −12 to +12 between sizes in ways the recorder does not explain (the
+  unrecorded path ran second on refreshed handles); they are reported as
+  measured.
+- Bytes: no wire counter exists for Git's local transport; the observation
+  fetches only objects the cache lacks (none in the healthy case).
+- Local hermetic numbers only; no live run (GitHub groups are refused).
+
+## Verification
+
+On `27947b8`: `corepack pnpm check` and `corepack pnpm build` pass;
+`corepack pnpm test -- --maxWorkers=4`: 66 files, 981 tests, all passed
+(Apple Git 2.54.0), including the unchanged #30 staging and #31 publication
+suites on top of the durable recorder, and
+`tests/cross-database-recovery.test.ts` (26 tests). The benchmark above ran
+on the same commit.
 
 ## Known gaps and limits
 
