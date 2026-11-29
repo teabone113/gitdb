@@ -35,6 +35,13 @@
 // advertisement bytes are measured once per cell from a GIT_TRACE_PACKET run:
 // the payload of every packet the client read during `ls-refs` (discovery:
 // the whole advertisement; fetch: the refs matching its ref-prefixes).
+//
+// #33 additions (no change to the measured operations): every measurement
+// also samples the benchmark process's RSS every 5 ms and reports the peak
+// during the operation and its rise over the RSS just before it (the Node
+// process only: Git subprocesses are not included), and every open verifies
+// that each selected ref opened (`confirmedSelected`) at exactly the remote's
+// tip (`revisionsMatched`, from `GitDb.getRevision()`).
 import { execFile } from "node:child_process"
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { arch, cpus, platform, release, tmpdir } from "node:os"
@@ -108,10 +115,21 @@ const gc = () => globalThis.gc?.()
 async function measure(action) {
   const before = (await logLines()).length
   gc()
-  const heapBefore = process.memoryUsage().heapUsed
+  const startMemory = process.memoryUsage()
+  const heapBefore = startMemory.heapUsed
+  let peakRss = startMemory.rss
+  const sampler = setInterval(() => {
+    peakRss = Math.max(peakRss, process.memoryUsage().rss)
+  }, 5)
   const started = performance.now()
-  const value = await action()
+  let value
+  try {
+    value = await action()
+  } finally {
+    clearInterval(sampler)
+  }
   const ms = performance.now() - started
+  peakRss = Math.max(peakRss, process.memoryUsage().rss)
   gc()
   const memory = process.memoryUsage()
   const lines = (await logLines()).slice(before)
@@ -120,6 +138,8 @@ async function measure(action) {
     heapDeltaBytes: memory.heapUsed - heapBefore,
     ms,
     network: lines.filter((line) => NETWORK.test(line)).length,
+    peakRssBytes: peakRss,
+    peakRssRiseBytes: peakRss - startMemory.rss,
     rssBytes: memory.rss,
     value,
   }
@@ -278,7 +298,20 @@ const storeFor = (cache, ref, url) =>
     remote: url,
   })
 
-async function batchOpen(cache, refs, url, freshness) {
+class OpenFailure extends Error {
+  constructor(failures) {
+    super(`${failures.length} selected ref(s) did not open at the remote tip`)
+    this.failures = failures
+  }
+}
+
+const failureRecord = (ref, error) => ({
+  message: (error?.message ?? String(error)).replaceAll(scratch, "<tmp>"),
+  name: error?.name ?? null,
+  ref,
+})
+
+async function batchOpen(cache, refs, url, freshness, tips) {
   const result = await openNativeGitDatabases({
     cacheDir: cache,
     freshness,
@@ -288,18 +321,47 @@ async function batchOpen(cache, refs, url, freshness) {
     remote: url,
     transferDiagnostics: true,
   })
-  const notOpened = result.entries.filter((entry) => entry.status !== "opened")
-  if (notOpened.length > 0) {
-    throw new Error(
-      `batched open failed for ${notOpened.length} ref(s): ${JSON.stringify(notOpened[0])}`,
+  const failures = result.entries
+    .filter(
+      (entry) =>
+        entry.status !== "opened" || entry.db.getRevision()?.revision !== tips.get(entry.ref),
     )
-  }
-  return result
+    .map((entry) =>
+      failureRecord(entry.ref, entry.error ?? new Error(`${entry.status} at ${entry.revision}`)),
+    )
+  if (failures.length > 0) throw new OpenFailure(failures)
+  return { confirmedSelected: result.entries.length, result, revisionsMatched: refs.length }
 }
 
-async function sequentialOpen(cache, refs, url, freshness) {
+async function sequentialOpen(cache, refs, url, freshness, tips) {
+  const failures = []
   for (const ref of refs) {
-    await GitDb.open({ freshness, store: storeFor(cache, ref, url) })
+    try {
+      const db = await GitDb.open({ freshness, store: storeFor(cache, ref, url) })
+      if (db.getRevision()?.revision !== tips.get(ref)) {
+        failures.push(failureRecord(ref, new Error(`opened ${db.getRevision()?.revision}`)))
+      }
+    } catch (error) {
+      failures.push(failureRecord(ref, error))
+    }
+  }
+  if (failures.length > 0) throw new OpenFailure(failures)
+  return { confirmedSelected: refs.length, result: null, revisionsMatched: refs.length }
+}
+
+/**
+ * Runs `action`; a selected ref that did not open (an `OpenFailure`) is
+ * recorded in `log` (raw evidence of the #33 red finding, never hidden) and
+ * the action is repeated, up to `limit` attempts. Other errors propagate.
+ */
+async function recorded(log, label, action, limit = 5) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await action()
+    } catch (error) {
+      if (!(error instanceof OpenFailure) || attempt >= limit) throw error
+      log.push({ attempt, failures: error.failures, label })
+    }
   }
 }
 
@@ -341,6 +403,7 @@ for (const population of POPULATIONS) {
     msRaw: samples.map((sample) => sample.ms),
     ms: summary(samples, "ms"),
     network: summary(samples, "network"),
+    peakRssRiseBytes: summary(samples, "peakRssRiseBytes"),
     outsidePrefix: discovered.outsidePrefix,
     population,
     remoteRefs: remote.totalRefs,
@@ -354,25 +417,47 @@ for (const population of POPULATIONS) {
       remote.names.filter((name) => !refs.includes(name)),
       Math.min(20, population - count),
     )
-    const cell = { count, population, samples: [] }
+    const cell = { count, failedAttempts: [], population, samples: [] }
     // Fetch advertisement overhead, measured once on a fresh cache.
-    cell.fetchAdvertisement = await traced(
-      async () => await batchOpen(await newCache("trace"), refs, remote.url, "validate"),
+    cell.fetchAdvertisement = await recorded(
+      cell.failedAttempts,
+      "trace",
+      async () =>
+        await traced(
+          async () =>
+            await batchOpen(await newCache("trace"), refs, remote.url, "validate", remote.tips),
+        ),
     )
     // One primed cache per path keeps the warm and cached paths matched.
     const primedBatch = await newCache("primed-batch")
-    await batchOpen(primedBatch, refs, remote.url, "validate")
+    await recorded(
+      cell.failedAttempts,
+      "prime batch",
+      async () => await batchOpen(primedBatch, refs, remote.url, "validate", remote.tips),
+    )
     const primedSequential = await newCache("primed-seq")
-    await sequentialOpen(primedSequential, refs, remote.url, "validate")
+    await recorded(
+      cell.failedAttempts,
+      "prime sequential",
+      async () => await sequentialOpen(primedSequential, refs, remote.url, "validate", remote.tips),
+    )
     for (let i = 0; i < WARMUP + SAMPLES; i += 1) {
       const order = i % 2 === 0 ? ["batch", "sequential"] : ["sequential", "batch"]
+      const sample = await recorded(
+        cell.failedAttempts,
+        `sample ${i}`,
+        async () => await openSample(order),
+      )
+      if (i >= WARMUP) cell.samples.push(sample)
+    }
+    async function openSample(order) {
       const sample = {}
       for (const path of order) {
         const freshCache = await newCache(`fresh-${path}`)
         const fresh = await measure(async () =>
           path === "batch"
-            ? await batchOpen(freshCache, refs, remote.url, "validate")
-            : await sequentialOpen(freshCache, refs, remote.url, "validate"),
+            ? await batchOpen(freshCache, refs, remote.url, "validate", remote.tips)
+            : await sequentialOpen(freshCache, refs, remote.url, "validate", remote.tips),
         )
         const freshCacheStats = await cacheStats(freshCache)
         let hydratedUnselected = 0
@@ -382,13 +467,13 @@ for (const population of POPULATIONS) {
         const warmCache = path === "batch" ? primedBatch : primedSequential
         const warm = await measure(async () =>
           path === "batch"
-            ? await batchOpen(warmCache, refs, remote.url, "validate")
-            : await sequentialOpen(warmCache, refs, remote.url, "validate"),
+            ? await batchOpen(warmCache, refs, remote.url, "validate", remote.tips)
+            : await sequentialOpen(warmCache, refs, remote.url, "validate", remote.tips),
         )
         const cached = await measure(async () =>
           path === "batch"
-            ? await batchOpen(warmCache, refs, remote.url, "cached")
-            : await sequentialOpen(warmCache, refs, remote.url, "cached"),
+            ? await batchOpen(warmCache, refs, remote.url, "cached", remote.tips)
+            : await sequentialOpen(warmCache, refs, remote.url, "cached", remote.tips),
         )
         const pack = (operations) =>
           operations?.reduce(
@@ -398,34 +483,45 @@ for (const population of POPULATIONS) {
             }),
             { bytes: 0, objects: 0 },
           ) ?? null
+        const counts = (measured) => ({
+          confirmedSelected: measured.value.confirmedSelected,
+          peakRssBytes: measured.peakRssBytes,
+          peakRssRiseBytes: measured.peakRssRiseBytes,
+          revisionsMatched: measured.value.revisionsMatched,
+        })
+        const warmCacheStats = await cacheStats(warmCache)
         sample[path] = {
           cached: {
+            ...counts(cached),
             gitProcesses: cached.gitProcesses,
             heapDeltaBytes: cached.heapDeltaBytes,
             ms: cached.ms,
             network: cached.network,
           },
           fresh: {
+            ...counts(fresh),
             cache: freshCacheStats,
             gitProcesses: fresh.gitProcesses,
             heapDeltaBytes: fresh.heapDeltaBytes,
             hydratedUnselectedTips: hydratedUnselected,
             ms: fresh.ms,
             network: fresh.network,
-            pack: path === "batch" ? pack(fresh.value.remoteOperations) : null,
+            pack: path === "batch" ? pack(fresh.value.result.remoteOperations) : null,
             rssBytes: fresh.rssBytes,
           },
           warm: {
+            ...counts(warm),
+            cache: warmCacheStats,
             gitProcesses: warm.gitProcesses,
             heapDeltaBytes: warm.heapDeltaBytes,
             ms: warm.ms,
             network: warm.network,
-            pack: path === "batch" ? pack(warm.value.remoteOperations) : null,
+            pack: path === "batch" ? pack(warm.value.result.remoteOperations) : null,
           },
         }
         await rm(join(freshCache, ".."), { force: true, recursive: true })
       }
-      if (i >= WARMUP) cell.samples.push(sample)
+      return sample
     }
     const stat = (path, phase, key) =>
       summarize(cell.samples.map((sample) => sample[path][phase][key]))
@@ -438,6 +534,10 @@ for (const population of POPULATIONS) {
           ms: stat(path, phase, "ms"),
           msPerRef: summarize(cell.samples.map((sample) => sample[path][phase].ms / count)),
           network: stat(path, phase, "network"),
+          peakRssBytes: stat(path, phase, "peakRssBytes"),
+          peakRssRiseBytes: stat(path, phase, "peakRssRiseBytes"),
+          confirmedSelected: stat(path, phase, "confirmedSelected"),
+          revisionsMatched: stat(path, phase, "revisionsMatched"),
         }
       }
     }
@@ -447,7 +547,11 @@ for (const population of POPULATIONS) {
         cell.summary.sequential[phase].ms.median / cell.summary.batch[phase].ms.median,
       ]),
     )
+    cell.failedRefOpens = cell.failedAttempts.reduce((sum, a) => sum + a.failures.length, 0)
     results.open.push(cell)
+    console.error(
+      `  failed attempts ${cell.failedAttempts.length} (${cell.failedRefOpens} ref opens)`,
+    )
     console.error(
       `open N=${population} K=${count}: fresh ${cell.summary.batch.fresh.ms.median.toFixed(0)} vs ${cell.summary.sequential.fresh.ms.median.toFixed(0)} ms, warm ${cell.summary.batch.warm.ms.median.toFixed(0)} vs ${cell.summary.sequential.warm.ms.median.toFixed(0)} ms, cached ${cell.summary.batch.cached.ms.median.toFixed(0)} vs ${cell.summary.sequential.cached.ms.median.toFixed(0)} ms`,
     )

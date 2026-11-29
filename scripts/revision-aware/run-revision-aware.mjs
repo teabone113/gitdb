@@ -25,6 +25,10 @@
 //   mode, so Phase 1 `sync` and Phase 3 `remoteAuthoritative` both replay the
 //   whole journal through the ordinary open, with no store interception.
 //
+// `--task-refs custom` (local only, #33) runs the `tasks` workload on custom
+// database refs `refs/gitdb-ra/tasks/<scenario>/<i>` instead of branches
+// `refs/heads/ra/tasks/...`; seed, fixture, workers and audit are unchanged.
+//
 // `local` uses a temporary bare remote over file://, seeded with the #3 commit
 // plan. `github` reuses the #3 fixture commit in the private repository and
 // creates fresh refs gitdb-revision-aware/<runId>/<section>/<name> with the #3
@@ -97,6 +101,10 @@ const live = target === "github"
 const sections = new Set(
   (args.sections ?? "gates,profiles,tasks,replay").split(",").filter(Boolean),
 )
+const taskRefs = args["task-refs"] ?? "branch"
+if (taskRefs !== "branch" && taskRefs !== "custom")
+  throw new Error("--task-refs must be branch or custom")
+if (taskRefs === "custom" && live) throw new Error("--task-refs custom is local only")
 const scenarioFilter =
   args.scenarios === undefined ? null : new Set(args.scenarios.split(",").filter(Boolean))
 const profileIds = (args.profiles ?? "p1-small,p2-rows,p3-history,p4-large-probe")
@@ -189,6 +197,7 @@ const common = {
     samplePlan,
     startedAt: new Date().toISOString(),
     target,
+    taskRefs,
     transport: live
       ? "https (one credential helper scoped to https://github.com; no user or system Git config)"
       : "file:// bare remote (no user or system Git config)",
@@ -275,7 +284,18 @@ async function prepareRemote() {
 }
 
 function branchName(section, name) {
+  if (taskRefs === "custom" && section === "tasks") return `refs/gitdb-ra/${section}/${name}`
   return live ? `gitdb-revision-aware/${runId}/${section}/${name}` : `ra/${section}/${name}`
+}
+
+/** The full ref of a branch name, or a full custom ref unchanged (#33 `--task-refs custom`). */
+function fullRef(branch) {
+  return branch.startsWith("refs/") ? branch : `refs/heads/${branch}`
+}
+
+/** Store options addressing a branch (`branch`) or a full custom ref (`ref`). */
+function refOption(branch) {
+  return branch.startsWith("refs/") ? { ref: branch } : { branch }
 }
 
 // Creates refs/heads/<branch> at `sha` only if it does not exist (create-only
@@ -298,11 +318,11 @@ async function createRef(branch, sha, directory) {
       "push",
       "--quiet",
       "--porcelain",
-      `--force-with-lease=refs/heads/${branch}:`,
+      `--force-with-lease=${fullRef(branch)}:`,
       ctx.remoteDir,
-      `${sha}:refs/heads/${branch}`,
+      `${sha}:${fullRef(branch)}`,
     ])
-    const tip = await git(ctx.remoteDir, ["rev-parse", `refs/heads/${branch}`])
+    const tip = await git(ctx.remoteDir, ["rev-parse", fullRef(branch)])
     if (tip !== sha) throw new Error(`${branch} read back ${tip}`)
     ctx.evidence.refs[branch] = { createdAt: sha }
     return { refSha: tip }
@@ -351,12 +371,9 @@ async function reuseBaselineFixture(profile) {
 async function remoteTip(branch) {
   return await recorder.paused(async () => {
     if (!live) {
-      const sha = await git(ctx.remoteDir, [
-        "rev-parse",
-        "--verify",
-        "-q",
-        `refs/heads/${branch}`,
-      ]).catch(() => null)
+      const sha = await git(ctx.remoteDir, ["rev-parse", "--verify", "-q", fullRef(branch)]).catch(
+        () => null,
+      )
       return { rest: null, sha: sha === "" ? null : sha }
     }
     const sha = await lsRemoteRef({ branch, directory: scratch, pushUrl: ctx.remoteUrl })
@@ -376,13 +393,13 @@ async function remoteAudit(branch, from) {
   return await recorder.paused(async () => {
     const audit = join(scratch, "audit.git")
     await stat(audit).catch(async () => await git(scratch, ["init", "--bare", "--quiet", audit]))
-    const local = `refs/audit/${branch}`
+    const local = `refs/audit/${fullRef(branch).slice("refs/".length)}`
     await git(audit, [
       "fetch",
       "--quiet",
       "--no-tags",
       ctx.remoteUrl,
-      `+refs/heads/${branch}:${local}`,
+      `+${fullRef(branch)}:${local}`,
     ])
     const head = await git(audit, ["rev-parse", local])
     const range = from === null ? local : `${from}..${local}`
@@ -466,7 +483,7 @@ function summarizeRefKinds(refs) {
 // A harness-side remote-authoritative store (audits and seeding only).
 function raStore(branch, cacheDir, extra = {}) {
   return new NativeGitPlaintextStore({
-    branch,
+    ...refOption(branch),
     cacheDir,
     identity: IDENTITY,
     prefix,

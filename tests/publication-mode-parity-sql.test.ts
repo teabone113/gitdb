@@ -4,6 +4,7 @@ import { defineTable, GitDb, type SnapshotPolicy } from "../src/index.js"
 import { GitDbEngine } from "../src/sql/engine.js"
 import { hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { CONSTRAINT_CASES, type Step } from "./sql-constraint-cases.js"
+import { DATABASE_REFS } from "./support/database-refs.js"
 import {
   type ParityScenario,
   PublicationModeLab,
@@ -26,6 +27,9 @@ import {
  * reopened state, published state, journal and published files. Commit
  * history must equal Phase 1 sync history, except that local-first folds a due
  * visible snapshot into its transaction's commit (one commit per transaction).
+ *
+ * #33: the whole suite runs on the Phase 1-3 branch configuration and on a
+ * custom database ref (`DATABASE_REFS`), unchanged, as the core parity suite does.
  */
 
 const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
@@ -68,10 +72,15 @@ const LoosePersonTable = defineTable({
 const NO_SNAPSHOTS: SnapshotPolicy = { mode: "interval", mutations: 1_000 }
 const EVERY_MUTATION: SnapshotPolicy = { mode: "everyMutation" }
 
-describe("SQL and index parity across publication modes", { timeout: 300_000 }, () => {
-  const lab = new PublicationModeLab((remote) => {
-    github.remote = remote
-  })
+describe.each(DATABASE_REFS)("SQL and index parity across publication modes ($name)", {
+  timeout: 300_000,
+}, ({ ref }) => {
+  const lab = new PublicationModeLab(
+    (remote) => {
+      github.remote = remote
+    },
+    { ref },
+  )
 
   beforeAll(() => {
     hermeticGitEnvironment()

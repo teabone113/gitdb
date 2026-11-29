@@ -21,6 +21,13 @@
 // trace where Git exposes it), and on the same refs plus one absent ref,
 // batched versus sequential remote-authoritative opens on a fresh cache, a
 // warm validating cache and a cached open (zero network).
+//
+// Read-only reuse (#33): `--reuse-run <earlier run id>` writes nothing. It
+// requires the earlier run's namespace to hold exactly its `db-0..db-<n-1>`
+// refs, identical through `ls-remote` and REST, and `never-created` absent,
+// skips seeding, measures the same discovery and opens on those refs, then
+// checks that the namespace is unchanged and that no Git process of the run
+// was a push. `--run-id` names only the evidence file.
 import { execFile } from "node:child_process"
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -42,6 +49,8 @@ const option = (name, fallback) => {
   return index === -1 ? fallback : args[index + 1]
 }
 const runId = validateRunId(option("--run-id"))
+const reuseRun = option("--reuse-run", null)
+if (reuseRun !== null) validateRunId(reuseRun)
 const REF_COUNT = Number.parseInt(option("--refs", "5"), 10)
 const SAMPLES = Number.parseInt(option("--samples", "5"), 10)
 const outDir = resolve(repoRoot, option("--out", "evidence/multi-ref"))
@@ -78,7 +87,7 @@ const Task = defineTable({
   row: z.object({ id: z.string(), owner: z.string(), status: z.string() }),
 })
 
-const NS = `refs/gitdb-multiref-probe/${runId}/`
+const NS = `refs/gitdb-multiref-probe/${reuseRun ?? runId}/`
 const REFS = Array.from({ length: REF_COUNT }, (_, i) => `${NS}db-${i}`)
 const ABSENT = `${NS}never-created`
 
@@ -175,9 +184,11 @@ async function tracedAdvertisement(action) {
 }
 
 const evidence = {
-  issue: 28,
+  issue: reuseRun === null ? 28 : 33,
   run: {
-    command: `node scripts/multi-ref/probe-github-multi-ref.mjs --run-id ${runId} --refs ${REF_COUNT} --samples ${SAMPLES}`,
+    command: `node scripts/multi-ref/probe-github-multi-ref.mjs --run-id ${runId}${reuseRun === null ? "" : ` --reuse-run ${reuseRun}`} --refs ${REF_COUNT} --samples ${SAMPLES}`,
+    mode: reuseRun === null ? "seed" : "readOnlyReuse",
+    reusedRun: reuseRun,
     credentialSource: credential.source,
     gitEnvKeys,
     runId,
@@ -204,26 +215,40 @@ try {
   evidence.repository.before = await checkRepository({ owner, repo, token: credential.token })
   const preflight = await namespaceState()
   evidence.preflight = preflight
-  if (
-    Object.keys(preflight.lsRemote).length > 0 ||
-    "status" in preflight.rest ||
-    Object.keys(preflight.rest).length > 0
-  ) {
-    throw new Error(`refusing to reuse populated or unreadable namespace ${NS}`)
-  }
+  if (reuseRun === null) {
+    if (
+      Object.keys(preflight.lsRemote).length > 0 ||
+      "status" in preflight.rest ||
+      Object.keys(preflight.rest).length > 0
+    ) {
+      throw new Error(`refusing to reuse populated or unreadable namespace ${NS}`)
+    }
 
-  // Seed: conditional initialization (create-only lease) and one exact-base write per ref.
-  const seedCache = await newCache("seed")
-  evidence.seeded = {}
-  for (const ref of REFS) {
-    const db = await GitDb.open({
-      initialize: "ifMissing",
-      store: store(seedCache, ref),
-      syncSchema: true,
-      tables: [Task],
-    })
-    await db.table(Task).insert({ id: ref.slice(NS.length), owner: "probe", status: "open" })
-    evidence.seeded[ref] = db.getRevision()?.revision ?? null
+    // Seed: conditional initialization (create-only lease) and one exact-base write per ref.
+    const seedCache = await newCache("seed")
+    evidence.seeded = {}
+    for (const ref of REFS) {
+      const db = await GitDb.open({
+        initialize: "ifMissing",
+        store: store(seedCache, ref),
+        syncSchema: true,
+        tables: [Task],
+      })
+      await db.table(Task).insert({ id: ref.slice(NS.length), owner: "probe", status: "open" })
+      evidence.seeded[ref] = db.getRevision()?.revision ?? null
+    }
+  } else {
+    // Read-only: the earlier run's refs exactly, identical through both views.
+    const expected = JSON.stringify([...REFS].sort())
+    if (
+      "status" in preflight.rest ||
+      JSON.stringify(Object.keys(preflight.lsRemote).sort()) !== expected ||
+      JSON.stringify(Object.keys(preflight.rest).sort()) !== expected ||
+      REFS.some((ref) => preflight.lsRemote[ref] !== preflight.rest[ref])
+    ) {
+      throw new Error(`namespace ${NS} does not hold exactly the earlier run's refs`)
+    }
+    evidence.seeded = Object.fromEntries(REFS.map((ref) => [ref, preflight.lsRemote[ref]]))
   }
   const readBack = await namespaceState()
   evidence.readBack = readBack
@@ -236,7 +261,7 @@ try {
     }
   }
   if (readBack.lsRemote[ABSENT] !== undefined) throw new Error("the absent ref exists")
-  say(`seeded ${REFS.length} refs`)
+  say(reuseRun === null ? `seeded ${REFS.length} refs` : `reusing ${REFS.length} refs read-only`)
 
   // Discovery.
   const discoveries = []
@@ -304,6 +329,10 @@ try {
                 0,
               ),
               statuses: value.entries.map((entry) => entry.status),
+              openedAtAcknowledgedTip: value.entries.filter(
+                (entry) =>
+                  entry.status === "opened" && entry.revision === evidence.seeded[entry.ref],
+              ).length,
             }),
       })
       sample[path] = {
@@ -353,6 +382,15 @@ try {
 
   evidence.repository.after = await checkRepository({ owner, repo, token: credential.token })
   evidence.final = await namespaceState()
+  evidence.pushes = (await logLines()).filter((line) => /(?:^| )push(?: |$)/.test(line)).length
+  if (reuseRun !== null) {
+    evidence.unchanged =
+      JSON.stringify(evidence.final.lsRemote) === JSON.stringify(preflight.lsRemote) &&
+      JSON.stringify(evidence.final.rest) === JSON.stringify(preflight.rest)
+    if (evidence.pushes !== 0 || !evidence.unchanged) {
+      throw new Error(`read-only run pushed ${evidence.pushes} times or changed the namespace`)
+    }
+  }
   evidence.run.finishedAt = new Date().toISOString()
   await mkdir(outDir, { recursive: true })
   const file = join(outDir, `${runId}-github-probe.json`)

@@ -47,3 +47,46 @@ for (const cell of evidence.results.open) {
   )
 }
 console.log(lines.join("\n"))
+
+// #33 additions (present only in evidence that records them): confirmed
+// selected counts, peak RSS of the benchmark process during each open (Git
+// subprocesses excluded), warm cache footprint, and every failed attempt.
+if (evidence.results.open.some((cell) => cell.summary.batch.fresh.peakRssBytes !== undefined)) {
+  const mib = (bytes) =>
+    bytes === null || bytes === undefined ? "-" : (bytes / 1048576).toFixed(1)
+  const out = []
+  out.push("")
+  out.push(
+    "| N | K | Path | Confirmed selected / at tip (min, every phase) | Peak RSS fresh / warm / cached, median (MiB) | Peak RSS rise fresh / warm / cached, max (MiB) | Warm cache (objects / KiB) | Failed attempts of the cell (ref opens) |",
+  )
+  out.push("| --- | --- | --- | --- | --- | --- | --- | --- |")
+  for (const cell of evidence.results.open) {
+    for (const path of ["batch", "sequential"]) {
+      const s = cell.summary[path]
+      const phases = ["fresh", "warm", "cached"]
+      const confirmed = Math.min(...phases.map((phase) => s[phase].confirmedSelected.min))
+      const atTip = Math.min(...phases.map((phase) => s[phase].revisionsMatched.min))
+      const warm = cell.samples[0][path].warm.cache
+      out.push(
+        `| ${cell.population} | ${cell.count} | ${path} | ${confirmed} / ${atTip} | ${phases.map((phase) => mib(s[phase].peakRssBytes.median)).join(" / ")} | ${phases.map((phase) => mib(s[phase].peakRssRiseBytes.max)).join(" / ")} | ${warm === undefined ? "-" : `${warm.looseObjects + warm.packedObjects} / ${warm.diskKiB}`} | ${path === "batch" ? `${cell.failedAttempts?.length ?? 0} (${cell.failedRefOpens ?? 0})` : "(same cell)"} |`,
+      )
+    }
+  }
+  const failures = evidence.results.open.flatMap((cell) =>
+    (cell.failedAttempts ?? []).flatMap((attempt) =>
+      attempt.failures.map((failure) => ({
+        cell: `N=${cell.population} K=${cell.count}`,
+        label: attempt.label,
+        ...failure,
+      })),
+    ),
+  )
+  out.push("")
+  out.push(`Failed selected-ref opens (recorded, then the attempt repeated): ${failures.length}`)
+  for (const failure of failures) {
+    out.push(
+      `- ${failure.cell}, ${failure.label}: ${failure.ref}: ${failure.name}: ${failure.message}`,
+    )
+  }
+  console.log(out.join("\n"))
+}
