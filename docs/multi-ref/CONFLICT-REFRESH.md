@@ -216,12 +216,13 @@ Readings:
   configuration lets GitDB verify it. Two spellings of one repository (a
   path versus a `file://` URL, a trailing `.git`) get different keys and do
   not match. That is the conservative direction.
-- Configuration is read at each boundary: before and after an observation,
-  and once per handle before any refresh. A configuration change during a
-  handle's own refresh fetch is not detected separately. With a target,
-  that refresh can still install only a revision containing the observed
-  commit. A target-less refresh (absent or unknown observation) has no
-  such check.
+- Configuration is read before and after an observation, during handle
+  matching, and before and after each refresh pins a revision. A detected
+  identity change fails the refresh before it installs or confirms that
+  revision, including when there is no observed commit to target. The checks
+  cannot detect a redirect reverted entirely between readings. These refresh
+  guards add four local Git processes per handle to the measured rerun above,
+  with no added network operations. The timing tables predate those guards.
 - `GIT_CONFIG_*` environment overrides and include files apply exactly as
   Git applies them to the cache. GitDB reads the resolved values through
   Git and does not parse configuration files itself, with one exception:

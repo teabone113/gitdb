@@ -84,7 +84,8 @@ export type GitDbConflictRefreshResult = {
  * identity, a handle whose repository cannot be verified, a handle of a
  * database that is not a participant (another repository, ref or prefix) and
  * two handles of the same database are refused with `ConfigError`, and then
- * no handle is refreshed. No handle is opened, reopened or replaced.
+ * no handle is refreshed. Each refresh checks that identity immediately
+ * before and after pinning. No handle is opened, reopened or replaced.
  *
  * Nothing is retried or replayed: no transaction callback is run and no
  * mutation is reapplied. The caller re-reads and re-evaluates the entire
@@ -120,7 +121,9 @@ export async function refreshConflictedHandles(
         ? participant.observed.revision
         : null
     try {
-      const result = await handle.refresh(target === null ? {} : { target })
+      const result = await handle
+        .getEngine()
+        .refresh(target === null ? {} : { target }, participant.identity)
       refreshes.push({
         newerThanObserved: target === null ? null : result.newerThanRequested,
         outcome: "installed",

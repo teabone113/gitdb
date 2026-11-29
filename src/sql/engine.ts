@@ -1,5 +1,5 @@
 import { ConfigError, GitDbRevisionWriteUnavailableError } from "../errors.js"
-import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
+import { type GitDbDatabaseIdentity, sameDatabaseIdentity } from "../multi-ref/conflict.js"
 import {
   commitBatchThroughStore,
   type GitDbCompactionResult,
@@ -227,11 +227,15 @@ export class GitDbEngine {
    * previous revision, rows and indexes installed. Serialized with writes and
    * other refreshes on this handle.
    */
-  async refresh(options: GitDbRefreshOptions = {}): Promise<GitDbRefreshResult> {
+  async refresh(
+    options: GitDbRefreshOptions = {},
+    expectedIdentity?: GitDbDatabaseIdentity,
+  ): Promise<GitDbRefreshResult> {
     const store = this.#revisionStore()
     const freshness = validateFreshness(options.freshness ?? "validate")
     const target = options.target
     return await this.#enqueueMutation(async () => {
+      if (expectedIdentity !== undefined) await this.#assertRefreshIdentity(expectedIdentity)
       const installed = this.#installed as InstalledRevision
       const pinned = await store.pinRevision({
         freshness,
@@ -246,6 +250,7 @@ export class GitDbEngine {
       })
       let staged: StagedRevision | undefined
       try {
+        if (expectedIdentity !== undefined) await this.#assertRefreshIdentity(expectedIdentity)
         if (pinned.revision === installed.revision) {
           await pinned.release()
           return result({
@@ -276,6 +281,16 @@ export class GitDbEngine {
       }
       return result(this.#install(pinned, staged))
     })
+  }
+
+  /** Binds a conflict refresh to the repository that supplied the observation. */
+  async #assertRefreshIdentity(expected: GitDbDatabaseIdentity): Promise<void> {
+    const current = await this.resolveDatabaseIdentity()
+    if (current === undefined || !sameDatabaseIdentity(expected, current)) {
+      throw new ConfigError(
+        `database ${expected.ref} (prefix ${expected.prefix}) no longer matches the conflict participant; the refresh installed nothing`,
+      )
+    }
   }
 
   #revisionStore(): RevisionAwareStore {

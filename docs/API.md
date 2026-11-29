@@ -1420,7 +1420,10 @@ anything, and nothing here makes publication across refs atomic.
     unchanged `revision`. That handle keeps its previous coherent state, and
     the other handles are still refreshed.
 
-  Before anything runs, every handle's identity is resolved. A handle
+  Before anything runs, every handle's identity is resolved. Each refresh also
+  verifies that identity immediately before and after pinning the revision.
+  If it changes, the refresh releases its pin and preserves the installed and
+  confirmed states. A handle
   without an identity, a handle whose repository cannot be verified, a
   handle from another repository, ref or prefix, and two handles for one
   database are each refused with `ConfigError`, and then no handle is

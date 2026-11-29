@@ -810,6 +810,59 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
     }
   })
 
+  it("leaves the handle and its confirmed cache unchanged if the refresh fetch is redirected", async () => {
+    const repoA = await seeded([TASKS])
+    const repoB = await emptyRemote()
+    const a = await claimant(repoA, [TASKS], {
+      configure: [["remote", "add", "origin", repoA.url]],
+      faults: {
+        redirect: {
+          pattern: "*' fetch '*",
+          script: `git --git-dir "$GITDB_REFRESH_CACHE" remote set-url origin '${repoB.url}'`,
+        },
+      },
+      remote: "origin",
+    })
+    const participant = a.handles[TASKS] as TestParticipant
+    const before = participant.db.getRevision()
+    const identity = await participant.db.resolveDatabaseIdentity()
+    if (before?.revision == null || identity === undefined)
+      throw new Error("expected a pinned database")
+    // The other repository extends the same history. An ancestry check alone
+    // would accept its revision when the conflict supplied no target.
+    await runGit(["--git-dir", a.cacheDir, "push", repoB.url, `${before.revision}:${TASKS}`])
+    await advance(repoB, "other-repository")
+    const conflict = new GitDbMultiRefConflictError("test group refused", {
+      participants: [
+        {
+          expectedRevision: before.revision,
+          observed: { reason: "the observation was unavailable", status: "unknown" },
+          prefix: PREFIX,
+          ref: TASKS,
+        },
+      ],
+      repository: identity.repository,
+    })
+    process.env["GITDB_REFRESH_CACHE"] = a.cacheDir
+    try {
+      const calls = (await a.networkCalls()).length
+      await a.arm("redirect")
+      const { refreshes } = await refreshConflictedHandles(conflict, [participant.db])
+      expect((await a.networkCalls()).slice(calls)).toHaveLength(1)
+      expect(refreshes[0]).toMatchObject({
+        error: expect.any(ConfigError),
+        outcome: "failed",
+        revision: before.revision,
+      })
+      expect(participant.db.getRevision()).toEqual(before)
+      expect(await owners(participant)).toEqual([])
+      const cached = await GitDb.open({ freshness: "cached", store: participant.store })
+      expect(cached.getRevision()?.revision).toBe(before.revision)
+    } finally {
+      delete process.env["GITDB_REFRESH_CACHE"]
+    }
+  })
+
   it("refreshes a handle behind the observation only to the observed revision or a newer one containing it", async () => {
     const remote = await seeded([TASKS])
     const base = (await remote.refAt(TASKS)) as string
