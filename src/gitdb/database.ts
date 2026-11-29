@@ -123,11 +123,14 @@ export class GitDb {
   }
 
   /**
-   * The exact repository, ref and prefix this handle's store serves, or
-   * `undefined` when the store cannot state it. Runs nothing.
+   * The exact repository, ref and prefix this handle's store serves, resolved
+   * now from the store's current configuration without any network operation,
+   * or `undefined` when the store cannot state it. Rejects (`ConfigError` for
+   * the native Git store) when the repository the store fetches from and
+   * publishes to cannot be verified.
    */
-  getDatabaseIdentity(): GitDbDatabaseIdentity | undefined {
-    return this.#engine.getDatabaseIdentity()
+  async resolveDatabaseIdentity(): Promise<GitDbDatabaseIdentity | undefined> {
+    return await this.#engine.resolveDatabaseIdentity()
   }
 
   getEngine(): GitDbEngine {

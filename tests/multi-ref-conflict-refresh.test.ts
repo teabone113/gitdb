@@ -10,6 +10,7 @@ import {
   GitDbMultiRefConflictError,
   type GitDbParticipantRefresh,
   GitDbRevisionHistoryError,
+  GitDbRevisionTargetError,
   LocalPlaintextStore,
   NativeGitPlaintextStore,
   participantConflictState,
@@ -156,21 +157,37 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
   }
 
   type Claimant = {
+    arm(fault: string): Promise<void>
+    calls(): Promise<readonly string[]>
     readonly cacheDir: string
     readonly gitBinary: string
     readonly handles: Readonly<Record<string, TestParticipant>>
     networkCalls(): Promise<readonly string[]>
   }
 
-  /** One claimant: a private cache shared by its stores of `refs`, opened through the public path. */
+  /**
+   * One claimant: a private cache shared by its stores of `refs`, opened
+   * through the public path. `remote` overrides the configured remote spelling
+   * (such as a remote name), and `configure` runs `git` commands on the new
+   * bare cache before anything is opened.
+   */
   async function claimant(
     remote: BareGitHubRemote,
     refs: readonly string[],
-    options: { readonly initialize?: boolean } = {},
+    options: {
+      readonly initialize?: boolean
+      readonly remote?: string
+      readonly configure?: readonly (readonly string[])[]
+      readonly faults?: Parameters<typeof gitControl>[1]
+    } = {},
   ): Promise<Claimant> {
     const root = await scratch("claimant")
-    const control = await gitControl(root)
+    const control = await gitControl(root, options.faults)
     const cacheDir = join(root, "cache.git")
+    if (options.configure !== undefined) {
+      await runGit(["init", "--bare", "--quiet", cacheDir])
+      for (const args of options.configure) await runGit(["--git-dir", cacheDir, ...args])
+    }
     const handles: Record<string, TestParticipant> = {}
     for (const ref of refs) {
       const store = new NativeGitPlaintextStore({
@@ -178,7 +195,7 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
         gitBinary: control.binary,
         publication: "remoteAuthoritative",
         ref,
-        remote: remote.url,
+        remote: options.remote ?? remote.url,
       })
       const db = await GitDb.open({
         store,
@@ -192,7 +209,14 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
       })
       handles[ref] = { db, store }
     }
-    return { cacheDir, gitBinary: control.binary, handles, networkCalls: control.networkCalls }
+    return {
+      arm: control.arm,
+      cacheDir,
+      calls: control.calls,
+      gitBinary: control.binary,
+      handles,
+      networkCalls: control.networkCalls,
+    }
   }
 
   async function seeded(refs: readonly string[]): Promise<BareGitHubRemote> {
@@ -274,7 +298,9 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
     // Both refs observed by one batched fetch, only after the refusal.
     expect(networkOperations).toBe(1)
     expect((await b.networkCalls()).slice(callsBefore)).toHaveLength(1)
-    expect(conflict.repository).toBe(b.handles[TASKS]?.store.databaseIdentity.repository)
+    expect(conflict.repository).toBe(
+      (await (b.handles[TASKS] as TestParticipant).store.resolveDatabaseIdentity()).repository,
+    )
     expect(conflict.participants.map((participant) => participant.state)).toEqual([
       "stale",
       "stale",
@@ -537,7 +563,8 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
         prefix: PREFIX,
         ref,
       })),
-      repository: (b.handles[TASKS] as TestParticipant).store.databaseIdentity.repository,
+      repository: (await (b.handles[TASKS] as TestParticipant).store.resolveDatabaseIdentity())
+        .repository,
     })
     const callsBefore = (await b.networkCalls()).length
     const tasks = (b.handles[TASKS] as TestParticipant).db
@@ -559,6 +586,7 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
     const remote = await seeded([TASKS, LEASES])
     const a = await claimant(remote, [TASKS, LEASES])
     const before = (await a.networkCalls()).length
+    const allBefore = (await a.calls()).length
     const { outcome } = await publishGroup(a, remote, {
       [LEASES]: "INSERT INTO claims (task, owner) VALUES ('t1', 'A')",
       [TASKS]: "INSERT INTO claims (task, owner) VALUES ('t1', 'A')",
@@ -567,5 +595,284 @@ describe("multi-ref conflict observation and refresh on a real bare remote", {
     const calls = (await a.networkCalls()).slice(before)
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatch(/ push --atomic /)
+    // Staging and the accepted push run no repository identity resolution either.
+    expect(
+      (await a.calls()).slice(allBefore).filter((line) => / get-url |insteadof/.test(line)),
+    ).toEqual([])
+  })
+
+  /** A conflict observed through `who`'s cache after its TASKS handle fell behind. */
+  async function staleConflict(who: Claimant, remote: string) {
+    const expected = (who.handles[TASKS] as TestParticipant).db.getRevision()?.revision ?? null
+    return (
+      await observeMultiRefConflict({
+        cacheDir: who.cacheDir,
+        gitBinary: who.gitBinary,
+        message: "test group refused",
+        participants: [{ expectedRevision: expected, prefix: PREFIX, ref: TASKS }],
+        remote,
+      })
+    ).conflict
+  }
+
+  /** Advances TASKS on `remote` through a fresh claimant's ordinary write. */
+  async function advance(remote: BareGitHubRemote, owner: string): Promise<string> {
+    const writer = await claimant(remote, [TASKS])
+    await (writer.handles[TASKS] as TestParticipant).db.execute(
+      `INSERT INTO claims (task, owner) VALUES ('${owner}', '${owner}')`,
+    )
+    return (await remote.refAt(TASKS)) as string
+  }
+
+  async function expectNothingRefreshed(
+    conflict: GitDbMultiRefConflictError,
+    handles: readonly Claimant[],
+    pattern: RegExp,
+  ) {
+    const before = handles.map((who) => (who.handles[TASKS] as TestParticipant).db.getRevision())
+    const calls = await Promise.all(handles.map(async (who) => (await who.networkCalls()).length))
+    await expect(
+      refreshConflictedHandles(
+        conflict,
+        handles.map((who) => (who.handles[TASKS] as TestParticipant).db),
+      ),
+    ).rejects.toThrow(pattern)
+    for (const [index, who] of handles.entries()) {
+      expect((who.handles[TASKS] as TestParticipant).db.getRevision()).toEqual(before[index])
+      expect((await who.networkCalls()).slice(calls[index])).toEqual([])
+    }
+  }
+
+  it("binds identities to the repository each cache really uses, not to a shared remote alias", async () => {
+    const repoA = await seeded([TASKS])
+    const repoB = await seeded([TASKS])
+    const a = await claimant(repoA, [TASKS], {
+      configure: [["remote", "add", "origin", repoA.url]],
+      remote: "origin",
+    })
+    const b = await claimant(repoB, [TASKS], {
+      configure: [["remote", "add", "origin", repoB.url]],
+      remote: "origin",
+    })
+    // The same configured URL, rewritten per cache to different repositories.
+    const shared = "https://gitdb.invalid/shared/tasks.git"
+    const c = await claimant(repoA, [TASKS], {
+      configure: [["config", `url.${repoA.url}.insteadOf`, shared]],
+      remote: shared,
+    })
+    const d = await claimant(repoB, [TASKS], {
+      configure: [["config", `url.${repoB.url}.insteadOf`, shared]],
+      remote: shared,
+    })
+    // Explicit URLs keep their identity, and every spelling of one repository matches it.
+    const explicitA = await claimant(repoA, [TASKS])
+    const identity = async (who: Claimant) => {
+      const resolved = await (who.handles[TASKS] as TestParticipant).db.resolveDatabaseIdentity()
+      if (resolved === undefined) throw new Error("the native store states its identity")
+      return resolved
+    }
+    const idA = await identity(explicitA)
+    expect(idA).toEqual({ prefix: PREFIX, ref: TASKS, repository: expect.any(String) })
+    expect(await identity(a)).toEqual(idA)
+    expect(await identity(c)).toEqual(idA)
+    const idB = await identity(b)
+    expect(idB.repository).not.toBe(idA.repository)
+    expect(await identity(d)).toEqual(idB)
+
+    await advance(repoA, "A1")
+    for (const [owner, alias, remote] of [
+      [a, b, "origin"],
+      [c, d, shared],
+    ] as const) {
+      const conflict = await staleConflict(owner, remote)
+      expect(conflict.repository).toBe(idA.repository)
+      expect(conflict.stale).toHaveLength(1)
+      // The other repository's handle is never a participant, alone or together with A's.
+      await expectNothingRefreshed(conflict, [alias], /not a participant/)
+      await expectNothingRefreshed(conflict, [owner, alias], /not a participant/)
+      // A's own handle and the explicit-URL handle of the same repository still match.
+      const refreshed = await refreshConflictedHandles(conflict, [
+        (owner.handles[TASKS] as TestParticipant).db,
+      ])
+      expect(installed(refreshed.refreshes[0]).newerThanObserved).toBe(false)
+    }
+    const conflict = await staleConflict(explicitA, repoA.url)
+    expect(conflict.repository).toBe(idA.repository)
+    expect(
+      installed(
+        (await refreshConflictedHandles(conflict, [explicitA.handles[TASKS]?.db as GitDb]))
+          .refreshes[0],
+      ).newerThanObserved,
+    ).toBe(false)
+  })
+
+  it("refuses remotes whose repository is ambiguous or changes, without refreshing any handle", async () => {
+    const repoA = await seeded([TASKS])
+    const repoB = await seeded([TASKS])
+    const a = await claimant(repoA, [TASKS], {
+      configure: [["remote", "add", "origin", repoA.url]],
+      remote: "origin",
+    })
+    await advance(repoA, "A1")
+    const conflict = await staleConflict(a, "origin")
+    const unverifiable = /cannot be verified/
+
+    // A fetch/push split through a named remote's pushurl.
+    const split = await claimant(repoA, [TASKS], {
+      configure: [
+        ["remote", "add", "origin", repoA.url],
+        ["config", "remote.origin.pushurl", repoB.url],
+      ],
+      remote: "origin",
+    })
+    // A fetch/push split through pushInsteadOf on an explicit URL.
+    const pushRewrite = await claimant(repoA, [TASKS], {
+      configure: [["config", `url.${repoB.url}.pushInsteadOf`, repoA.url]],
+    })
+    // Several URLs on one remote name.
+    const several = await claimant(repoA, [TASKS], {
+      configure: [
+        ["remote", "add", "origin", repoA.url],
+        ["config", "--add", "remote.origin.url", repoB.url],
+      ],
+      remote: "origin",
+    })
+    for (const who of [split, pushRewrite, several]) {
+      await expect(
+        (who.handles[TASKS] as TestParticipant).db.resolveDatabaseIdentity(),
+      ).rejects.toThrow(ConfigError)
+      const calls = (await who.networkCalls()).length
+      await expect(
+        observeMultiRefConflict({
+          cacheDir: who.cacheDir,
+          gitBinary: who.gitBinary,
+          message: "refused",
+          participants: [{ expectedRevision: SHA_A, prefix: PREFIX, ref: TASKS }],
+          remote: who === pushRewrite ? repoA.url : "origin",
+        }),
+      ).rejects.toThrow(unverifiable)
+      // Refused before anything was fetched.
+      expect((await who.networkCalls()).slice(calls)).toEqual([])
+      await expectNothingRefreshed(conflict, [a, who], unverifiable)
+    }
+
+    // The publisher's verified repository no longer matches: nothing is observed.
+    const calls = (await a.networkCalls()).length
+    await expect(
+      observeMultiRefConflict({
+        cacheDir: a.cacheDir,
+        gitBinary: a.gitBinary,
+        message: "refused",
+        participants: [{ expectedRevision: SHA_A, prefix: PREFIX, ref: TASKS }],
+        remote: "origin",
+        repository: "0".repeat(32),
+      }),
+    ).rejects.toThrow(/no longer resolves/)
+    expect((await a.networkCalls()).slice(calls)).toEqual([])
+
+    // Mutable configuration is checked again at refresh: once origin points to
+    // B, A's handle is no longer a participant of the conflict observed in A.
+    await runGit(["--git-dir", a.cacheDir, "remote", "set-url", "origin", repoB.url])
+    await expectNothingRefreshed(conflict, [a], /not a participant/)
+    await runGit(["--git-dir", a.cacheDir, "remote", "set-url", "origin", repoA.url])
+    expect(
+      installed(
+        (await refreshConflictedHandles(conflict, [a.handles[TASKS]?.db as GitDb])).refreshes[0],
+      ).newerThanObserved,
+    ).toBe(false)
+  })
+
+  it("does not attribute an observation to a repository whose resolution changed while observing", async () => {
+    const repoA = await seeded([TASKS])
+    const repoB = await seeded([TASKS])
+    const a = await claimant(repoA, [TASKS], {
+      configure: [["remote", "add", "origin", repoA.url]],
+      faults: {
+        swap: {
+          after: true,
+          pattern: "*' fetch '*refs/gitdb/observations/*",
+          script: `git --git-dir "$GITDB_SWAP_CACHE" remote set-url origin '${repoB.url}'`,
+        },
+      },
+      remote: "origin",
+    })
+    process.env["GITDB_SWAP_CACHE"] = a.cacheDir
+    try {
+      await a.arm("swap")
+      const conflict = await staleConflict(a, "origin")
+      expect(conflict.unavailable).toHaveLength(1)
+      expect(conflict.participants[0]?.observed).toMatchObject({
+        reason: expect.stringMatching(/changed while observing/),
+        status: "unknown",
+      })
+    } finally {
+      delete process.env["GITDB_SWAP_CACHE"]
+    }
+  })
+
+  it("refreshes a handle behind the observation only to the observed revision or a newer one containing it", async () => {
+    const remote = await seeded([TASKS])
+    const base = (await remote.refAt(TASKS)) as string
+    // Two old handles still serving the base revision.
+    const rewound = await claimant(remote, [TASKS])
+    const advanced = await claimant(remote, [TASKS])
+    const observedRevision = await advance(remote, "A1")
+    // The group's lease was on the observed revision (staged through a newer
+    // handle), so the participant is observed exactly at it: not shown stale.
+    const conflict = (
+      await observeMultiRefConflict({
+        cacheDir: rewound.cacheDir,
+        gitBinary: rewound.gitBinary,
+        message: "test group refused",
+        participants: [{ expectedRevision: observedRevision, prefix: PREFIX, ref: TASKS }],
+        remote: remote.url,
+      })
+    ).conflict
+    expect(conflict.notShownStale).toHaveLength(1)
+    const old = (who: Claimant) => (who.handles[TASKS] as TestParticipant).db
+    // Default: skipped, with no network operation.
+    expect((await refreshConflictedHandles(conflict, [old(rewound)])).refreshes[0]).toMatchObject({
+      outcome: "skipped",
+      reason: "notShownStale",
+    })
+    const rows = await owners(rewound.handles[TASKS] as TestParticipant)
+    const refresh = async (who: Claimant) =>
+      (await refreshConflictedHandles(conflict, [old(who)], { notShownStale: "refresh" }))
+        .refreshes[0]
+
+    // The remote reverts to the handle's older base: never accepted as the observation.
+    await runGit(["--git-dir", remote.gitDir, "update-ref", TASKS, base])
+    const reverted = await refresh(rewound)
+    expect(reverted?.outcome).toBe("failed")
+    if (reverted?.outcome === "failed") {
+      expect(reverted.error).toBeInstanceOf(GitDbRevisionTargetError)
+      expect(reverted.revision).toBe(base)
+    }
+    expect(old(rewound).getRevision()?.revision).toBe(base)
+    expect(await owners(rewound.handles[TASKS] as TestParticipant)).toEqual(rows)
+
+    // A sibling extends the older base without the observed revision: refused too.
+    const sibling = await advance(remote, "S1")
+    expect(sibling).not.toBe(observedRevision)
+    const moved = await refresh(rewound)
+    expect(moved?.outcome).toBe("failed")
+    if (moved?.outcome === "failed") expect(moved.error).toBeInstanceOf(GitDbRevisionTargetError)
+    expect(old(rewound).getRevision()?.revision).toBe(base)
+    expect(await owners(rewound.handles[TASKS] as TestParticipant)).toEqual(rows)
+
+    // Back at exactly the observed revision: installed, and not newer.
+    await runGit(["--git-dir", remote.gitDir, "update-ref", TASKS, observedRevision])
+    const exact = installed(await refresh(rewound))
+    expect(exact.result.revision).toBe(observedRevision)
+    expect(exact.result.requestedRevision).toBe(observedRevision)
+    expect(exact.newerThanObserved).toBe(false)
+
+    // The ref advances past the observation: a verified newer revision containing it.
+    const newer = await advance(remote, "A2")
+    const ahead = installed(await refresh(advanced))
+    expect(ahead.result.previousRevision).toBe(base)
+    expect(ahead.result.revision).toBe(newer)
+    expect(ahead.result.requestedRevision).toBe(observedRevision)
+    expect(ahead.newerThanObserved).toBe(true)
   })
 })

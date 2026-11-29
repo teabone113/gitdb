@@ -9,6 +9,7 @@ import {
   validateRemote,
 } from "./native-git-config.js"
 import { validateDatabaseRef } from "./native-git-ref.js"
+import { resolveRemoteRepository } from "./native-git-remote-identity.js"
 
 /**
  * Private cache namespace for post-rejection observation pins. It is disjoint
@@ -170,25 +171,70 @@ export type NativeGitMultiRefConflictInput = {
   }[]
   readonly message: string
   readonly cause?: unknown
+  /**
+   * The verified repository key (`resolveRemoteRepository`) the refused
+   * publication was sent to. When given, the observation is refused with
+   * `ConfigError` unless `remote` still resolves to exactly that repository.
+   */
+  readonly repository?: string
 }
 
 /**
  * The seam a multi-ref publisher calls once its group publication was
  * definitely refused (never for an unknown outcome, never after a success):
  * observes each distinct participant ref once (`observeRefsAfterRejection`)
- * and returns the typed `GitDbMultiRefConflictError` for the whole group,
- * with the repository key of `remote`.
+ * and returns the typed `GitDbMultiRefConflictError` for the whole group.
+ *
+ * Its `repository` is the verified key of the one repository the cache's Git
+ * fetches from and pushes to for `remote` (`resolveRemoteRepository`: named
+ * remote and `insteadOf`/`pushInsteadOf` resolved from the cache's
+ * configuration, locally). It is resolved before the observation and again
+ * after it: an unverifiable remote, or one not matching `input.repository`,
+ * is refused with `ConfigError` before anything is fetched, and if the
+ * resolution changed while observing, every observation is reported
+ * `unknown`, never attributed to the wrong repository.
  */
 export async function observeMultiRefConflict(
   input: NativeGitMultiRefConflictInput,
 ): Promise<{ readonly conflict: GitDbMultiRefConflictError; readonly networkOperations: number }> {
-  const repository = remoteIdentityKey(validateRemote(input.remote))
-  const { observations, networkOperations } = await observeRefsAfterRejection({
+  const gitBinary = validateGitBinary(input.gitBinary ?? "git")
+  const target = { cacheDir: input.cacheDir, gitBinary, remote: validateRemote(input.remote) }
+  const refusal = input.cause === undefined ? undefined : { cause: input.cause }
+  const before = await resolveRemoteRepository(target)
+  if (before.status !== "verified") {
+    throw new ConfigError(
+      `${input.message}; its conflict cannot be observed: the repository of this native Git remote cannot be verified: ${before.reason}`,
+      refusal,
+    )
+  }
+  const repository = before.key
+  if (input.repository !== undefined && input.repository !== repository) {
+    throw new ConfigError(
+      `${input.message}; its conflict cannot be observed: the remote no longer resolves to the repository the publication was sent to; nothing was observed`,
+      refusal,
+    )
+  }
+  const observed = await observeRefsAfterRejection({
     cacheDir: input.cacheDir,
     refs: input.participants.map((participant) => participant.ref),
     remote: input.remote,
     ...(input.gitBinary === undefined ? {} : { gitBinary: input.gitBinary }),
   })
+  const after = await resolveRemoteRepository(target)
+  const observations =
+    after.status === "verified" && after.key === repository
+      ? observed.observations
+      : new Map(
+          [...observed.observations.keys()].map((ref): [string, GitDbObservedRevision] => [
+            ref,
+            {
+              reason:
+                "the remote's repository resolution changed while observing; the observation is not attributed to it",
+              status: "unknown",
+            },
+          ]),
+        )
+  const networkOperations = observed.networkOperations
   const conflict = new GitDbMultiRefConflictError(
     input.message,
     {
@@ -200,7 +246,7 @@ export async function observeMultiRefConflict(
       })),
       repository,
     },
-    input.cause === undefined ? undefined : { cause: input.cause },
+    refusal,
   )
   return { conflict, networkOperations }
 }

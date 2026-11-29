@@ -207,12 +207,14 @@ export class GitDbEngine {
     return this.#installed?.state
   }
 
-  /** The exact database the store serves (`GitDbStore.databaseIdentity`), when it states one. */
-  getDatabaseIdentity(): GitDbDatabaseIdentity | undefined {
-    const identity = this.#store.databaseIdentity
-    return identity === undefined
-      ? undefined
-      : { prefix: identity.prefix, ref: identity.ref, repository: identity.repository }
+  /**
+   * The exact database the store serves (`GitDbStore.resolveDatabaseIdentity`),
+   * resolved now; `undefined` when the store cannot state one.
+   */
+  async resolveDatabaseIdentity(): Promise<GitDbDatabaseIdentity | undefined> {
+    if (this.#store.resolveDatabaseIdentity === undefined) return undefined
+    const identity = await this.#store.resolveDatabaseIdentity()
+    return { prefix: identity.prefix, ref: identity.ref, repository: identity.repository }
   }
 
   /**

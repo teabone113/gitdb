@@ -58,7 +58,7 @@ export async function stageOnHandle(
     })
     return {
       expectedRevision: pinned.revision,
-      prefix: store.databaseIdentity.prefix,
+      prefix: store.prefix,
       ref: store.ref,
       staged,
     }

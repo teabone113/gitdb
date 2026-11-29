@@ -105,6 +105,7 @@ import {
   pendingError,
 } from "./native-git-recovery.js"
 import { type NativeGitDatabaseRef, resolveDatabaseRef } from "./native-git-ref.js"
+import { requireRemoteRepository } from "./native-git-remote-identity.js"
 import {
   type NativeGitSyncRefs,
   NativeGitSyncState,
@@ -562,12 +563,30 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * The exact database this store serves: the credential-free key of its
-   * remote (the key scoping its cache bookkeeping), its full ref and its
-   * prefix. Runs nothing.
+   * The exact database this store serves: the credential-free key of the one
+   * repository its cache's Git fetches from and pushes to for its remote
+   * (after named-remote resolution and `insteadOf`/`pushInsteadOf`
+   * rewriting), its full ref and its prefix. Resolved again on every call from
+   * the cache's current Git configuration, locally and without any network
+   * operation; a `ConfigError` when that repository cannot be verified
+   * (several URLs, a fetch/push split, unreadable configuration).
+   *
+   * This key is not the cache bookkeeping key (which stays the key of the
+   * configured remote spelling): two caches using the same remote alias for
+   * different repositories get different identities.
    */
-  get databaseIdentity(): GitDbDatabaseIdentity {
-    return { prefix: this.#prefix, ref: this.#databaseRef.ref, repository: this.#remoteKey }
+  async resolveDatabaseIdentity(): Promise<GitDbDatabaseIdentity> {
+    await this.#ensureCache()
+    const repository = await requireRemoteRepository(
+      { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
+      `native Git database ${this.#branch} (prefix ${this.#prefix})`,
+    )
+    return { prefix: this.#prefix, ref: this.#databaseRef.ref, repository }
+  }
+
+  /** The database prefix inside the ref's tree. */
+  get prefix(): string {
+    return this.#prefix
   }
 
   /**

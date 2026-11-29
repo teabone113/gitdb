@@ -82,6 +82,8 @@ Object.assign(process.env, {
 
 const REFS = Array.from({ length: REF_COUNT }, (_, index) => `refs/gitdb-bench/mr/${index}`)
 const NETWORK = /(?:^| )(fetch|push|ls-remote|upload-pack|receive-pack)(?: |$)/
+/** Local, network-free repository identity resolution (#29 review fix). */
+const IDENTITY = / remote get-url | config --null --get-regexp \^url/
 const scratch = await mkdtemp(join(tmpdir(), "gitdb-multi-ref-bench-"))
 const realGit = (await run("sh", ["-c", "command -v git"])).stdout.trim()
 let writerCount = 0
@@ -122,7 +124,13 @@ async function measured(who, action) {
   const value = await action()
   const ms = performance.now() - started
   const lines = (await who.lines()).slice(before)
-  return { ms, network: lines.filter((line) => NETWORK.test(line)).length, value }
+  return {
+    identity: lines.filter((line) => IDENTITY.test(line)).length,
+    ms,
+    network: lines.filter((line) => NETWORK.test(line)).length,
+    processes: lines.length,
+    value,
+  }
 }
 
 /** TEST-ONLY: stages one INSERT per handle on exactly its installed revision. */
@@ -150,7 +158,7 @@ async function stageAll(who, tag) {
       })
       participants.push({
         expectedRevision: pinned.revision,
-        prefix: store.databaseIdentity.prefix,
+        prefix: store.prefix,
         ref,
         staged,
       })
@@ -206,9 +214,9 @@ async function observeAndRefresh(who, remote, participants, useSeam) {
     const outcomes = refresh.value.refreshes.map((r) => r.outcome)
     if (outcomes.some((o) => o !== "installed")) throw new Error(`refresh: ${outcomes}`)
     return {
-      conflict: { ms: conflict.ms, network: conflict.network },
+      conflict: pick(conflict),
       kinds: refresh.value.refreshes.map((r) => r.result.materialization.kind),
-      refresh: { ms: refresh.ms, network: refresh.network },
+      refresh: pick(refresh),
       stale: conflict.value.conflict.stale.length,
     }
   }
@@ -234,11 +242,15 @@ async function observeAndRefresh(who, remote, participants, useSeam) {
     return results
   })
   return {
-    conflict: { ms: conflict.ms, network: conflict.network },
+    conflict: pick(conflict),
     kinds: refresh.value.map((r) => r.materialization.kind),
-    refresh: { ms: refresh.ms, network: refresh.network },
+    refresh: pick(refresh),
     stale: [...conflict.value.values()].filter((o) => o.status === "observed").length,
   }
+}
+
+function pick({ identity, ms, network, processes }) {
+  return { identity, ms, network, processes }
 }
 
 async function seededRemote(label) {
@@ -292,8 +304,10 @@ try {
           writers.map(async (who, i) => {
             const before = (await who.lines()).length
             const outcome = await pushGroup(who, remote, staged[i])
-            const network = (await who.lines()).slice(before).filter((l) => NETWORK.test(l)).length
-            return { network, outcome }
+            const lines = (await who.lines()).slice(before)
+            const network = lines.filter((l) => NETWORK.test(l)).length
+            const identity = lines.filter((l) => IDENTITY.test(l)).length
+            return { identity, network, outcome, processes: lines.length }
           }),
         )
         const losers = await Promise.all(
@@ -325,8 +339,14 @@ try {
       const pushes = rounds.flatMap((s) => s.pushes)
       const winners = rounds.map((s) => s.pushes.filter((p) => p.outcome === "accepted").length)
       const cell = {
+        acceptedPushIdentity: summarize(
+          pushes.filter((p) => p.outcome === "accepted").map((p) => p.identity),
+        ),
         acceptedPushNetwork: summarize(
           pushes.filter((p) => p.outcome === "accepted").map((p) => p.network),
+        ),
+        acceptedPushProcesses: summarize(
+          pushes.filter((p) => p.outcome === "accepted").map((p) => p.processes),
         ),
         conflictRate: pushes.filter((p) => p.outcome === "refused").length / pushes.length,
         confirmedThroughputPerSec:
@@ -341,16 +361,20 @@ try {
       for (const variant of ["seam", "control"]) {
         const losers = rounds.filter((s) => s.variant === variant).flatMap((s) => s.losers)
         cell.variants[variant] = {
+          conflictIdentity: summarize(losers.map((l) => l.conflict.identity)),
           conflictMs: summarize(losers.map((l) => l.conflict.ms)),
           conflictNetwork: summarize(losers.map((l) => l.conflict.network)),
+          conflictProcesses: summarize(losers.map((l) => l.conflict.processes)),
           materialization: Object.fromEntries(
             ["incremental", "full", "unchanged"].map((k) => [
               k,
               losers.flatMap((l) => l.kinds).filter((x) => x === k).length,
             ]),
           ),
+          refreshIdentity: summarize(losers.map((l) => l.refresh.identity)),
           refreshMs: summarize(losers.map((l) => l.refresh.ms)),
           refreshNetwork: summarize(losers.map((l) => l.refresh.network)),
+          refreshProcesses: summarize(losers.map((l) => l.refresh.processes)),
           refusedWriters: losers.length,
         }
       }

@@ -11,7 +11,9 @@ export type GitDbConflictRefreshOptions = {
   /**
    * What to do with handles of participants observed at their expected
    * revision. `skip` (default) leaves them as they are, with no network
-   * operation; `refresh` validates them too (`refresh()` with no target).
+   * operation; `refresh` validates them too, with the observed revision as
+   * the target when it was present (`refresh({ target })`), so only that
+   * revision or a newer verified one containing it can be installed.
    */
   readonly notShownStale?: "skip" | "refresh"
 }
@@ -24,8 +26,11 @@ export type GitDbParticipantRefresh =
       /** The handle's own `refresh()` result: the verified revision now installed. */
       readonly result: GitDbRefreshResult
       /**
-       * True when the installed revision is newer than the one observed after
-       * the refusal (the ref moved on again); `null` when nothing was observed.
+       * Whether the installed revision is a verified newer revision containing
+       * the one observed after the refusal (the ref moved on again): `false`
+       * when exactly the observed revision was installed. `null` when no
+       * present revision was observed (absent or unknown), so the handle was
+       * refreshed without a target and nothing could be compared.
        */
       readonly newerThanObserved: boolean | null
     }
@@ -60,8 +65,11 @@ export type GitDbConflictRefreshResult = {
  * 3 path, with incremental replay where it is safe), one handle at a time,
  * and reports one result per participant:
  *
- * - verified `stale` ref observed present: `refresh({ target: observed })`,
- *   which installs that revision or a newer verified one containing it;
+ * - every refreshed ref observed present (`stale`, and `notShownStale` with
+ *   `options.notShownStale: "refresh"`): `refresh({ target: observed })`,
+ *   which installs exactly that revision or a newer verified one containing
+ *   it, and fails (keeping the handle's state) when the ref has since been
+ *   rewound or moved to a revision that does not contain it;
  * - verified `stale` ref observed absent, and `unavailable` refs:
  *   `refresh()`, which observes and verifies the ref itself (a deleted
  *   database fails as `GitDbRevisionHistoryError`);
@@ -70,11 +78,13 @@ export type GitDbConflictRefreshResult = {
  * A failed refresh is reported, not thrown, and leaves that handle's previous
  * coherent state installed; the other handles are still refreshed.
  *
- * Handles are matched to participants by exact `getDatabaseIdentity()`
- * (repository, ref and prefix). Before any refresh runs, a handle without an
- * identity, a handle of a database that is not a participant (another
- * repository, ref or prefix) and two handles of the same database are refused
- * with `ConfigError`. No handle is opened, reopened or replaced.
+ * Handles are matched to participants by exact `resolveDatabaseIdentity()`
+ * (repository, ref and prefix), resolved for every handle from its store's
+ * current configuration before any refresh runs. A handle without an
+ * identity, a handle whose repository cannot be verified, a handle of a
+ * database that is not a participant (another repository, ref or prefix) and
+ * two handles of the same database are refused with `ConfigError`, and then
+ * no handle is refreshed. No handle is opened, reopened or replaced.
  *
  * Nothing is retried or replayed: no transaction callback is run and no
  * mutation is reapplied. The caller re-reads and re-evaluates the entire
@@ -91,7 +101,7 @@ export async function refreshConflictedHandles(
       `notShownStale must be "skip" or "refresh", got ${JSON.stringify(notShownStale)}`,
     )
   }
-  const assigned = assignHandles(conflict.participants, handles)
+  const assigned = await assignHandles(conflict.participants, handles)
   const refreshes: GitDbParticipantRefresh[] = []
   for (const [index, participant] of conflict.participants.entries()) {
     const handle = assigned[index]
@@ -103,13 +113,16 @@ export async function refreshConflictedHandles(
       refreshes.push({ outcome: "skipped", participant, reason: "notShownStale" })
       continue
     }
-    const observed =
-      participant.observed.status === "observed" ? participant.observed.revision : undefined
-    const target = participant.state === "stale" && typeof observed === "string" ? observed : null
+    // A present observation is always the target: an older handle must never
+    // accept a rewound ref or a sibling history in its place.
+    const target =
+      participant.observed.status === "observed" && participant.observed.revision !== null
+        ? participant.observed.revision
+        : null
     try {
       const result = await handle.refresh(target === null ? {} : { target })
       refreshes.push({
-        newerThanObserved: observed === undefined ? null : result.revision !== observed,
+        newerThanObserved: target === null ? null : result.newerThanRequested,
         outcome: "installed",
         participant,
         result,
@@ -126,13 +139,21 @@ export async function refreshConflictedHandles(
   return { refreshes, snapshot: "independent" }
 }
 
-function assignHandles(
+async function assignHandles(
   participants: readonly GitDbParticipantConflict[],
   handles: readonly GitDb[],
-): readonly (GitDb | undefined)[] {
+): Promise<readonly (GitDb | undefined)[]> {
   const assigned: (GitDb | undefined)[] = participants.map(() => undefined)
   for (const handle of handles) {
-    const identity = handle.getDatabaseIdentity()
+    let identity: Awaited<ReturnType<GitDb["resolveDatabaseIdentity"]>>
+    try {
+      identity = await handle.resolveDatabaseIdentity()
+    } catch (error: unknown) {
+      throw new ConfigError(
+        `${error instanceof Error ? error.message : String(error)}; nothing was refreshed`,
+        { cause: error },
+      )
+    }
     if (identity === undefined || handle.getRevision() === undefined) {
       throw new ConfigError(
         "refreshConflictedHandles needs revision-aware handles whose store states its database identity; nothing was refreshed",

@@ -23,7 +23,8 @@ released multi-ref atomicity.
 | `src/multi-ref/conflict.ts` | browser-safe | `GitDbMultiRefConflictError` and the `stale` / `notShownStale` / `unavailable` classification; `GitDbDatabaseIdentity` |
 | `src/native-git/native-git-ref-observation.ts` | Node only, internal | `observeRefsAfterRejection` (exact-ref batched fetch into private pins, verified commits) and `observeMultiRefConflict` (observation plus typed conflict; this is the call #31 makes at its rejection site) |
 | `src/multi-ref/refresh.ts` | browser-safe | `refreshConflictedHandles`: one handle-owned `refresh()` per participant and one result per participant |
-| `GitDbStore.databaseIdentity`, `GitDb.getDatabaseIdentity()` | both | exact repository, ref and prefix ownership. Optional; only the native Git store states it |
+| `src/native-git/native-git-remote-identity.ts` | Node only, internal | `resolveRemoteRepository`: the verified, credential-free key of the one repository a cache's Git fetches from and pushes to for a remote, resolved locally from its Git configuration |
+| `GitDbStore.resolveDatabaseIdentity()`, `GitDb.resolveDatabaseIdentity()` | both | exact repository, ref and prefix ownership, resolved at each use. Optional; only the native Git store states it |
 
 ## Test matrix
 
@@ -41,7 +42,11 @@ public `pinRevision().stage()` contract.
 | Newer and failed refresh | after the observation, one ref moves on through an ordinary single-ref write and the other is deleted. The results stay in conflict order: `installed` with `newerThanObserved` / `newerThanRequested`, and `failed` (`GitDbRevisionHistoryError`) with the revision and rows unchanged |
 | Observation states | present (deduplicated, 1 fetch), absent, mixed (≤ 1 fetch per missing ref), and an expected-absent ref still absent (`notShownStale`). No pins are left in the cache. An offline remote leaves every ref `unavailable`; the target-less refresh fails and keeps state; a participant with no handle is `noHandle` |
 | Ownership | a handle of another repository, two handles for one database, a legacy (identity-less) handle and a bad option are each refused before any refresh runs, with 0 network operations |
-| Uncontended success | an accepted group runs exactly 1 network operation (the push) and no observation |
+| Uncontended success | an accepted group runs exactly 1 network operation (the push), no observation and no identity resolution |
+| Same alias, different repositories | two caches with `origin` → A and B, and two caches with one identical URL rewritten by per-cache `insteadOf` to A and B, report different identities; the conflict observed through A refuses B's handle alone and together with A's, with no network operation and no handle changed. A remote name, a rewritten URL and the explicit URL of A all report the explicit URL's identity and refresh normally |
+| Ambiguous or changed repository | `pushurl` split, `pushInsteadOf` split on an explicit URL and two URLs on one remote name: `resolveDatabaseIdentity` rejects, `observeMultiRefConflict` rejects before any fetch, and `refreshConflictedHandles` refuses all handles with nothing refreshed. A publisher repository key that no longer matches is refused before any fetch. Re-pointing `origin` after the observation refuses the handle at refresh; restoring it accepts it |
+| Resolution changes while observing | `origin` is re-pointed right after the observation fetch: every observation is `unknown`, never attributed to the conflict's repository |
+| Handle behind the observation | `notShownStale` with `refresh`: a remote reverted to the handle's older base and a sibling built on that base both fail with `GitDbRevisionTargetError`, keeping revision and rows; the exact observed revision installs with `newerThanObserved: false`; a later revision containing it installs with `newerThanObserved: true`. Default `skip` is unchanged |
 
 Full suite on 610be7d: `corepack pnpm check`, `test` (62 files, 860
 tests) and `build` all pass.

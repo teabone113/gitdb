@@ -10,13 +10,15 @@ import type {
 export interface GitDbStore {
   readonly capabilities?: GitDbStoreCapabilities
   /**
-   * The exact repository, ref and prefix of the database this store serves,
-   * when the store can state it. Multi-ref conflict handling
-   * (`refreshConflictedHandles`) matches handles to participants by it and
-   * refuses handles without one. Absent for stores that cannot identify their
-   * database exactly.
+   * Resolves the exact repository, ref and prefix of the database this store
+   * serves, when the store can state it, from its current configuration and
+   * without any network operation; rejects when the repository the store
+   * actually fetches from and publishes to cannot be verified. Multi-ref
+   * conflict handling (`refreshConflictedHandles`) matches handles to
+   * participants by it and refuses handles without one. Absent for stores
+   * that cannot identify their database exactly.
    */
-  readonly databaseIdentity?: GitDbDatabaseIdentity
+  resolveDatabaseIdentity?(): Promise<GitDbDatabaseIdentity>
   readManifest(): Promise<GitDbManifest | null>
   writeManifest(manifest: GitDbManifest): Promise<void>
   appendMutation(mutation: PersistedMutation): Promise<SegmentId>

@@ -1356,7 +1356,7 @@ anything, and nothing here makes publication across refs atomic.
 - `GitDbMultiRefConflictError` (exported from both `@3xhaust/gitdb` and
   `@3xhaust/gitdb/browser`) reports that a group publication over one
   repository was refused as a whole. `repository` is the credential-free
-  remote key. `participants` lists one entry per participating database, in
+  key of the verified repository (see `resolveDatabaseIdentity` below). `participants` lists one entry per participating database, in
   order: `identity` (`{ repository, ref, prefix }`), `expectedRevision` (the
   lease; `null` means the ref had to be absent), `observed` (the Phase 3
   `GitDbObservedRevision`), and `state`:
@@ -1376,22 +1376,43 @@ anything, and nothing here makes publication across refs atomic.
   the refusal, and taken together they are not a consistent cross-ref
   snapshot. A publication with an unknown outcome is never reported as a
   conflict.
-- `GitDb.getDatabaseIdentity()` returns the store's
-  `databaseIdentity`. For `NativeGitPlaintextStore` that is the remote key
-  that scopes its cache bookkeeping, its full ref and its prefix. It runs
-  nothing, and returns `undefined` for stores that cannot name their
-  database exactly.
+- `await GitDb.resolveDatabaseIdentity()` returns the store's
+  `resolveDatabaseIdentity()`, or `undefined` for stores that cannot name
+  their database exactly. For `NativeGitPlaintextStore` it is
+  `{ repository, ref, prefix }`, where `repository` is a credential-free key
+  of the one repository the cache's Git actually fetches from and pushes to
+  for the configured remote. It is resolved again on every call from the
+  cache's current Git configuration, locally and with no network operation:
+  a remote name is resolved through `git remote get-url --all` and
+  `--push --all`, and a URL or path is rewritten with the
+  `url.<base>.insteadOf` / `pushInsteadOf` rules `git config` reports. Two
+  caches whose `origin` (or whose identical URL, through `insteadOf`) leads
+  to different repositories get different identities. It rejects with
+  `ConfigError` when the repository cannot be verified: several URLs on one
+  remote, fetch and push resolving to different repositories (`pushurl`,
+  `pushInsteadOf`), two equally long rewrite rules, or unreadable
+  configuration. An explicit URL without rewrites keeps the key it had
+  before. The key is not the cache bookkeeping key, which stays keyed by
+  the configured remote spelling (#27 namespaces are unchanged).
 - `refreshConflictedHandles(conflict, handles, { notShownStale })` refreshes
   the caller's existing handles. Each refresh goes through the handle's own
   `refresh()`, so incremental replay is used where it is safe, and the
   handles run one at a time. It returns `{ snapshot: "independent",
   refreshes }` with exactly one entry per participant, in conflict order:
-  - A `stale` ref observed present is refreshed with
-    `refresh({ target: observed })`. The result is `installed`, with the
-    Phase 3 `GitDbRefreshResult` and `newerThanObserved`.
+  - Every refreshed ref observed present (`stale`, and `notShownStale` with
+    `notShownStale: "refresh"`) is refreshed with
+    `refresh({ target: observed })`. The result is `installed` only with
+    exactly the observed revision or a verified newer one containing it,
+    with the Phase 3 `GitDbRefreshResult` and `newerThanObserved`
+    (`newerThanRequested` of that refresh). If the ref has since been
+    rewound, or moved onto a history without the observed revision, the
+    refresh fails (`GitDbRevisionTargetError`) and the handle keeps its
+    state.
   - A `stale` ref observed absent, or an `unavailable` ref, gets a plain
     `refresh()`. That refresh observes and verifies the ref itself, so a
-    deleted database fails with `GitDbRevisionHistoryError`.
+    deleted database fails with `GitDbRevisionHistoryError`. Its
+    `newerThanObserved` is `null`: no present revision was observed to
+    compare with.
   - A `notShownStale` ref is `skipped` (`reason: "notShownStale"`) unless
     `notShownStale: "refresh"` is passed. A participant with no handle is
     `skipped` (`noHandle`).
@@ -1399,9 +1420,11 @@ anything, and nothing here makes publication across refs atomic.
     unchanged `revision`. That handle keeps its previous coherent state, and
     the other handles are still refreshed.
 
-  Before anything runs, a handle without an identity, a handle from another
-  repository, ref or prefix, and two handles for one database are each
-  refused with `ConfigError`. No handle is opened or replaced, no
+  Before anything runs, every handle's identity is resolved. A handle
+  without an identity, a handle whose repository cannot be verified, a
+  handle from another repository, ref or prefix, and two handles for one
+  database are each refused with `ConfigError`, and then no handle is
+  refreshed. No handle is opened or replaced, no
   transaction callback is run, and no mutation is replayed. The caller
   re-reads and re-evaluates the entire transaction on the refreshed handles
   and decides whether to retry it. Refreshed handles do not form a globally
@@ -1415,7 +1438,12 @@ anything, and nothing here makes publication across refs atomic.
   remote reports missing. No prefix listing is involved. A pin is accepted
   only when it points directly to a commit, and any other failure makes
   the ref `unknown`. A successful publication never calls them, so they add
-  no remote requests to it.
+  no remote requests to it. `observeMultiRefConflict` resolves the
+  repository of its remote (as above) before observing and again after: an
+  unverifiable remote, or one that no longer matches the `repository` the
+  publisher passes, is refused with `ConfigError` before anything is
+  fetched, and a resolution that changed while observing turns every
+  observation `unknown`.
 
 See [multi-ref/CONFLICT-REFRESH.md](multi-ref/CONFLICT-REFRESH.md) for the
 test matrix and benchmark.
