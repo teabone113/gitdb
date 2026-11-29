@@ -1,0 +1,850 @@
+{
+  "description": "Logical-state digest vectors. For each case, normalizing `state` (SPEC.md, Logical state and digests) and serializing it with RFC 8785 yields exactly `canonical`, whose UTF-8 SHA-256 is `digest`.",
+  "vectors": [
+    {
+      "name": "empty-database",
+      "note": "No tables.",
+      "state": {
+        "tables": []
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[]}",
+      "digest": "sha256:7f03ec858ae513a832ff7009942ea24b3b89e52c7040b752f6494c1571588a81"
+    },
+    {
+      "name": "row-order-independent-a",
+      "note": "Rows are a set ordered by canonical bytes; physical order is not state.",
+      "state": {
+        "tables": [
+          {
+            "name": "t",
+            "columns": [
+              {
+                "name": "id",
+                "type": "INT",
+                "notNull": false
+              },
+              {
+                "name": "v",
+                "type": "STRING",
+                "notNull": false
+              }
+            ],
+            "primaryKey": ["id"],
+            "rows": [[2, "b"], [1, "a"]]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"v\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"t\",\"primaryKey\":[\"id\"],\"rows\":[[1,\"a\"],[2,\"b\"]],\"uniques\":[]}]}",
+      "digest": "sha256:f58e4bdf4aa0935151da9a4fa8c553ca6349e6051e47aebd67aec0da47028f29"
+    },
+    {
+      "name": "row-order-independent-b",
+      "note": "Same state as row-order-independent-a with rows in the opposite order: same digest.",
+      "state": {
+        "tables": [
+          {
+            "name": "t",
+            "columns": [
+              {
+                "name": "id",
+                "type": "INT",
+                "notNull": false
+              },
+              {
+                "name": "v",
+                "type": "STRING",
+                "notNull": false
+              }
+            ],
+            "primaryKey": ["id"],
+            "rows": [[1, "a"], [2, "b"]]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"v\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"t\",\"primaryKey\":[\"id\"],\"rows\":[[1,\"a\"],[2,\"b\"]],\"uniques\":[]}]}",
+      "digest": "sha256:f58e4bdf4aa0935151da9a4fa8c553ca6349e6051e47aebd67aec0da47028f29"
+    },
+    {
+      "name": "object-rows-absent-is-null",
+      "note": "Rows given as objects; an absent column is NULL. Same digest as an explicit null.",
+      "state": {
+        "tables": [
+          {
+            "name": "t",
+            "columns": [
+              {
+                "name": "a",
+                "type": "STRING"
+              },
+              {
+                "name": "b",
+                "type": "INT"
+              }
+            ],
+            "rows": [
+              {
+                "a": "x"
+              },
+              {
+                "a": "y",
+                "b": null
+              }
+            ]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"a\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"b\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"t\",\"primaryKey\":[],\"rows\":[[\"x\",null],[\"y\",null]],\"uniques\":[]}]}",
+      "digest": "sha256:737c0198904154ad4340c74e6a9db60a360c167e74f86bf4bd9ed4ac1112c419"
+    },
+    {
+      "name": "table-and-set-order",
+      "note": "Tables are ordered by name; uniques, checks and foreign keys are sets ordered by canonical bytes; column and key order are kept.",
+      "state": {
+        "tables": [
+          {
+            "name": "zeta",
+            "columns": [
+              {
+                "name": "k2",
+                "type": "STRING",
+                "notNull": true
+              },
+              {
+                "name": "k1",
+                "type": "STRING",
+                "notNull": true
+              },
+              {
+                "name": "e",
+                "type": "STRING"
+              }
+            ],
+            "primaryKey": ["k2", "k1"],
+            "uniques": [["e"], ["k1", "e"]],
+            "checks": ["k1 <> k2", "e <> ''"],
+            "foreignKeys": [
+              {
+                "columns": ["e"],
+                "references": {
+                  "table": "alpha",
+                  "columns": ["id"]
+                }
+              }
+            ],
+            "indexes": [
+              {
+                "name": "zeta_e",
+                "columns": ["e"],
+                "unique": false
+              },
+              {
+                "name": "a_k1",
+                "columns": ["k1"],
+                "unique": false
+              }
+            ],
+            "rows": []
+          },
+          {
+            "name": "alpha",
+            "columns": [
+              {
+                "name": "id",
+                "type": "STRING"
+              }
+            ],
+            "primaryKey": ["id"],
+            "rows": [["x"]]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"alpha\",\"primaryKey\":[\"id\"],\"rows\":[[\"x\"]],\"uniques\":[]},{\"checks\":[\"e <> ''\",\"k1 <> k2\"],\"columns\":[{\"name\":\"k2\",\"notNull\":true,\"type\":\"STRING\"},{\"name\":\"k1\",\"notNull\":true,\"type\":\"STRING\"},{\"name\":\"e\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[{\"columns\":[\"e\"],\"references\":{\"columns\":[\"id\"],\"table\":\"alpha\"}}],\"identity\":null,\"indexes\":[{\"columns\":[\"k1\"],\"name\":\"a_k1\",\"unique\":false},{\"columns\":[\"e\"],\"name\":\"zeta_e\",\"unique\":false}],\"name\":\"zeta\",\"primaryKey\":[\"k2\",\"k1\"],\"rows\":[],\"uniques\":[[\"e\"],[\"k1\",\"e\"]]}]}",
+      "digest": "sha256:974200671b7cc7f4967ae316e4abb1dc89d0c2183247646447357e6ee38f2645"
+    },
+    {
+      "name": "identity-counter",
+      "note": "Identity counters (next value) are state.",
+      "state": {
+        "tables": [
+          {
+            "name": "g",
+            "columns": [
+              {
+                "name": "id",
+                "type": "INT"
+              },
+              {
+                "name": "s",
+                "type": "STRING",
+                "default": "z"
+              }
+            ],
+            "primaryKey": ["id"],
+            "identity": {
+              "column": "id",
+              "seed": 10,
+              "step": 5,
+              "next": 110
+            },
+            "rows": [[10, "z"], [100, "z"], [105, "z"]]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"default\":\"z\",\"name\":\"s\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":{\"column\":\"id\",\"next\":110,\"seed\":10,\"step\":5},\"indexes\":[],\"name\":\"g\",\"primaryKey\":[\"id\"],\"rows\":[[10,\"z\"],[100,\"z\"],[105,\"z\"]],\"uniques\":[]}]}",
+      "digest": "sha256:34dde2e64a70a0615bb4337a3fd26a68060430ad87533abbc150e1731379ea70"
+    },
+    {
+      "name": "keyless-duplicates",
+      "note": "A table without a key holds a multiset; rids are not state.",
+      "state": {
+        "tables": [
+          {
+            "name": "e",
+            "columns": [
+              {
+                "name": "k",
+                "type": "STRING"
+              },
+              {
+                "name": "n",
+                "type": "INT"
+              }
+            ],
+            "rows": [["click", 5], ["view", 2], ["click", 5]]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"k\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"n\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"e\",\"primaryKey\":[],\"rows\":[[\"click\",5],[\"click\",5],[\"view\",2]],\"uniques\":[]}]}",
+      "digest": "sha256:c112ec24a111ee6814251ba0fca7236bedde9df6b4933291bd722d1e12a6643f"
+    },
+    {
+      "name": "numbers",
+      "note": "Canonical binary64 numbers (RFC 8785) and tagged non-finite and negative-zero values.",
+      "state": {
+        "tables": [
+          {
+            "name": "n",
+            "columns": [
+              {
+                "name": "x",
+                "type": "FLOAT"
+              }
+            ],
+            "rows": [
+              [0.30000000000000004],
+              [1e21],
+              [1e-7],
+              [123456789012345680000],
+              [9007199254740992],
+              [5e-324],
+              [-1.5],
+              [100],
+              [
+                {
+                  "$float": "-0"
+                }
+              ],
+              [
+                {
+                  "$float": "Infinity"
+                }
+              ],
+              [
+                {
+                  "$float": "-Infinity"
+                }
+              ],
+              [
+                {
+                  "$float": "NaN"
+                }
+              ],
+              [0]
+            ]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"x\",\"notNull\":false,\"type\":\"FLOAT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"n\",\"primaryKey\":[],\"rows\":[[-1.5],[0.30000000000000004],[0],[100],[123456789012345680000],[1e+21],[1e-7],[5e-324],[9007199254740992],[{\"$float\":\"-0\"}],[{\"$float\":\"-Infinity\"}],[{\"$float\":\"Infinity\"}],[{\"$float\":\"NaN\"}]],\"uniques\":[]}]}",
+      "digest": "sha256:3e83d3bfa99a295a667315d0d32a1efba2d54a94eb3fa8faa374318626f42d57"
+    },
+    {
+      "name": "strings",
+      "note": "Exact code points, no normalization; JCS escaping; UTF-8 byte order for row sorting (an astral character sorts after U+FFFD in UTF-8).",
+      "state": {
+        "tables": [
+          {
+            "name": "s",
+            "columns": [
+              {
+                "name": "x",
+                "type": "STRING"
+              }
+            ],
+            "rows": [
+              ["é"],
+              ["é"],
+              ["😀"],
+              ["�"],
+              [""],
+              [" \u0000\u001f"],
+              ["\"\\/"],
+              [null],
+              ["Z"],
+              ["a"]
+            ]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"x\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"s\",\"primaryKey\":[],\"rows\":[[\"\"],[\"Z\"],[\"\\\"\\\\/\"],[\"a\"],[\"é\"],[\"é\"],[\" \\u0000\\u001f\"],[\"�\"],[\"😀\"],[null]],\"uniques\":[]}]}",
+      "digest": "sha256:70a00faf73e0028aa43363cfe189b5eba1844f2792b0457600141eb8ef319088"
+    },
+    {
+      "name": "loosely-typed-values",
+      "note": "Values keep their JSON type whatever the declared column type.",
+      "state": {
+        "tables": [
+          {
+            "name": "l",
+            "columns": [
+              {
+                "name": "a",
+                "type": "INT"
+              },
+              {
+                "name": "b",
+                "type": "BOOL"
+              },
+              {
+                "name": "c",
+                "type": null
+              }
+            ],
+            "rows": [["12", 1, true], [12, true, "1"]]
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"a\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"b\",\"notNull\":false,\"type\":\"BOOL\"},{\"name\":\"c\",\"notNull\":false,\"type\":null}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"l\",\"primaryKey\":[],\"rows\":[[\"12\",1,true],[12,true,\"1\"]],\"uniques\":[]}]}",
+      "digest": "sha256:3b1307f4602702d78ca303ae8bd384f941ee0c48a4d3d0319b3bdec8ba1d7c44"
+    },
+    {
+      "name": "example-01-insert",
+      "note": "Final state of examples/01-insert.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "name",
+                "notNull": true,
+                "type": "STRING"
+              },
+              {
+                "name": "age",
+                "notNull": false,
+                "type": "INT"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "people",
+            "primaryKey": ["id"],
+            "rows": [["p1", "Ada", 36], ["p2", "Grace", null]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"name\",\"notNull\":true,\"type\":\"STRING\"},{\"name\":\"age\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"people\",\"primaryKey\":[\"id\"],\"rows\":[[\"p1\",\"Ada\",36],[\"p2\",\"Grace\",null]],\"uniques\":[]}]}",
+      "digest": "sha256:5a211fd8bf775b56d72d21cc0ca6fcd1037d7a79b47009ec00f0ff372668cd02"
+    },
+    {
+      "name": "example-02-update",
+      "note": "Final state of examples/02-update.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "name",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "team",
+                "notNull": false,
+                "type": "STRING"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "people",
+            "primaryKey": ["id"],
+            "rows": [["p2", "Grace", "storage"], ["p9", null, "storage"]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"name\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"team\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"people\",\"primaryKey\":[\"id\"],\"rows\":[[\"p2\",\"Grace\",\"storage\"],[\"p9\",null,\"storage\"]],\"uniques\":[]}]}",
+      "digest": "sha256:10b2411f671493456683a065a2336daf6e8c11e3d962a15963366619a1ca09d8"
+    },
+    {
+      "name": "example-03-delete",
+      "note": "Final state of examples/03-delete.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "INT"
+              },
+              {
+                "name": "label",
+                "notNull": false,
+                "type": "STRING"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "items",
+            "primaryKey": ["id"],
+            "rows": [[2, "again"]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"label\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"items\",\"primaryKey\":[\"id\"],\"rows\":[[2,\"again\"]],\"uniques\":[]}]}",
+      "digest": "sha256:a8d629584974ca46a27222e7f241531242805580c8781f58389b6ba023226226"
+    },
+    {
+      "name": "example-04-multi-statement-transaction",
+      "note": "Final state of examples/04-multi-statement-transaction.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "site",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "sku",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "qty",
+                "notNull": false,
+                "type": "INT"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "stock",
+            "primaryKey": ["site", "sku"],
+            "rows": [["mel", "b", 7], ["syd", "a", 3]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"site\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"sku\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"qty\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"stock\",\"primaryKey\":[\"site\",\"sku\"],\"rows\":[[\"mel\",\"b\",7],[\"syd\",\"a\",3]],\"uniques\":[]}]}",
+      "digest": "sha256:536fa64b3eb54e426f25b90c2b2f5059890aa1d0b5fc2947770cdaaf620955a5"
+    },
+    {
+      "name": "example-05-schema-evolution",
+      "note": "Final state of examples/05-schema-evolution.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "INT"
+              },
+              {
+                "name": "status",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "memo",
+                "notNull": false,
+                "type": "STRING"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "purchases",
+            "primaryKey": ["id"],
+            "rows": [[1, "new", null], [2, "paid", "gift"]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"status\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"memo\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"purchases\",\"primaryKey\":[\"id\"],\"rows\":[[1,\"new\",null],[2,\"paid\",\"gift\"]],\"uniques\":[]}]}",
+      "digest": "sha256:ce2699a13044878f2734aea1ef9604ace82c1977c4853375ff84115b2d7a2f9e"
+    },
+    {
+      "name": "example-06-generated-values",
+      "note": "Final state of examples/06-generated-values.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "INT"
+              },
+              {
+                "name": "title",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "status",
+                "notNull": false,
+                "type": "STRING",
+                "default": "open"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": {
+              "column": "id",
+              "seed": 10,
+              "step": 5,
+              "next": 110
+            },
+            "indexes": [],
+            "name": "tickets",
+            "primaryKey": ["id"],
+            "rows": [
+              [10, "first", "open"],
+              [100, "explicit", "closed"],
+              [105, "after explicit", "open"]
+            ],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"title\",\"notNull\":false,\"type\":\"STRING\"},{\"default\":\"open\",\"name\":\"status\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":{\"column\":\"id\",\"next\":110,\"seed\":10,\"step\":5},\"indexes\":[],\"name\":\"tickets\",\"primaryKey\":[\"id\"],\"rows\":[[10,\"first\",\"open\"],[100,\"explicit\",\"closed\"],[105,\"after explicit\",\"open\"]],\"uniques\":[]}]}",
+      "digest": "sha256:bec0745f5f7f349fab7e67862e49fac4d96d8af58624a04d970add1128467b33"
+    },
+    {
+      "name": "example-07-keyless-table",
+      "note": "Final state of examples/07-keyless-table.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "kind",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "n",
+                "notNull": false,
+                "type": "INT"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "events",
+            "primaryKey": [],
+            "rows": [["click", 5], ["click", 5], ["view", 2]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"kind\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"n\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"events\",\"primaryKey\":[],\"rows\":[[\"click\",5],[\"click\",5],[\"view\",2]],\"uniques\":[]}]}",
+      "digest": "sha256:2dc1d5ac810ae9e7e42f28e25d0d3f6fe3fbbd7982c1aab5ceded28ff162c0f1"
+    },
+    {
+      "name": "example-08-cascading-effects",
+      "note": "Final state of examples/08-cascading-effects.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "parent",
+                "notNull": false,
+                "type": "STRING"
+              }
+            ],
+            "foreignKeys": [
+              {
+                "columns": ["parent"],
+                "references": {
+                  "table": "parents",
+                  "columns": ["id"]
+                }
+              }
+            ],
+            "identity": null,
+            "indexes": [],
+            "name": "children",
+            "primaryKey": ["id"],
+            "rows": [["c3", "b"]],
+            "uniques": []
+          },
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "STRING"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "parents",
+            "primaryKey": ["id"],
+            "rows": [["b"]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"parent\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[{\"columns\":[\"parent\"],\"references\":{\"columns\":[\"id\"],\"table\":\"parents\"}}],\"identity\":null,\"indexes\":[],\"name\":\"children\",\"primaryKey\":[\"id\"],\"rows\":[[\"c3\",\"b\"]],\"uniques\":[]},{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"parents\",\"primaryKey\":[\"id\"],\"rows\":[[\"b\"]],\"uniques\":[]}]}",
+      "digest": "sha256:1dbfbc288b4079c3b1b698ef7a4ed7eb3fc1f6f94f9a872ce15b95fa14c7ecd5"
+    },
+    {
+      "name": "example-09-values",
+      "note": "Final state of examples/09-values.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "num",
+                "notNull": false,
+                "type": "FLOAT"
+              },
+              {
+                "name": "text",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "flag",
+                "notNull": false,
+                "type": "BOOL"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "samples",
+            "primaryKey": ["id"],
+            "rows": [
+              ["astral", 2, "😀   \u0007 \"q\" \\", null],
+              ["binary64", 0.30000000000000004, "0.1 + 0.2", true],
+              ["composed", 1, "é", null],
+              ["decomposed", 1, "é", null],
+              ["empty", 0, "", null],
+              ["large", 1e21, "1e21", false],
+              ["max_safe", 9007199254740992, "2^53 (9007199254740993 parses to this)", null],
+              [
+                "nan",
+                {
+                  "$float": "NaN"
+                },
+                "SQRT(-1)",
+                null
+              ],
+              [
+                "neg_inf",
+                {
+                  "$float": "-Infinity"
+                },
+                "-1 / 0",
+                null
+              ],
+              [
+                "neg_zero",
+                {
+                  "$float": "-0"
+                },
+                "0 * -1",
+                null
+              ],
+              ["null_text", null, null, null],
+              [
+                "pos_inf",
+                {
+                  "$float": "Infinity"
+                },
+                "1 / 0",
+                null
+              ],
+              ["subnormal", 5e-324, "smallest subnormal", null],
+              ["typed_loosely", "12", 34, 1]
+            ],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"num\",\"notNull\":false,\"type\":\"FLOAT\"},{\"name\":\"text\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"flag\",\"notNull\":false,\"type\":\"BOOL\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"samples\",\"primaryKey\":[\"id\"],\"rows\":[[\"astral\",2,\"😀   \\u0007 \\\"q\\\" \\\\\",null],[\"binary64\",0.30000000000000004,\"0.1 + 0.2\",true],[\"composed\",1,\"é\",null],[\"decomposed\",1,\"é\",null],[\"empty\",0,\"\",null],[\"large\",1e+21,\"1e21\",false],[\"max_safe\",9007199254740992,\"2^53 (9007199254740993 parses to this)\",null],[\"nan\",{\"$float\":\"NaN\"},\"SQRT(-1)\",null],[\"neg_inf\",{\"$float\":\"-Infinity\"},\"-1 / 0\",null],[\"neg_zero\",{\"$float\":\"-0\"},\"0 * -1\",null],[\"null_text\",null,null,null],[\"pos_inf\",{\"$float\":\"Infinity\"},\"1 / 0\",null],[\"subnormal\",5e-324,\"smallest subnormal\",null],[\"typed_loosely\",\"12\",34,1]],\"uniques\":[]}]}",
+      "digest": "sha256:14c7fd8db0c5eff6cd4893dd3de320b8b7180a0f5d088ac8edc28ba72f902c94"
+    },
+    {
+      "name": "example-10-checkpoint-and-tail",
+      "note": "Final state of examples/10-checkpoint-and-tail.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "INT"
+              },
+              {
+                "name": "owner",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "balance",
+                "notNull": false,
+                "type": "INT"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": {
+              "column": "id",
+              "seed": 1,
+              "step": 1,
+              "next": 5
+            },
+            "indexes": [
+              {
+                "name": "accounts_owner",
+                "columns": ["owner"],
+                "unique": true
+              }
+            ],
+            "name": "accounts",
+            "primaryKey": ["id"],
+            "rows": [[1, "ada", 10], [2, "bob", 5], [3, "cy", 7], [4, "dee", 1]],
+            "uniques": []
+          },
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "tag",
+                "notNull": false,
+                "type": "STRING"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "tags",
+            "primaryKey": [],
+            "rows": [["x"], ["y"]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"INT\"},{\"name\":\"owner\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"balance\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":{\"column\":\"id\",\"next\":5,\"seed\":1,\"step\":1},\"indexes\":[{\"columns\":[\"owner\"],\"name\":\"accounts_owner\",\"unique\":true}],\"name\":\"accounts\",\"primaryKey\":[\"id\"],\"rows\":[[1,\"ada\",10],[2,\"bob\",5],[3,\"cy\",7],[4,\"dee\",1]],\"uniques\":[]},{\"checks\":[],\"columns\":[{\"name\":\"tag\",\"notNull\":false,\"type\":\"STRING\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"tags\",\"primaryKey\":[],\"rows\":[[\"x\"],[\"y\"]],\"uniques\":[]}]}",
+      "digest": "sha256:ee3eb256c6d6ec01ff94a16de40c7b0fe32ce5140a89f34d428ef547aeba8f68"
+    },
+    {
+      "name": "example-11-cross-database-participant",
+      "note": "Final state of examples/11-cross-database-participant.json.",
+      "state": {
+        "format": "gitdb.logical-state",
+        "formatVersion": 1,
+        "tables": [
+          {
+            "checks": [],
+            "columns": [
+              {
+                "name": "id",
+                "notNull": false,
+                "type": "STRING"
+              },
+              {
+                "name": "amount",
+                "notNull": false,
+                "type": "INT"
+              }
+            ],
+            "foreignKeys": [],
+            "identity": null,
+            "indexes": [],
+            "name": "ledger",
+            "primaryKey": ["id"],
+            "rows": [["e1", -5], ["e2", 5]],
+            "uniques": []
+          }
+        ]
+      },
+      "canonical": "{\"format\":\"gitdb.logical-state\",\"formatVersion\":1,\"tables\":[{\"checks\":[],\"columns\":[{\"name\":\"id\",\"notNull\":false,\"type\":\"STRING\"},{\"name\":\"amount\",\"notNull\":false,\"type\":\"INT\"}],\"foreignKeys\":[],\"identity\":null,\"indexes\":[],\"name\":\"ledger\",\"primaryKey\":[\"id\"],\"rows\":[[\"e1\",-5],[\"e2\",5]],\"uniques\":[]}]}",
+      "digest": "sha256:71fd7e11c4cf7ca33ac7b110166bcab1a7121092dd044036d1d721094fa8200d"
+    }
+  ]
+}

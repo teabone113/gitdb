@@ -1,0 +1,464 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gitdb:structured-journal:v1",
+  "title": "GitDB structured mutation journal, format version 1",
+  "description": "Documents of a structured-journal GitDB database: the version 3 manifest, transaction envelopes, checkpoint heads and checkpoint pages. Normative together with docs/structured-journal/SPEC.md, which defines the semantics, the canonical byte form and the invariants this schema cannot express. A document that this schema rejects is malformed; a document it accepts may still be rejected by the rules in SPEC.md.",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/transaction" },
+    { "$ref": "#/$defs/checkpoint" },
+    { "$ref": "#/$defs/checkpointPage" }
+  ],
+  "$defs": {
+    "format": { "const": "gitdb.structured-journal" },
+    "formatVersion": { "const": 1 },
+    "identifier": {
+      "description": "Portable table, column and index name: ASCII, case-sensitive.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+    },
+    "hex32": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "hex64": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "segmentId": { "type": "string", "pattern": "^[0-9]{20}$" },
+    "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "rid": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "timestamp": {
+      "description": "RFC 3339 UTC timestamp. Informative only: never part of logical state.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "value": {
+      "description": "One cell value: SQL NULL, a boolean, a string, a finite IEEE 754 binary64 number other than negative zero, or a tagged binary64 value JSON cannot carry.",
+      "oneOf": [
+        { "type": ["null", "boolean", "string", "number"] },
+        {
+          "type": "object",
+          "properties": { "$float": { "enum": ["-0", "Infinity", "-Infinity", "NaN"] } },
+          "required": ["$float"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "row": {
+      "description": "Column name to value. Where a full row is required, it holds exactly the table's columns.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/value" }
+    },
+    "partialRow": {
+      "allOf": [{ "$ref": "#/$defs/row" }, { "type": "object", "minProperties": 1 }]
+    },
+    "key": {
+      "description": "Primary-key identity: the row's values of the primary-key columns, in primary-key order. Never NULL.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "allOf": [{ "$ref": "#/$defs/value" }, { "not": { "type": "null" } }]
+      }
+    },
+    "identifierList": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/identifier" }
+    },
+    "columnType": {
+      "description": "Declared column type as GitDB normalized it (advisory; values carry their own JSON type), or null when undeclared.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*(\\([0-9]{1,9}(,[0-9]{1,9})?\\))?$" }
+      ]
+    },
+    "column": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "type": { "$ref": "#/$defs/columnType" },
+        "notNull": { "type": "boolean" },
+        "default": { "$ref": "#/$defs/value" }
+      },
+      "required": ["name", "type", "notNull"],
+      "additionalProperties": false
+    },
+    "addedColumn": {
+      "description": "A column added to an existing table: no constraint and no default (SPEC.md, parity gap PG-5).",
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "type": { "$ref": "#/$defs/columnType" },
+        "notNull": { "const": false }
+      },
+      "required": ["name", "type", "notNull"],
+      "additionalProperties": false
+    },
+    "foreignKey": {
+      "description": "Declared reference without referential actions (SPEC.md, parity gap PG-3).",
+      "type": "object",
+      "properties": {
+        "columns": { "$ref": "#/$defs/identifierList" },
+        "references": {
+          "type": "object",
+          "properties": {
+            "table": { "$ref": "#/$defs/identifier" },
+            "columns": { "$ref": "#/$defs/identifierList" }
+          },
+          "required": ["table", "columns"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["columns", "references"],
+      "additionalProperties": false
+    },
+    "identityDefinition": {
+      "type": "object",
+      "properties": {
+        "column": { "$ref": "#/$defs/identifier" },
+        "seed": { "type": "number" },
+        "step": { "type": "number" }
+      },
+      "required": ["column", "seed", "step"],
+      "additionalProperties": false
+    },
+    "tableSchema": {
+      "type": "object",
+      "properties": {
+        "columns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/column" } },
+        "primaryKey": { "type": "array", "items": { "$ref": "#/$defs/identifier" } },
+        "uniques": { "type": "array", "items": { "$ref": "#/$defs/identifierList" } },
+        "checks": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "foreignKeys": { "type": "array", "items": { "$ref": "#/$defs/foreignKey" } },
+        "identity": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/identityDefinition" }]
+        }
+      },
+      "required": ["columns", "primaryKey", "uniques", "checks", "foreignKeys", "identity"],
+      "additionalProperties": false
+    },
+    "index": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "columns": { "$ref": "#/$defs/identifierList" },
+        "unique": { "type": "boolean" }
+      },
+      "required": ["name", "columns", "unique"],
+      "additionalProperties": false
+    },
+    "insert": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "insert" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "rid": { "$ref": "#/$defs/rid" },
+        "row": { "$ref": "#/$defs/row" }
+      },
+      "required": ["op", "table", "row"],
+      "additionalProperties": false
+    },
+    "update": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "update" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "key": { "$ref": "#/$defs/key" },
+        "rid": { "$ref": "#/$defs/rid" },
+        "before": { "$ref": "#/$defs/partialRow" },
+        "after": { "$ref": "#/$defs/partialRow" }
+      },
+      "required": ["op", "table", "before", "after"],
+      "oneOf": [{ "required": ["key"] }, { "required": ["rid"] }],
+      "additionalProperties": false
+    },
+    "delete": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "delete" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "key": { "$ref": "#/$defs/key" },
+        "rid": { "$ref": "#/$defs/rid" },
+        "before": { "$ref": "#/$defs/row" }
+      },
+      "required": ["op", "table", "before"],
+      "oneOf": [{ "required": ["key"] }, { "required": ["rid"] }],
+      "additionalProperties": false
+    },
+    "createTable": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "createTable" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "schema": { "$ref": "#/$defs/tableSchema" }
+      },
+      "required": ["op", "table", "schema"],
+      "additionalProperties": false
+    },
+    "dropTable": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "dropTable" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "rowCount": { "$ref": "#/$defs/count" }
+      },
+      "required": ["op", "table", "rowCount"],
+      "additionalProperties": false
+    },
+    "renameTable": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "renameTable" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "to": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["op", "table", "to"],
+      "additionalProperties": false
+    },
+    "addColumn": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "addColumn" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "column": { "$ref": "#/$defs/addedColumn" }
+      },
+      "required": ["op", "table", "column"],
+      "additionalProperties": false
+    },
+    "dropColumn": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "dropColumn" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "column": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["op", "table", "column"],
+      "additionalProperties": false
+    },
+    "renameColumn": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "renameColumn" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "column": { "$ref": "#/$defs/identifier" },
+        "to": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["op", "table", "column", "to"],
+      "additionalProperties": false
+    },
+    "createIndex": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "createIndex" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "index": { "$ref": "#/$defs/index" }
+      },
+      "required": ["op", "table", "index"],
+      "additionalProperties": false
+    },
+    "dropIndex": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "dropIndex" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "index": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["op", "table", "index"],
+      "additionalProperties": false
+    },
+    "setIdentity": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "setIdentity" },
+        "table": { "$ref": "#/$defs/identifier" },
+        "column": { "$ref": "#/$defs/identifier" },
+        "next": { "type": "number" }
+      },
+      "required": ["op", "table", "column", "next"],
+      "additionalProperties": false
+    },
+    "operation": {
+      "oneOf": [
+        { "$ref": "#/$defs/insert" },
+        { "$ref": "#/$defs/update" },
+        { "$ref": "#/$defs/delete" },
+        { "$ref": "#/$defs/createTable" },
+        { "$ref": "#/$defs/dropTable" },
+        { "$ref": "#/$defs/renameTable" },
+        { "$ref": "#/$defs/addColumn" },
+        { "$ref": "#/$defs/dropColumn" },
+        { "$ref": "#/$defs/renameColumn" },
+        { "$ref": "#/$defs/createIndex" },
+        { "$ref": "#/$defs/dropIndex" },
+        { "$ref": "#/$defs/setIdentity" }
+      ]
+    },
+    "transaction": {
+      "description": "One logical transaction: the resolved effects of every write it executed, in execution order. Stored as one journal segment named by lastSequence.",
+      "type": "object",
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "formatVersion": { "$ref": "#/$defs/formatVersion" },
+        "kind": { "const": "transaction" },
+        "id": { "$ref": "#/$defs/hex32" },
+        "group": {
+          "type": "object",
+          "properties": { "id": { "$ref": "#/$defs/hex32" } },
+          "required": ["id"],
+          "additionalProperties": false
+        },
+        "firstSequence": { "$ref": "#/$defs/sequence" },
+        "lastSequence": { "$ref": "#/$defs/sequence" },
+        "committedAt": { "$ref": "#/$defs/timestamp" },
+        "operations": { "type": "array", "items": { "$ref": "#/$defs/operation" } }
+      },
+      "required": [
+        "format",
+        "formatVersion",
+        "kind",
+        "id",
+        "firstSequence",
+        "lastSequence",
+        "committedAt",
+        "operations"
+      ],
+      "additionalProperties": false
+    },
+    "manifest": {
+      "description": "Version 3 manifest: a structured-journal database. Pre-Phase-5 readers accept only versions 1 and 2 and fail closed on it.",
+      "type": "object",
+      "properties": {
+        "version": { "const": 3 },
+        "sequence": { "$ref": "#/$defs/count" },
+        "createdAt": { "$ref": "#/$defs/timestamp" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" },
+        "logSegments": { "type": "array", "items": { "$ref": "#/$defs/segmentId" } },
+        "metadata": {
+          "type": "object",
+          "properties": { "storageEngine": { "const": "gitdb" } },
+          "required": ["storageEngine"],
+          "additionalProperties": false
+        },
+        "journal": {
+          "type": "object",
+          "properties": {
+            "format": { "$ref": "#/$defs/format" },
+            "formatVersion": { "$ref": "#/$defs/formatVersion" },
+            "checkpoint": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "sequence": { "$ref": "#/$defs/count" },
+                    "digest": { "$ref": "#/$defs/digest" },
+                    "stateDigest": { "$ref": "#/$defs/digest" }
+                  },
+                  "required": ["sequence", "digest", "stateDigest"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "origin": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": { "kind": { "const": "created" } },
+                  "required": ["kind"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "const": "migrated" },
+                    "history": { "enum": ["transactions", "checkpoint"] },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "format": { "enum": ["sql", "gitdb.structured-journal"] },
+                        "revision": {
+                          "oneOf": [
+                            { "type": "null" },
+                            { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" }
+                          ]
+                        },
+                        "sequence": { "$ref": "#/$defs/count" },
+                        "stateDigest": { "$ref": "#/$defs/digest" }
+                      },
+                      "required": ["format", "revision", "sequence", "stateDigest"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind", "history", "source"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": ["format", "formatVersion", "checkpoint", "origin"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "version",
+        "sequence",
+        "createdAt",
+        "updatedAt",
+        "logSegments",
+        "metadata",
+        "journal"
+      ],
+      "additionalProperties": false
+    },
+    "checkpointTable": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "schema": { "$ref": "#/$defs/tableSchema" },
+        "indexes": { "type": "array", "items": { "$ref": "#/$defs/index" } },
+        "identityNext": { "type": ["number", "null"] },
+        "nextRid": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rid" }]
+        },
+        "rowCount": { "$ref": "#/$defs/count" },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/hex64" } }
+      },
+      "required": ["name", "schema", "indexes", "identityNext", "nextRid", "rowCount", "pages"],
+      "additionalProperties": false
+    },
+    "checkpoint": {
+      "description": "Complete typed state at one transaction boundary: schema, counters, row identities and the content-addressed pages holding the rows.",
+      "type": "object",
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "formatVersion": { "$ref": "#/$defs/formatVersion" },
+        "kind": { "const": "checkpoint" },
+        "sequence": { "$ref": "#/$defs/count" },
+        "stateDigest": { "$ref": "#/$defs/digest" },
+        "tables": { "type": "array", "items": { "$ref": "#/$defs/checkpointTable" } }
+      },
+      "required": ["format", "formatVersion", "kind", "sequence", "stateDigest", "tables"],
+      "additionalProperties": false
+    },
+    "checkpointPage": {
+      "type": "object",
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "formatVersion": { "$ref": "#/$defs/formatVersion" },
+        "kind": { "const": "checkpointPage" },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rid": { "$ref": "#/$defs/rid" },
+              "row": { "$ref": "#/$defs/row" }
+            },
+            "required": ["row"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["format", "formatVersion", "kind", "rows"],
+      "additionalProperties": false
+    }
+  }
+}

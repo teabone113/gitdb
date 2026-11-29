@@ -1,0 +1,298 @@
+{
+  "title": "Checkpoint plus tail",
+  "description": "A checkpoint holds the complete typed state at sequence 3 (schema, indexes, identity counter, next rid, rows in content-addressed pages); the manifest binds it by the SHA-256 of its bytes and its stateDigest, and lists only the tail envelopes 4..5. Replay = verify and load the checkpoint, then apply the tail. A compacted database is a checkpoint at the manifest sequence with an empty tail.",
+  "sql": [
+    "(sequences 1-3 compacted into the checkpoint)",
+    "UPDATE accounts SET balance = 5 WHERE id = 2",
+    "-- one transaction:",
+    "INSERT INTO accounts (owner, balance) VALUES ('dee', 1)",
+    "INSERT INTO tags VALUES ('y'); DELETE FROM tags WHERE ... (the first 'x')"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 5,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:05.000Z",
+      "logSegments": ["00000000000000000004", "00000000000000000005"],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": {
+          "sequence": 3,
+          "digest": "sha256:963ea86e5ff787d63f6c2a4778fbf70df8095bdb5ae258044b7eabcb0dca7317",
+          "stateDigest": "sha256:e370b23f626b1c1a2013c7b75f00b69fdc58fb292429851ac7946a53d5c8d265"
+        },
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000004": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000029",
+        "firstSequence": 4,
+        "lastSequence": 4,
+        "committedAt": "2026-11-30T00:00:04.000Z",
+        "operations": [
+          {
+            "op": "update",
+            "table": "accounts",
+            "key": [2],
+            "before": {
+              "balance": 0
+            },
+            "after": {
+              "balance": 5
+            }
+          }
+        ]
+      },
+      "00000000000000000005": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000002a",
+        "firstSequence": 5,
+        "lastSequence": 5,
+        "committedAt": "2026-11-30T00:00:05.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "accounts",
+            "row": {
+              "id": 4,
+              "owner": "dee",
+              "balance": 1
+            }
+          },
+          {
+            "op": "setIdentity",
+            "table": "accounts",
+            "column": "id",
+            "next": 5
+          },
+          {
+            "op": "insert",
+            "table": "tags",
+            "rid": 4,
+            "row": {
+              "tag": "y"
+            }
+          },
+          {
+            "op": "delete",
+            "table": "tags",
+            "rid": 1,
+            "before": {
+              "tag": "x"
+            }
+          }
+        ]
+      }
+    },
+    "checkpoint": {
+      "format": "gitdb.structured-journal",
+      "formatVersion": 1,
+      "kind": "checkpoint",
+      "sequence": 3,
+      "stateDigest": "sha256:e370b23f626b1c1a2013c7b75f00b69fdc58fb292429851ac7946a53d5c8d265",
+      "tables": [
+        {
+          "name": "accounts",
+          "schema": {
+            "columns": [
+              {
+                "name": "id",
+                "type": "INT",
+                "notNull": false
+              },
+              {
+                "name": "owner",
+                "type": "STRING",
+                "notNull": false
+              },
+              {
+                "name": "balance",
+                "type": "INT",
+                "notNull": false
+              }
+            ],
+            "primaryKey": ["id"],
+            "uniques": [],
+            "checks": [],
+            "foreignKeys": [],
+            "identity": {
+              "column": "id",
+              "seed": 1,
+              "step": 1
+            }
+          },
+          "indexes": [
+            {
+              "name": "accounts_owner",
+              "columns": ["owner"],
+              "unique": true
+            }
+          ],
+          "identityNext": 4,
+          "nextRid": null,
+          "rowCount": 3,
+          "pages": [
+            "dad443fb36195558c8ad9a44a266f0444a0426f938e7975b066803635ccb56d6",
+            "94e35f654364ebb9ed63db4c3757a69e1e7a0c2adb11bfc3b06e0da829a9c4b1"
+          ]
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "columns": [
+              {
+                "name": "tag",
+                "type": "STRING",
+                "notNull": false
+              }
+            ],
+            "primaryKey": [],
+            "uniques": [],
+            "checks": [],
+            "foreignKeys": [],
+            "identity": null
+          },
+          "indexes": [],
+          "identityNext": null,
+          "nextRid": 4,
+          "rowCount": 2,
+          "pages": ["80306a20117fbcd5eb73cd7e1da9db48904f5840577cd9c4dd0a9b959f905c56"]
+        }
+      ]
+    },
+    "pages": {
+      "dad443fb36195558c8ad9a44a266f0444a0426f938e7975b066803635ccb56d6": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "checkpointPage",
+        "rows": [
+          {
+            "row": {
+              "id": 1,
+              "owner": "ada",
+              "balance": 10
+            }
+          },
+          {
+            "row": {
+              "id": 2,
+              "owner": "bob",
+              "balance": 0
+            }
+          }
+        ]
+      },
+      "94e35f654364ebb9ed63db4c3757a69e1e7a0c2adb11bfc3b06e0da829a9c4b1": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "checkpointPage",
+        "rows": [
+          {
+            "row": {
+              "id": 3,
+              "owner": "cy",
+              "balance": 7
+            }
+          }
+        ]
+      },
+      "80306a20117fbcd5eb73cd7e1da9db48904f5840577cd9c4dd0a9b959f905c56": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "checkpointPage",
+        "rows": [
+          {
+            "rid": 1,
+            "row": {
+              "tag": "x"
+            }
+          },
+          {
+            "rid": 3,
+            "row": {
+              "tag": "x"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 5,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "INT"
+            },
+            {
+              "name": "owner",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "balance",
+              "notNull": false,
+              "type": "INT"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": {
+            "column": "id",
+            "seed": 1,
+            "step": 1,
+            "next": 5
+          },
+          "indexes": [
+            {
+              "name": "accounts_owner",
+              "columns": ["owner"],
+              "unique": true
+            }
+          ],
+          "name": "accounts",
+          "primaryKey": ["id"],
+          "rows": [[1, "ada", 10], [2, "bob", 5], [3, "cy", 7], [4, "dee", 1]],
+          "uniques": []
+        },
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "tag",
+              "notNull": false,
+              "type": "STRING"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "tags",
+          "primaryKey": [],
+          "rows": [["x"], ["y"]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:ee3eb256c6d6ec01ff94a16de40c7b0fe32ce5140a89f34d428ef547aeba8f68"
+  }
+}

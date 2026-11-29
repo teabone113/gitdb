@@ -1,0 +1,135 @@
+{
+  "title": "Insert",
+  "description": "A table with a primary key, then one multi-row INSERT resolved into one insert per row, in engine order. Every insert carries the full row; NULL is explicit.",
+  "sql": [
+    "CREATE TABLE people (id STRING PRIMARY KEY, name STRING NOT NULL, age INT)",
+    "INSERT INTO people VALUES ('p1', 'Ada', 36), ('p2', 'Grace', NULL)"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 2,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:02.000Z",
+      "logSegments": ["00000000000000000001", "00000000000000000002"],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000001",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "people",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "name",
+                  "type": "STRING",
+                  "notNull": true
+                },
+                {
+                  "name": "age",
+                  "type": "INT",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000002",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "people",
+            "row": {
+              "id": "p1",
+              "name": "Ada",
+              "age": 36
+            }
+          },
+          {
+            "op": "insert",
+            "table": "people",
+            "row": {
+              "id": "p2",
+              "name": "Grace",
+              "age": null
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 2,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "name",
+              "notNull": true,
+              "type": "STRING"
+            },
+            {
+              "name": "age",
+              "notNull": false,
+              "type": "INT"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "people",
+          "primaryKey": ["id"],
+          "rows": [["p1", "Ada", 36], ["p2", "Grace", null]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:5a211fd8bf775b56d72d21cc0ca6fcd1037d7a79b47009ec00f0ff372668cd02"
+  }
+}

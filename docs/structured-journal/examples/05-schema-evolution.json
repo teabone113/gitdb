@@ -1,0 +1,336 @@
+{
+  "title": "Schema evolution",
+  "description": "Explicit schema operations, each recorded where it executed: index creation and removal, an added column (existing rows read NULL), a renamed column, a table dropped with its rows (rowCount verifies them), a renamed table. A write that resolves to no effect (CREATE TABLE IF NOT EXISTS on an existing table) is still one envelope with an empty operation list, so sequence numbering matches SQL mode.",
+  "sql": [
+    "CREATE TABLE orders (id INT PRIMARY KEY, status STRING)",
+    "INSERT INTO orders VALUES (1, 'new'), (2, 'paid')",
+    "CREATE INDEX orders_status ON orders (status)",
+    "ALTER TABLE orders ADD COLUMN note STRING",
+    "ALTER TABLE orders RENAME COLUMN note TO memo",
+    "UPDATE orders SET memo = 'gift' WHERE id = 2",
+    "CREATE TABLE scratch (x INT)",
+    "INSERT INTO scratch VALUES (1)",
+    "DROP TABLE scratch",
+    "DROP INDEX orders_status",
+    "ALTER TABLE orders RENAME TO purchases",
+    "CREATE TABLE IF NOT EXISTS purchases (id INT PRIMARY KEY, status STRING)"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 12,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:12.000Z",
+      "logSegments": [
+        "00000000000000000001",
+        "00000000000000000002",
+        "00000000000000000003",
+        "00000000000000000004",
+        "00000000000000000005",
+        "00000000000000000006",
+        "00000000000000000007",
+        "00000000000000000008",
+        "00000000000000000009",
+        "00000000000000000010",
+        "00000000000000000011",
+        "00000000000000000012"
+      ],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000000f",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "orders",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "INT",
+                  "notNull": false
+                },
+                {
+                  "name": "status",
+                  "type": "STRING",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000010",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "orders",
+            "row": {
+              "id": 1,
+              "status": "new"
+            }
+          },
+          {
+            "op": "insert",
+            "table": "orders",
+            "row": {
+              "id": 2,
+              "status": "paid"
+            }
+          }
+        ]
+      },
+      "00000000000000000003": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000011",
+        "firstSequence": 3,
+        "lastSequence": 3,
+        "committedAt": "2026-11-30T00:00:03.000Z",
+        "operations": [
+          {
+            "op": "createIndex",
+            "table": "orders",
+            "index": {
+              "name": "orders_status",
+              "columns": ["status"],
+              "unique": false
+            }
+          }
+        ]
+      },
+      "00000000000000000004": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000012",
+        "firstSequence": 4,
+        "lastSequence": 4,
+        "committedAt": "2026-11-30T00:00:04.000Z",
+        "operations": [
+          {
+            "op": "addColumn",
+            "table": "orders",
+            "column": {
+              "name": "note",
+              "type": "STRING",
+              "notNull": false
+            }
+          }
+        ]
+      },
+      "00000000000000000005": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000013",
+        "firstSequence": 5,
+        "lastSequence": 5,
+        "committedAt": "2026-11-30T00:00:05.000Z",
+        "operations": [
+          {
+            "op": "renameColumn",
+            "table": "orders",
+            "column": "note",
+            "to": "memo"
+          }
+        ]
+      },
+      "00000000000000000006": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000014",
+        "firstSequence": 6,
+        "lastSequence": 6,
+        "committedAt": "2026-11-30T00:00:06.000Z",
+        "operations": [
+          {
+            "op": "update",
+            "table": "orders",
+            "key": [2],
+            "before": {
+              "memo": null
+            },
+            "after": {
+              "memo": "gift"
+            }
+          }
+        ]
+      },
+      "00000000000000000007": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000015",
+        "firstSequence": 7,
+        "lastSequence": 7,
+        "committedAt": "2026-11-30T00:00:07.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "scratch",
+            "schema": {
+              "columns": [
+                {
+                  "name": "x",
+                  "type": "INT",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": [],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000008": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000016",
+        "firstSequence": 8,
+        "lastSequence": 8,
+        "committedAt": "2026-11-30T00:00:08.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "scratch",
+            "rid": 1,
+            "row": {
+              "x": 1
+            }
+          }
+        ]
+      },
+      "00000000000000000009": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000017",
+        "firstSequence": 9,
+        "lastSequence": 9,
+        "committedAt": "2026-11-30T00:00:09.000Z",
+        "operations": [
+          {
+            "op": "dropTable",
+            "table": "scratch",
+            "rowCount": 1
+          }
+        ]
+      },
+      "00000000000000000010": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000018",
+        "firstSequence": 10,
+        "lastSequence": 10,
+        "committedAt": "2026-11-30T00:00:10.000Z",
+        "operations": [
+          {
+            "op": "dropIndex",
+            "table": "orders",
+            "index": "orders_status"
+          }
+        ]
+      },
+      "00000000000000000011": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000019",
+        "firstSequence": 11,
+        "lastSequence": 11,
+        "committedAt": "2026-11-30T00:00:11.000Z",
+        "operations": [
+          {
+            "op": "renameTable",
+            "table": "orders",
+            "to": "purchases"
+          }
+        ]
+      },
+      "00000000000000000012": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000001a",
+        "firstSequence": 12,
+        "lastSequence": 12,
+        "committedAt": "2026-11-30T00:00:12.000Z",
+        "operations": []
+      }
+    }
+  },
+  "expected": {
+    "sequence": 12,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "INT"
+            },
+            {
+              "name": "status",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "memo",
+              "notNull": false,
+              "type": "STRING"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "purchases",
+          "primaryKey": ["id"],
+          "rows": [[1, "new", null], [2, "paid", "gift"]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:ce2699a13044878f2734aea1ef9604ace82c1977c4853375ff84115b2d7a2f9e"
+  }
+}

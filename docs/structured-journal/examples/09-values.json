@@ -1,0 +1,318 @@
+{
+  "title": "Value encoding and numeric precision",
+  "description": "Values carry their own JSON type; declared column types are advisory (AlaSQL stores '12' in a FLOAT column as a string). Numbers are IEEE 754 binary64 in canonical form; negative zero, infinities and NaN use the $float tag; integers past 2^53 cannot exist. Strings are exact code-point sequences: composed and decomposed forms stay distinct, nothing is normalized. The empty string is not NULL.",
+  "sql": [
+    "CREATE TABLE samples (id STRING PRIMARY KEY, num FLOAT, text STRING, flag BOOL)",
+    "INSERT INTO samples VALUES ... (one row per case)"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 2,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:02.000Z",
+      "logSegments": ["00000000000000000001", "00000000000000000002"],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000027",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "samples",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "num",
+                  "type": "FLOAT",
+                  "notNull": false
+                },
+                {
+                  "name": "text",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "flag",
+                  "type": "BOOL",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000028",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "binary64",
+              "num": 0.30000000000000004,
+              "text": "0.1 + 0.2",
+              "flag": true
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "large",
+              "num": 1e21,
+              "text": "1e21",
+              "flag": false
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "max_safe",
+              "num": 9007199254740992,
+              "text": "2^53 (9007199254740993 parses to this)",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "subnormal",
+              "num": 5e-324,
+              "text": "smallest subnormal",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "neg_zero",
+              "num": {
+                "$float": "-0"
+              },
+              "text": "0 * -1",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "pos_inf",
+              "num": {
+                "$float": "Infinity"
+              },
+              "text": "1 / 0",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "neg_inf",
+              "num": {
+                "$float": "-Infinity"
+              },
+              "text": "-1 / 0",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "nan",
+              "num": {
+                "$float": "NaN"
+              },
+              "text": "SQRT(-1)",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "composed",
+              "num": 1,
+              "text": "é",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "decomposed",
+              "num": 1,
+              "text": "é",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "astral",
+              "num": 2,
+              "text": "😀   \u0007 \"q\" \\",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "empty",
+              "num": 0,
+              "text": "",
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "null_text",
+              "num": null,
+              "text": null,
+              "flag": null
+            }
+          },
+          {
+            "op": "insert",
+            "table": "samples",
+            "row": {
+              "id": "typed_loosely",
+              "num": "12",
+              "text": 34,
+              "flag": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 2,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "num",
+              "notNull": false,
+              "type": "FLOAT"
+            },
+            {
+              "name": "text",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "flag",
+              "notNull": false,
+              "type": "BOOL"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "samples",
+          "primaryKey": ["id"],
+          "rows": [
+            ["astral", 2, "😀   \u0007 \"q\" \\", null],
+            ["binary64", 0.30000000000000004, "0.1 + 0.2", true],
+            ["composed", 1, "é", null],
+            ["decomposed", 1, "é", null],
+            ["empty", 0, "", null],
+            ["large", 1e21, "1e21", false],
+            ["max_safe", 9007199254740992, "2^53 (9007199254740993 parses to this)", null],
+            [
+              "nan",
+              {
+                "$float": "NaN"
+              },
+              "SQRT(-1)",
+              null
+            ],
+            [
+              "neg_inf",
+              {
+                "$float": "-Infinity"
+              },
+              "-1 / 0",
+              null
+            ],
+            [
+              "neg_zero",
+              {
+                "$float": "-0"
+              },
+              "0 * -1",
+              null
+            ],
+            ["null_text", null, null, null],
+            [
+              "pos_inf",
+              {
+                "$float": "Infinity"
+              },
+              "1 / 0",
+              null
+            ],
+            ["subnormal", 5e-324, "smallest subnormal", null],
+            ["typed_loosely", "12", 34, 1]
+          ],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:14c7fd8db0c5eff6cd4893dd3de320b8b7180a0f5d088ac8edc28ba72f902c94"
+  }
+}

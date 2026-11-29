@@ -1,0 +1,4159 @@
+{
+  "description": "Each case mutates the database of a valid example. A conforming reader rejects it with the given error category (SPEC.md, Error handling) and promotes no state. A string in place of a document is its exact stored bytes.",
+  "cases": [
+    {
+      "name": "unknown-format-version",
+      "base": "01-insert.json",
+      "expectedError": "unsupportedVersion",
+      "why": "An envelope of a format version the reader does not implement is rejected, never skipped.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 2,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-journal-version",
+      "base": "01-insert.json",
+      "expectedError": "unsupportedVersion",
+      "why": "A manifest naming an unimplemented journal format version is rejected before any segment is read.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 2,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-manifest-version",
+      "base": "01-insert.json",
+      "expectedError": "unsupportedVersion",
+      "why": "Manifest versions other than 3 are not structured-journal databases.",
+      "database": {
+        "manifest": {
+          "version": 4,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-operation",
+      "base": "01-insert.json",
+      "expectedError": "unknownOperation",
+      "why": "An unknown operation fails the replay; it is never ignored.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "upsert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-member",
+      "base": "01-insert.json",
+      "expectedError": "malformed",
+      "why": "Additional members are not allowed in version 1; extensions need a new version.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ],
+            "note": "x"
+          }
+        }
+      }
+    },
+    {
+      "name": "truncated-segment",
+      "base": "01-insert.json",
+      "expectedError": "malformed",
+      "why": "A truncated envelope is not JSON.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": "{\"committedAt\":\"2026-11-30T00:00:02.000Z\",\"firstSequence\":2,\"format\":\"gitdb.structured-journal\",\"formatVersion\":1,\"id\":\"00000000000000000000000000000002\",\"kind\":\"transaction\",\"lastSequence\":2,\"operations\":[{\"op\":\"insert\",\"row\":{\"age\":36,\"id\":\"p1\",\"name\":\"Ada\"},\"table\":\"people\"},{\"op\":\"insert\",\"row\":{\"age\":null,\"id\":\"p2\",\"name\":\"Grace\"},\"table\":\"peo"
+        }
+      }
+    },
+    {
+      "name": "non-canonical-bytes",
+      "base": "01-insert.json",
+      "expectedError": "nonCanonical",
+      "why": "Stored bytes must be the canonical JSON of the document.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": "{\n  \"format\": \"gitdb.structured-journal\",\n  \"formatVersion\": 1,\n  \"kind\": \"transaction\",\n  \"id\": \"00000000000000000000000000000002\",\n  \"firstSequence\": 2,\n  \"lastSequence\": 2,\n  \"committedAt\": \"2026-11-30T00:00:02.000Z\",\n  \"operations\": [\n    {\n      \"op\": \"insert\",\n      \"table\": \"people\",\n      \"row\": {\n        \"id\": \"p1\",\n        \"name\": \"Ada\",\n        \"age\": 36\n      }\n    },\n    {\n      \"op\": \"insert\",\n      \"table\": \"people\",\n      \"row\": {\n        \"id\": \"p2\",\n        \"name\": \"Grace\",\n        \"age\": null\n      }\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "duplicate-member",
+      "base": "01-insert.json",
+      "expectedError": "nonCanonical",
+      "why": "Duplicate member names are ambiguous across JSON parsers; the canonical-bytes check rejects them.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": "{\"committedAt\":\"2026-11-30T00:00:02.000Z\",\"firstSequence\":2,\"firstSequence\":2,\"format\":\"gitdb.structured-journal\",\"formatVersion\":1,\"id\":\"00000000000000000000000000000002\",\"kind\":\"transaction\",\"lastSequence\":2,\"operations\":[{\"op\":\"insert\",\"row\":{\"age\":36,\"id\":\"p1\",\"name\":\"Ada\"},\"table\":\"people\"},{\"op\":\"insert\",\"row\":{\"age\":null,\"id\":\"p2\",\"name\":\"Grace\"},\"table\":\"people\"}]}"
+        }
+      }
+    },
+    {
+      "name": "raw-negative-zero",
+      "base": "09-values.json",
+      "expectedError": "malformed",
+      "why": "Negative zero must use the $float tag; a raw -0 is not canonical JSON.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000027",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "samples",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "num",
+                      "type": "FLOAT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "text",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "flag",
+                      "type": "BOOL",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": "{\"committedAt\":\"2026-11-30T00:00:02.000Z\",\"firstSequence\":2,\"format\":\"gitdb.structured-journal\",\"formatVersion\":1,\"id\":\"00000000000000000000000000000028\",\"kind\":\"transaction\",\"lastSequence\":2,\"operations\":[{\"op\":\"insert\",\"row\":{\"flag\":true,\"id\":\"binary64\",\"num\":0.30000000000000004,\"text\":\"0.1 + 0.2\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":false,\"id\":\"large\",\"num\":1e+21,\"text\":\"1e21\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"max_safe\",\"num\":9007199254740992,\"text\":\"2^53 (9007199254740993 parses to this)\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"subnormal\",\"num\":5e-324,\"text\":\"smallest subnormal\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"neg_zero\",\"num\":-0,\"text\":\"0 * -1\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"pos_inf\",\"num\":{\"$float\":\"Infinity\"},\"text\":\"1 / 0\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"neg_inf\",\"num\":{\"$float\":\"-Infinity\"},\"text\":\"-1 / 0\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"nan\",\"num\":{\"$float\":\"NaN\"},\"text\":\"SQRT(-1)\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"composed\",\"num\":1,\"text\":\"é\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"decomposed\",\"num\":1,\"text\":\"é\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"astral\",\"num\":2,\"text\":\"😀   \\u0007 \\\"q\\\" \\\\\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"empty\",\"num\":0,\"text\":\"\"},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":null,\"id\":\"null_text\",\"num\":null,\"text\":null},\"table\":\"samples\"},{\"op\":\"insert\",\"row\":{\"flag\":1,\"id\":\"typed_loosely\",\"num\":\"12\",\"text\":34},\"table\":\"samples\"}]}"
+        }
+      }
+    },
+    {
+      "name": "missing-segment",
+      "base": "03-delete.json",
+      "expectedError": "sequence",
+      "why": "A segment the manifest lists must exist.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "out-of-order-segments",
+      "base": "03-delete.json",
+      "expectedError": "sequence",
+      "why": "logSegments must be strictly increasing.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000003",
+            "00000000000000000002",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000009",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [2],
+                "before": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "duplicate-segment",
+      "base": "03-delete.json",
+      "expectedError": "sequence",
+      "why": "A segment may be listed once.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000009",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [2],
+                "before": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "sequence-gap",
+      "base": "03-delete.json",
+      "expectedError": "sequence",
+      "why": "Each envelope starts right after the previous one ends.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "segment-name-mismatch",
+      "base": "03-delete.json",
+      "expectedError": "sequence",
+      "why": "A segment is named by its envelope's lastSequence.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000009",
+            "firstSequence": 3,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [2],
+                "before": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "manifest-ahead-of-journal",
+      "base": "03-delete.json",
+      "expectedError": "sequence",
+      "why": "The manifest sequence is the last envelope's lastSequence.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 6,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000009",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [2],
+                "before": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "before-image-mismatch",
+      "base": "02-update.json",
+      "expectedError": "integrity",
+      "why": "An update's before-image must equal the current values: divergent history is detected, not overwritten.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 4,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:04.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000003",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "team",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000004",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "team": "core"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "team": "core"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000005",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p1"],
+                "before": {
+                  "team": "other"
+                },
+                "after": {
+                  "team": "storage"
+                }
+              },
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p2"],
+                "before": {
+                  "team": "core"
+                },
+                "after": {
+                  "team": "storage"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000006",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p1"],
+                "before": {
+                  "id": "p1",
+                  "name": "Ada"
+                },
+                "after": {
+                  "id": "p9",
+                  "name": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "duplicate-key-insert",
+      "base": "03-delete.json",
+      "expectedError": "integrity",
+      "why": "An insert must create a new identity.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000009",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [2],
+                "before": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [1],
+                "before": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "missing-row",
+      "base": "03-delete.json",
+      "expectedError": "integrity",
+      "why": "An operation must address an existing row.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000007",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "items",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "label",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000008",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 1,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000009",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [2],
+                "before": {
+                  "id": 2,
+                  "label": "item 2"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000a",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "items",
+                "row": {
+                  "id": 2,
+                  "label": "again"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000b",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [9],
+                "before": {
+                  "id": 9,
+                  "label": "item 1"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "items",
+                "key": [3],
+                "before": {
+                  "id": 3,
+                  "label": "item 3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "key-change-collision",
+      "base": "02-update.json",
+      "expectedError": "integrity",
+      "why": "A key change must not move onto an existing key.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 4,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:04.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000003",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "team",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000004",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "team": "core"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "team": "core"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000005",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p1"],
+                "before": {
+                  "team": "core"
+                },
+                "after": {
+                  "team": "storage"
+                }
+              },
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p2"],
+                "before": {
+                  "team": "core"
+                },
+                "after": {
+                  "team": "storage"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000006",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p1"],
+                "before": {
+                  "id": "p1",
+                  "name": "Ada"
+                },
+                "after": {
+                  "id": "p2",
+                  "name": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "null-key-component",
+      "base": "01-insert.json",
+      "expectedError": "integrity",
+      "why": "Primary-key values are never NULL in version 1.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": null,
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "null-in-key-address",
+      "base": "02-update.json",
+      "expectedError": "malformed",
+      "why": "A key address cannot contain NULL.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 4,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:04.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000003",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "team",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000004",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "team": "core"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "team": "core"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000005",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "people",
+                "key": [null],
+                "before": {
+                  "team": "core"
+                },
+                "after": {
+                  "team": "storage"
+                }
+              },
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p2"],
+                "before": {
+                  "team": "core"
+                },
+                "after": {
+                  "team": "storage"
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000006",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "people",
+                "key": ["p1"],
+                "before": {
+                  "id": "p1",
+                  "name": "Ada"
+                },
+                "after": {
+                  "id": "p9",
+                  "name": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "partial-insert-row",
+      "base": "01-insert.json",
+      "expectedError": "integrity",
+      "why": "An insert carries every column of the table.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "rid-reused",
+      "base": "07-keyless-table.json",
+      "expectedError": "integrity",
+      "why": "Rids are never reused within a table.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000001e",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "events",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "kind",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "n",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": [],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000001f",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "events",
+                "rid": 1,
+                "row": {
+                  "kind": "click",
+                  "n": 1
+                }
+              },
+              {
+                "op": "insert",
+                "table": "events",
+                "rid": 2,
+                "row": {
+                  "kind": "click",
+                  "n": 1
+                }
+              },
+              {
+                "op": "insert",
+                "table": "events",
+                "rid": 3,
+                "row": {
+                  "kind": "view",
+                  "n": 2
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000020",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "events",
+                "rid": 1,
+                "before": {
+                  "n": 1
+                },
+                "after": {
+                  "n": 5
+                }
+              },
+              {
+                "op": "update",
+                "table": "events",
+                "rid": 2,
+                "before": {
+                  "n": 1
+                },
+                "after": {
+                  "n": 5
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000021",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "delete",
+                "table": "events",
+                "rid": 3,
+                "before": {
+                  "kind": "view",
+                  "n": 2
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000022",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "events",
+                "rid": 3,
+                "row": {
+                  "kind": "view",
+                  "n": 2
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "key-and-rid",
+      "base": "01-insert.json",
+      "expectedError": "integrity",
+      "why": "Rows of a keyed table have no rid.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "people",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                },
+                "rid": 1
+              },
+              {
+                "op": "insert",
+                "table": "people",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "reserved-table-name",
+      "base": "01-insert.json",
+      "expectedError": "integrity",
+      "why": "The name log is reserved for journal files under the database prefix.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 2,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:02.000Z",
+          "logSegments": ["00000000000000000001", "00000000000000000002"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000001",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "Log",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "STRING",
+                      "notNull": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "notNull": true
+                    },
+                    {
+                      "name": "age",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000002",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "Log",
+                "row": {
+                  "id": "p1",
+                  "name": "Ada",
+                  "age": 36
+                }
+              },
+              {
+                "op": "insert",
+                "table": "Log",
+                "row": {
+                  "id": "p2",
+                  "name": "Grace",
+                  "age": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "drop-table-row-count",
+      "base": "05-schema-evolution.json",
+      "expectedError": "integrity",
+      "why": "dropTable verifies the number of rows it removes.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 12,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:12.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005",
+            "00000000000000000006",
+            "00000000000000000007",
+            "00000000000000000008",
+            "00000000000000000009",
+            "00000000000000000010",
+            "00000000000000000011",
+            "00000000000000000012"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000f",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "orders",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "status",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000010",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "orders",
+                "row": {
+                  "id": 1,
+                  "status": "new"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "orders",
+                "row": {
+                  "id": 2,
+                  "status": "paid"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000011",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "createIndex",
+                "table": "orders",
+                "index": {
+                  "name": "orders_status",
+                  "columns": ["status"],
+                  "unique": false
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000012",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "addColumn",
+                "table": "orders",
+                "column": {
+                  "name": "note",
+                  "type": "STRING",
+                  "notNull": false
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000013",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "renameColumn",
+                "table": "orders",
+                "column": "note",
+                "to": "memo"
+              }
+            ]
+          },
+          "00000000000000000006": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000014",
+            "firstSequence": 6,
+            "lastSequence": 6,
+            "committedAt": "2026-11-30T00:00:06.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "orders",
+                "key": [2],
+                "before": {
+                  "memo": null
+                },
+                "after": {
+                  "memo": "gift"
+                }
+              }
+            ]
+          },
+          "00000000000000000007": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000015",
+            "firstSequence": 7,
+            "lastSequence": 7,
+            "committedAt": "2026-11-30T00:00:07.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "scratch",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "x",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": [],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000008": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000016",
+            "firstSequence": 8,
+            "lastSequence": 8,
+            "committedAt": "2026-11-30T00:00:08.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "scratch",
+                "rid": 1,
+                "row": {
+                  "x": 1
+                }
+              }
+            ]
+          },
+          "00000000000000000009": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000017",
+            "firstSequence": 9,
+            "lastSequence": 9,
+            "committedAt": "2026-11-30T00:00:09.000Z",
+            "operations": [
+              {
+                "op": "dropTable",
+                "table": "scratch",
+                "rowCount": 2
+              }
+            ]
+          },
+          "00000000000000000010": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000018",
+            "firstSequence": 10,
+            "lastSequence": 10,
+            "committedAt": "2026-11-30T00:00:10.000Z",
+            "operations": [
+              {
+                "op": "dropIndex",
+                "table": "orders",
+                "index": "orders_status"
+              }
+            ]
+          },
+          "00000000000000000011": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000019",
+            "firstSequence": 11,
+            "lastSequence": 11,
+            "committedAt": "2026-11-30T00:00:11.000Z",
+            "operations": [
+              {
+                "op": "renameTable",
+                "table": "orders",
+                "to": "purchases"
+              }
+            ]
+          },
+          "00000000000000000012": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000001a",
+            "firstSequence": 12,
+            "lastSequence": 12,
+            "committedAt": "2026-11-30T00:00:12.000Z",
+            "operations": []
+          }
+        }
+      }
+    },
+    {
+      "name": "add-column-with-default",
+      "base": "05-schema-evolution.json",
+      "expectedError": "malformed",
+      "why": "An added column has no default in version 1 (PG-5).",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 12,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:12.000Z",
+          "logSegments": [
+            "00000000000000000001",
+            "00000000000000000002",
+            "00000000000000000003",
+            "00000000000000000004",
+            "00000000000000000005",
+            "00000000000000000006",
+            "00000000000000000007",
+            "00000000000000000008",
+            "00000000000000000009",
+            "00000000000000000010",
+            "00000000000000000011",
+            "00000000000000000012"
+          ],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": null,
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000001": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000000f",
+            "firstSequence": 1,
+            "lastSequence": 1,
+            "committedAt": "2026-11-30T00:00:01.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "orders",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "id",
+                      "type": "INT",
+                      "notNull": false
+                    },
+                    {
+                      "name": "status",
+                      "type": "STRING",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": ["id"],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000002": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000010",
+            "firstSequence": 2,
+            "lastSequence": 2,
+            "committedAt": "2026-11-30T00:00:02.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "orders",
+                "row": {
+                  "id": 1,
+                  "status": "new"
+                }
+              },
+              {
+                "op": "insert",
+                "table": "orders",
+                "row": {
+                  "id": 2,
+                  "status": "paid"
+                }
+              }
+            ]
+          },
+          "00000000000000000003": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000011",
+            "firstSequence": 3,
+            "lastSequence": 3,
+            "committedAt": "2026-11-30T00:00:03.000Z",
+            "operations": [
+              {
+                "op": "createIndex",
+                "table": "orders",
+                "index": {
+                  "name": "orders_status",
+                  "columns": ["status"],
+                  "unique": false
+                }
+              }
+            ]
+          },
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000012",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "addColumn",
+                "table": "orders",
+                "column": {
+                  "name": "note",
+                  "type": "STRING",
+                  "notNull": false,
+                  "default": "x"
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000013",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "renameColumn",
+                "table": "orders",
+                "column": "note",
+                "to": "memo"
+              }
+            ]
+          },
+          "00000000000000000006": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000014",
+            "firstSequence": 6,
+            "lastSequence": 6,
+            "committedAt": "2026-11-30T00:00:06.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "orders",
+                "key": [2],
+                "before": {
+                  "memo": null
+                },
+                "after": {
+                  "memo": "gift"
+                }
+              }
+            ]
+          },
+          "00000000000000000007": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000015",
+            "firstSequence": 7,
+            "lastSequence": 7,
+            "committedAt": "2026-11-30T00:00:07.000Z",
+            "operations": [
+              {
+                "op": "createTable",
+                "table": "scratch",
+                "schema": {
+                  "columns": [
+                    {
+                      "name": "x",
+                      "type": "INT",
+                      "notNull": false
+                    }
+                  ],
+                  "primaryKey": [],
+                  "uniques": [],
+                  "checks": [],
+                  "foreignKeys": [],
+                  "identity": null
+                }
+              }
+            ]
+          },
+          "00000000000000000008": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000016",
+            "firstSequence": 8,
+            "lastSequence": 8,
+            "committedAt": "2026-11-30T00:00:08.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "scratch",
+                "rid": 1,
+                "row": {
+                  "x": 1
+                }
+              }
+            ]
+          },
+          "00000000000000000009": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000017",
+            "firstSequence": 9,
+            "lastSequence": 9,
+            "committedAt": "2026-11-30T00:00:09.000Z",
+            "operations": [
+              {
+                "op": "dropTable",
+                "table": "scratch",
+                "rowCount": 1
+              }
+            ]
+          },
+          "00000000000000000010": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000018",
+            "firstSequence": 10,
+            "lastSequence": 10,
+            "committedAt": "2026-11-30T00:00:10.000Z",
+            "operations": [
+              {
+                "op": "dropIndex",
+                "table": "orders",
+                "index": "orders_status"
+              }
+            ]
+          },
+          "00000000000000000011": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000019",
+            "firstSequence": 11,
+            "lastSequence": 11,
+            "committedAt": "2026-11-30T00:00:11.000Z",
+            "operations": [
+              {
+                "op": "renameTable",
+                "table": "orders",
+                "to": "purchases"
+              }
+            ]
+          },
+          "00000000000000000012": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000001a",
+            "firstSequence": 12,
+            "lastSequence": 12,
+            "committedAt": "2026-11-30T00:00:12.000Z",
+            "operations": []
+          }
+        }
+      }
+    },
+    {
+      "name": "checkpoint-page-tampered",
+      "base": "10-checkpoint-and-tail.json",
+      "expectedError": "digest",
+      "why": "A checkpoint page must hash to its name.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": ["00000000000000000004", "00000000000000000005"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": {
+              "sequence": 3,
+              "digest": "sha256:963ea86e5ff787d63f6c2a4778fbf70df8095bdb5ae258044b7eabcb0dca7317",
+              "stateDigest": "sha256:e370b23f626b1c1a2013c7b75f00b69fdc58fb292429851ac7946a53d5c8d265"
+            },
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000029",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "accounts",
+                "key": [2],
+                "before": {
+                  "balance": 0
+                },
+                "after": {
+                  "balance": 5
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000002a",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "accounts",
+                "row": {
+                  "id": 4,
+                  "owner": "dee",
+                  "balance": 1
+                }
+              },
+              {
+                "op": "setIdentity",
+                "table": "accounts",
+                "column": "id",
+                "next": 5
+              },
+              {
+                "op": "insert",
+                "table": "tags",
+                "rid": 4,
+                "row": {
+                  "tag": "y"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "tags",
+                "rid": 1,
+                "before": {
+                  "tag": "x"
+                }
+              }
+            ]
+          }
+        },
+        "checkpoint": {
+          "format": "gitdb.structured-journal",
+          "formatVersion": 1,
+          "kind": "checkpoint",
+          "sequence": 3,
+          "stateDigest": "sha256:e370b23f626b1c1a2013c7b75f00b69fdc58fb292429851ac7946a53d5c8d265",
+          "tables": [
+            {
+              "name": "accounts",
+              "schema": {
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "INT",
+                    "notNull": false
+                  },
+                  {
+                    "name": "owner",
+                    "type": "STRING",
+                    "notNull": false
+                  },
+                  {
+                    "name": "balance",
+                    "type": "INT",
+                    "notNull": false
+                  }
+                ],
+                "primaryKey": ["id"],
+                "uniques": [],
+                "checks": [],
+                "foreignKeys": [],
+                "identity": {
+                  "column": "id",
+                  "seed": 1,
+                  "step": 1
+                }
+              },
+              "indexes": [
+                {
+                  "name": "accounts_owner",
+                  "columns": ["owner"],
+                  "unique": true
+                }
+              ],
+              "identityNext": 4,
+              "nextRid": null,
+              "rowCount": 3,
+              "pages": [
+                "dad443fb36195558c8ad9a44a266f0444a0426f938e7975b066803635ccb56d6",
+                "94e35f654364ebb9ed63db4c3757a69e1e7a0c2adb11bfc3b06e0da829a9c4b1"
+              ]
+            },
+            {
+              "name": "tags",
+              "schema": {
+                "columns": [
+                  {
+                    "name": "tag",
+                    "type": "STRING",
+                    "notNull": false
+                  }
+                ],
+                "primaryKey": [],
+                "uniques": [],
+                "checks": [],
+                "foreignKeys": [],
+                "identity": null
+              },
+              "indexes": [],
+              "identityNext": null,
+              "nextRid": 4,
+              "rowCount": 2,
+              "pages": ["80306a20117fbcd5eb73cd7e1da9db48904f5840577cd9c4dd0a9b959f905c56"]
+            }
+          ]
+        },
+        "pages": {
+          "dad443fb36195558c8ad9a44a266f0444a0426f938e7975b066803635ccb56d6": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "checkpointPage",
+            "rows": [
+              {
+                "row": {
+                  "id": 1,
+                  "owner": "ada",
+                  "balance": 11
+                }
+              },
+              {
+                "row": {
+                  "id": 2,
+                  "owner": "bob",
+                  "balance": 0
+                }
+              }
+            ]
+          },
+          "94e35f654364ebb9ed63db4c3757a69e1e7a0c2adb11bfc3b06e0da829a9c4b1": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "checkpointPage",
+            "rows": [
+              {
+                "row": {
+                  "id": 3,
+                  "owner": "cy",
+                  "balance": 7
+                }
+              }
+            ]
+          },
+          "80306a20117fbcd5eb73cd7e1da9db48904f5840577cd9c4dd0a9b959f905c56": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "checkpointPage",
+            "rows": [
+              {
+                "rid": 1,
+                "row": {
+                  "tag": "x"
+                }
+              },
+              {
+                "rid": 3,
+                "row": {
+                  "tag": "x"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "checkpoint-state-digest",
+      "base": "10-checkpoint-and-tail.json",
+      "expectedError": "digest",
+      "why": "The checkpoint bytes are bound by the manifest digest.",
+      "database": {
+        "manifest": {
+          "version": 3,
+          "sequence": 5,
+          "createdAt": "2026-11-30T00:00:00.000Z",
+          "updatedAt": "2026-11-30T00:00:05.000Z",
+          "logSegments": ["00000000000000000004", "00000000000000000005"],
+          "metadata": {
+            "storageEngine": "gitdb"
+          },
+          "journal": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "checkpoint": {
+              "sequence": 3,
+              "digest": "sha256:963ea86e5ff787d63f6c2a4778fbf70df8095bdb5ae258044b7eabcb0dca7317",
+              "stateDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "origin": {
+              "kind": "created"
+            }
+          }
+        },
+        "segments": {
+          "00000000000000000004": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "00000000000000000000000000000029",
+            "firstSequence": 4,
+            "lastSequence": 4,
+            "committedAt": "2026-11-30T00:00:04.000Z",
+            "operations": [
+              {
+                "op": "update",
+                "table": "accounts",
+                "key": [2],
+                "before": {
+                  "balance": 0
+                },
+                "after": {
+                  "balance": 5
+                }
+              }
+            ]
+          },
+          "00000000000000000005": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "transaction",
+            "id": "0000000000000000000000000000002a",
+            "firstSequence": 5,
+            "lastSequence": 5,
+            "committedAt": "2026-11-30T00:00:05.000Z",
+            "operations": [
+              {
+                "op": "insert",
+                "table": "accounts",
+                "row": {
+                  "id": 4,
+                  "owner": "dee",
+                  "balance": 1
+                }
+              },
+              {
+                "op": "setIdentity",
+                "table": "accounts",
+                "column": "id",
+                "next": 5
+              },
+              {
+                "op": "insert",
+                "table": "tags",
+                "rid": 4,
+                "row": {
+                  "tag": "y"
+                }
+              },
+              {
+                "op": "delete",
+                "table": "tags",
+                "rid": 1,
+                "before": {
+                  "tag": "x"
+                }
+              }
+            ]
+          }
+        },
+        "checkpoint": {
+          "format": "gitdb.structured-journal",
+          "formatVersion": 1,
+          "kind": "checkpoint",
+          "sequence": 3,
+          "stateDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "tables": [
+            {
+              "name": "accounts",
+              "schema": {
+                "columns": [
+                  {
+                    "name": "id",
+                    "type": "INT",
+                    "notNull": false
+                  },
+                  {
+                    "name": "owner",
+                    "type": "STRING",
+                    "notNull": false
+                  },
+                  {
+                    "name": "balance",
+                    "type": "INT",
+                    "notNull": false
+                  }
+                ],
+                "primaryKey": ["id"],
+                "uniques": [],
+                "checks": [],
+                "foreignKeys": [],
+                "identity": {
+                  "column": "id",
+                  "seed": 1,
+                  "step": 1
+                }
+              },
+              "indexes": [
+                {
+                  "name": "accounts_owner",
+                  "columns": ["owner"],
+                  "unique": true
+                }
+              ],
+              "identityNext": 4,
+              "nextRid": null,
+              "rowCount": 3,
+              "pages": [
+                "dad443fb36195558c8ad9a44a266f0444a0426f938e7975b066803635ccb56d6",
+                "94e35f654364ebb9ed63db4c3757a69e1e7a0c2adb11bfc3b06e0da829a9c4b1"
+              ]
+            },
+            {
+              "name": "tags",
+              "schema": {
+                "columns": [
+                  {
+                    "name": "tag",
+                    "type": "STRING",
+                    "notNull": false
+                  }
+                ],
+                "primaryKey": [],
+                "uniques": [],
+                "checks": [],
+                "foreignKeys": [],
+                "identity": null
+              },
+              "indexes": [],
+              "identityNext": null,
+              "nextRid": 4,
+              "rowCount": 2,
+              "pages": ["80306a20117fbcd5eb73cd7e1da9db48904f5840577cd9c4dd0a9b959f905c56"]
+            }
+          ]
+        },
+        "pages": {
+          "dad443fb36195558c8ad9a44a266f0444a0426f938e7975b066803635ccb56d6": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "checkpointPage",
+            "rows": [
+              {
+                "row": {
+                  "id": 1,
+                  "owner": "ada",
+                  "balance": 10
+                }
+              },
+              {
+                "row": {
+                  "id": 2,
+                  "owner": "bob",
+                  "balance": 0
+                }
+              }
+            ]
+          },
+          "94e35f654364ebb9ed63db4c3757a69e1e7a0c2adb11bfc3b06e0da829a9c4b1": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "checkpointPage",
+            "rows": [
+              {
+                "row": {
+                  "id": 3,
+                  "owner": "cy",
+                  "balance": 7
+                }
+              }
+            ]
+          },
+          "80306a20117fbcd5eb73cd7e1da9db48904f5840577cd9c4dd0a9b959f905c56": {
+            "format": "gitdb.structured-journal",
+            "formatVersion": 1,
+            "kind": "checkpointPage",
+            "rows": [
+              {
+                "rid": 1,
+                "row": {
+                  "tag": "x"
+                }
+              },
+              {
+                "rid": 3,
+                "row": {
+                  "tag": "x"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

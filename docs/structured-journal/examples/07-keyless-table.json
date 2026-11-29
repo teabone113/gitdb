@@ -1,0 +1,216 @@
+{
+  "title": "Table without a primary key",
+  "description": "Rows of a table without a primary key are addressed by a writer-assigned row id (rid): a positive integer, unique within the table, strictly increasing in insertion order and never reused, even for an identical row. Duplicate rows stay distinguishable. Rids are journal addressing only and are excluded from the logical state, whose rows form a multiset.",
+  "sql": [
+    "CREATE TABLE events (kind STRING, n INT)",
+    "INSERT INTO events VALUES ('click', 1), ('click', 1), ('view', 2)",
+    "UPDATE events SET n = 5 WHERE kind = 'click'",
+    "DELETE FROM events WHERE kind = 'view'",
+    "INSERT INTO events VALUES ('view', 2)"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 5,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:05.000Z",
+      "logSegments": [
+        "00000000000000000001",
+        "00000000000000000002",
+        "00000000000000000003",
+        "00000000000000000004",
+        "00000000000000000005"
+      ],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000001e",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "events",
+            "schema": {
+              "columns": [
+                {
+                  "name": "kind",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "n",
+                  "type": "INT",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": [],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000001f",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "events",
+            "rid": 1,
+            "row": {
+              "kind": "click",
+              "n": 1
+            }
+          },
+          {
+            "op": "insert",
+            "table": "events",
+            "rid": 2,
+            "row": {
+              "kind": "click",
+              "n": 1
+            }
+          },
+          {
+            "op": "insert",
+            "table": "events",
+            "rid": 3,
+            "row": {
+              "kind": "view",
+              "n": 2
+            }
+          }
+        ]
+      },
+      "00000000000000000003": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000020",
+        "firstSequence": 3,
+        "lastSequence": 3,
+        "committedAt": "2026-11-30T00:00:03.000Z",
+        "operations": [
+          {
+            "op": "update",
+            "table": "events",
+            "rid": 1,
+            "before": {
+              "n": 1
+            },
+            "after": {
+              "n": 5
+            }
+          },
+          {
+            "op": "update",
+            "table": "events",
+            "rid": 2,
+            "before": {
+              "n": 1
+            },
+            "after": {
+              "n": 5
+            }
+          }
+        ]
+      },
+      "00000000000000000004": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000021",
+        "firstSequence": 4,
+        "lastSequence": 4,
+        "committedAt": "2026-11-30T00:00:04.000Z",
+        "operations": [
+          {
+            "op": "delete",
+            "table": "events",
+            "rid": 3,
+            "before": {
+              "kind": "view",
+              "n": 2
+            }
+          }
+        ]
+      },
+      "00000000000000000005": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000022",
+        "firstSequence": 5,
+        "lastSequence": 5,
+        "committedAt": "2026-11-30T00:00:05.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "events",
+            "rid": 4,
+            "row": {
+              "kind": "view",
+              "n": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 5,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "kind",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "n",
+              "notNull": false,
+              "type": "INT"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "events",
+          "primaryKey": [],
+          "rows": [["click", 5], ["click", 5], ["view", 2]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:2dc1d5ac810ae9e7e42f28e25d0d3f6fe3fbbd7982c1aab5ceded28ff162c0f1"
+  }
+}
