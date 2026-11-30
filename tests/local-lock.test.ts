@@ -100,6 +100,7 @@ function writerLockPath(root: string): string {
 
 function startLockHolder(lockPath: string, readyPath: string): ChildProcessWithoutNullStreams {
   const script = `
+    const { renameSync, writeFileSync } = await import("node:fs")
     const { mkdir, rm, writeFile } = await import("node:fs/promises")
     const { hostname } = await import("node:os")
     const { dirname } = await import("node:path")
@@ -116,7 +117,10 @@ function startLockHolder(lockPath: string, readyPath: string): ChildProcessWitho
     await writeFile(lockPath, payload())
     await writeFile(readyPath, "ready")
     const heartbeat = setInterval(() => {
-      void writeFile(lockPath, payload()).catch(() => {})
+      // Match the real holder's atomic heartbeat so a reader never sees a truncated lock.
+      const nextPath = lockPath + ".heartbeat"
+      writeFileSync(nextPath, payload())
+      renameSync(nextPath, lockPath)
     }, 50)
     process.on("SIGTERM", () => {
       clearInterval(heartbeat)
