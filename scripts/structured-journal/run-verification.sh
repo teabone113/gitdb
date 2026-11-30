@@ -19,7 +19,7 @@ REV=$(git rev-parse HEAD)
 STEPS=${*:-"python replay capture-path capture-execpath capture-execpath-every capture-path-every gate pack"}
 status=0
 for step in $STEPS; do
-  echo "== $step $(date -u +%Y-%m-%dT%H:%M:%SZ) $REV" | tee -a "$OUT/runner.log"
+  echo "== $step $(date -u +%Y-%m-%dT%H:%M:%SZ) $REV load:$(sysctl -n vm.loadavg)" | tee -a "$OUT/runner.log"
   case "$step" in
     python)
       { python3 -I -m unittest discover -s scripts/structured-journal/reader -p 'test_*.py' -v &&
@@ -54,7 +54,7 @@ for step in $STEPS; do
     *) echo "unknown step $step" >&2; exit 2 ;;
   esac
   code=$?
-  echo "== $step exit $code $(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$OUT/runner.log"
+  echo "== $step exit $code $(date -u +%Y-%m-%dT%H:%M:%SZ) load:$(sysctl -n vm.loadavg)" | tee -a "$OUT/runner.log"
   [ "$code" -ne 0 ] && status=1
 done
 exit $status
