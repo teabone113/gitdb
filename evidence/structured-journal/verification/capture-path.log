@@ -1,0 +1,18 @@
+100 rows x 1: sql ack 203.1/219.0 ms cpu 19.2 ms, 121 B journal, network 0, peak RSS 118 MiB (+0.1 MiB heap) | structured ack 206.4/507.4 ms cpu 17.6 ms, 303 B journal, network 0, peak RSS 128 MiB (+0.3 MiB heap) | overhead 1.6%
+  capture only: sql 0.240 ms, structured 0.509 ms (capture +0.211/0.827 ms), stage 0.30 vs 0.25 ms, envelope 301 B vs sql 120 B
+100 rows x 10: sql ack 250.0/255.4 ms cpu 25.5 ms, 1210 B journal, network 0, peak RSS 130 MiB (+8.6 MiB heap) | structured ack 211.4/294.8 ms cpu 23.3 ms, 1200 B journal, network 0, peak RSS 127 MiB (+1.2 MiB heap) | overhead -15.5%
+  capture only: sql 1.756 ms, structured 3.012 ms (capture +1.216/2.315 ms), stage 0.27 vs 0.24 ms, envelope 1148 B vs sql 1201 B
+100 rows x 100: sql ack 771.7/813.7 ms cpu 74.5 ms, 12190 B journal, network 0, peak RSS 133 MiB (+-3.7 MiB heap) | structured ack 235.0/238.7 ms cpu 52.6 ms, 10203 B journal, network 0, peak RSS 137 MiB (+6.7 MiB heap) | overhead -69.5%
+  capture only: sql 11.937 ms, structured 21.455 ms (capture +9.735/11.091 ms), stage 0.23 vs 0.21 ms, envelope 9601 B vs sql 12082 B
+10000 rows x 1: sql ack 216.6/223.3 ms cpu 37.0 ms, 121 B journal, network 0, peak RSS 195 MiB (+10.0 MiB heap) | structured ack 208.0/219.6 ms cpu 34.9 ms, 303 B journal, network 0, peak RSS 236 MiB (+-27.9 MiB heap) | overhead -3.9%
+  capture only: sql 1.185 ms, structured 2.242 ms (capture +1.046/4.828 ms), stage 0.90 vs 3.28 ms, envelope 301 B vs sql 120 B
+10000 rows x 10: sql ack 269.9/279.9 ms cpu 58.8 ms, 1220 B journal, network 0, peak RSS 210 MiB (+18.2 MiB heap) | structured ack 244.4/274.7 ms cpu 61.7 ms, 1159 B journal, network 0, peak RSS 233 MiB (+-47.2 MiB heap) | overhead -9.5%
+  capture only: sql 11.327 ms, structured 13.569 ms (capture +2.098/3.129 ms), stage 0.85 vs 2.38 ms, envelope 1158 B vs sql 1211 B
+10000 rows x 100: sql ack 951.8/1023.4 ms cpu 256.3 ms, 12400 B journal, network 0, peak RSS 211 MiB (+-10.0 MiB heap) | structured ack 331.5/340.0 ms cpu 224.9 ms, 9811 B journal, network 0, peak RSS 233 MiB (+41.7 MiB heap) | overhead -65.2%
+  capture only: sql 100.991 ms, structured 114.080 ms (capture +13.053/16.299 ms), stage 0.93 vs 2.67 ms, envelope 9809 B vs sql 12292 B
+100000 rows x 1: sql ack 376.4/398.8 ms cpu 251.2 ms, 121 B journal, network 0, peak RSS 871 MiB (+-179.4 MiB heap) | structured ack 375.8/421.7 ms cpu 277.5 ms, 303 B journal, network 0, peak RSS 860 MiB (+-74.7 MiB heap) | overhead -0.2%
+  capture only: sql 10.520 ms, structured 23.762 ms (capture +15.379/29.331 ms), stage 7.28 vs 36.08 ms, envelope 301 B vs sql 120 B
+100000 rows x 10: sql ack 461.2/485.6 ms cpu 312.2 ms, 1220 B journal, network 0, peak RSS 858 MiB (+302.4 MiB heap) | structured ack 390.1/481.5 ms cpu 273.0 ms, 1159 B journal, network 0, peak RSS 1131 MiB (+63.1 MiB heap) | overhead -15.4%
+  capture only: sql 37.113 ms, structured 52.669 ms (capture +18.296/25.368 ms), stage 6.67 vs 37.90 ms, envelope 1158 B vs sql 1211 B
+100000 rows x 100: sql ack 1290.4/1404.9 ms cpu 731.9 ms, 12400 B journal, network 0, peak RSS 986 MiB (+-278.5 MiB heap) | structured ack 693.9/765.3 ms cpu 646.7 ms, 9811 B journal, network 0, peak RSS 826 MiB (+400.7 MiB heap) | overhead -46.2%
+  capture only: sql 300.953 ms, structured 334.138 ms (capture +33.123/47.721 ms), stage 7.54 vs 35.02 ms, envelope 9809 B vs sql 12292 B

@@ -22,6 +22,10 @@ network round trip and Git commit time because the repository is the database.
 - Phase 5 structured-journal SQL baseline: matched fixtures, journal bytes,
   replay and capture time, peak memory and state digests at 100/10k/100k rows
   and 10/100/1,000 segments (#34, local): [structured-journal/BASELINE.md](structured-journal/BASELINE.md)
+- Phase 5 final verification: structured vs SQL replay, warm open and
+  local-first write latency (PATH and direct Git, `never` and `everyMutation`),
+  provisional targets and the applicability matrix (#38, local):
+  [structured-journal/VERIFICATION.md](structured-journal/VERIFICATION.md)
 
 ## Commands
 

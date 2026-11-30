@@ -1,0 +1,61 @@
+test_byte_order_mark_and_deep_nesting_are_not_json (test_gitdb_structured_reader.CanonicalBytes.test_byte_order_mark_and_deep_nesting_are_not_json) ... ok
+test_lone_surrogates_and_invalid_utf8_are_malformed (test_gitdb_structured_reader.CanonicalBytes.test_lone_surrogates_and_invalid_utf8_are_malformed) ... ok
+test_member_names_sort_by_utf16_code_units (test_gitdb_structured_reader.CanonicalBytes.test_member_names_sort_by_utf16_code_units) ... ok
+test_not_json_or_not_an_object_is_malformed (test_gitdb_structured_reader.CanonicalBytes.test_not_json_or_not_an_object_is_malformed) ... ok
+test_number_hooks_agree_with_the_reference_canonicalizer (test_gitdb_structured_reader.CanonicalBytes.test_number_hooks_agree_with_the_reference_canonicalizer) ... ok
+test_other_number_spellings_are_not_canonical (test_gitdb_structured_reader.CanonicalBytes.test_other_number_spellings_are_not_canonical) ... ok
+test_shortest_ecmascript_numbers_are_canonical (test_gitdb_structured_reader.CanonicalBytes.test_shortest_ecmascript_numbers_are_canonical) ... ok
+test_strings_use_minimal_ecmascript_escapes (test_gitdb_structured_reader.CanonicalBytes.test_strings_use_minimal_ecmascript_escapes) ... ok
+test_values_outside_binary64_are_malformed (test_gitdb_structured_reader.CanonicalBytes.test_values_outside_binary64_are_malformed) ... ok
+test_whitespace_bom_order_and_duplicates_are_not_canonical (test_gitdb_structured_reader.CanonicalBytes.test_whitespace_bom_order_and_duplicates_are_not_canonical) ... ok
+test_checkpoint_plus_tail_and_compacted (test_gitdb_structured_reader.Checkpoints.test_checkpoint_plus_tail_and_compacted) ... ok
+test_checkpoint_sequences (test_gitdb_structured_reader.Checkpoints.test_checkpoint_sequences) ... ok
+test_full_history_is_verified_against_the_checkpoint (test_gitdb_structured_reader.Checkpoints.test_full_history_is_verified_against_the_checkpoint) ... ok
+test_head_binding (test_gitdb_structured_reader.Checkpoints.test_head_binding) ... ok
+test_pages (test_gitdb_structured_reader.Checkpoints.test_pages) ... ok
+test_state_digest (test_gitdb_structured_reader.Checkpoints.test_state_digest) ... ok
+test_tables_and_counters (test_gitdb_structured_reader.Checkpoints.test_tables_and_counters) ... ok
+test_field_formats (test_gitdb_structured_reader.MalformedInput.test_field_formats) ... ok
+test_manifest_shape (test_gitdb_structured_reader.MalformedInput.test_manifest_shape) ... ok
+test_operation_names (test_gitdb_structured_reader.MalformedInput.test_operation_names) ... ok
+test_unknown_members_anywhere_are_malformed (test_gitdb_structured_reader.MalformedInput.test_unknown_members_anywhere_are_malformed) ... ok
+test_values_and_names_outside_version_1 (test_gitdb_structured_reader.MalformedInput.test_values_and_names_outside_version_1) ... ok
+test_versions_and_kinds (test_gitdb_structured_reader.MalformedInput.test_versions_and_kinds) ... ok
+test_plan_digests_match_the_published_baseline (test_gitdb_structured_reader.NativeWriterArtifacts.test_plan_digests_match_the_published_baseline) ... ok
+test_tampered_writer_databases_are_refused (test_gitdb_structured_reader.NativeWriterArtifacts.test_tampered_writer_databases_are_refused) ... ok
+test_writer_databases_replay_to_the_writer_digest (test_gitdb_structured_reader.NativeWriterArtifacts.test_writer_databases_replay_to_the_writer_digest) ... ok
+test_conformance_command (test_gitdb_structured_reader.PublishedFixtures.test_conformance_command) ... ok
+test_digest_vectors (test_gitdb_structured_reader.PublishedFixtures.test_digest_vectors) ... ok
+test_every_example_replays_to_its_documented_state (test_gitdb_structured_reader.PublishedFixtures.test_every_example_replays_to_its_documented_state) ... ok
+test_every_invalid_case_reports_its_category (test_gitdb_structured_reader.PublishedFixtures.test_every_invalid_case_reports_its_category) ... ok
+test_examples_and_invalid_cases_read_the_same_from_a_directory (test_gitdb_structured_reader.PublishedFixtures.test_examples_and_invalid_cases_read_the_same_from_a_directory) ... ok
+test_stored_documents_are_canonical_when_parsed_from_their_bytes (test_gitdb_structured_reader.PublishedFixtures.test_stored_documents_are_canonical_when_parsed_from_their_bytes) ... ok
+test_reader_shapes_match_the_published_schema (test_gitdb_structured_reader.PublishedSchemaAgreement.test_reader_shapes_match_the_published_schema) ... ok
+test_columns (test_gitdb_structured_reader.SchemaOperations.test_columns) ... ok
+test_create_table_preconditions (test_gitdb_structured_reader.SchemaOperations.test_create_table_preconditions) ... ok
+test_drop_table (test_gitdb_structured_reader.SchemaOperations.test_drop_table) ... ok
+test_identity_counters (test_gitdb_structured_reader.SchemaOperations.test_identity_counters) ... ok
+test_indexes (test_gitdb_structured_reader.SchemaOperations.test_indexes) ... ok
+test_rename_table (test_gitdb_structured_reader.SchemaOperations.test_rename_table) ... ok
+test_table_names (test_gitdb_structured_reader.SchemaOperations.test_table_names) ... ok
+test_directory_layout (test_gitdb_structured_reader.SequencesAndLayout.test_directory_layout) ... ok
+test_export_refuses_invalid_file_names_before_writing (test_gitdb_structured_reader.SequencesAndLayout.test_export_refuses_invalid_file_names_before_writing) ... ok
+test_manifest_invariants (test_gitdb_structured_reader.SequencesAndLayout.test_manifest_invariants) ... ok
+test_nothing_is_promoted_on_refusal (test_gitdb_structured_reader.SequencesAndLayout.test_nothing_is_promoted_on_refusal) ... ok
+test_spans_and_contiguity (test_gitdb_structured_reader.SequencesAndLayout.test_spans_and_contiguity) ... ok
+test_defaults_checks_and_foreign_keys_are_never_evaluated (test_gitdb_structured_reader.ValuesAndIdentity.test_defaults_checks_and_foreign_keys_are_never_evaluated) ... ok
+test_equal_looking_values_do_not_match_before_images (test_gitdb_structured_reader.ValuesAndIdentity.test_equal_looking_values_do_not_match_before_images) ... ok
+test_key_changes (test_gitdb_structured_reader.ValuesAndIdentity.test_key_changes) ... ok
+test_keyless_identity_by_rid (test_gitdb_structured_reader.ValuesAndIdentity.test_keyless_identity_by_rid) ... ok
+test_keys_that_collide_in_string_joined_indexes_stay_distinct (test_gitdb_structured_reader.ValuesAndIdentity.test_keys_that_collide_in_string_joined_indexes_stay_distinct) ... ok
+test_nan_to_nan_is_no_change_and_minus_zero_differs_from_zero (test_gitdb_structured_reader.ValuesAndIdentity.test_nan_to_nan_is_no_change_and_minus_zero_differs_from_zero) ... ok
+test_recreated_keyless_table_starts_its_own_rids (test_gitdb_structured_reader.ValuesAndIdentity.test_recreated_keyless_table_starts_its_own_rids) ... ok
+test_rows_hold_exactly_their_columns_and_not_null_holds (test_gitdb_structured_reader.ValuesAndIdentity.test_rows_hold_exactly_their_columns_and_not_null_holds) ... ok
+test_unicode_is_not_normalized (test_gitdb_structured_reader.ValuesAndIdentity.test_unicode_is_not_normalized) ... ok
+test_value_equality_is_exact_and_untyped_columns_keep_json_types (test_gitdb_structured_reader.ValuesAndIdentity.test_value_equality_is_exact_and_untyped_columns_keep_json_types) ... ok
+
+----------------------------------------------------------------------
+Ran 55 tests in 70.993s
+
+OK
+ok: 11 examples, 29 invalid cases, 21 vectors

@@ -1,0 +1,3002 @@
+{
+  "capture": [
+    {
+      "mutations": 1,
+      "rows": 100,
+      "rssBeforeKiB": 48688,
+      "rssPeakKiB": 102704,
+      "samples": [
+        {
+          "captureOverheadMs": 0.29341700000000515,
+          "envelopeBytes": 300,
+          "executeMs": 0.3879579999999976,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.20416600000001495,
+          "sqlStageMs": 0.3272919999999999,
+          "stageMs": 0.21675000000001887,
+          "structuredMs": 0.4975830000000201
+        },
+        {
+          "captureOverheadMs": 0.22841700000000742,
+          "envelopeBytes": 300,
+          "executeMs": 0.2963750000000118,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.1787080000000003,
+          "sqlStageMs": 0.3031660000000045,
+          "stageMs": 0.2068749999999966,
+          "structuredMs": 0.40712500000000773
+        },
+        {
+          "captureOverheadMs": 0.16120800000001623,
+          "envelopeBytes": 300,
+          "executeMs": 0.2836250000000007,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.1833329999999762,
+          "sqlStageMs": 0.2922499999999957,
+          "stageMs": 0.25720800000001987,
+          "structuredMs": 0.34454099999999244
+        },
+        {
+          "captureOverheadMs": -0.09166600000000358,
+          "envelopeBytes": 300,
+          "executeMs": 0.28624999999999545,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.43854100000001495,
+          "sqlStageMs": 0.19849999999999568,
+          "stageMs": 0.19358400000001552,
+          "structuredMs": 0.34687500000001137
+        },
+        {
+          "captureOverheadMs": 0.2641670000000147,
+          "envelopeBytes": 301,
+          "executeMs": 0.3684999999999832,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.16458299999999326,
+          "sqlStageMs": 0.18062500000002046,
+          "stageMs": 0.24608299999999872,
+          "structuredMs": 0.42875000000000796
+        },
+        {
+          "captureOverheadMs": 0.17054199999998332,
+          "envelopeBytes": 301,
+          "executeMs": 0.2768329999999821,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.16445799999999622,
+          "sqlStageMs": 0.18412499999999454,
+          "stageMs": 0.231583999999998,
+          "structuredMs": 0.33499999999997954
+        },
+        {
+          "captureOverheadMs": 0.22124999999999773,
+          "envelopeBytes": 301,
+          "executeMs": 0.31587500000000546,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.15066699999999855,
+          "sqlStageMs": 0.177250000000015,
+          "stageMs": 0.17625000000001023,
+          "structuredMs": 0.3719169999999963
+        },
+        {
+          "captureOverheadMs": 0.21208400000000438,
+          "envelopeBytes": 301,
+          "executeMs": 0.3346250000000168,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.3693749999999909,
+          "sqlStageMs": 0.18195800000000872,
+          "stageMs": 0.1857080000000053,
+          "structuredMs": 0.5814589999999953
+        },
+        {
+          "captureOverheadMs": 0.17466699999999946,
+          "envelopeBytes": 301,
+          "executeMs": 0.2644999999999982,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.15779100000000312,
+          "sqlStageMs": 0.18629199999998036,
+          "stageMs": 0.17575000000002206,
+          "structuredMs": 0.3324580000000026
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 0.43854100000001495,
+          "mean": 0.22351355555555427,
+          "median": 0.1787080000000003,
+          "min": 0.15066699999999855,
+          "n": 9,
+          "p95": 0.43854100000001495
+        },
+        "structuredMs": {
+          "max": 0.5814589999999953,
+          "mean": 0.40507866666666814,
+          "median": 0.3719169999999963,
+          "min": 0.3324580000000026,
+          "n": 9,
+          "p95": 0.5814589999999953
+        },
+        "executeMs": {
+          "max": 0.3879579999999976,
+          "mean": 0.3127267777777768,
+          "median": 0.2963750000000118,
+          "min": 0.2644999999999982,
+          "n": 9,
+          "p95": 0.3879579999999976
+        },
+        "captureOverheadMs": {
+          "max": 0.29341700000000515,
+          "mean": 0.18156511111111387,
+          "median": 0.21208400000000438,
+          "min": -0.09166600000000358,
+          "n": 9,
+          "p95": 0.29341700000000515
+        },
+        "sqlStageMs": {
+          "max": 0.3272919999999999,
+          "mean": 0.2257175555555572,
+          "median": 0.18629199999998036,
+          "min": 0.177250000000015,
+          "n": 9,
+          "p95": 0.3272919999999999
+        },
+        "stageMs": {
+          "max": 0.25720800000001987,
+          "mean": 0.20997688888889834,
+          "median": 0.2068749999999966,
+          "min": 0.17575000000002206,
+          "n": 9,
+          "p95": 0.25720800000001987
+        },
+        "envelopeBytes": {
+          "max": 301,
+          "mean": 300.55555555555554,
+          "median": 301,
+          "min": 300,
+          "n": 9,
+          "p95": 301
+        },
+        "sqlBytes": {
+          "max": 120,
+          "mean": 119.55555555555556,
+          "median": 120,
+          "min": 119,
+          "n": 9,
+          "p95": 120
+        },
+        "manifestBytes": {
+          "max": 292,
+          "mean": 292,
+          "median": 292,
+          "min": 292,
+          "n": 9,
+          "p95": 292
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "rows": 100,
+      "rssBeforeKiB": 48704,
+      "rssPeakKiB": 120720,
+      "samples": [
+        {
+          "captureOverheadMs": 1.041832999999997,
+          "envelopeBytes": 1148,
+          "executeMs": 2.5469169999999792,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.6229999999999905,
+          "sqlStageMs": 0.37016700000000924,
+          "stageMs": 0.20608400000000415,
+          "structuredMs": 2.6648329999999874
+        },
+        {
+          "captureOverheadMs": 0.8477499999999907,
+          "envelopeBytes": 1148,
+          "executeMs": 2.458332999999982,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.7406249999999943,
+          "sqlStageMs": 0.2085830000000044,
+          "stageMs": 0.2340419999999881,
+          "structuredMs": 2.588374999999985
+        },
+        {
+          "captureOverheadMs": 0.9673339999999655,
+          "envelopeBytes": 1148,
+          "executeMs": 2.491291999999987,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.641916000000009,
+          "sqlStageMs": 0.3362079999999992,
+          "stageMs": 0.3381660000000011,
+          "structuredMs": 2.6092499999999745
+        },
+        {
+          "captureOverheadMs": 1.9534170000000017,
+          "envelopeBytes": 1148,
+          "executeMs": 3.383917000000025,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.5444999999999993,
+          "sqlStageMs": 0.2675000000000125,
+          "stageMs": 0.19750000000001933,
+          "structuredMs": 3.497917000000001
+        },
+        {
+          "captureOverheadMs": 0.9153749999999832,
+          "envelopeBytes": 1139,
+          "executeMs": 1.98275000000001,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1191,
+          "sqlMs": 1.1451250000000073,
+          "sqlStageMs": 0.18916699999999764,
+          "stageMs": 0.18500000000000227,
+          "structuredMs": 2.0604999999999905
+        },
+        {
+          "captureOverheadMs": 0.9735839999999882,
+          "envelopeBytes": 1148,
+          "executeMs": 1.9710420000000113,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.1341250000000116,
+          "sqlStageMs": 0.1676249999999868,
+          "stageMs": 0.16149999999998954,
+          "structuredMs": 2.107709
+        },
+        {
+          "captureOverheadMs": 1.312250000000006,
+          "envelopeBytes": 1148,
+          "executeMs": 2.4197499999999934,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.2777079999999899,
+          "sqlStageMs": 0.19895800000000463,
+          "stageMs": 0.18483299999999758,
+          "structuredMs": 2.5899579999999958
+        },
+        {
+          "captureOverheadMs": 1.0118750000000034,
+          "envelopeBytes": 1148,
+          "executeMs": 2.179417000000001,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.5623329999999953,
+          "sqlStageMs": 0.20433299999999122,
+          "stageMs": 0.2115829999999903,
+          "structuredMs": 2.5742079999999987
+        },
+        {
+          "captureOverheadMs": 1.2604579999999714,
+          "envelopeBytes": 1148,
+          "executeMs": 2.325708999999989,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.1941670000000215,
+          "sqlStageMs": 0.20266700000001947,
+          "stageMs": 0.1793750000000216,
+          "structuredMs": 2.454624999999993
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 1.7406249999999943,
+          "mean": 1.4292776666666687,
+          "median": 1.5444999999999993,
+          "min": 1.1341250000000116,
+          "n": 9,
+          "p95": 1.7406249999999943
+        },
+        "structuredMs": {
+          "max": 3.497917000000001,
+          "mean": 2.5719305555555474,
+          "median": 2.588374999999985,
+          "min": 2.0604999999999905,
+          "n": 9,
+          "p95": 3.497917000000001
+        },
+        "executeMs": {
+          "max": 3.383917000000025,
+          "mean": 2.4176807777777753,
+          "median": 2.4197499999999934,
+          "min": 1.9710420000000113,
+          "n": 9,
+          "p95": 3.383917000000025
+        },
+        "captureOverheadMs": {
+          "max": 1.9534170000000017,
+          "mean": 1.1426528888888785,
+          "median": 1.0118750000000034,
+          "min": 0.8477499999999907,
+          "n": 9,
+          "p95": 1.9534170000000017
+        },
+        "sqlStageMs": {
+          "max": 0.37016700000000924,
+          "mean": 0.23835644444444723,
+          "median": 0.20433299999999122,
+          "min": 0.1676249999999868,
+          "n": 9,
+          "p95": 0.37016700000000924
+        },
+        "stageMs": {
+          "max": 0.3381660000000011,
+          "mean": 0.21089811111111267,
+          "median": 0.19750000000001933,
+          "min": 0.16149999999998954,
+          "n": 9,
+          "p95": 0.3381660000000011
+        },
+        "envelopeBytes": {
+          "max": 1148,
+          "mean": 1147,
+          "median": 1148,
+          "min": 1139,
+          "n": 9,
+          "p95": 1148
+        },
+        "sqlBytes": {
+          "max": 1201,
+          "mean": 1199.888888888889,
+          "median": 1201,
+          "min": 1191,
+          "n": 9,
+          "p95": 1201
+        },
+        "manifestBytes": {
+          "max": 293,
+          "mean": 293,
+          "median": 293,
+          "min": 293,
+          "n": 9,
+          "p95": 293
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "rows": 100,
+      "rssBeforeKiB": 48784,
+      "rssPeakKiB": 130960,
+      "samples": [
+        {
+          "captureOverheadMs": 10.01879199999999,
+          "envelopeBytes": 9601,
+          "executeMs": 22.48358300000001,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 12.81970800000002,
+          "sqlStageMs": 0.3775409999999795,
+          "stageMs": 0.29000000000002046,
+          "structuredMs": 22.83850000000001
+        },
+        {
+          "captureOverheadMs": 9.269499999999965,
+          "envelopeBytes": 9601,
+          "executeMs": 20.70874999999998,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.801083000000006,
+          "sqlStageMs": 0.28104200000001356,
+          "stageMs": 0.2593750000000057,
+          "structuredMs": 21.07058299999997
+        },
+        {
+          "captureOverheadMs": 9.127792,
+          "envelopeBytes": 9601,
+          "executeMs": 20.86733300000003,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 12.063375000000008,
+          "sqlStageMs": 0.24558400000000802,
+          "stageMs": 0.40329200000002174,
+          "structuredMs": 21.191167000000007
+        },
+        {
+          "captureOverheadMs": 10.732250000000022,
+          "envelopeBytes": 9601,
+          "executeMs": 21.504124999999988,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.608666999999969,
+          "sqlStageMs": 0.2350839999999721,
+          "stageMs": 0.19300000000004047,
+          "structuredMs": 22.34091699999999
+        },
+        {
+          "captureOverheadMs": 10.803667000000019,
+          "envelopeBytes": 9601,
+          "executeMs": 22.230666000000042,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.698582999999985,
+          "sqlStageMs": 0.23520800000000008,
+          "stageMs": 0.21674999999999045,
+          "structuredMs": 22.502250000000004
+        },
+        {
+          "captureOverheadMs": 9.951750000000004,
+          "envelopeBytes": 9601,
+          "executeMs": 21.097375,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.463624999999979,
+          "sqlStageMs": 0.2173750000000041,
+          "stageMs": 0.21754100000003973,
+          "structuredMs": 21.415374999999983
+        },
+        {
+          "captureOverheadMs": 11.146750999999995,
+          "envelopeBytes": 9601,
+          "executeMs": 21.74041699999998,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 10.909041000000002,
+          "sqlStageMs": 0.19974999999999454,
+          "stageMs": 0.19983400000000984,
+          "structuredMs": 22.055791999999997
+        },
+        {
+          "captureOverheadMs": 8.916875000000005,
+          "envelopeBytes": 9601,
+          "executeMs": 21.33974999999998,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 12.964042000000006,
+          "sqlStageMs": 0.20795900000001666,
+          "stageMs": 0.1938329999999837,
+          "structuredMs": 21.88091700000001
+        },
+        {
+          "captureOverheadMs": 10.912290999999982,
+          "envelopeBytes": 9601,
+          "executeMs": 22.08850000000001,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.549667,
+          "sqlStageMs": 0.26679200000000947,
+          "stageMs": 0.22358400000001666,
+          "structuredMs": 22.46195799999998
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 12.964042000000006,
+          "mean": 11.875310111111109,
+          "median": 11.698582999999985,
+          "min": 10.909041000000002,
+          "n": 9,
+          "p95": 12.964042000000006
+        },
+        "structuredMs": {
+          "max": 22.83850000000001,
+          "mean": 21.973050999999995,
+          "median": 22.055791999999997,
+          "min": 21.07058299999997,
+          "n": 9,
+          "p95": 22.83850000000001
+        },
+        "executeMs": {
+          "max": 22.48358300000001,
+          "mean": 21.56227766666667,
+          "median": 21.504124999999988,
+          "min": 20.70874999999998,
+          "n": 9,
+          "p95": 22.48358300000001
+        },
+        "captureOverheadMs": {
+          "max": 11.146750999999995,
+          "mean": 10.097740888888886,
+          "median": 10.01879199999999,
+          "min": 8.916875000000005,
+          "n": 9,
+          "p95": 11.146750999999995
+        },
+        "sqlStageMs": {
+          "max": 0.3775409999999795,
+          "mean": 0.2518149999999998,
+          "median": 0.23520800000000008,
+          "min": 0.19974999999999454,
+          "n": 9,
+          "p95": 0.3775409999999795
+        },
+        "stageMs": {
+          "max": 0.40329200000002174,
+          "mean": 0.24413433333334764,
+          "median": 0.21754100000003973,
+          "min": 0.19300000000004047,
+          "n": 9,
+          "p95": 0.40329200000002174
+        },
+        "envelopeBytes": {
+          "max": 9601,
+          "mean": 9601,
+          "median": 9601,
+          "min": 9601,
+          "n": 9,
+          "p95": 9601
+        },
+        "sqlBytes": {
+          "max": 12082,
+          "mean": 12082,
+          "median": 12082,
+          "min": 12082,
+          "n": 9,
+          "p95": 12082
+        },
+        "manifestBytes": {
+          "max": 294,
+          "mean": 294,
+          "median": 294,
+          "min": 294,
+          "n": 9,
+          "p95": 294
+        }
+      }
+    }
+  ],
+  "command": [
+    "node",
+    "scripts/structured-journal/run-capture.mjs",
+    "--rev",
+    "f52a84f2296565bff335934241f4749bf442dd77",
+    "--rows",
+    "100",
+    "--mutations",
+    "1,10,100",
+    "--write-samples",
+    "15",
+    "--capture-samples",
+    "9",
+    "--git-binary",
+    "exec-path",
+    "--out",
+    "evidence/structured-journal/verification/capture-execpath-never-100-local.json"
+  ],
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "memoryGiB": 16,
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0"
+  },
+  "method": {
+    "capture": "in-process, no Git: staged copy of the fixture state; SQL = execute + encode entries; structured = capture while executing + canonical envelope and manifest",
+    "fixture": "#34 10-commit write fixture per row count, built through GitDb in the measured mode",
+    "gitBinary": "git --exec-path binary",
+    "snapshotPolicy": {
+      "mode": "interval",
+      "mutations": 1000000000
+    },
+    "writes": "native Git local-first store, manual synchronization, fresh process per cell, one discarded warm-up"
+  },
+  "revision": "f52a84f2296565bff335934241f4749bf442dd77",
+  "writes": [
+    {
+      "mutations": 1,
+      "overheadMedian": 0.0022524937489998287,
+      "rows": 100,
+      "sql": {
+        "buildMs": 960.7247500000001,
+        "finalStateDigest": "sha256:d367d2e633f1db94b7b19483b9bc7774289e6f270be405c11e4537bd65d5c161",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 37782472,
+        "heapAfterWritesBytes": 44860000,
+        "journal": "sql",
+        "rssAfterBuildKiB": 119888,
+        "rssBeforeKiB": 48672,
+        "rssPeakKiB": 121136,
+        "samples": [
+          {
+            "journalBytes": 120,
+            "manifestBytes": 554,
+            "segments": 1,
+            "storeMs": 86.54133300000012,
+            "visibleSnapshot": false,
+            "cpuMs": 10.493,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 87.69195800000011,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 582,
+            "segments": 1,
+            "storeMs": 90.01766599999996,
+            "visibleSnapshot": false,
+            "cpuMs": 9.919,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 91.10541699999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 610,
+            "segments": 1,
+            "storeMs": 94.8710000000001,
+            "visibleSnapshot": false,
+            "cpuMs": 14.199,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 95.97437500000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 94.47141699999997,
+            "visibleSnapshot": false,
+            "cpuMs": 20.433,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 95.49037500000009,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 666,
+            "segments": 1,
+            "storeMs": 93.69070800000009,
+            "visibleSnapshot": false,
+            "cpuMs": 9.241,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 95.01029099999982,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 694,
+            "segments": 1,
+            "storeMs": 90.38033300000006,
+            "visibleSnapshot": false,
+            "cpuMs": 14.512,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 91.26754200000005,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 722,
+            "segments": 1,
+            "storeMs": 92.92537500000026,
+            "visibleSnapshot": false,
+            "cpuMs": 9.295,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 93.82179199999996,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 750,
+            "segments": 1,
+            "storeMs": 93.44212500000003,
+            "visibleSnapshot": false,
+            "cpuMs": 9.254,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.67458299999998,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 778,
+            "segments": 1,
+            "storeMs": 93.06779200000028,
+            "visibleSnapshot": false,
+            "cpuMs": 13.214,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 93.93179199999986,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 806,
+            "segments": 1,
+            "storeMs": 91.13804100000016,
+            "visibleSnapshot": false,
+            "cpuMs": 8.838,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 91.98204200000009,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 834,
+            "segments": 1,
+            "storeMs": 90.21012500000006,
+            "visibleSnapshot": false,
+            "cpuMs": 9.967,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 91.10062500000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 862,
+            "segments": 1,
+            "storeMs": 95.18233299999974,
+            "visibleSnapshot": false,
+            "cpuMs": 8.487,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 96.03637499999968,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 890,
+            "segments": 1,
+            "storeMs": 89.78825000000006,
+            "visibleSnapshot": false,
+            "cpuMs": 8.561,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 90.67149999999992,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 918,
+            "segments": 1,
+            "storeMs": 95.30099999999993,
+            "visibleSnapshot": false,
+            "cpuMs": 8.947,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 96.20912500000031,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 946,
+            "segments": 1,
+            "storeMs": 92.72820899999988,
+            "visibleSnapshot": false,
+            "cpuMs": 8.573,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 93.71883300000036,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "checkpointBytes": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 15,
+            "p95": 0
+          },
+          "cpuMs": {
+            "max": 20.433,
+            "mean": 10.928866666666666,
+            "median": 9.295,
+            "min": 8.487,
+            "n": 15,
+            "p95": 20.433
+          },
+          "gitProcesses": [
+            9
+          ],
+          "journalBytes": {
+            "max": 121,
+            "mean": 120.73333333333333,
+            "median": 121,
+            "min": 120,
+            "n": 15,
+            "p95": 121
+          },
+          "localAckMs": {
+            "max": 96.20912500000031,
+            "mean": 93.24577500000002,
+            "median": 93.82179199999996,
+            "min": 87.69195800000011,
+            "n": 15,
+            "p95": 96.20912500000031
+          },
+          "manifestBytes": {
+            "max": 946,
+            "mean": 750,
+            "median": 750,
+            "min": 554,
+            "n": 15,
+            "p95": 946
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 95.30099999999993,
+            "mean": 92.25038046666671,
+            "median": 92.92537500000026,
+            "min": 86.54133300000012,
+            "n": 15,
+            "p95": 95.30099999999993
+          },
+          "visibleSnapshots": 0
+        }
+      },
+      "structured": {
+        "buildMs": 998.002334,
+        "finalStateDigest": "sha256:d367d2e633f1db94b7b19483b9bc7774289e6f270be405c11e4537bd65d5c161",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 42598960,
+        "heapAfterWritesBytes": 37019328,
+        "journal": "structured",
+        "rssAfterBuildKiB": 127952,
+        "rssBeforeKiB": 48480,
+        "rssPeakKiB": 129536,
+        "samples": [
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 302,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 93.91025000000013,
+            "visibleSnapshot": false,
+            "cpuMs": 10.7,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 95.53466700000013,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 302,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 93.1215830000001,
+            "visibleSnapshot": false,
+            "cpuMs": 11.026,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.83395800000017,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 302,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 93.51845799999978,
+            "visibleSnapshot": false,
+            "cpuMs": 14.713,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.973209,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 302,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 92.388958,
+            "visibleSnapshot": false,
+            "cpuMs": 10.995,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.03312499999993,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 93.3477499999999,
+            "visibleSnapshot": false,
+            "cpuMs": 8.905,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.68025000000011,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 92.62687499999993,
+            "visibleSnapshot": false,
+            "cpuMs": 11.157,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.02391599999987,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 92.54516699999999,
+            "visibleSnapshot": false,
+            "cpuMs": 9.557,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.12416699999994,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 707,
+            "segments": 1,
+            "storeMs": 91.20320900000024,
+            "visibleSnapshot": false,
+            "cpuMs": 9.953,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 92.85608300000013,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 730,
+            "segments": 1,
+            "storeMs": 89.62975000000006,
+            "visibleSnapshot": false,
+            "cpuMs": 11.736,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 91.02591699999994,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 753,
+            "segments": 1,
+            "storeMs": 92.48316599999998,
+            "visibleSnapshot": false,
+            "cpuMs": 10.592,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 93.785167,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 776,
+            "segments": 1,
+            "storeMs": 91.4091669999998,
+            "visibleSnapshot": false,
+            "cpuMs": 9.016,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 92.76766700000007,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 799,
+            "segments": 1,
+            "storeMs": 90.79775000000018,
+            "visibleSnapshot": false,
+            "cpuMs": 9.154,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 92.26575000000003,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 822,
+            "segments": 1,
+            "storeMs": 94.57837500000005,
+            "visibleSnapshot": false,
+            "cpuMs": 9.073,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 95.90470800000003,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 845,
+            "segments": 1,
+            "storeMs": 90.67791699999998,
+            "visibleSnapshot": false,
+            "cpuMs": 10.228,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 91.97604200000023,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 303,
+            "manifestBytes": 868,
+            "segments": 1,
+            "storeMs": 95.67604200000005,
+            "visibleSnapshot": false,
+            "cpuMs": 9.532,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 97.02279199999975,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "checkpointBytes": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 15,
+            "p95": 0
+          },
+          "cpuMs": {
+            "max": 14.713,
+            "mean": 10.422466666666667,
+            "median": 10.228,
+            "min": 8.905,
+            "n": 15,
+            "p95": 14.713
+          },
+          "gitProcesses": [
+            9
+          ],
+          "journalBytes": {
+            "max": 303,
+            "mean": 302.73333333333335,
+            "median": 303,
+            "min": 302,
+            "n": 15,
+            "p95": 303
+          },
+          "localAckMs": {
+            "max": 97.02279199999975,
+            "mean": 93.98716120000002,
+            "median": 94.03312499999993,
+            "min": 91.02591699999994,
+            "n": 15,
+            "p95": 97.02279199999975
+          },
+          "manifestBytes": {
+            "max": 868,
+            "mean": 707,
+            "median": 707,
+            "min": 546,
+            "n": 15,
+            "p95": 868
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 95.67604200000005,
+            "mean": 92.52762780000002,
+            "median": 92.54516699999999,
+            "min": 89.62975000000006,
+            "n": 15,
+            "p95": 95.67604200000005
+          },
+          "visibleSnapshots": 0
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "overheadMedian": -0.31135260852194124,
+      "rows": 100,
+      "sql": {
+        "buildMs": 974.878375,
+        "finalStateDigest": "sha256:42936d8d3e5c192f56b04e38bd1e506680c3d9b26fee732bcedfbceeb84bd213",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 33866008,
+        "heapAfterWritesBytes": 42002024,
+        "journal": "sql",
+        "rssAfterBuildKiB": 118976,
+        "rssBeforeKiB": 48496,
+        "rssPeakKiB": 130752,
+        "samples": [
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1058,
+            "segments": 10,
+            "storeMs": 140.05120899999997,
+            "visibleSnapshot": false,
+            "cpuMs": 25.221,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 142.715375,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1338,
+            "segments": 10,
+            "storeMs": 136.63670899999988,
+            "visibleSnapshot": false,
+            "cpuMs": 15.826,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 139.375583,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1618,
+            "segments": 10,
+            "storeMs": 144.00687500000004,
+            "visibleSnapshot": false,
+            "cpuMs": 19.322,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 146.56104100000016,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1898,
+            "segments": 10,
+            "storeMs": 137.42983299999992,
+            "visibleSnapshot": false,
+            "cpuMs": 35.89,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 139.984334,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1200,
+            "manifestBytes": 2178,
+            "segments": 10,
+            "storeMs": 142.3739169999999,
+            "visibleSnapshot": false,
+            "cpuMs": 16.057,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 144.8856249999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 2458,
+            "segments": 10,
+            "storeMs": 141.8413330000003,
+            "visibleSnapshot": false,
+            "cpuMs": 21.072,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 144.82549999999992,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 2738,
+            "segments": 10,
+            "storeMs": 141.39995800000042,
+            "visibleSnapshot": false,
+            "cpuMs": 15.517,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 143.89258299999983,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1211,
+            "manifestBytes": 3019,
+            "segments": 10,
+            "storeMs": 145.8997089999998,
+            "visibleSnapshot": false,
+            "cpuMs": 19.381,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 148.20391700000027,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 3299,
+            "segments": 10,
+            "storeMs": 136.07900000000018,
+            "visibleSnapshot": false,
+            "cpuMs": 15.465,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 138.90162500000042,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 3579,
+            "segments": 10,
+            "storeMs": 138.63250000000016,
+            "visibleSnapshot": false,
+            "cpuMs": 13.589,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 140.69087499999978,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 3859,
+            "segments": 10,
+            "storeMs": 139.7697909999997,
+            "visibleSnapshot": false,
+            "cpuMs": 14.005,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 142.03925000000027,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 4139,
+            "segments": 10,
+            "storeMs": 133.99266699999998,
+            "visibleSnapshot": false,
+            "cpuMs": 16.069,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 135.97179200000028,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 4419,
+            "segments": 10,
+            "storeMs": 137.0020000000004,
+            "visibleSnapshot": false,
+            "cpuMs": 13.978,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 139.0518750000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 4699,
+            "segments": 10,
+            "storeMs": 140.94270799999958,
+            "visibleSnapshot": false,
+            "cpuMs": 13.308,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 142.93425000000025,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 4979,
+            "segments": 10,
+            "storeMs": 137.8824999999997,
+            "visibleSnapshot": false,
+            "cpuMs": 15.48,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 139.82083300000022,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "checkpointBytes": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 15,
+            "p95": 0
+          },
+          "cpuMs": {
+            "max": 35.89,
+            "mean": 18.012,
+            "median": 15.826,
+            "min": 13.308,
+            "n": 15,
+            "p95": 35.89
+          },
+          "gitProcesses": [
+            9
+          ],
+          "journalBytes": {
+            "max": 1220,
+            "mean": 1212.7333333333333,
+            "median": 1210,
+            "min": 1200,
+            "n": 15,
+            "p95": 1220
+          },
+          "localAckMs": {
+            "max": 148.20391700000027,
+            "mean": 141.9902972000001,
+            "median": 142.03925000000027,
+            "min": 135.97179200000028,
+            "n": 15,
+            "p95": 148.20391700000027
+          },
+          "manifestBytes": {
+            "max": 4979,
+            "mean": 3018.5333333333333,
+            "median": 3019,
+            "min": 1058,
+            "n": 15,
+            "p95": 4979
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            10
+          ],
+          "storeMs": {
+            "max": 145.8997089999998,
+            "mean": 139.59604726666666,
+            "median": 139.7697909999997,
+            "min": 133.99266699999998,
+            "n": 15,
+            "p95": 145.8997089999998
+          },
+          "visibleSnapshots": 0
+        }
+      },
+      "structured": {
+        "buildMs": 968.6224159999999,
+        "finalStateDigest": "sha256:42936d8d3e5c192f56b04e38bd1e506680c3d9b26fee732bcedfbceeb84bd213",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 44422272,
+        "heapAfterWritesBytes": 49355360,
+        "journal": "structured",
+        "rssAfterBuildKiB": 128768,
+        "rssBeforeKiB": 48592,
+        "rssPeakKiB": 137248,
+        "samples": [
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1149,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 93.54391699999996,
+            "visibleSnapshot": false,
+            "cpuMs": 16.171,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 98.856,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1149,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 90.17379099999994,
+            "visibleSnapshot": false,
+            "cpuMs": 14.272,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.88333399999988,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1149,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 92.48187499999995,
+            "visibleSnapshot": false,
+            "cpuMs": 16.335,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 97.01037500000007,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1149,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 92.78316700000005,
+            "visibleSnapshot": false,
+            "cpuMs": 35.609,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 97.81495900000004,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1200,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 94.74808299999995,
+            "visibleSnapshot": false,
+            "cpuMs": 14.22,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 99.90987500000006,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1209,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 95.89858400000003,
+            "visibleSnapshot": false,
+            "cpuMs": 16.427,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 101.12737500000003,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1209,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 93.15216700000019,
+            "visibleSnapshot": false,
+            "cpuMs": 12.59,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 97.6301669999998,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1210,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 93.96062499999971,
+            "visibleSnapshot": false,
+            "cpuMs": 16.471,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 99.27495799999997,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1211,
+            "manifestBytes": 731,
+            "segments": 1,
+            "storeMs": 89.22237499999983,
+            "visibleSnapshot": false,
+            "cpuMs": 15.041,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.01329200000009,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1202,
+            "manifestBytes": 754,
+            "segments": 1,
+            "storeMs": 96.60470799999985,
+            "visibleSnapshot": false,
+            "cpuMs": 14.149,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 101.05825000000004,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1211,
+            "manifestBytes": 777,
+            "segments": 1,
+            "storeMs": 88.95920799999976,
+            "visibleSnapshot": false,
+            "cpuMs": 17.084,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 93.43141699999978,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1211,
+            "manifestBytes": 800,
+            "segments": 1,
+            "storeMs": 94.83808399999998,
+            "visibleSnapshot": false,
+            "cpuMs": 12.231,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 99.29041599999982,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1211,
+            "manifestBytes": 823,
+            "segments": 1,
+            "storeMs": 89.43958299999986,
+            "visibleSnapshot": false,
+            "cpuMs": 11.716,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 93.939167,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1211,
+            "manifestBytes": 846,
+            "segments": 1,
+            "storeMs": 89.77404100000012,
+            "visibleSnapshot": false,
+            "cpuMs": 11.956,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 94.13729199999989,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 1202,
+            "manifestBytes": 869,
+            "segments": 1,
+            "storeMs": 94.61862500000007,
+            "visibleSnapshot": false,
+            "cpuMs": 11.838,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 98.70025000000032,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "checkpointBytes": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 15,
+            "p95": 0
+          },
+          "cpuMs": {
+            "max": 35.609,
+            "mean": 15.740666666666668,
+            "median": 14.272,
+            "min": 11.716,
+            "n": 15,
+            "p95": 35.609
+          },
+          "gitProcesses": [
+            9
+          ],
+          "journalBytes": {
+            "max": 1211,
+            "mean": 1192.2,
+            "median": 1209,
+            "min": 1149,
+            "n": 15,
+            "p95": 1211
+          },
+          "localAckMs": {
+            "max": 101.12737500000003,
+            "mean": 97.40514179999998,
+            "median": 97.81495900000004,
+            "min": 93.43141699999978,
+            "n": 15,
+            "p95": 101.12737500000003
+          },
+          "manifestBytes": {
+            "max": 869,
+            "mean": 707.5333333333333,
+            "median": 708,
+            "min": 546,
+            "n": 15,
+            "p95": 869
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 96.60470799999985,
+            "mean": 92.67992219999995,
+            "median": 93.15216700000019,
+            "min": 88.95920799999976,
+            "n": 15,
+            "p95": 96.60470799999985
+          },
+          "visibleSnapshots": 0
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "overheadMedian": -0.8189437046176329,
+      "rows": 100,
+      "sql": {
+        "buildMs": 977.886041,
+        "finalStateDigest": "sha256:f86e86b4b85a5360301a121983d07c15e49c2d9671566db410750113bc5b44d6",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 37227528,
+        "heapAfterWritesBytes": 38362736,
+        "journal": "sql",
+        "rssAfterBuildKiB": 113920,
+        "rssBeforeKiB": 48608,
+        "rssPeakKiB": 140736,
+        "samples": [
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 6099,
+            "segments": 100,
+            "storeMs": 585.745625,
+            "visibleSnapshot": false,
+            "cpuMs": 72.763,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 604.195917,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 8899,
+            "segments": 100,
+            "storeMs": 681.9457080000002,
+            "visibleSnapshot": false,
+            "cpuMs": 67.943,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 695.1677500000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 11699,
+            "segments": 100,
+            "storeMs": 753.65625,
+            "visibleSnapshot": false,
+            "cpuMs": 73.93,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 766.181709,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 14499,
+            "segments": 100,
+            "storeMs": 707.2732080000005,
+            "visibleSnapshot": false,
+            "cpuMs": 76.62,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 721.4830000000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 17299,
+            "segments": 100,
+            "storeMs": 674.0863330000002,
+            "visibleSnapshot": false,
+            "cpuMs": 73.132,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 687.2902920000006,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 20099,
+            "segments": 100,
+            "storeMs": 715.713667,
+            "visibleSnapshot": false,
+            "cpuMs": 72.426,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 728.5537080000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 22899,
+            "segments": 100,
+            "storeMs": 805.9827909999995,
+            "visibleSnapshot": false,
+            "cpuMs": 74.957,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 820.0710420000005,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 25699,
+            "segments": 100,
+            "storeMs": 685.9302910000006,
+            "visibleSnapshot": false,
+            "cpuMs": 70.794,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 699.0397499999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12201,
+            "manifestBytes": 28500,
+            "segments": 100,
+            "storeMs": 709.4978750000009,
+            "visibleSnapshot": false,
+            "cpuMs": 124.154,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 722.6452919999992,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12290,
+            "manifestBytes": 31300,
+            "segments": 100,
+            "storeMs": 688.8970410000002,
+            "visibleSnapshot": false,
+            "cpuMs": 93.736,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 706.2591249999987,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12290,
+            "manifestBytes": 34100,
+            "segments": 100,
+            "storeMs": 649.6417500000007,
+            "visibleSnapshot": false,
+            "cpuMs": 89.188,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 663.9355419999993,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12290,
+            "manifestBytes": 36900,
+            "segments": 100,
+            "storeMs": 723.1767499999987,
+            "visibleSnapshot": false,
+            "cpuMs": 70.512,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 736.9114169999993,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12290,
+            "manifestBytes": 39700,
+            "segments": 100,
+            "storeMs": 801.2052500000009,
+            "visibleSnapshot": false,
+            "cpuMs": 120.552,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 814.7945419999996,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12290,
+            "manifestBytes": 42500,
+            "segments": 100,
+            "storeMs": 653.644542,
+            "visibleSnapshot": false,
+            "cpuMs": 77.476,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 667.8500829999994,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12290,
+            "manifestBytes": 45300,
+            "segments": 100,
+            "storeMs": 699.1605,
+            "visibleSnapshot": false,
+            "cpuMs": 67.684,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 712.8634590000001,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "checkpointBytes": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 15,
+            "p95": 0
+          },
+          "cpuMs": {
+            "max": 124.154,
+            "mean": 81.72446666666666,
+            "median": 73.93,
+            "min": 67.684,
+            "n": 15,
+            "p95": 124.154
+          },
+          "gitProcesses": [
+            9
+          ],
+          "journalBytes": {
+            "max": 12290,
+            "mean": 12230.733333333334,
+            "median": 12190,
+            "min": 12190,
+            "n": 15,
+            "p95": 12290
+          },
+          "localAckMs": {
+            "max": 820.0710420000005,
+            "mean": 716.4828418666664,
+            "median": 712.8634590000001,
+            "min": 604.195917,
+            "n": 15,
+            "p95": 820.0710420000005
+          },
+          "manifestBytes": {
+            "max": 45300,
+            "mean": 25699.466666666667,
+            "median": 25699,
+            "min": 6099,
+            "n": 15,
+            "p95": 45300
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            100
+          ],
+          "storeMs": {
+            "max": 805.9827909999995,
+            "mean": 702.3705054000001,
+            "median": 699.1605,
+            "min": 585.745625,
+            "n": 15,
+            "p95": 805.9827909999995
+          },
+          "visibleSnapshots": 0
+        }
+      },
+      "structured": {
+        "buildMs": 995.2989580000001,
+        "finalStateDigest": "sha256:f86e86b4b85a5360301a121983d07c15e49c2d9671566db410750113bc5b44d6",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 39669344,
+        "heapAfterWritesBytes": 44885680,
+        "journal": "structured",
+        "rssAfterBuildKiB": 128064,
+        "rssBeforeKiB": 48448,
+        "rssPeakKiB": 142448,
+        "samples": [
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 547,
+            "segments": 1,
+            "storeMs": 92.40599999999995,
+            "visibleSnapshot": false,
+            "cpuMs": 50.093,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 130.77854200000002,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 570,
+            "segments": 1,
+            "storeMs": 95.787959,
+            "visibleSnapshot": false,
+            "cpuMs": 52.974,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 129.982125,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 593,
+            "segments": 1,
+            "storeMs": 91.8164999999999,
+            "visibleSnapshot": false,
+            "cpuMs": 47.094,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 125.90649999999982,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 616,
+            "segments": 1,
+            "storeMs": 90.8586670000002,
+            "visibleSnapshot": false,
+            "cpuMs": 47.197,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 124.82837500000005,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 639,
+            "segments": 1,
+            "storeMs": 94.16325000000006,
+            "visibleSnapshot": false,
+            "cpuMs": 44.102,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 129.06841699999995,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 662,
+            "segments": 1,
+            "storeMs": 96.54820900000004,
+            "visibleSnapshot": false,
+            "cpuMs": 44.012,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 130.78245800000013,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 685,
+            "segments": 1,
+            "storeMs": 96.19091600000002,
+            "visibleSnapshot": false,
+            "cpuMs": 48.266,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 130.86175000000003,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10203,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 94.05387500000006,
+            "visibleSnapshot": false,
+            "cpuMs": 47.646,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 128.2571250000001,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10204,
+            "manifestBytes": 732,
+            "segments": 1,
+            "storeMs": 94.98675000000003,
+            "visibleSnapshot": false,
+            "cpuMs": 48.104,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 129.73062500000015,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10205,
+            "manifestBytes": 755,
+            "segments": 1,
+            "storeMs": 94.95795899999985,
+            "visibleSnapshot": false,
+            "cpuMs": 45.821,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 128.90887500000008,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10205,
+            "manifestBytes": 778,
+            "segments": 1,
+            "storeMs": 96.49420899999996,
+            "visibleSnapshot": false,
+            "cpuMs": 42.429,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 130.78274999999985,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10205,
+            "manifestBytes": 801,
+            "segments": 1,
+            "storeMs": 94.44216700000015,
+            "visibleSnapshot": false,
+            "cpuMs": 42.78,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 128.13354200000003,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10205,
+            "manifestBytes": 824,
+            "segments": 1,
+            "storeMs": 99.17483399999992,
+            "visibleSnapshot": false,
+            "cpuMs": 42.344,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 132.8885419999997,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10205,
+            "manifestBytes": 847,
+            "segments": 1,
+            "storeMs": 92.71629099999973,
+            "visibleSnapshot": false,
+            "cpuMs": 45.042,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 126.24033300000019,
+            "networkProcesses": 0
+          },
+          {
+            "checkpointBytes": 0,
+            "journalBytes": 10205,
+            "manifestBytes": 870,
+            "segments": 1,
+            "storeMs": 94.20479100000011,
+            "visibleSnapshot": false,
+            "cpuMs": 44.504,
+            "gitByCommand": {
+              "cat-file": 1,
+              "hash-object": 1,
+              "ls-tree": 2,
+              "read-tree": 1,
+              "update-index": 1,
+              "write-tree": 1,
+              "commit-tree": 1,
+              "update-ref": 1
+            },
+            "gitProcesses": 9,
+            "localAckMs": 127.81145800000013,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "checkpointBytes": {
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "min": 0,
+            "n": 15,
+            "p95": 0
+          },
+          "cpuMs": {
+            "max": 52.974,
+            "mean": 46.16053333333333,
+            "median": 45.821,
+            "min": 42.344,
+            "n": 15,
+            "p95": 52.974
+          },
+          "gitProcesses": [
+            9
+          ],
+          "journalBytes": {
+            "max": 10205,
+            "mean": 10203.866666666667,
+            "median": 10203,
+            "min": 10203,
+            "n": 15,
+            "p95": 10205
+          },
+          "localAckMs": {
+            "max": 132.8885419999997,
+            "mean": 128.99742780000003,
+            "median": 129.06841699999995,
+            "min": 124.82837500000005,
+            "n": 15,
+            "p95": 132.8885419999997
+          },
+          "manifestBytes": {
+            "max": 870,
+            "mean": 708.4666666666667,
+            "median": 708,
+            "min": 547,
+            "n": 15,
+            "p95": 870
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 99.17483399999992,
+            "mean": 94.58682513333333,
+            "median": 94.44216700000015,
+            "min": 90.8586670000002,
+            "n": 15,
+            "p95": 99.17483399999992
+          },
+          "visibleSnapshots": 0
+        }
+      }
+    }
+  ]
+}

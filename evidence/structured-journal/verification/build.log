@@ -1,5 +1,4 @@
-2026-11-30T04:25:31Z
-82d69388ea1ff38de0124a9b239a15c88e5e31b6
+2026-11-30T05:23:24Z
 
 > @3xhaust/gitdb@0.1.0 build /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
 > rm -rf dist && tsc -p tsconfig.json

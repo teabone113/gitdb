@@ -4,6 +4,7 @@ import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import {
+  deleteDatabase,
   GitDb,
   GitDbDatabaseLayoutError,
   GitDbGroupPublicationPendingError,
@@ -15,6 +16,7 @@ import {
   type GitDbStore,
   migrateSqlToStructured,
   migrateStructuredToSql,
+  moveDatabase,
   type NativeGitPendingPublication,
   NativeGitPlaintextStore,
   type NativeGitPlaintextStoreConfig,
@@ -944,6 +946,35 @@ describe("Phase 4 multi-ref atomicity and recovery in structured mode (#38; SQL:
         (await expectRefExact(f.remote, ref)).filter((x) => x.startsWith("after-")),
       ).toHaveLength(1)
     }
+  })
+
+  it("lifecycle: a structured database moves (identical commit, reopens with its digest) and is deleted under its lease", async () => {
+    const f = await structuredFleet(2)
+    const [source, other] = f.dbs as [GitDb, GitDb]
+    const sourceRef = f.refs[0] as string
+    const base = (await f.remote.refAt(sourceRef)) ?? fail()
+    const digest = await source.getEngine().logicalStateDigest()
+    const destination = "refs/gitdb-data/archive/r0"
+    const moved = await moveDatabase(source, { expectedRevision: base, to: destination })
+    expect(moved.destination).toEqual({ ref: destination, revision: base })
+    expect(await f.remote.refAt(sourceRef)).toBeNull()
+    expect(await f.remote.refAt(destination)).toBe(base)
+    const reopened = await GitDb.open({
+      store: new NativeGitPlaintextStore({
+        cacheDir: join(await scratch("cold"), "cache.git"),
+        journal: "structured",
+        publication: "remoteAuthoritative",
+        ref: destination,
+        remote: f.remote.url,
+      }),
+    })
+    expect(await reopened.getEngine().logicalStateDigest()).toBe(digest)
+    await expectRefExact(f.remote, destination)
+    const otherRef = f.refs[1] as string
+    const otherBase = (await f.remote.refAt(otherRef)) ?? fail()
+    await deleteDatabase(other, { expectedRevision: otherBase })
+    expect(await f.remote.refAt(otherRef)).toBeNull()
+    expect(await readPendingGroupPublications({ cacheDir: f.cacheDir })).toEqual([])
   })
 
   it("a SQL and a structured participant publish together in one atomic push", async () => {
