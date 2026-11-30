@@ -23,8 +23,74 @@ block. Every retry still verifies that both pending refs are absent.
   The refs were unchanged and the probe sent zero pushes. [Raw retest](../../evidence/verification/20261129T1620Z-f1-retest-github-probe.json)
 
 The original findings and performance measurements follow. The 10-ref
-latency target remains missed on the hermetic proxy, and GitHub still
-rejects atomic multi-ref publication before sending a push.
+latency target was missed on the hermetic proxy. The original gate
+refused atomic multi-ref publication on GitHub before sending a push.
+
+## Follow-up live GitHub capability evidence
+
+The [GitHub probe](GITHUB-ATOMIC.md) exercised exact-lease, fenced atomic
+publication under a fresh custom-ref namespace in the private test
+repository. Across 67 fenced scenarios that reached GitHub, including
+nine with two competing pushes, every audited outcome was a whole group
+or no group. The audited outcomes include lifecycle deletes and moves,
+external writers, out-of-group ref name collisions, and GitHub's file
+size and ref name limits. REST and authenticated Git readback agreed.
+
+| Observed behavior | Deployment implication |
+| --- | --- |
+| 45 scenarios with misleading per-ref success flags on failed pushes | A failed or ambiguous server report requires durable recovery. Confirm clean success against every participant. |
+| Six unfenced controls with leases skipped by Git | Require the pre-push fence for all GitHub groups. |
+| Earlier hidden-ref probe partially applied an atomic push | Scope group publication to an explicitly controlled, writable custom namespace. Managed namespaces are excluded. |
+| Ruleset and protection APIs returned HTTP 403 | The private test plan could not exercise protected-branch or push-ruleset behavior. The hermetic hook refusal is a separate control. |
+
+Raw evidence is in [`20261129T2026Z-atomic-github.json`](../../evidence/multi-ref/20261129T2026Z-atomic-github.json).
+
+The [live lifecycle API smoke run](../../evidence/multi-ref/github-atomic-live/20261129t224532z-lifecycle.json)
+used two fresh synthetic refs on the private test repository. A transaction
+inserted a row and moved the database into the archive. Reopening the archive
+verified the row. Restoring preserved the exact archived commit, and an
+exact-lease deletion left the namespace empty. Each operation issued one
+atomic push. Archive and restore each used a collision listing and read-back.
+Deletion used one read-back. All 167 out-of-scope refs were unchanged, and
+the cache held no pending groups.
+
+### Live benchmarks with the GitHub opt-in (`b334a51`, 2026-11-29 UTC)
+
+These runs used the production publisher and the guarded harness against
+private `teabone113/gitdb_store`, with synthetic data under fresh run
+namespaces. They ran sequentially and created 20 + 33 = 53 refs, which is
+the authorized budget. The full tables, commands and provenance are in
+[LIVE-GITHUB-BENCH.md § Live GitHub results](LIVE-GITHUB-BENCH.md#live-github-results-b334a51-2026-11-29-utc).
+The raw files are in
+[`evidence/multi-ref/github-atomic-live/`](../../evidence/multi-ref/github-atomic-live/).
+
+**Provenance.** The samples are small: publication used 3 measured samples
+after 1 warm-up (p95 = max), and the factory ran once per worker count with
+4 tasks. The machine was an M1 Pro shared with other work, with load
+averages up to 172. `packBytes` is the rebuilt thin pack, not wire bytes.
+Wire bytes were not measured.
+
+| Measurement | Result |
+| --- | --- |
+| Publication run `20261130t0915z-ghpub` | `completed`. Audit healthy: 16 groups each on exactly their N refs, 0 pending, 0 leftover. Final check healthy: 0 of 114 outside refs changed, and REST agreed with `ls-remote` |
+| Group publication median / p95 (ms) | 1 ref 3,692.9 / 4,021.7 (single-ref control 2,592.3 / 2,919.5); 2 refs 4,155.6 / 4,267.5; 5 refs 4,196.9 / 4,272.2; 10 refs 5,513.1 / 5,848.0 |
+| Sequential control median (ms) | 2 refs 5,068.3; 5 refs 11,686.1; 10 refs 23,936.4. The group is 1.22× / 2.78× / 4.34× faster |
+| Network per group | 1 push plus 1 read-back `ls-remote` (2 operations), against N pushes for the sequential control |
+| 10 refs ≤ 2× matched 1-ref **live** publication (#25, #31) | **Missed, narrowly**: 2.13× by median (2.00× by p95), and 1.49× against the 1-ref group. Three samples on a loaded machine, so the ratio is within rerun noise |
+| Factory run `20261129t2225z-ghfac` | **`auditFailed`** (exit 1). 1 worker: healthy, 24/24 transitions, 0.172/s, 5,533 / 6,690 ms. 16 workers: healthy, 24/24, 0.197/s, 11,252 / 17,158 ms, 60 conflicts (= explicit retries), 24 uncertain pushes all recovered as `excluded`. 4 workers: 23/24, 0.258/s, 10 conflicts, **1 unknown outcome** |
+| The 4-worker unknown outcome | Group `9476788548a802acdd6966cb3413cfde` (`w4/runs/w03` and `w4/tasks/t1`) got GitHub exit 1 after the fence passed. Recovery returned `unknown`: neither ref had moved and refusals are never trusted. **A read-only check shows that neither ref carries the transaction**, so the outcome is no group applied and there was **no partial publication**. Not retried: the cache holding the pending record was removed and the ref budget was used. The cause (a transient or concurrent-push refusal from GitHub) is unverified |
+| Outside-ref audits | Both final checks were healthy, with 0 changed outside refs (114, then 134). REST agreed with `ls-remote` |
+
+The [four-worker rerun](../../evidence/multi-ref/github-atomic-live/20261129224610-ghfac4-github-factory.json)
+passed its audit on four tasks and eight fresh refs. It completed 24/24
+transitions, including two groups settled after an explicit exact retry
+request, with no missing group commits, unknown outcomes or pending records.
+The harness now preserves unresolved caches by default. With the CLI
+opt-in, it requests one exact retry only when recovery has verified every
+participant at its expected revision. GitDB checks the leases again before
+sending and does not rerun callbacks. The original failed audit remains in
+the evidence. Actual wire bytes and the larger 16-task workload were not
+measured live.
 
 ## Original gate verdict on `3752cdc`
 
@@ -664,7 +730,7 @@ Status words:
 | Preparation ≤10% one-ref regression, proportional to touched refs and data (#30) | provisional | **met (prior)**: `20261129T064010Z`/`064154Z-local-group-staging.json`, `c6f81b7` (not rerun) | STAGING.md |
 | 2/5/10 stage, publish all or none; overlapping → exactly one winner; disjoint → no logical conflict; read dependencies guarded or refused (#25, #30, #31) | mandatory | **met** today (tests, independent caches, exactly-once audit) | #33 suite, `cross-database-*` |
 | 1 atomic push per successful 2/5/10-ref transaction (#25, #31) | mandatory | **met** today: 1 push, 0 other network operations in every sample | §4 |
-| 10 small refs ≤ 2× a matched 1-ref **live** publication (#25, #31) | provisional | **not measurable**: GitHub is refused (provider gate). Hermetic proxy: **missed**, 3.62× (was 2.21× before the #32 durable record) | §4 |
+| 10 small refs ≤ 2× a matched 1-ref **live** publication (#25, #31) | provisional | **not measurable** at this gate: GitHub is refused (provider gate). Hermetic proxy: **missed**, 3.62× (was 2.21× before the #32 durable record). Follow-up live with the opt-in on `b334a51`: **missed, narrowly**, 2.13× by median from 3 samples ([follow-up](#live-benchmarks-with-the-github-opt-in-b334a51-2026-11-29-utc)) | §4 |
 | Group materially faster than sequential pushes (#31) | provisional | **met** (hermetic): 2.8× at 10 refs | §4 |
 | Recovery: batched reconciliation, no per-ref fetch; idempotent; no partial retry (#32) | mandatory | **met** today: 1 fetch for 2/5/10 refs, healthy and unavailable; tests | §5 |
 | Lost ACK, restart, ancestry recovery after later advances; unknown stays unknown (#32) | mandatory | **met** today (tests at 2/5/10 refs plus the factory lost-ACK case) | tests |

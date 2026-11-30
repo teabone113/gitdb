@@ -79,8 +79,13 @@ leases are exact SHAs.
 
 ### Provider blocker: GitHub
 
-GitHub is refused (`requirement: "provider"`, message naming #27 probes 11
-and 12) for HTTPS, SSH and named-remote spellings. Prior live evidence
+**Follow-up:** GitHub custom-ref groups are now supported under an explicit
+opt-in (`githubAtomicRefPrefix`), with a mandatory push fence, exact
+read-back and fail-closed classification: see
+[GITHUB-GROUPS.md](GITHUB-GROUPS.md) and the [live probe evidence](GITHUB-ATOMIC.md).
+Without the opt-in, GitHub is refused with `provider`.
+
+The original Phase 4 gate refused all GitHub endpoints. Prior live evidence
 ([full-ref/README.md](../full-ref/README.md#live-github-capability-probes),
 `evidence/full-ref/`, runs 0105Z, 0112Z and 0120Z):
 

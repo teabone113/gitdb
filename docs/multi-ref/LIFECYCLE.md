@@ -8,14 +8,16 @@ rewriting their history, and do either **inside a cross-database
 transaction**, together with ordinary writes, including writes to the very
 database being moved. Everything reuses the Phase 4 machinery: #30 staging
 and claims, the #31 certified atomic publication, the #29 typed conflict and
-refresh, and the #32 durable journal and group recovery. No new transport,
-no per-ref push and no fallback exist. The API is summarized in
+refresh, and the #32 durable journal and group recovery. Each operation
+uses the group's single atomic push. The API is summarized in
 [API.md](../API.md#database-lifecycle-conditional-deletion-archive-and-restore-39).
 
 **Not here:** Phase 5 journals (#26), secure erasure or object purging,
 retention scheduling, cross-repository archival, automatic merging, and
-distributed ownership beyond the Phase 3/4 contract. GitHub is refused (no
-live lifecycle publication exists, see [Provider](#provider-github-is-refused)).
+distributed ownership beyond the Phase 3/4 contract. GitHub HTTPS supports
+these operations in an [opted-in custom namespace](GITHUB-GROUPS.md).
+The [live smoke run](VERIFICATION.md#follow-up-live-github-capability-evidence)
+verified write-and-archive, restore, and delete.
 
 ## API
 
@@ -472,9 +474,14 @@ kept indefinitely (one small commit each, as in #32).
 | Lifecycle participant in a group: no additional push | **met**: write + archive + index is 1 push for 3 refs |
 | Active-prefix discovery of 10,000 active refs < 250 ms median | **met**: 60.8 ms median (66.6 p95) |
 | Mixed 10,000 refs (50/50, 10/90): 1 listing per prefix, 0 per-database fetches | **met**: 1 listing, 0 fetches, exact counts for both prefixes in every sample |
-| Live subsets | **not measured**: GitHub refuses every lifecycle operation (below), so no live publication or live mixed population exists |
+| Live subsets | The original #39 run was hermetic. See the [GitHub follow-up](VERIFICATION.md#follow-up-live-github-capability-evidence) for the live lifecycle smoke. |
 
-## Provider: GitHub is refused
+## Original provider gate (before GitHub opt-in)
+
+**Follow-up:** delete, archive and restore are supported on GitHub under the
+`githubAtomicRefPrefix` opt-in, fenced and verified by read-back
+([GITHUB-GROUPS.md](GITHUB-GROUPS.md)). Without it, the refusal below is
+unchanged.
 
 Read-only live check against the private `teabone113/gitdb_store`
 ([`scripts/multi-ref/check-lifecycle-github.mjs`](../../scripts/multi-ref/check-lifecycle-github.mjs)):

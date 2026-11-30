@@ -458,6 +458,28 @@ export type GitDbGroupTransportRequirement =
   | "symbolicRef"
   /** A nondefault `GIT_NAMESPACE` is set: receive-pack would write the participant refs under `refs/namespaces/` instead of the verified names. */
   | "namespace"
+  /**
+   * GitHub groups (opted in with `githubAtomicRefPrefix`): the endpoint is
+   * not the exact, direct `https://github.com/<owner>/<repo>` URL configured
+   * as the store's remote (SSH, credentials or another user part in the URL,
+   * a remote name, an `insteadOf`/`pushInsteadOf` rewrite, a port, query or
+   * extra path), or TLS verification is disabled for it.
+   */
+  | "githubEndpoint"
+  /** GitHub groups: the participants (move destinations included) do not all share one valid `githubAtomicRefPrefix`. */
+  | "githubRefPrefix"
+  /**
+   * GitHub groups: a participant ref is outside the group's
+   * `githubAtomicRefPrefix`, longer than 255 UTF-8 bytes (GitHub's limit), or
+   * equal to or nested with another participant ignoring case.
+   */
+  | "githubRefScope"
+  /**
+   * GitHub groups: a ref the group creates collides with a ref the server
+   * advertises outside the group (one is a directory of the other), checked
+   * right before the push; nothing was recorded or pushed.
+   */
+  | "refCollision"
 
 /**
  * A cross-database transaction cannot be published atomically through this
@@ -467,8 +489,13 @@ export type GitDbGroupTransportRequirement =
  * transport whose all-or-nothing behavior it can establish for every update
  * (#31): Git's local transport to the same stock `git receive-pack`, on a
  * bare repository with reftable ref storage and none of the receive-pack
- * settings that apply part of an atomic push. GitHub and every other hosted
- * provider are refused (#27 probes: GitHub applied part of an atomic push).
+ * settings that apply part of an atomic push. Every other hosted provider is
+ * refused, and GitHub too by default (#27 probes: GitHub applied part of an
+ * atomic push that touched a hidden ref). GitHub is used only when every
+ * store of the group opts in with the same `githubAtomicRefPrefix` (a
+ * caller-owned `refs/gitdb-<slug>/` namespace) on the exact direct
+ * `https://github.com/<owner>/<repo>` endpoint; its refusals carry the
+ * `github*` and `refCollision` requirements.
  */
 export class GitDbGroupTransportUnsupportedError extends GitDbRevisionWriteUnavailableError {
   readonly name: string = "GitDbGroupTransportUnsupportedError"

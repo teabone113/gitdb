@@ -36,6 +36,8 @@ export type Fleet = {
   readonly remote: BareGitHubRemote
   readonly cacheDir: string
   readonly control: GitControl
+  /** The Git binary every fleet store runs (the logging wrapper, or its `wrapGit` shim). */
+  readonly gitBinary: string
   readonly refs: readonly string[]
   readonly dbs: readonly GitDb[]
   readonly stores: readonly NativeGitPlaintextStore[]
@@ -101,6 +103,12 @@ export async function fleet(
     readonly remoteSpelling?: (remote: BareGitHubRemote) => string
     /** `git` commands run on the new bare cache before anything is opened. */
     readonly configure?: (remote: BareGitHubRemote) => readonly (readonly string[])[]
+    /** Wraps the logging Git wrapper (for example a GitHub-shaped transport shim). */
+    readonly wrapGit?: (binary: string, remote: BareGitHubRemote) => Promise<string>
+    /** The fleet's database refs (default `refs/gitdb-data/runs/r<i>`). */
+    readonly refs?: readonly string[]
+    /** Extra configuration of every fleet store (for example `githubAtomicRefPrefix`). */
+    readonly storeConfig?: { readonly githubAtomicRefPrefix?: string }
   } = {},
 ): Promise<Fleet> {
   const remote = await BareGitHubRemote.create(
@@ -110,7 +118,7 @@ export async function fleet(
   cleanup.push(() => remote.dispose())
   await remote.commitFiles(UNRELATED_FILES, "unrelated content")
   const unrelatedBase = await remote.head()
-  const refs = Array.from({ length: n }, (_, i) => `refs/gitdb-data/runs/r${i}`)
+  const refs = options.refs ?? Array.from({ length: n }, (_, i) => `refs/gitdb-data/runs/r${i}`)
   for (const ref of refs) {
     await remoteGit(remote, ["update-ref", ref, unrelatedBase])
   }
@@ -124,14 +132,17 @@ export async function fleet(
     lostAck: { after: true, pattern: '*" push "*', script: "exit 128" },
     ...options.faults,
   })
+  const gitBinary =
+    options.wrapGit === undefined ? control.binary : await options.wrapGit(control.binary, remote)
   const stores: NativeGitPlaintextStore[] = []
   const store = (ref: string) => {
     const created = new NativeGitPlaintextStore({
       cacheDir,
-      gitBinary: control.binary,
+      gitBinary,
       publication: "remoteAuthoritative",
       ref,
       remote: spelling,
+      ...options.storeConfig,
     })
     stores.push(created)
     return created
@@ -177,6 +188,7 @@ export async function fleet(
     cacheDir,
     control,
     dbs,
+    gitBinary,
     open,
     peer,
     publisher: new HermeticGroupPublisher(remote.url),

@@ -8,6 +8,7 @@ import {
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { validateGitBinary, validateRemote } from "./native-git-config.js"
+import { githubNetworkConfig, reachesGitHubEndpoint } from "./native-git-github-atomic.js"
 import {
   acquireGroupFence,
   groupGuardRef,
@@ -18,9 +19,11 @@ import {
   type NativeGitPendingGroupPublication,
 } from "./native-git-group-journal.js"
 import {
+  assertNoGitHubCollisions,
   certifyGroupTransport,
   containsAt,
   type NativeGitCertifiedTransport,
+  type NativeGitLocalTransport,
   physicalEndpoint,
   pushGroup,
   readRefsAt,
@@ -97,6 +100,14 @@ export type NativeGitResolveGroupInput = {
    */
   readonly retry?: boolean
   readonly gitBinary?: string
+  /**
+   * Required to resolve a group recorded for GitHub: exactly the
+   * `githubAtomicRefPrefix` the group was recorded with (the same value as
+   * on its stores). The remote must then be the exact recorded canonical
+   * endpoint; otherwise nothing is fetched or pushed and the group stays
+   * unknown. Ignored for groups recorded through Git's local transport.
+   */
+  readonly githubAtomicRefPrefix?: string
 }
 
 /** What one participant ref showed in a verified observation. */
@@ -217,7 +228,13 @@ export async function resolveGroupPublication(
   const gitBinary = validateGitBinary(input.gitBinary ?? "git")
   const remote = validateRemote(input.remote)
   const journal = journalOf({ cacheDir: input.cacheDir, gitBinary })
-  const context: Context = { cacheDir: input.cacheDir, gitBinary, journal, remote }
+  const context: Context = {
+    cacheDir: input.cacheDir,
+    gitBinary,
+    githubAtomicRefPrefix: input.githubAtomicRefPrefix ?? null,
+    journal,
+    remote,
+  }
   const group = await journal.read(input.transactionId)
   if (group === null) {
     const outcome = await journal.readOutcome(input.transactionId)
@@ -268,6 +285,8 @@ export async function resolveGroupPublication(
 type Context = {
   readonly cacheDir: string
   readonly gitBinary: string
+  /** The caller's GitHub opt-in (see `NativeGitResolveGroupInput.githubAtomicRefPrefix`). */
+  readonly githubAtomicRefPrefix: string | null
   readonly journal: NativeGitGroupJournal
   readonly remote: string
 }
@@ -317,16 +336,48 @@ async function transportOf(
     }
   | { readonly reason: NativeGitGroupUnknownReason; readonly detail: string }
 > {
+  const recorded = group.endpoint
   try {
+    if ("kind" in recorded) {
+      // A GitHub group: the caller must opt in with the recorded namespace,
+      // and every participant is checked against it again.
+      if (context.githubAtomicRefPrefix !== recorded.refPrefix) {
+        return {
+          detail: `cross-database transaction ${group.transactionId} was recorded for GitHub under githubAtomicRefPrefix ${recorded.refPrefix}; resolve it with exactly that githubAtomicRefPrefix (got ${context.githubAtomicRefPrefix ?? "none"}); nothing was fetched or pushed`,
+          reason: "remoteUnavailable",
+        }
+      }
+      const transport = await certifyGroupTransport({
+        cacheDir: context.cacheDir,
+        gitBinary: context.gitBinary,
+        githubAtomicRefPrefixes: group.participants.map(() => context.githubAtomicRefPrefix),
+        refs: group.participants.map((entry) => entry.ref),
+        remote: context.remote,
+      })
+      if (transport.kind !== "github" || transport.endpoint !== recorded.url) {
+        return {
+          detail: `the remote now resolves to ${transport.kind === "github" ? transport.endpoint : "a repository that is not GitHub"}, not the recorded GitHub endpoint ${recorded.url}; nothing was fetched`,
+          reason: "repositoryChanged",
+        }
+      }
+      // Observations and retries go to the canonical endpoint itself.
+      return { physical: transport, transport }
+    }
     const transport = await certifyGroupTransport({
       cacheDir: context.cacheDir,
       gitBinary: context.gitBinary,
       refs: group.participants.map((entry) => entry.ref),
       remote: context.remote,
     })
-    if (!samePhysical(transport, group.endpoint)) {
+    if (transport.kind !== "local") {
       return {
-        detail: `the remote now reaches ${transport.path} (device ${transport.device}, inode ${transport.inode}), not the recorded repository ${group.endpoint.path} (device ${group.endpoint.device}, inode ${group.endpoint.inode}); nothing was fetched`,
+        detail: `the remote now resolves to ${transport.endpoint}, not the recorded local repository ${recorded.path}; nothing was fetched`,
+        reason: "repositoryChanged",
+      }
+    }
+    if (!samePhysical(transport, recorded)) {
+      return {
+        detail: `the remote now reaches ${transport.path} (device ${transport.device}, inode ${transport.inode}), not the recorded repository ${recorded.path} (device ${recorded.device}, inode ${recorded.inode}); nothing was fetched`,
         reason: "repositoryChanged",
       }
     }
@@ -335,7 +386,10 @@ async function transportOf(
     // given spelling: a symlink or rewrite re-pointed after this
     // certification cannot route it to another repository. That URL must not
     // be rewritten itself.
-    const physical = { ...transport, endpoint: physicalEndpoint(transport) }
+    const physical: NativeGitLocalTransport = {
+      ...transport,
+      endpoint: physicalEndpoint(transport),
+    }
     if (!(await stillReaches({ ...context, remote: physical.endpoint }, physical))) {
       return {
         detail: `the recorded repository's own location ${transport.path} is rewritten by the cache's URL configuration (insteadOf) or no longer reaches it; nothing was fetched`,
@@ -373,6 +427,9 @@ async function observe(
     gitBinary: context.gitBinary,
     refs,
     remote: certified.physical.endpoint,
+    ...(certified.physical.kind === "github"
+      ? { gitConfig: githubNetworkConfig(certified.physical.endpoint) }
+      : {}),
   })
   try {
     // Nothing observed is attributed to the recorded repository unless,
@@ -428,17 +485,28 @@ async function bindingChanged(
   },
   observations: ReadonlyMap<string, GitDbObservedRevision>,
 ): Promise<string | null> {
-  if (!(await stillReaches(context, certified.transport))) {
+  const { transport, physical } = certified
+  const recorded = group.endpoint
+  if (transport.kind === "github" || physical.kind === "github" || "kind" in recorded) {
+    // GitHub: no physical location to read directly. The fetch went to the
+    // canonical endpoint with no redirect followed; the given remote must
+    // still be exactly that endpoint, unrewritten, after it.
+    if (!("kind" in recorded) || transport.kind !== "github") {
+      return "the recorded repository and the certified transport are not both GitHub; nothing observed is attributed to it"
+    }
+    return (await reachesGitHubEndpoint(context, recorded.url))
+      ? null
+      : "the remote was re-pointed or rewritten while the recorded GitHub repository was observed; nothing observed is attributed to it"
+  }
+  if (!(await stillReaches(context, transport))) {
     return "the remote was re-pointed or rewritten while the recorded repository was observed; nothing observed is attributed to it"
   }
-  if (
-    !(await stillReaches({ ...context, remote: certified.physical.endpoint }, certified.physical))
-  ) {
+  if (!(await stillReaches({ ...context, remote: physical.endpoint }, physical))) {
     return "the recorded repository was replaced, moved or rewritten while it was observed; nothing observed is attributed to it"
   }
   const direct = await readRefsAt(
     context,
-    group.endpoint.path,
+    recorded.path,
     group.participants.map((entry) => entry.ref),
   )
   if (direct === undefined) {
@@ -450,9 +518,7 @@ async function bindingChanged(
     }
   }
   // The direct read must still have been the recorded repository.
-  if (
-    !(await stillReaches({ ...context, remote: certified.physical.endpoint }, certified.physical))
-  ) {
+  if (!(await stillReaches({ ...context, remote: physical.endpoint }, physical))) {
     return "the recorded repository was replaced while it was observed; nothing observed is attributed to it"
   }
   return null
@@ -883,6 +949,35 @@ async function retry(
       status: "unknown",
     }
   }
+  if (certified.physical.kind === "github") {
+    // A GitHub retry is fenced like the first push, and is not sent while a
+    // ref it creates collides with an advertised ref (GitHub would refuse
+    // it, and its refusal never settles anything).
+    try {
+      await assertNoGitHubCollisions(
+        context,
+        certified.physical,
+        group.participants,
+        group.transactionId,
+      )
+    } catch (error: unknown) {
+      if (
+        !(
+          error instanceof GitDbGroupTransportUnsupportedError || error instanceof GitDbStorageError
+        )
+      ) {
+        throw error
+      }
+      return {
+        detail: `the retry was not pushed: ${error.message}; remove the colliding ref, then resolve again with retry`,
+        group,
+        participants: found.participants,
+        reason: "remoteAtExpected",
+        retried: false,
+        status: "unknown",
+      }
+    }
+  }
   const pushed = await pushGroup(
     { cacheDir: context.cacheDir, gitBinary: context.gitBinary },
     certified.physical,
@@ -946,12 +1041,23 @@ async function acknowledgementUnattributed(
   group: NativeGitPendingGroupPublication,
   physical: NativeGitCertifiedTransport,
 ): Promise<string | null> {
+  const recorded = group.endpoint
+  if (physical.kind === "github" || "kind" in recorded) {
+    // `pushGroup` acknowledged a GitHub retry only after its exact read-back
+    // of the canonical endpoint agreed; the remote must still be it.
+    if (!("kind" in recorded) || physical.kind !== "github") {
+      return "the recorded repository and the retried transport are not both GitHub"
+    }
+    return (await reachesGitHubEndpoint(context, recorded.url))
+      ? null
+      : "the remote was re-pointed or rewritten during the push"
+  }
   if (!(await stillReaches({ ...context, remote: physical.endpoint }, physical))) {
     return "the recorded repository was replaced, moved or rewritten during the push"
   }
   const direct = await readRefsAt(
     context,
-    group.endpoint.path,
+    recorded.path,
     group.participants.map((entry) => entry.ref),
   )
   if (direct === undefined) return "the recorded repository's refs cannot be read at its real path"
@@ -963,7 +1069,7 @@ async function acknowledgementUnattributed(
     const contains =
       candidate === null
         ? tip === null
-        : tip !== null && (await containsAt(context, group.endpoint.path, candidate, tip))
+        : tip !== null && (await containsAt(context, recorded.path, candidate, tip))
     if (!contains) {
       return `the recorded repository holds ${participant.ref} at ${tip ?? "(absent)"}, without its candidate`
     }
@@ -1012,6 +1118,9 @@ async function underGuards(
     gitBinary: context.gitBinary,
     remote: context.remote,
     transactionId: group.transactionId,
+    ...(context.githubAtomicRefPrefix === null
+      ? {}
+      : { githubAtomicRefPrefix: context.githubAtomicRefPrefix }),
   })
 }
 

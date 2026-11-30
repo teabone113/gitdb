@@ -429,10 +429,19 @@ without a symbolic participant ref (reachable or dangling), and without a
 nondefault `GIT_NAMESPACE` (`requirement: "namespace"`). Paths with parent
 components and bare endpoints containing a nested `.git` are refused because
 Git and the certification check can select different repositories. Any other
-remote, **including GitHub**, fails closed with
+remote fails closed with
 `GitDbGroupTransportUnsupportedError` (a `GitDbRevisionWriteUnavailableError`,
 with `requirement`) before anything is claimed or the callback runs; it never
-publishes participants one after another. Outcomes:
+publishes participants one after another. **GitHub** is refused by default
+(`provider`) and supported only when every store of the group sets the same
+`githubAtomicRefPrefix` (a caller-owned lowercase `refs/gitdb-<slug>/`
+namespace every participant ref is under) on the exact direct
+`https://github.com/<owner>/<repo>` remote: every push is fenced, follows no
+redirect and is acknowledged only after an exact `ls-remote` read-back;
+any server-side refusal is an unknown outcome, never a conflict or a
+rejection. Unsupported GitHub configurations carry `githubEndpoint`,
+`githubRefPrefix`, `githubRefScope` or `refCollision`
+([multi-ref/GITHUB-GROUPS.md](multi-ref/GITHUB-GROUPS.md)). Outcomes:
 
 - success: every handle serves its candidate (promoted in one step);
 - a stale lease: `GitDbMultiRefConflictError` (#29) for the exact participant
@@ -466,6 +475,8 @@ import { readPendingGroupPublications, resolveGroupPublication } from "@3xhaust/
 
 const pending = await readPendingGroupPublications({ cacheDir }) // local, no network
 const result = await resolveGroupPublication({ cacheDir, remote, transactionId, retry: false })
+// A group recorded for GitHub also needs its exact githubAtomicRefPrefix:
+// resolveGroupPublication({ cacheDir, remote, transactionId, githubAtomicRefPrefix: "refs/gitdb-app/" })
 // result.status: "committed" | "notCommitted" | "unknown" | "historyViolation" | "notFound"
 ```
 
@@ -563,9 +574,11 @@ const fresh = await GitDb.create({ store })      // GitDbDatabaseExistsError whe
   collide with, differ only in case from, or nest under another ref of the
   transaction (`GitDbParticipantSetError`). Every lifecycle operation is
   published with the transaction's other candidates in the same single
-  `git push --atomic`, on the certified #31 transport only: GitHub and
-  every other provider fail closed with `GitDbGroupTransportUnsupportedError`
-  before the callback runs.
+  `git push --atomic`, on the certified #31 transport only, or on GitHub
+  under the `githubAtomicRefPrefix` opt-in (the destination must be under
+  the same prefix and not nested with the source); every other provider
+  fails closed with `GitDbGroupTransportUnsupportedError` before the
+  callback runs.
 - **All or nothing.** A stale source, a destination that exists (at any
   revision, including exactly the moved revision) and a stale other
   participant all refuse the whole push with the #29

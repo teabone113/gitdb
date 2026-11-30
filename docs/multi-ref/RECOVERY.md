@@ -12,8 +12,12 @@ verified evidence. It generalizes the single-ref recovery journal of Phase 3
 Leased deletions, moves and lifecycle participants (#39) extend this
 journal (record version 2, joint attribution, absence never settles a
 deletion): see [LIFECYCLE.md](LIFECYCLE.md#recording-and-recovery-32-extended).
-**Not here:** Phase 5 journals, any hosted provider (GitHub groups are still
-refused before anything is recorded, #31).
+**Not here:** Phase 5 journals, any other hosted provider. GitHub groups
+under the `githubAtomicRefPrefix` opt-in record `{ kind: "github", url,
+refPrefix }` as their endpoint and are resolved through the same paths, with
+the exact prefix passed to `resolveGroupPublication` (see
+[GITHUB-GROUPS.md](GITHUB-GROUPS.md#durable-recovery)); local records are
+unchanged.
 
 ## API (Node entry point)
 

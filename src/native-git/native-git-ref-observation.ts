@@ -26,6 +26,11 @@ export type NativeGitRefObservationInput = {
   /** The exact full refs to observe; duplicates are observed once. No prefix listing is run. */
   readonly refs: readonly string[]
   readonly gitBinary?: string
+  /**
+   * Internal: `-c <key>=<value>` arguments for the fetch (a GitHub group's
+   * observation never follows a redirect).
+   */
+  readonly gitConfig?: readonly string[]
 }
 
 export type NativeGitRefObservations = {
@@ -76,12 +81,16 @@ export async function observeRefsPinned(
     throw new ConfigError("observeRefsAfterRejection needs at least one ref")
   }
   const refs = [...new Set(input.refs.map((ref) => validateDatabaseRef(ref)))]
+  const config = input.gitConfig ?? []
   const git = (args: readonly string[], stdin?: string) =>
-    runGitAllowFailure(["--git-dir", input.cacheDir, ...args], {
-      gitBinary,
-      ...(input.env === undefined ? {} : { env: input.env }),
-      ...(stdin === undefined ? {} : { input: stdin }),
-    })
+    runGitAllowFailure(
+      [...(args[0] === "fetch" ? config : []), "--git-dir", input.cacheDir, ...args],
+      {
+        gitBinary,
+        ...(input.env === undefined ? {} : { env: input.env }),
+        ...(stdin === undefined ? {} : { input: stdin }),
+      },
+    )
   const namespace = `${OBSERVATION_NAMESPACE}/${remoteIdentityKey(remote)}/${Date.now()}-${randomBytes(8).toString("hex")}/`
   const pin = (index: number) => `${namespace}${index}`
   const results = new Map<string, GitDbObservedRevision>()
