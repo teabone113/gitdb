@@ -13,6 +13,9 @@
  * - `clean <rounds>`: run `cleanNativeGitCache` repeatedly.
  *
  * Usage: node <flags> remote-recovery-worker.ts <cacheDir> <remote> <gitBinary> <operation> [arg]
+ *
+ * `GITDB_TEST_JOURNAL=structured` opens every store with `journal: "structured"` (#38);
+ * the default is the store default (SQL journal).
  */
 import { cleanNativeGitCache, GitDb, NativeGitPlaintextStore } from "../../src/index.js"
 
@@ -33,6 +36,9 @@ const store = () =>
     remote,
     // The database ref of a parameterized suite (#27); the branch default otherwise.
     ...(databaseRef === undefined ? {} : { ref: databaseRef }),
+    ...(process.env["GITDB_TEST_JOURNAL"] === "structured"
+      ? { journal: "structured" as const }
+      : {}),
   })
 
 try {

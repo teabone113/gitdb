@@ -14,7 +14,7 @@ import { readdir, readFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { performance } from "node:perf_hooks"
 import { pathToFileURL } from "node:url"
-import { GitSpawnRecorder } from "../compare/git-recorder.mjs"
+import { GitSpawnRecorder, NETWORK_COMMANDS } from "../compare/git-recorder.mjs"
 import { fixtureState } from "./fixture.mjs"
 import { stateDigest } from "./logical-state.mjs"
 
@@ -69,9 +69,12 @@ if (mode === "open") {
     // Open time outside Git object retrieval and manifest/layout reads:
     // decoding, replay and index build (SQL: decoding is inside readMutations).
     engineMs: openMs - storeMs - (journal === "sql" ? 0 : retrievalMs),
+    gitByCommand: countByCommand(events),
     gitProcesses: events.length,
     heapUsedBytes,
     layoutMs: journal === "sql" ? (methodMs.readManifest ?? 0) : methodMs.readStructuredLayout,
+    // fetch/push/ls-remote/clone during the open (#38); the sync store fetches once.
+    networkProcesses: events.filter((event) => NETWORK_COMMANDS.has(event.command)).length,
     openMs,
     retrievalMs,
     rssAfterOpenKiB,
@@ -167,6 +170,12 @@ async function readTree(base) {
   }
   await walk(base, "")
   return files
+}
+
+function countByCommand(events) {
+  const counts = {}
+  for (const event of events) counts[event.command] = (counts[event.command] ?? 0) + 1
+  return counts
 }
 
 function print(value) {

@@ -31,9 +31,12 @@ if (mode === "write") {
   const { NativeGitPlaintextStore } = await load("native-git/native-git-plaintext-store.js")
   const { stringifyPlaintext } = await load("storage/plaintext-codec.js")
   const recorder = await GitSpawnRecorder.create()
+  // The Git binary of the measured store (run-capture.mjs `--git-binary`, #38); PATH `git` otherwise.
+  const gitBinary = process.env.GITDB_BENCH_GIT_BINARY
   const store = new NativeGitPlaintextStore({
     bootstrap: "remote",
     cacheDir,
+    ...(gitBinary === undefined ? {} : { gitBinary }),
     journal,
     publication: "localFirst",
     remote,
@@ -46,14 +49,18 @@ if (mode === "write") {
     store.commitStructured = async (publication) => {
       const startedAt = performance.now()
       await commit(publication)
+      // Envelope versus checkpoint documents (a checkpoint is due only under
+      // `--policy everyMutation`, #38); with the never policy every file is the envelope.
+      const bytesOf = (files) =>
+        files.reduce((total, file) => total + Buffer.byteLength(file.content, "utf8"), 0)
+      const checkpoint = publication.files.filter((file) => file.path.startsWith("log/checkpoint"))
       published.push({
-        journalBytes: publication.files.reduce(
-          (total, file) => total + Buffer.byteLength(file.content, "utf8"),
-          0,
-        ),
+        checkpointBytes: bytesOf(checkpoint),
+        journalBytes: bytesOf(publication.files.filter((file) => !checkpoint.includes(file))),
         manifestBytes: Buffer.byteLength(publication.manifest, "utf8"),
-        segments: publication.files.length,
+        segments: publication.files.length - checkpoint.length,
         storeMs: performance.now() - startedAt,
+        visibleSnapshot: publication.visibleSnapshot !== undefined,
       })
     }
   } else {
@@ -69,11 +76,16 @@ if (mode === "write") {
         manifestBytes: Buffer.byteLength(stringifyPlaintext(batch.manifest), "utf8"),
         segments: batch.mutations.length,
         storeMs: performance.now() - startedAt,
+        visibleSnapshot: batch.visibleSnapshot !== undefined,
       })
       return result
     }
   }
-  const db = await GitDb.open({ snapshotPolicy: SNAPSHOT_POLICY, store })
+  // run-capture.mjs `--policy` (#38); the #34 policy (never) otherwise.
+  const snapshotPolicy = process.env.GITDB_BENCH_SNAPSHOT_POLICY
+    ? JSON.parse(process.env.GITDB_BENCH_SNAPSHOT_POLICY)
+    : SNAPSHOT_POLICY
+  const db = await GitDb.open({ snapshotPolicy, store })
   // The matched fixture: the #34 10-segment plan, written through the API in
   // either journal mode (a structured database cannot be bootstrapped from
   // the SQL fixture or reopened before #36), one write call per plan entry.
@@ -119,6 +131,13 @@ if (mode === "write") {
       results.push({
         ...publications[0],
         cpuMs: (used.user + used.system) / 1000,
+        gitByCommand: Object.fromEntries(
+          [...new Set(events.map((event) => event.command))].map((command) => [
+            command,
+            events.filter((event) => event.command === command).length,
+          ]),
+        ),
+        gitProcesses: events.length,
         localAckMs,
         networkProcesses: events.filter((event) => NETWORK_COMMANDS.has(event.command)).length,
       })

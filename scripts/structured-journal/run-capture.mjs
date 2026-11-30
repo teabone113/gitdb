@@ -4,7 +4,18 @@
 //   corepack pnpm build
 //   node scripts/structured-journal/run-capture.mjs --rev <sha> \
 //     [--rows 100,10000,100000] [--mutations 1,10,100] [--write-samples 9] \
-//     [--capture-samples 9] [--out evidence/structured-journal/<file>.json]
+//     [--capture-samples 9] [--git-binary default|exec-path] [--policy never|everyMutation] \
+//     [--out evidence/structured-journal/<file>.json]
+//
+// `--policy everyMutation` (#38) opens both modes with the store default
+// snapshot policy (the Phase 2 p1-small benchmark policy), so every measured
+// transaction also writes its visible snapshot and, in structured mode, a
+// checkpoint. The default (`never`, #34) is unchanged.
+//
+// `--git-binary exec-path` (#38) gives every measured store the Git binary in
+// `git --exec-path` through the supported `gitBinary` option, as the Phase 2
+// harness does (docs/local-first/README.md: on macOS PATH `git` is the xcrun
+// shim). The default (`default`, PATH `git`) is unchanged.
 //
 // Method:
 // - Fixture: the #34 write fixture of each row count (the shared #3 commit
@@ -45,6 +56,22 @@ const rowSizes = list(args.rows ?? "100,10000,100000")
 const mutationCounts = list(args.mutations ?? "1,10,100")
 const writeSamples = Number(args["write-samples"] ?? 9)
 const captureSamples = Number(args["capture-samples"] ?? 9)
+const policyChoice = args.policy ?? "never"
+if (policyChoice !== "never" && policyChoice !== "everyMutation") {
+  throw new Error("--policy must be never or everyMutation")
+}
+const snapshotPolicy =
+  policyChoice === "never"
+    ? { mode: "interval", mutations: 1_000_000_000 }
+    : { mode: "everyMutation" }
+const gitBinaryChoice = args["git-binary"] ?? "default"
+if (gitBinaryChoice !== "default" && gitBinaryChoice !== "exec-path") {
+  throw new Error("--git-binary must be default or exec-path")
+}
+const gitBinary =
+  gitBinaryChoice === "exec-path"
+    ? `${(await run("git", ["--exec-path"])).stdout.trim()}/git`
+    : undefined
 
 applyHermeticGitEnv()
 const workRoot = await mkdtemp(join(tmpdir(), "gitdb-structured-capture-"))
@@ -60,7 +87,8 @@ const evidence = {
     capture:
       "in-process, no Git: staged copy of the fixture state; SQL = execute + encode entries; structured = capture while executing + canonical envelope and manifest",
     fixture: "#34 10-commit write fixture per row count, built through GitDb in the measured mode",
-    snapshotPolicy: { mode: "interval", mutations: 1_000_000_000 },
+    gitBinary: gitBinaryChoice === "default" ? "git (PATH)" : "git --exec-path binary",
+    snapshotPolicy,
     writes:
       "native Git local-first store, manual synchronization, fresh process per cell, one discarded warm-up",
   },
@@ -130,7 +158,11 @@ async function seedReadme(bare) {
 
 async function child(argv) {
   const { stdout } = await run(process.execPath, [join(here, "capture-child.mjs"), ...argv], {
-    env: process.env,
+    env: {
+      ...process.env,
+      GITDB_BENCH_SNAPSHOT_POLICY: JSON.stringify(snapshotPolicy),
+      ...(gitBinary === undefined ? {} : { GITDB_BENCH_GIT_BINARY: gitBinary }),
+    },
     maxBuffer: 64 * 1024 * 1024,
   })
   return JSON.parse(stdout.trim().split("\n").at(-1))
@@ -138,13 +170,16 @@ async function child(argv) {
 
 function writeSummary(samples) {
   return {
+    checkpointBytes: summarize(samples.map((sample) => sample.checkpointBytes ?? 0)),
     cpuMs: summarize(samples.map((sample) => sample.cpuMs)),
+    gitProcesses: [...new Set(samples.map((sample) => sample.gitProcesses))],
     journalBytes: summarize(samples.map((sample) => sample.journalBytes)),
     localAckMs: summarize(samples.map((sample) => sample.localAckMs)),
     manifestBytes: summarize(samples.map((sample) => sample.manifestBytes)),
     networkProcesses: [...new Set(samples.map((sample) => sample.networkProcesses))],
     segmentsPerTransaction: [...new Set(samples.map((sample) => sample.segments))],
     storeMs: summarize(samples.map((sample) => sample.storeMs)),
+    visibleSnapshots: samples.filter((sample) => sample.visibleSnapshot).length,
   }
 }
 

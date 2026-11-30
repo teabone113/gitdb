@@ -323,6 +323,7 @@ function openSummary(samples) {
     heapUsedMiB: pick((sample) => sample.heapUsedBytes / 1024 ** 2),
     indexMs: diagnostic("indexMs"),
     layoutMs: pick((sample) => sample.layoutMs),
+    networkProcesses: [...new Set(samples.map((sample) => sample.networkProcesses ?? null))],
     openMs: pick((sample) => sample.openMs),
     peakRssMiB: pick((sample) => sample.rssAfterOpenKiB / 1024),
     replayMs: diagnostic("replayMs"),

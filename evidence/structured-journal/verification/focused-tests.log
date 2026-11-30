@@ -1,0 +1,9 @@
+
+ RUN  v4.1.8 /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
+
+
+ Test Files  1 passed (1)
+      Tests  25 passed (25)
+   Start at  15:20:58
+   Duration  260.23s (transform 449ms, setup 0ms, import 666ms, tests 259.46s, environment 0ms)
+

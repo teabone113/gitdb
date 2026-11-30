@@ -6,6 +6,9 @@
  * is never settled locally: a real lost acknowledgement followed by restart.
  *
  * Usage: node <flags> local-first-publisher.ts <cacheDir> <remote> <gitBinary> <id> <bootstrap> <branch>
+ *
+ * `GITDB_TEST_JOURNAL=structured` opens the database with `journal: "structured"` (#38);
+ * the default is the store default (SQL journal).
  */
 import { GitDb, NativeGitPlaintextStore } from "../../src/index.js"
 
@@ -29,6 +32,7 @@ const store = new NativeGitPlaintextStore({
   gitBinary,
   publication: "localFirst",
   remote,
+  ...(process.env["GITDB_TEST_JOURNAL"] === "structured" ? { journal: "structured" as const } : {}),
 })
 const db = await GitDb.open({ store })
 await db.execute(`INSERT INTO teams VALUES ('${id}', 'Team ${id}')`)
