@@ -150,7 +150,12 @@ class _NumberScan:
         if check_vectors.es_number(as_float) != token:
             # Not the shortest round-trip binary64 spelling, e.g. 9007199254740993 or 1e21 digits.
             self.non_canonical = self.non_canonical or "number %s is not canonical binary64" % token[:40]
-        return value
+        exact = int(as_float)
+        if exact != value:
+            # The shortest decimal spelling can differ from the exact integral
+            # value of the decoded double. Re-encode it through RFC 8785.
+            self.python_repr_differs = True
+        return exact
 
     def parse_float(self, token):
         value = float(token)
@@ -960,9 +965,9 @@ class Replay:
 
         The default path serializes each row with the C JSON encoder, which
         writes every value of this domain exactly as RFC 8785 does except a
-        float whose Python spelling differs from ECMAScript's (only nonzero
-        magnitudes below 1e-4, e.g. 1e-05 versus 0.00001); such rows use
-        check_vectors.canonical. Rows are sorted by code point (UTF-8 byte
+        float whose Python spelling differs from ECMAScript's or a large
+        integer that may need rounding to its shortest decimal spelling.
+        Such rows use check_vectors.canonical. Rows are sorted by code point (UTF-8 byte
         order), the rest of each table comes from check_vectors.normalize and
         check_vectors.canonical. `slow=True` uses check_vectors.digest end to
         end; the tests check both agree.
@@ -984,6 +989,8 @@ class Replay:
 def _row_text(row):
     """Canonical JSON of one row array."""
     for value in row:
+        if type(value) is int and abs(value) > MAX_SAFE:
+            return check_vectors.canonical(row)
         if type(value) is float and abs(value) < 1e-4 and repr(value) != check_vectors.es_number(value):
             return check_vectors.canonical(row)
     return _DUMPS(row)
@@ -1394,6 +1401,26 @@ def _refused(error):
     return 2
 
 
+def _export_fixture(database, prefix_dir):
+    files = fixture_files(database)
+    root = os.path.realpath(prefix_dir)
+    targets = {}
+    for path, data in files.items():
+        if path not in (MANIFEST_PATH, CHECKPOINT_HEAD_PATH) and not (
+            ENVELOPE_FILE.fullmatch(path) or PAGE_FILE.fullmatch(path)
+        ):
+            _fail("malformed", "invalid stored fixture path %r" % path)
+        target = os.path.realpath(os.path.join(root, *path.split("/")))
+        if os.path.commonpath((root, target)) != root:
+            _fail("malformed", "fixture path %r resolves outside its output directory" % path)
+        targets[target] = data
+    for target, data in targets.items():
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as handle:
+            handle.write(data)
+    return sorted(files)
+
+
 def main(argv):
     if not argv:
         return _usage()
@@ -1421,13 +1448,8 @@ def main(argv):
                 result = read_fixture(json.load(handle)["database"], history=history)
         elif command == "export" and len(args) == 2:
             with open(args[0], encoding="utf-8") as handle:
-                files = fixture_files(json.load(handle)["database"])
-            for path, data in files.items():
-                target = os.path.join(args[1], *path.split("/"))
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                with open(target, "wb") as handle:
-                    handle.write(data)
-            _print({"files": sorted(files), "ok": True})
+                database = json.load(handle)["database"]
+            _print({"files": _export_fixture(database, args[1]), "ok": True})
             return 0
         elif command == "conformance" and len(args) <= 1:
             spec_dir = args[0] if args else os.path.join(_HERE, "..", "..", "..", "docs", "structured-journal")

@@ -346,7 +346,8 @@ class CanonicalBytes(ReaderCase):
             "1.7976931348623157e+308": 1.7976931348623157e308,
             "9007199254740992": 9007199254740992,
             "9007199254740994": 9007199254740994,
-            "123456789012345680000": 123456789012345680000,
+            "1000000000000000100": 1000000000000000128,
+            "123456789012345680000": int(float("123456789012345680000")),
             "1.5e+300": 1.5e300,
             "-2.5e-8": -2.5e-8,
         }
@@ -354,7 +355,7 @@ class CanonicalBytes(ReaderCase):
             with self.subTest(number=text):
                 result = read(value_db(text))
                 (_, row), = result.tables["t"].rows()
-                self.assertEqual(float(row["v"]), float(expected))
+                self.assertEqual(row["v"], expected)
                 self.assertEqual(check_vectors.es_number(row["v"]), text)
                 self.digest_both_ways(result)
 
@@ -915,6 +916,14 @@ class SequencesAndLayout(ReaderCase):
         finally:
             shutil.rmtree(root)
 
+    def test_export_refuses_invalid_file_names_before_writing(self):
+        with tempfile.TemporaryDirectory(prefix="gitdb-reader-export-") as root:
+            database = {"manifest": {}, "pages": {"invalid/name": {}}}
+            with self.assertRaises(reader.ReaderError) as caught:
+                reader._export_fixture(database, root)
+            self.assertEqual(caught.exception.category, "malformed")
+            self.assertEqual(os.listdir(root), [])
+
 
 # --------------------------------------------------------------------------
 # Checkpoints
@@ -1307,7 +1316,7 @@ class NativeWriterArtifacts(unittest.TestCase):
                 cases.append((path, "digest"))
                 break
         cases.append(("log/checkpoint.structured.json", "digest"))
-        last = json.loads(open(os.path.join(source, "manifest.json"), "rb").read())["logSegments"]
+        last = load(os.path.join(source, "manifest.json"))["logSegments"]
         if last:
             cases.append(("log/%s.structured.json" % last[-1], "nonCanonical"))
         for path, category in cases:

@@ -97,7 +97,7 @@ Semantics, following SPEC.md §5–§8:
 - **Physical order is preserved.** Inserts append, updates (including key changes) stay in place, and deletes remove. Physical order is not part of the digest.
 - **All twelve operations** are implemented, including `renameTable`, `dropColumn`, `renameColumn` and `dropIndex`, which the GitDB writer and runtime reader still refuse (REPLAY.md "Deferred"). So normative example 05 replays to its documented digest here, and the invalid case `drop-table-row-count` reports its published `integrity` category. The runtime reports `unknownOperation` for both.
 
-The digest is computed by serializing each row with the C JSON encoder. That output is identical to RFC 8785 except for floats below 1e-4 whose Python spelling differs (for example `1e-05`); those rows use `check_vectors.canonical`. Rows are then sorted and the document is assembled with `check_vectors.normalize`/`canonical`. Tests assert that this equals `check_vectors.digest` for every published state and every synthetic and writer-produced database.
+The digest is computed by serializing each row with the C JSON encoder. Rows with integers outside the safe integer range or floats below 1e-4 whose Python spelling differs (for example `1e-05`) use `check_vectors.canonical`. An integral binary64 value is stored as its exact integer in Python, even when RFC 8785 uses a shorter rounded decimal to serialize it. Rows are then sorted and the document is assembled with `check_vectors.normalize`/`canonical`. Tests assert that this equals `check_vectors.digest` for every published state and every synthetic and writer-produced database.
 
 **Independence.** The code was written from SPEC.md, the JSON Schema, the normative examples, the invalid cases and the digest vectors. I consulted the test-only reference reader (`tests/structured-journal-reference.ts`) and the native store's layout checks only for category choices SPEC.md leaves open (missing checkpoint head or page → `sequence`, a head that disagrees with its manifest entry → `integrity`, an unreferenced checkpoint document → `integrity`), so both readers report the same category there. No code was ported from them.
 
@@ -134,11 +134,11 @@ Result at this revision: **54 tests passed**. Without `dist/` the three writer-a
 
 ## Benchmark
 
-Local and hermetic: Apple M1 Pro (8 cores), 16 GiB, macOS (Darwin 27.2.0), Python 3.14.5. The fixtures were written by Node v22.12.0. Reader revision `08ade2c`, a pre-squash local commit whose `scripts/structured-journal/reader/*` and `check_vectors.py` blobs are byte-identical to the commit that adds this document; the evidence's `revision` field records `08ade2c`. One run, with 7 samples per cell at 100 and 10k rows and 5 at 100k. Each sample is a fresh `python3 -I` process reading the prefix from local disk, after one discarded warm-up per fixture. No Git, no network.
+Local and hermetic: Apple M1 Pro (8 cores), 16 GiB, macOS (Darwin 27.2.0), Python 3.14.5. The fixtures were written by Node v22.12.0. The evidence records the pre-squash revision `08ade2c`, whose reader and harness source files are identical to those in `94f1ba2`. The subsequent exact-integer and export fixes were not benchmarked. One run, with 7 samples per cell at 100 and 10k rows and 5 at 100k. Each sample is a fresh `python3 -I` process reading the prefix from local disk, after one discarded warm-up per fixture. No Git, no network.
 
 ```bash
 corepack pnpm build
-python3 -I scripts/structured-journal/reader/bench_gitdb_structured_reader.py --rev 08ade2c \
+python3 -I scripts/structured-journal/reader/bench_gitdb_structured_reader.py --rev "$(git rev-parse HEAD)" \
   --rows 100,10000,100000 --segments 10,100,1000 --samples 7,7,5 --fixtures <dir> \
   --out evidence/structured-journal/independent-reader-20261130-local.json
 ```
