@@ -1,56 +1,99 @@
 # GitDB
 
-English | [한국어](docs/README.ko.md)
+**An embedded relational database with Git-native persistence and synchronization.**
 
-GitDB is an embedded relational database backed by Git. Use typed tables, SQL,
-transactions, and equality indexes in your application. The database lives in
-Git commits containing a manifest, a replayable journal, and optional
-snapshots. GitDB runs inside your application or service and needs no separate
-database server.
+English | [한국어](docs/README.ko.md) · [API reference](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](docs/BENCHMARKS.md)
 
-```text
-Node app or service -> GitDB -> native Git + persistent cache -> Git remote
-Browser or extension -> GitDB -> GitHub REST API -> GitHub repository
+GitDB brings typed tables, SQL, transactions and local indexes to applications that
+already live in the Git ecosystem. Query data inside your application, persist
+changes as Git commits, and synchronize through a Git remote — without deploying
+a separate database server.
+
+The native Git backend uses content-addressed objects, a persistent bare Git
+cache and exact-revision publication. A repository can hold application data
+alongside source code on independent refs, or host many separate databases.
+Choose durable offline writes for single-owner workflows or remote-confirmed
+transactions for distributed coordination.
+
+GitDB also supports GitHub REST storage for browser applications, local
+filesystem stores and encrypted stores. It is not a replacement for a
+high-throughput database server.
+
+## How it works
+
+```mermaid
+flowchart TD
+    subgraph A["Application A"]
+        A1["GitDB: typed tables, SQL, transactions"]
+        A2["Materialized state and equality indexes"]
+        A3["Persistent bare Git cache"]
+        A1 --> A2
+        A2 --> A3
+    end
+    subgraph B["Application B"]
+        B1["GitDB: typed tables, SQL, transactions"]
+        B2["Materialized state and equality indexes"]
+        B3["Persistent bare Git cache"]
+        B1 --> B2
+        B2 --> B3
+    end
+    A3 <-->|"Fetch / conditional push"| R
+    B3 <-->|"Fetch / conditional push"| R
+    subgraph R["Shared Git repository"]
+        C["Source code: refs/heads/main"]
+        D["Database A: refs/gitdb-app/project-a"]
+        E["Database B: refs/gitdb-app/project-b"]
+    end
 ```
 
-This standalone repository builds the `@teabone113/gitdb` package directly
-from its own runtime.
+The diagram shows the native Git backend. Each database is addressed by a
+Git ref; its commits contain a manifest, mutation journal and optional
+snapshots or structured checkpoints. GitDB manages its own bare cache,
+independent of any application code checkout. It fetches the selected database
+refs and reuses objects it already has. SQL queries execute against locally
+materialized state, not against GitHub on every query.
 
-## Why GitDB
+Git refs establish publication boundaries. In remote-authoritative mode,
+each open database reads a verified, pinned commit; an explicit refresh
+installs a newer revision, and an exact-base lease prevents a stale writer
+from silently overwriting another writer's changes. Atomic group publication
+extends that mechanism to multiple database refs on supported transports.
 
-Use GitDB when you want:
+## Why GitDB?
 
-- A Git repository for application data, with database refs per project,
-  workflow, or tenant
-- No backend database server for an extension, static app, demo, agent, or tool
-- A small RDB-like API over GitHub storage: tables, SQL, transactions, indexes
-- Plaintext mode where repository files can be inspected and reviewed
-- Encrypted mode where manifest and mutation logs are opaque in GitHub
-- Durable history that is just Git history
-
-Do not use GitDB for high-throughput OLTP, low-latency multi-writer workloads,
-large analytics, secret management, or data that should not be reachable by a
-client-side GitHub token.
-
-## Current Surface
-
-| Area | Current behavior |
+| Capability | What it enables |
 | --- | --- |
-| Serverless package export | `@teabone113/gitdb/browser` with fetch-based GitHub stores and Web Crypto |
-| Node entrypoint | `@teabone113/gitdb` with native Git, local filesystem and Octokit-backed GitHub stores, plus the CLI |
-| App API | `GitDb.open`, `openGitDb`, `defineTable`, typed table handles |
-| Table API | `insert`, `insertMany`, `upsert`, `upsertMany`, `select`, `first`, `deleteWhere` |
-| SQL engine | `CREATE TABLE`, `INSERT`, `DELETE`, `SELECT`, joins, grouping, ordering, aggregates |
-| GitHub REST storage | Plaintext and encrypted manifest and journal stores using non-force ref updates |
-| Native Git storage | Plaintext databases on branches or custom refs, with a persistent bare cache |
-| Local storage | Plaintext/encrypted stores for Node development and CLI use |
-| Durability | Manifest-gated replay, pinned revisions, and mode-specific publication recovery |
-| Concurrency | Serialized writes per handle, exact-revision conflict handling in remote-authoritative mode, and atomic groups on supported transports |
-| CLI | `gitdb keygen`, `gitdb query`, `gitdb check` |
+| **Git-native persistence** | Content-addressed storage, incremental object transfer and inspectable, versioned database history. |
+| **Embedded relational execution** | Typed TypeScript tables, SQL queries, joins, aggregates, transactions and rebuildable equality indexes. |
+| **Local-first operation** | Durable local commits without network access after bootstrap; publish pending commits in batches when connectivity returns. |
+| **Revision-aware concurrency** | Remote-confirmed writes against the exact revision read by a transaction; explicit conflicts, refresh and re-evaluation. |
+| **Multiple databases per repository** | Separate project, product or workflow databases; selective fetch, ref discovery and batched SQL-journal opens. |
+| **Atomic cross-database operations** | Publish related changes to multiple refs in one leased atomic push on supported transports. |
+| **Recoverable publication** | Persistent records of uncertain publication attempts allow recovery by candidate identity after a process restart, rather than replaying transaction callbacks. |
+| **Portable mutation journals** | Opt-in structured records of resolved row and schema changes, verified checkpoints and independent Python readback. |
+| **Flexible storage** | Native Git for Node.js; GitHub REST and local filesystem adapters, including encrypted modes on supported stores. |
+
+## Where GitDB fits
+
+- **Agentic engineering and software factories:** persistent workflow state,
+  task ownership, handoffs and stage transitions next to the code they govern.
+- **Developer infrastructure:** project metadata, tool state, versioned
+  configuration and operational records.
+- **Distributed project applications:** independent databases within a monorepo,
+  with conditional coordination or atomic publication when necessary.
+- **Offline-capable tools:** local transactions that synchronize when the
+  network becomes available.
+- **Browser extensions and static apps:** GitHub-backed persistence without a
+  dedicated backend database service.
+
+GitDB is most useful when Git is already part of the environment and
+transaction volumes are moderate. Read the [operating boundaries](#operating-boundaries)
+before choosing it for a workload.
 
 ## Install
 
-Build a tarball from this repository, then install it into your application.
+GitDB is ESM-only. This repository builds the `@teabone113/gitdb` package.
+Build and install the local tarball:
 
 ```bash
 git clone https://github.com/teabone113/gitdb.git
@@ -58,61 +101,252 @@ cd gitdb
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 npm pack
-# In your app, point npm at the tarball printed by npm pack.
-npm install /path/to/gitdb/teabone113-gitdb-0.1.0.tgz
+# In your application, install the tarball printed by npm pack:
+npm install /path/to/gitdb/teabone113-gitdb-0.1.0.tgz zod
 ```
 
-## Native Git Quick Start
+The native backend requires Node.js, an installed `git` executable and
+access to a Git remote (or a local bare repository). Use Git credential helpers
+or SSH configuration for authentication; do not embed tokens in remote URLs.
 
-The native Git backend runs in Node.js and requires an installed `git`
-executable. It uses your Git credentials and a persistent bare cache.
-You can point it at a local bare repository or
-a Git remote. This example opens an existing database or conditionally
-initializes one on `main`.
+## Quick start: native Git
+
+Create an independent database ref in an existing writable repository, define
+a typed table, and commit and query some data.
 
 ```ts
-import { GitDb, NativeGitPlaintextStore } from "@teabone113/gitdb"
+import { defineTable, GitDb, NativeGitPlaintextStore } from "@teabone113/gitdb"
+import { z } from "zod"
+
+const Task = defineTable({
+  name: "tasks",
+  row: z.object({ id: z.string(), title: z.string(), status: z.string() }),
+  columns: { id: "STRING", title: "STRING", status: "STRING" },
+  primaryKey: "id",
+  indexes: [{ name: "tasks_status_idx", columns: ["status"] }],
+})
 
 const store = new NativeGitPlaintextStore({
-  branch: "main",
-  cacheDir: ".gitdb/app-cache.git",
+  remote: "https://github.com/your-org/your-repo.git",
+  ref: "refs/gitdb-app/projects/demo",
+  cacheDir: ".gitdb/cache.git",
   publication: "remoteAuthoritative",
-  remote: "https://github.com/your-github-user/my-app-db.git",
 })
-const db = await GitDb.open({ store, initialize: "ifMissing" })
+
+const db = await GitDb.open({
+  store,
+  initialize: "ifMissing",
+  syncSchema: true,
+  tables: [Task],
+})
+
+const tasks = db.table(Task)
+await tasks.upsert({ id: "t1", title: "Implement feature", status: "ready" })
+
+await db.transaction(async (tx) => {
+  await tx.execute("UPDATE tasks SET status = 'claimed' WHERE id = 't1'")
+})
+
+console.log(await tasks.select({ status: "claimed" }))
+console.log(await db.query("SELECT status, COUNT(*) AS total FROM tasks GROUP BY status"))
 console.log(db.getRevision())
 ```
 
-| Publication mode | When to use it |
-| --- | --- |
-| [`sync`](docs/API.md#native-git-store-node-only) (default) | Use a Git object cache and synchronous publication with one active writer per database ref. |
-| [`localFirst`](docs/API.md#local-first-transactions-opt-in) | Commit offline to a persistent cache after bootstrap. Publish pending commits in batches with `flush()` or automatic synchronization. Use one logical owner per ref. |
-| [`remoteAuthoritative`](docs/API.md#remote-authoritative-reads-at-a-pinned-revision-opt-in-phase-3) | Pin reads to a verified commit and make remote-confirmed writes against that exact revision. On conflict, refresh and re-evaluate before retrying. |
+This example publishes to a custom database ref, not to the source-code
+branch. The transaction resolves only after remote confirmation. A competing
+writer can cause a revision conflict; see the
+[conflict handling contract](docs/API.md#remote-authoritative-reads-at-a-pinned-revision-opt-in-phase-3)
+for refresh, re-evaluation and explicit retry. Use `GitDb.create` or
+`GitDb.openExisting` when the application needs strict existence semantics.
 
-### What the native backend adds
+## Choose a publication model
 
-- **Fewer network calls.** Git fetch reuses the cached objects. After bootstrap,
-  local-first writes run without network calls. A remote-authoritative
-  `freshness: "cached"` open uses the last confirmed revision without fetching.
-- **Safer concurrent publication.** Typed conflicts identify stale revisions.
-  A validating refresh stages the next revision before installing it and can
-  replay just the new journal entries when the installed state supports it.
-  Pending single-ref and group attempts survive a process restart in the same
-  cache, so recovery can verify a lost acknowledgement or explicitly retry the
-  recorded candidates. Due snapshots ship with remote-authoritative writes.
-- **Many databases per repository.** Address a database by its branch or full
-  custom ref. Discover a namespace and batch-open selected SQL-journal
-  databases through one cache. With remote-authoritative stores, use
-  `GitDb.create` or `GitDb.openExisting` when existence matters.
-  `transactAcross` publishes related changes with one leased atomic push.
-  Conditional delete, archive, and restore use the same publication path on
-  supported transports. [GitHub groups require an opt-in custom namespace](docs/multi-ref/GITHUB-GROUPS.md).
-- **Faster, portable replay.** The opt-in structured journal preview records the
-  effects of each transaction. It supports verified checkpoints, an
-  independent Python reader, and explicit migration between supported SQL and
-  structured databases into a new ref. [Structured journal guide](docs/API.md#structured-mutation-journals-opt-in-preview).
+The native backend offers three distinct acknowledgement and ownership models.
 
-## Serverless Quick Start
+| Mode | Write acknowledgement | Coordination model |
+| --- | --- | --- |
+| [`sync`](docs/API.md#native-git-store-node-only) (default) | Synchronous remote publication | One active writer per database ref |
+| [`localFirst`](docs/API.md#local-first-transactions-opt-in) | Durable cache-local commit; remote publication is separate | One logical owner per database ref |
+| [`remoteAuthoritative`](docs/API.md#remote-authoritative-reads-at-a-pinned-revision-opt-in-phase-3) | Conditional remote publication against the exact pinned revision | Multiple independent writers, with conflicts handled explicitly |
+
+### Local-first: commit now, publish later
+
+Set `publication: "localFirst"` on a native store. After bootstrap, writes
+require no network calls. Use `await store.flush()` to publish pending
+commits together, or configure automatic synchronization.
+
+An acknowledged local write is not yet a remotely confirmed write. Pending
+local commits must be retained in the persistent cache; that cache is not
+disposable. Ownership handover requires the old owner to finish publication
+and stop writing before the new owner takes over.
+
+### Remote-authoritative: coordinate against a verified revision
+
+With `publication: "remoteAuthoritative"`, validating opens fetch and verify
+the remote revision by default. Queries on an open handle use its pinned local
+view; a later remote commit does not automatically change that view.
+
+```ts
+await db.refresh()        // Validate and install the current remote state
+console.log(db.getRevision())
+```
+
+Refresh reuses cached Git objects and applies only new journal entries when
+safe. If validation or reconstruction fails, the old coherent view remains
+installed. A cached open (`freshness: "cached"`) uses the last confirmed
+revision with no network operations.
+
+The application controls read freshness. Conditional writes protect against
+stale-base publication even when the remote changes after a refresh.
+Transaction callbacks are not automatically replayed after conflicts.
+Unknown publication outcomes use durable recovery records; resolve them
+before attempting a new transaction.
+
+## Multiple databases, one repository
+
+A repository can hold separate histories for independent projects or
+subsystems. For example:
+
+```text
+refs/heads/main                  source code
+refs/gitdb-app/projects/backend  backend workflow state
+refs/gitdb-app/projects/frontend frontend workflow state
+refs/gitdb-app/projects/infra    infrastructure workflow state
+```
+
+These refs are not merged into the source-code branch as part of normal
+database publication. GitDB can discover database refs by namespace and open
+selected SQL-journal databases using a shared cache and bounded batched fetches.
+
+```ts
+import { discoverNativeGitRefs, openNativeGitDatabases } from "@teabone113/gitdb"
+
+const remote = "https://github.com/your-org/your-repo.git"
+const listing = await discoverNativeGitRefs({
+  remote,
+  prefix: "refs/gitdb-app/projects/",
+})
+
+const { entries } = await openNativeGitDatabases({
+  remote,
+  cacheDir: ".gitdb/cache.git",
+  refs: listing.refs.slice(0, 100).map(entry => entry.ref),
+  publication: "remoteAuthoritative",
+})
+
+for (const entry of entries) {
+  if (entry.status === "opened") console.log(entry.db.getRevision())
+}
+```
+
+Each opened database has its own verified revision. Batch open does not create
+a globally consistent cross-ref read snapshot.
+
+### Atomic cross-database transactions
+
+For coordination across databases, `transactAcross` stages the declared
+participants and publishes their updates together. Suppose `backendDb` and
+`frontendDb` are existing remote-authoritative handles with a `tasks` table:
+
+```ts
+import { transactAcross } from "@teabone113/gitdb"
+
+await transactAcross({ backend: backendDb, frontend: frontendDb }, async tx => {
+  await tx.backend.execute("UPDATE tasks SET status = 'ready' WHERE id = 'api'")
+  await tx.frontend.execute("UPDATE tasks SET status = 'ready' WHERE id = 'ui'")
+})
+```
+
+Participants must share one remote repository and one cache, with distinct
+database refs. GitDB uses a leased atomic push and never falls back to
+sequential publication. Supported transports are certified local bare reftable
+repositories and explicitly opted-in, controlled custom ref namespaces on
+direct GitHub HTTPS. For GitHub, configure the same
+`githubAtomicRefPrefix: "refs/gitdb-app/"` on every participating store and
+read the [provider contract](docs/multi-ref/GITHUB-GROUPS.md) first. Unsupported
+configurations fail closed.
+
+Conditional deletion, archive and restore are also available on supported
+transports. See the [multi-ref guide](docs/multi-ref/README.md).
+
+## Portable structured journals (preview)
+
+The default SQL-text journal records statements that are replayed by the
+SQL engine. The opt-in structured journal instead records their resolved
+effects — ordered row changes, schema changes and typed values. For example,
+an update records the resulting row changes rather than requiring every reader
+to re-execute the original SQL predicate.
+
+Enable it on a **new** native plaintext database by setting
+`journal: "structured"` in `NativeGitPlaintextStore`. Application code still
+uses the same SQL and typed table API for supported operations.
+
+- Replay applies structured changes directly, without parsing historical row
+  mutation SQL.
+- Checkpoints carry typed state and verified digests.
+- A standalone Python reader reconstructs logical state and verifies the
+  digest independently of the TypeScript SQL engine.
+- Explicit SQL-to-structured and structured-to-SQL migrations create new refs
+  without modifying the source. Migration preserves verified logical state;
+  the original transaction history stays in the source ref.
+
+Structured journals use manifest version 3, remain plaintext-only and
+currently have a narrower supported SQL/schema subset. Batched database opens
+and compaction are not supported in this mode. There is no implicit or in-place
+conversion of existing SQL-journal databases.
+
+[API and format selection](docs/API.md#structured-mutation-journals-opt-in-preview) ·
+[Format specification](docs/structured-journal/SPEC.md) ·
+[Python reader](docs/structured-journal/READER.md) ·
+[Migration](docs/structured-journal/MIGRATION.md)
+
+## Performance
+
+GitDB has been benchmarked on both local bare remotes and live GitHub
+repositories. Representative measured medians:
+
+| Workload | Comparison / result | Evidence |
+| --- | --- | --- |
+| Single local-first structured update, 100 rows, no checkpoint | **94 ms**, zero network calls | [Structured verification](docs/structured-journal/VERIFICATION.md) |
+| Ten local-first writes, manual flush to GitHub | **3.29 s** versus 37.94 s synchronous publication | [Local-first](docs/local-first/README.md#results-live-github) |
+| Warm open, 100k rows and 1,000 segments, journal-only replay | **682 ms** versus 6.62 s SQL journal (9.7× faster) | [Structured verification](docs/structured-journal/VERIFICATION.md) |
+| Isolated replay, 100 rows and 1,000 segments | **7.2 ms** versus 101.3 ms SQL journal (14× faster) | [Structured verification](docs/structured-journal/VERIFICATION.md) |
+| 100 updates per transaction, 100-row database, no checkpoint | **129 ms** versus 713 ms SQL journal (5.5× faster) | [Structured verification](docs/structured-journal/VERIFICATION.md) |
+| Live discovery of 10,000 synthetic GitHub refs | **1.05 s**; validated batch open of 100 refs in 6.81 s | [Live scale benchmark](https://github.com/teabone113/gitdb/issues/50#issuecomment-7275661981) |
+| Atomic publication to 10 existing GitHub refs | **5.51 s** versus 23.94 s sequentially (4.34× faster) | [Live group benchmark](docs/multi-ref/LIVE-GITHUB-BENCH.md) |
+| Native Git versus GitHub REST, matched small fixture | **0.93 s** versus 1.72 s warm open; **3.95 s** versus 6.19 s confirmed write | [Live comparison](docs/compare/README.md) |
+
+These are different benchmark configurations, not a combined workload.
+Local acknowledgement is distinct from remote confirmation. Structured
+benchmarks used local remotes and a direct Git executable for the 100-row
+write figures. Structured replay was measured against SQL-text replay with
+matched logical state and no checkpoints; results should not be interpreted
+as a comparison with an already restored snapshot. The live 10-ref group
+medians are from three samples.
+
+Structured journals trade larger uncompressed journal records for faster
+replay. The default every-mutation checkpoint policy increased median
+single-update latency by 29.6% at 10k rows in the matched verification run.
+Git pack sizes and production workload throughput vary. See the
+[benchmark guide](docs/BENCHMARKS.md) and
+[verification report](docs/structured-journal/VERIFICATION.md) for raw samples,
+fixtures, limitations and reproduction commands.
+
+## Other storage backends
+
+The same application API is available with different storage adapters.
+
+| Environment | Store | Notes |
+| --- | --- | --- |
+| Node.js | `NativeGitPlaintextStore` | Native Git; SQL or structured journals |
+| Node.js | `GitHubPlaintextStore`, `GitHubEncryptedStore` | Octokit-backed GitHub REST; SQL journals |
+| Browser / extension | `GitHubFetchPlaintextStore`, `GitHubFetchEncryptedStore` | Fetch and Web Crypto; SQL journals |
+| Node.js | `LocalPlaintextStore`, `LocalEncryptedStore` | Local filesystem; SQL journals |
+
+Native publication and recovery guarantees are mode-specific; they do not
+automatically extend to the other adapters.
+
+### Browser and extension quick start
 
 Use the browser-safe package export when the app has no server:
 
@@ -179,46 +413,7 @@ For extensions, include GitHub API host permissions and use a user-scoped token
 or OAuth flow with repository contents access. Do not hard-code a broad personal
 token into a published extension.
 
-## Repository Layout
-
-Plaintext mode writes reviewable JSON:
-
-```text
-gitdb/v1/
-  manifest.json
-  log/
-    00000000000000000001.json
-    00000000000000000002.json
-```
-
-Node plaintext stores can also write page snapshots:
-
-```text
-gitdb/v1/
-  snapshot.json
-  todos/
-    schema.json
-    pages.json
-    pages/
-      000000.json
-    indexes.json
-```
-
-Encrypted mode writes opaque files:
-
-```text
-gitdb/v1/
-  manifest.enc
-  log/
-    00000000000000000001.enc
-```
-
-The manifest is the committed boundary. Only manifest-listed log segments are
-replayed, so orphan files do not become database state.
-
-## Node And CLI
-
-The root package export also includes Node-only local stores and CLI helpers:
+### Local development and CLI
 
 ```ts
 import { GitDb, LocalPlaintextStore } from "@teabone113/gitdb"
@@ -228,105 +423,80 @@ const db = await GitDb.open({
 })
 ```
 
-Generate an encryption key:
+The Node package includes the `gitdb` CLI:
 
 ```bash
 gitdb keygen
-```
-
-Check a configured store:
-
-```bash
 GITDB_ENCRYPTION=off GITDB_ROOT=.gitdb gitdb check
+GITDB_ENCRYPTION=off GITDB_ROOT=.gitdb gitdb query "CREATE TABLE todos (id STRING, title STRING)"
 ```
 
-Execute one SQL statement:
+See the [API reference](docs/API.md) for encrypted local storage and
+Node GitHub configuration.
 
-```bash
-GITDB_ENCRYPTION=off GITDB_ROOT=.gitdb \
-  gitdb query "CREATE TABLE todos (id STRING, title STRING)"
+## Operating boundaries
+
+GitDB is designed for moderate-rate, versioned application state — not
+high-throughput OLTP, low-latency remote multi-writer workloads, large
+analytical databases or secret management.
+
+- **Memory and SQL:** tables and indexes are materialized in memory. SQL is a
+  supported subset, not a general-purpose SQL server. Structured mode has
+  additional restrictions; unsupported writes fail rather than inventing
+  replay semantics.
+- **Freshness and contention:** an open handle can be stale until refreshed.
+  Conflicts and uncertain publication attempts are explicit application
+  responsibilities. Independent refs help isolate logical contention but
+  do not create independent repository-level rate budgets.
+- **GitHub capacity:** GitHub's [repository guidance](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)
+  recommends at most six pushes per minute per repository, not a published
+  hard cutoff. Database and code pushes share that budget. REST adapters have
+  separate [API limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+  Batch publication where appropriate and account for history growth, object
+  sizes, journal directory width and ref advertisements. See [#55](https://github.com/teabone113/gitdb/issues/55).
+- **Durability:** local-first acknowledgement does not protect against loss
+  of unpublished cache contents. Keep that cache on persistent storage and
+  respect the single-owner contract.
+- **Security:** native Git storage is plaintext. Git history retains old
+  versions and deletion of a ref is not proof of data erasure. Encrypted
+  adapters are available, but repository access and key management remain
+  application responsibilities. Do not expose data through an overly broad
+  client-side GitHub token.
+- **Atomic groups:** only supported transports and configurations qualify;
+  cross-repository transactions are not supported. Structured group tests
+  cover local and simulated GitHub transports; live Phase 4 group benchmarks
+  used SQL journals.
+
+## Storage layout
+
+SQL-journal plaintext storage uses reviewable JSON:
+
+```text
+gitdb/v1/
+  manifest.json
+  log/
+    00000000000000000001.json
+    00000000000000000002.json
+  snapshot.json              # optional
+  todos/
+    schema.json
+    pages.json
+    pages/
+      000000.json
+    indexes.json
 ```
 
-GitHub-backed stores use the same environment shape as the examples:
+Only manifest-listed journal segments become committed database state.
+Encrypted SQL-journal stores use opaque `manifest.enc` and `log/*.enc`
+files. Structured journals use a separate versioned layout documented in
+the [format specification](docs/structured-journal/SPEC.md).
 
-```env
-GITDB_GITHUB_OWNER=your-github-user
-GITDB_GITHUB_REPO=my-project-db
-GITDB_GITHUB_BRANCH=main
-GITDB_GITHUB_PREFIX=gitdb/v1
-GITDB_GITHUB_TOKEN=github_token_with_contents_write_access
-```
+## Examples and development
 
-## Examples
-
-Two live GitHub-backed examples configure the browser-compatible GitHub store
-adapter, then use only the GitDB table API so the same shape applies to
-extensions and static apps:
-
-- `examples/api-plaintext`
-- `examples/api-encrypted`
-
-Run them against a separate database repository:
-
-```bash
-corepack pnpm example
-```
-
-Set `GITDB_GITHUB_OWNER`, `GITDB_GITHUB_TOKEN`, and `GITDB_KEY` first.
-`GITDB_GITHUB_REPO` defaults to `gitdb-example-db`. The examples create the repo
-when it is missing, write real Git commits, then read the data back from GitHub.
-
-`examples/backend-switching` is a Node-only example that opens one database ref
-with `GitHubPlaintextStore`, then `NativeGitPlaintextStore`, then
-`GitHubPlaintextStore` again. Only the store passed to `GitDb.open` changes. It
-supports one active writer per database ref, so the backends take turns. See
-[its README](examples/backend-switching/README.md) for configuration.
-
-## Benchmarks
-
-- **GitHub REST to native Git.** On the matched small fixture, median warm
-  reopen fell from **1.72 s to 0.93 s** and a single remote-confirmed write
-  from **6.19 s to 3.95 s**. [Live comparison](docs/compare/README.md).
-- **Local-first.** A single write acknowledged in about **154 ms** with zero
-  network calls using the direct Git executable. A burst of ten reached
-  GitHub in **3.29 s** with manual flush, versus **37.94 s** with synchronous
-  publication. [Local-first benchmark](docs/local-first/README.md#results-live-github).
-- **Many refs.** With **10,000** synthetic refs on GitHub, median discovery
-  took **1.05 s** and a warm validated batch of 100 took **6.81 s**. The
-  sequential control took **121 s** in one sample. [Live scale benchmark](https://github.com/teabone113/gitdb/issues/50#issuecomment-7275661981).
-- **Atomic groups.** Publishing to 10 existing GitHub refs took **5.51 s**
-  in one group versus **23.94 s** sequentially, using one push and one
-  read-back. The medians are from three samples. [Live group benchmark](docs/multi-ref/LIVE-GITHUB-BENCH.md).
-- **Structured journal.** On the local fixture with 100 rows and 1,000
-  segments, engine replay was **5.23× faster** and the complete warm open
-  was **1.52× faster**. [Structured journal verification](docs/structured-journal/VERIFICATION.md#performance-targets).
-
-Local acknowledgement and remote confirmation are separate milestones.
-See the [benchmark guide](docs/BENCHMARKS.md) for fixtures, tradeoffs, and
-reproduction commands.
-
-```bash
-corepack pnpm benchmark
-GITDB_BENCH_ROWS=250 corepack pnpm benchmark:compare
-GITDB_BENCH_ROWS=250 GITDB_BENCH_GITHUB_ROWS=25 corepack pnpm benchmark:compare:github
-```
-
-Benchmarks show operation timings for local and live GitHub stores: insert,
-filtered select, join, and filtered delete over real rows. The GitHub profile
-writes plaintext and encrypted data to an actual repository, so those rows
-include API latency and Git commit time.
-
-## Documentation
-
-- [API](docs/API.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Benchmarks](docs/BENCHMARKS.md)
-- [Native Git multi-ref guide](docs/multi-ref/README.md)
-- [Migration](docs/MIGRATION.md)
-- [Release Handoff](docs/RELEASE.md)
-- [Release Notes](docs/RELEASE_NOTES.md)
-
-## Commands
+- [Plaintext API example](examples/api-plaintext)
+- [Encrypted API example](examples/api-encrypted)
+- [Switching between REST and native Git backends](examples/backend-switching/README.md)
+  (one active writer per database ref)
 
 ```bash
 corepack pnpm check
@@ -336,8 +506,34 @@ corepack pnpm benchmark
 corepack pnpm benchmark:evaluate
 corepack pnpm pack:dry-run
 corepack pnpm publish:dry-run
-corepack pnpm example
 ```
+
+`corepack pnpm example` runs the configured GitHub-backed examples. They
+create real commits; set `GITDB_GITHUB_OWNER`, `GITDB_GITHUB_TOKEN` and
+`GITDB_KEY` first and use a separate test repository
+(`GITDB_GITHUB_REPO` defaults to `gitdb-example-db`). See the
+[release handoff](docs/RELEASE.md) before running credential-gated live
+benchmarks or publishing.
+
+The Phase 5 verification recorded 1,413 passing regression tests across 82
+test files and 55 independent Python reader tests. See the
+[verification matrix](docs/structured-journal/VERIFICATION.md) for the exact
+tested revisions, modes and known limitations.
+
+## Documentation
+
+- [API reference](docs/API.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Native Git and REST comparison](docs/compare/README.md)
+- [Local-first operation](docs/local-first/README.md)
+- [Revision-aware transactions](docs/revision-aware/README.md)
+- [Multi-ref database operations](docs/multi-ref/README.md)
+- [GitHub atomic group contract](docs/multi-ref/GITHUB-GROUPS.md)
+- [Structured journal specification](docs/structured-journal/SPEC.md)
+- [Benchmarks](docs/BENCHMARKS.md)
+- [Migration](docs/MIGRATION.md)
+- [Release handoff](docs/RELEASE.md)
+- [Release notes](docs/RELEASE_NOTES.md)
 
 ## License
 
