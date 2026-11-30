@@ -18,6 +18,7 @@ import {
   type GitDbStagedRevision,
   type GitDbStore,
   type GitDbStructuredPublication,
+  type GitDbStructuredRevisionView,
 } from "../storage/store.js"
 import {
   type GitDbDurabilityMode,
@@ -73,6 +74,8 @@ import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
 import { type RowIds, StructuredCapture } from "./structured/capture.js"
 import {
+  CHECKPOINT_HEAD_PATH,
+  checkpointPagePath,
   classifyManifest,
   logicalStateDigest,
   StructuredFormatError,
@@ -611,6 +614,16 @@ export class GitDbEngine {
           break
         }
       }
+    }
+    if (fallbackReason === null && current.manifest.journal.checkpoint !== null) {
+      // An equal manifest entry does not prove the files are unchanged: the
+      // installed checkpoint (head and every page) is reused only when each
+      // keeps the immutable identity it had in the installed, verified tree.
+      fallbackReason = checkpointIdentityRefusal(
+        installed.pinned.structured,
+        pinned.structured,
+        current.checkpointPages,
+      )
     }
     let replayed: StructuredReplay
     try {
@@ -1855,6 +1868,30 @@ function isStructuredStore(store: GitDbStore): boolean {
 type GitDbStructuredRevisionReader = {
   readFile?(path: string): Promise<string | null>
   readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
+}
+
+/**
+ * Why the installed checkpoint cannot be reused at `next` (#36), or `null`
+ * when its head and every installed page are present at both revisions with
+ * the same content identity.
+ */
+function checkpointIdentityRefusal(
+  installed: GitDbStructuredRevisionView | undefined,
+  next: GitDbStructuredRevisionView | undefined,
+  pages: ReadonlySet<string>,
+): string | null {
+  const before = installed?.fileIdentity
+  const after = next?.fileIdentity
+  if (before === undefined || after === undefined) {
+    return "the identity of the installed checkpoint cannot be verified"
+  }
+  for (const path of [CHECKPOINT_HEAD_PATH, ...[...pages].map(checkpointPagePath)]) {
+    const identity = before.call(installed, path)
+    if (identity === undefined || identity !== after.call(next, path)) {
+      return `the identity of installed checkpoint file ${path} cannot be verified`
+    }
+  }
+  return null
 }
 
 function structuredReader(

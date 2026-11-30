@@ -557,6 +557,74 @@ describe("structured journal replay and reopen (#36)", { timeout: 600_000 }, () 
       ])
       expect(await referenceDigest(remote)).toBe(await reader.db.getEngine().logicalStateDigest())
     })
+    it.each([
+      ["checkpoint plus tail", { mode: "interval", mutations: 6 } as SnapshotPolicy],
+      ["checkpoint only", { mode: "everyMutation" } as SnapshotPolicy],
+    ])("%s: a descendant that rewrites the installed checkpoint is replayed in full and refused", async (_label, policy) => {
+      const remote = await newRemote()
+      const writer = await openStore(remote, "remoteAuthoritative", { policy })
+      for (const step of WORKLOAD.slice(0, 7)) await run(writer.db, step)
+      const reader = await openStore(remote, "remoteAuthoritative", { policy })
+      expect(reader.db.getRevision()?.materialization.checkpoint).toBeDefined()
+      const good = await remote.head()
+      const files = await remoteFiles(remote)
+      const head = files.get("log/checkpoint.structured.json") as string
+      const pagePath = [...files.keys()].find(
+        (path) =>
+          path.startsWith("log/checkpoint/") && files.get(path)?.includes('"Query"') === true,
+      ) as string
+      const page = files.get(pagePath) as string
+      const revision = reader.db.getRevision()
+      const digest = await reader.db.getEngine().logicalStateDigest()
+      const view = async (db: GitDb) => [
+        await db.query("SELECT * FROM teams"),
+        await db.query("SELECT * FROM people"),
+        await db.query("SELECT * FROM tags WHERE label = 'x'"),
+      ]
+      const before = await view(reader.db)
+      // Each rewrite keeps the manifest and every segment; only checkpoint
+      // files change, so the manifest entry still matches the installed one.
+      const rewrites: readonly (readonly [string, Record<string, string | null>, string])[] = [
+        ["a corrupted head", { "log/checkpoint.structured.json": "{}" }, "digest"],
+        ["a re-encoded head", { "log/checkpoint.structured.json": `${head}\n` }, "digest"],
+        ["a missing page", { [pagePath]: null }, "sequence"],
+        ["an altered page", { [pagePath]: page.replace('"Query"', '"Tampered"') }, "digest"],
+      ]
+      for (const [name, rewrite, category] of rewrites) {
+        await runGit(["--git-dir", remote.gitDir, "update-ref", "refs/heads/main", good])
+        await rawPush(remote, rewrite)
+        const error = await reader.db.refresh().catch((caught: unknown) => caught)
+        expectJournalError(error, category)
+        // An independent cold open refuses the same revision.
+        expectJournalError(
+          await openStore(remote, "remoteAuthoritative").catch((caught: unknown) => caught),
+          category,
+        )
+        expect(reader.db.getRevision(), name).toEqual(revision)
+        expect(await reader.db.getEngine().logicalStateDigest(), name).toBe(digest)
+        expect(await view(reader.db), name).toEqual(before)
+        // The cached view still serves the previously installed revision.
+        const cached = await openStore(remote, "remoteAuthoritative", {
+          cacheDir: reader.cacheDir,
+          freshness: "cached",
+        })
+        expect(cached.db.getRevision()?.revision, name).toBe(revision?.revision)
+        expect(await cached.db.getEngine().logicalStateDigest(), name).toBe(digest)
+      }
+      // The untouched checkpoint with an append-only tail still refreshes
+      // incrementally (no new checkpoint under the interval policy).
+      await runGit(["--git-dir", remote.gitDir, "update-ref", "refs/heads/main", good])
+      await run(writer.db, WORKLOAD[7] as string)
+      const refreshed = await reader.db.refresh()
+      expect(refreshed.materialization).toMatchObject(
+        policy.mode === "everyMutation"
+          ? { kind: "full", fallbackReason: expect.stringMatching(/checkpoint/) }
+          : { kind: "incremental", replayedMutations: 1 },
+      )
+      expect(await reader.db.getEngine().logicalStateDigest()).toBe(
+        await writer.db.getEngine().logicalStateDigest(),
+      )
+    })
   })
 
   describe("corrupt journals are refused before anything is installed", () => {
@@ -717,6 +785,63 @@ describe("structured journal replay and reopen (#36)", { timeout: 600_000 }, () 
       expect(await reopened.db.getEngine().logicalStateDigest()).toBe(
         await writer.db.getEngine().logicalStateDigest(),
       )
+    })
+  })
+
+  describe("a column added with a lower-case type coerces alike before and after reopen", () => {
+    const SETUP = [
+      "CREATE TABLE items (id INT PRIMARY KEY)",
+      "ALTER TABLE items ADD COLUMN payload int",
+      "INSERT INTO items VALUES (1, '12')",
+    ]
+    const LATER = [
+      "INSERT INTO items VALUES (2, '12')",
+      "INSERT INTO items (id, payload) VALUES (3, '12')",
+      "UPDATE items SET payload = '7' WHERE id = 3",
+    ]
+    const EXPECTED = [
+      { id: 1, payload: 12 },
+      { id: 2, payload: 12 },
+      { id: 3, payload: "7" },
+    ]
+    it.each(
+      MODES.flatMap((mode) => POLICIES.map(([label, policy]) => [mode, label, policy] as const)),
+    )("%s, snapshot policy %s", async (mode, _label, policy) => {
+      const uninterrupted = await newRemote()
+      const writer = await openStore(uninterrupted, mode, { policy })
+      for (const sql of [...SETUP, ...LATER]) await writer.db.execute(sql)
+      await publish(writer, mode)
+      const interrupted = await newRemote()
+      const first = await openStore(interrupted, mode, { policy })
+      for (const sql of SETUP) await first.db.execute(sql)
+      await publish(first, mode)
+      const reopened = await openStore(interrupted, mode, { policy })
+      for (const sql of LATER) await reopened.db.execute(sql)
+      await publish(reopened, mode)
+      const query = "SELECT * FROM items ORDER BY id"
+      expect(await writer.db.query(query)).toEqual(EXPECTED)
+      expect(await reopened.db.query(query)).toEqual(EXPECTED)
+      expect(await reopened.db.getEngine().logicalStateDigest()).toBe(
+        await writer.db.getEngine().logicalStateDigest(),
+      )
+      // Both journals are the same canonical documents apart from envelope
+      // ids and times, and a further cold open of each equals the writer.
+      for (const remote of [uninterrupted, interrupted]) {
+        expect(await referenceDigest(remote)).toBe(await writer.db.getEngine().logicalStateDigest())
+        const cold = await openStore(remote, "sync")
+        expect(await cold.db.query(query)).toEqual(EXPECTED)
+      }
+    })
+
+    it("SQL mode keeps AlaSQL's lower-case ADD COLUMN type (no coercion)", async () => {
+      const remote = await newRemote()
+      const writer = await openStore(remote, "sync", { journal: "sql" })
+      for (const sql of [...SETUP, ...LATER]) await writer.db.execute(sql)
+      expect(await writer.db.query("SELECT * FROM items ORDER BY id")).toEqual([
+        { id: 1, payload: "12" },
+        { id: 2, payload: "12" },
+        { id: 3, payload: "7" },
+      ])
     })
   })
 

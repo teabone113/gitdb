@@ -153,6 +153,16 @@ export type GitDbStructuredRevisionView = {
    * revision in request order, read in one pass where the store can.
    */
   readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
+  /**
+   * An immutable content identity of a database file of this revision (path
+   * relative to the prefix; native Git: its blob id), `undefined` when the
+   * file is absent. Equal identities at two revisions mean equal bytes; an
+   * incremental structured refresh (#36) reuses an installed checkpoint only
+   * when its head and every page keep their identities, and otherwise
+   * replays the revision in full. A store without it never refreshes a
+   * checkpoint-backed structured state incrementally.
+   */
+  fileIdentity?(path: string): string | undefined
 }
 
 /**

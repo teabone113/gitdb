@@ -876,6 +876,12 @@ export class StructuredCapture {
         if (columns !== `${before.columns}\u0000${plan.column.name}`) {
           throw this.#refuse(`the engine did not append column ${plan.column.name} to ${name}`)
         }
+        // AlaSQL keeps an ADD COLUMN type as written (`int`) but upper-cases
+        // CREATE TABLE types, and its insert coercion matches the upper-case
+        // name only. The journal records the normalized type, which replay
+        // materializes, so the writer's column takes that same form: later
+        // inserts coerce alike before and after reopen.
+        normalizeColumnType(table, plan.column.name)
         const catalog = this.#catalogTable(name)
         catalog.schema = {
           ...catalog.schema,
@@ -1009,5 +1015,23 @@ function withResultAssignments<T>(boundary: () => void, run: () => T): T {
       value,
       writable: true,
     })
+  }
+}
+
+/**
+ * Upper-cases the engine type name of one column (both column lists), as
+ * AlaSQL's CREATE TABLE already does, so it equals the journal's normalized
+ * type that replay materializes (see the `addColumn` capture).
+ */
+function normalizeColumnType(table: EngineTable, column: string): void {
+  const xcolumns = (table as { xcolumns?: Record<string, EngineColumn> }).xcolumns
+  for (const entry of [
+    table.columns.find((item) => item.columnid === column),
+    xcolumns?.[column],
+  ]) {
+    const holder = entry as { dbtypeid?: unknown } | undefined
+    if (holder !== undefined && typeof holder.dbtypeid === "string") {
+      holder.dbtypeid = holder.dbtypeid.toUpperCase()
+    }
   }
 }

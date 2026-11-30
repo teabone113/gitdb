@@ -42,6 +42,7 @@ const SCHEMA_STATEMENT = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(create|alte
 /** The parts of an alasql table whose state a staged copy must carry over. */
 type AlaSqlTableState = {
   columns: { readonly columnid: string }[]
+  xcolumns?: Record<string, object>
   data: unknown[]
   /**
    * Set by alasql once the table's rows change. While it is unset, a join
@@ -134,6 +135,19 @@ function copyTableState(
   if (!sameColumns) {
     target.columns = source.columns.map((column) => ({ ...column }))
     target.indexColumns()
+  } else {
+    // A structured writer normalizes the type of an added column (#36, see
+    // `StructuredCapture`), which the recorded schema text does not show; the
+    // copy keeps the type the source holds. SQL mode: always equal already.
+    for (const [index, column] of source.columns.entries()) {
+      const copy = target.columns[index] as { dbtypeid?: unknown }
+      const type = (column as { dbtypeid?: unknown }).dbtypeid
+      if (copy.dbtypeid !== type) {
+        copy.dbtypeid = type
+        const indexed = target.xcolumns?.[column.columnid] as { dbtypeid?: unknown } | undefined
+        if (indexed !== undefined) indexed.dbtypeid = type
+      }
+    }
   }
   if (source.view === true) {
     return

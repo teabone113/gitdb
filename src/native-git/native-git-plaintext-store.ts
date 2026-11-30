@@ -2367,6 +2367,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         readFile: async (path: string) =>
           (await this.#readStructuredFiles(tree, [path]))[0] ?? null,
         readFiles: async (paths: readonly string[]) => await this.#readStructuredFiles(tree, paths),
+        fileIdentity: (path: string) => {
+          assertDatabaseRelativePath(path)
+          return tree?.blobs.get(`${this.#prefix}/${path}`)
+        },
       },
     }
   }

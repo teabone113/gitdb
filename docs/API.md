@@ -1739,8 +1739,9 @@ const db = await GitDb.open({
   generated DDL that must round-trip through the capture planner exactly.
   Replay works in every publication mode, from the local cache without
   network (`localFirst` reopen, `freshness: "cached"`), for `refresh()`
-  (incremental when the revision keeps the installed checkpoint and extends
-  its journal, otherwise in full; `materialization` reports which), for
+  (incremental when the revision keeps the installed checkpoint, with its
+  head and pages unchanged by content identity, and extends its journal,
+  otherwise in full; `materialization` reports which), for
   local-first bootstrap and for adopting a remote revision in `sync()`
   (validated by a full replay before anything moves).
 - A journal that cannot be replayed fails with `GitDbJournalFormatError`
