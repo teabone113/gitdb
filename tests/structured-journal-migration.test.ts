@@ -24,7 +24,7 @@ import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.
 import { CONSTRAINT_CASES, type Step } from "./sql-constraint-cases.js"
 import { replayStoredDatabase } from "./structured-journal-reference.js"
 import { gitControl } from "./support/git-control.js"
-import { cleanup, filesAt, scratch, storedDatabase } from "./support/structured-journal.js"
+import { cleanup, filesAt, PREFIX, scratch, storedDatabase } from "./support/structured-journal.js"
 
 /**
  * Explicit SQL ⇄ structured migration (#37, SPEC.md §18,
@@ -617,6 +617,12 @@ describe("migration destinations and publication (#37)", { timeout: 600_000 }, (
     await (await lab.open(sqlThere, "sql")).execute("CREATE TABLE x (id STRING PRIMARY KEY)")
     const structuredThere = "refs/gitdb-data/holds-structured"
     await lab.open(structuredThere, "structured")
+    const unknownFormat = await Lab.create()
+    await unknownFormat.remote.commitFiles(
+      { [`${PREFIX}/manifest.json`]: '{"version":4}' },
+      "unsupported manifest version",
+    )
+    const unknownRefs = await unknownFormat.remote.allRefs()
     const before = await lab.remote.allRefs()
     for (const [run, ref] of [
       [
@@ -643,12 +649,21 @@ describe("migration destinations and publication (#37)", { timeout: 600_000 }, (
           }),
         structuredThere,
       ],
+      [
+        () =>
+          migrateSqlToStructured({
+            source: lab.store(lab.remote.ref, "sql"),
+            target: unknownFormat.store(unknownFormat.remote.ref, "structured"),
+          }),
+        unknownFormat.remote.ref,
+      ],
     ] as const) {
       const error = await run().catch((caught: unknown) => caught)
       expect(error, ref).toBeInstanceOf(GitDbDatabaseExistsError)
       expect((error as GitDbDatabaseExistsError).ref).toBe(ref)
     }
     expect(await lab.remote.allRefs()).toEqual(before)
+    expect(await unknownFormat.remote.allRefs()).toEqual(unknownRefs)
   })
 
   /** Every ref, and the files of every ref, of the remote. */

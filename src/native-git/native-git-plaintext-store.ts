@@ -18,6 +18,7 @@ import {
   GitDbRevisionTargetError,
   GitDbRevisionWriteUnavailableError,
   GitDbStorageError,
+  type GitDbStructuredJournalErrorCategory,
 } from "../errors.js"
 import {
   githubVisibleSnapshotEntries,
@@ -29,6 +30,7 @@ import { decodeStoredText } from "../sql/structured/documents.js"
 import {
   CHECKPOINT_HEAD_PATH,
   classifyManifest,
+  StructuredFormatError,
   type StructuredManifest,
   segmentName,
   segmentPath,
@@ -2232,19 +2234,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   /**
    * Structured mode: the version 3 manifest of a commit's tree and its bytes
    * (`null` for a tree without any file under the prefix). A SQL-journal
-   * database is refused (`GitDbJournalFormatError`, mixed history); missing
-   * or malformed documents are layout errors. Every listed segment and a
-   * referenced checkpoint head must be present.
+   * database is refused (`GitDbJournalFormatError`, mixed history).
+   * The manifest and its required documents use SPEC.md §12 categories;
+   * prefix and mixed-format layout errors keep their own diagnostics.
    */
   async #structuredManifestAt(
     tree: PinnedTree | null,
   ): Promise<{ readonly bytes: string | null; readonly manifest: StructuredManifest | null }> {
     if (tree === null) return { bytes: null, manifest: null }
     const path = `${this.#prefix}/manifest.json`
+    const invalidJournal = (
+      category: GitDbStructuredJournalErrorCategory,
+      detail: string,
+      cause?: unknown,
+    ) =>
+      new GitDbJournalFormatError(
+        `native Git revision ${tree.commit} of ${this.#branch} (prefix ${this.#prefix}) has an invalid structured journal (${category}: ${detail}); nothing was installed or written`,
+        "invalidJournal",
+        { category, cause },
+      )
     let bytes: string | null
     try {
       bytes = (await this.#readStructuredFiles(tree, ["manifest.json"]))[0] ?? null
     } catch (error: unknown) {
+      if (error instanceof StructuredFormatError) {
+        throw invalidJournal(error.category, error.message, error)
+      }
       if (
         error instanceof GitDbDatabaseLayoutError ||
         error instanceof NativeGitLocalStateCorruptError
@@ -2267,6 +2282,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     try {
       classified = classifyManifest(bytes)
     } catch (error: unknown) {
+      if (error instanceof StructuredFormatError) {
+        throw invalidJournal(error.category, error.message, error)
+      }
       throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
     }
     const logFiles = this.#logFiles(tree)
@@ -2289,9 +2307,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const manifest = classified.manifest
     for (const segment of manifest.logSegments) {
       if (!tree.blobs.has(`${this.#prefix}/${segmentPath(segment)}`)) {
-        throw this.#layout(
-          tree.commit,
-          "journalIncomplete",
+        throw invalidJournal(
+          "sequence",
           `its manifest lists structured journal segment ${segment}, which it does not hold`,
         )
       }
@@ -2300,11 +2317,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       manifest.journal.checkpoint !== null &&
       !tree.blobs.has(`${this.#prefix}/${CHECKPOINT_HEAD_PATH}`)
     ) {
-      throw this.#layout(
-        tree.commit,
-        "journalIncomplete",
-        "its manifest names a checkpoint it does not hold",
-      )
+      throw invalidJournal("sequence", "its manifest names a checkpoint it does not hold")
     }
     this.#assertStructuredLogFiles(tree.commit, manifest, logFiles)
     return { bytes, manifest }

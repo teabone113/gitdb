@@ -12,8 +12,9 @@ baseline: [BASELINE.md](BASELINE.md).
 
 **Verdict: PASS for the supported scope, with one provisional-target miss
 under the default snapshot policy.** No correctness, durability or portability
-gate is red, and no file under `src/` changed during #38
-(`git diff d5766b7 HEAD -- src` is empty). Missed: the single-row local-ack
+gate is red. The verification run used unmodified production code at
+`d5766b7`. The follow-up aligns structured journal error categories before
+release (see F-2). Missed: the single-row local-ack
 target (≤ 25 % slower than SQL mode) fails at 10k rows under the store default
 `everyMutation` policy (+29.6 %), and is borderline at 100 rows (+24.6 % with
 PATH Git, +24.8 % with direct Git). In both cases the cost is the checkpoint
@@ -24,7 +25,7 @@ at every size. See [Performance targets](#performance-targets).
 
 | Item | Value |
 | --- | --- |
-| Production code verified | `d5766b7` (unchanged; `src/` is byte-identical at every #38 commit) |
+| Production code verified | `d5766b7` (benchmark and verification run before the F-2 diagnostics fix) |
 | #38 commits | `82d6938` (focused tests, support-worker `GITDB_TEST_JOURNAL`, harness options), `c4ecf8a` (runner, gate logs), `f52a84f` (load average in the runner log); then this page, the lifecycle case and the summarizer |
 | Evidence revision | full test run on `82d6938`; every benchmark, Python conformance, gate and pack on `f52a84f` |
 | Machine | Apple M1 Pro, 8 cores, 16 GiB, macOS (Darwin 27.2.0), Node v22.12.0, Python 3.14.5, Apple Git 2.54.0 (Apple Git-157) |
@@ -39,8 +40,8 @@ at every size. See [Performance targets](#performance-targets).
 | --- | --- | --- | --- |
 | 1 | Lint, type check, complete tests and build, all original backends and browser compatibility; applicability matrix | **PASS** | `check` and `build` exit 0. **82 files / 1,413 tests passed** on `82d6938` (`--maxWorkers=4`, 1,281 s). The one case added after it (lifecycle) passes in the focused rerun (`focused-tests.log`, 26/26). The browser import graph test (`package-metadata`) and the encrypted adapter suites are included. `benchmark:gate` (250 rows) passed, and `pack:dry-run` exit 0. [Matrix](#applicability-matrix) |
 | 2 | Shared schema, CRUD, joins, indexes, constraints, generated values, rollback, snapshots, reopen, incremental refresh vs equivalent SQL histories; unsupported operations fail before publication | **PASS** (existing coverage suffices; one new refusal case) | `structured-journal-parity` (all shared constraint cases and CRUD, before and after reopen, SQL twin), `-capture`, `-reopen` (every mode × 3 policies, refresh, corruption). New: refusals of compaction, `RENAME/DROP COLUMN`, `DROP INDEX`, views and `SELECT … INTO`, with nothing published and state unchanged. Batched open is SQL-only and refuses a structured ref, as a single SQL-mode open does |
-| 3 | Phase 2 offline durability and sync, Phase 3 exact-base conflicts and restart recovery, Phase 4 multi-ref publication/recovery in structured mode; no duplicate or partial transaction | **PASS** (new focused suite) | [`tests/structured-journal-verification.test.ts`](../../tests/structured-journal-verification.test.ts), 26 cases, all green; [below](#new-focused-cases) |
-| 4 | Bidirectional migration, non-destructive source retention, independent non-TypeScript readback with matching digests; unknown versions, malformed and interrupted data | **PASS** | `structured-journal-migration` (existing). New: the Python reader replays **actual `migrateSqlToStructured` output** (exported with `git archive`) to the migration digest. The reverse migration cold-opens through a plain SQL `sync` store to the same digest. A post-migration write keeps the origin, and both readers agree. Six tamperings are refused by both readers with nothing written. Python suite **55 tests OK** and CLI conformance (11 examples, 29 invalid cases, 21 vectors) run from a build |
+| 3 | Phase 2 offline durability and sync, Phase 3 exact-base conflicts and restart recovery, Phase 4 multi-ref publication/recovery in structured mode; no duplicate or partial transaction | **PASS** (new focused suite) | [`tests/structured-journal-verification.test.ts`](../../tests/structured-journal-verification.test.ts), 26 cases in the saved focused run, with three more corruption cases in the F-2 follow-up; [below](#new-focused-cases) |
+| 4 | Bidirectional migration, non-destructive source retention, independent non-TypeScript readback with matching digests; unknown versions, malformed and interrupted data | **PASS** | `structured-journal-migration` (existing). New: the Python reader replays **actual `migrateSqlToStructured` output** (exported with `git archive`) to the migration digest. The reverse migration cold-opens through a plain SQL `sync` store to the same digest. A post-migration write keeps the origin, and both readers agree. Both readers refuse malformed or interrupted data with matching categories and no publication. Python suite **55 tests OK** and CLI conformance (11 examples, 29 invalid cases, 21 vectors) run from a build |
 | 5 | Capture, replay and end-to-end transaction/open vs Phase 4 SQL mode with matched fixtures, policy, Git, cache, durability; 100/10k/100k rows, 10/100/1,000 segments, 1/10/100 rows per tx; raw samples, median/p95, throughput, bytes, memory, Git/network ops, commands | **PASS** (measured; limits listed) | [Benchmarks](#benchmarks). Full 3 × 3 replay matrix with 4 journal/policy variants, and the full 3 × 3 write matrix (policy never). Direct-Git and `everyMutation` cells at 100 rows; `everyMutation` at 10k rows. Not measured: `everyMutation` writes at 100k rows, live GitHub, Git pack sizes |
 | 6 | Provisional targets: ≥ 2× replay on the 1,000-segment fixture; ≤ 25 % single-row local-ack regression; Phase 2 < 200 ms direct-Git 100-row ack where practical; zero network on local-first (mandatory) | **Replay MET, zero network MET, Phase 2 context MET; local ack MET (never policy) / MISSED at 10k rows with `everyMutation`** | [Performance targets](#performance-targets) |
 | 7 | Document format/API, migration/reader compatibility, performance tradeoffs and limits; sign off after the gates | **PASS** | SPEC/CAPTURE/REPLAY/MIGRATION/READER (existing) and this page. Findings and limits are [below](#findings) |
@@ -65,7 +66,7 @@ written (tested). SQL = SQL-text journal (default); STR = structured journal
 | Native `remoteAuthoritative`: exact-base race from independent caches, typed conflict, refresh, explicit retry | P (`revision-aware-transactions`) | P **new** (incremental refresh) | |
 | Native `remoteAuthoritative`: SIGKILL before the candidate, after the record (exact retry), after acceptance (ancestry) | P (`revision-aware-recovery`) | P **new** | Branch ref only; the SQL suite also runs a custom ref |
 | Native `remoteAuthoritative`: `cached` freshness, refresh (incremental/full), refused refresh keeps state | P | P (`structured-journal-reopen`) | |
-| Phase 4 groups, local reftable: 2/5-ref overlap from independent caches, lost ACK, unknown with nothing sent then exact retry, SIGKILL after the atomic push | P (`multi-database-verification`, `cross-database-recovery`) | P **new** | 10-ref groups are SQL-only (the group journal is journal-agnostic) |
+| Phase 4 groups, local reftable: 2/5-ref overlap from independent caches, lost ACK, unknown with nothing sent then exact retry, SIGKILL after the atomic push | P (`multi-database-verification`, `cross-database-recovery`) | P **new** | The 10-ref verification used SQL journals |
 | Phase 4 group with mixed SQL and structured participants | — | P **new** | One atomic push; the SQL ref keeps a version 2 manifest |
 | Phase 4 groups on the GitHub transport (shim, opted-in namespace): fenced push and read-back, lost report recovered | P (`github-atomic-groups`) | P **new** | No live GitHub run in #38 |
 | Lifecycle `moveDatabase` / `deleteDatabase` | P (`database-lifecycle*`) | P **new** (move keeps the identical commit and reopens with its digest; delete under lease) | Ref-level, journal-agnostic |
@@ -116,7 +117,7 @@ child processes, and the GitHub shim's `lostAck`. The four child workers gain
 - **Migration and refusals.**
   - A SQL source with a keyed table, a `UNIQUE` column, identity, a foreign key, a default, a `CHECK`, an index, keyless duplicates, updates and deletes migrates to structured. Python reports `ok`, the `migrated`/`checkpoint` origin, the source sequence and **the migration digest**.
   - The reverse migration cold-opens via SQL `sync` to the same digest. Python refuses the SQL target (exit 2).
-  - Six tamperings are refused by both readers, and the open writes nothing: unknown `formatVersion`, unknown `op`, non-canonical bytes, an altered checkpoint page, a missing envelope, and a truncated envelope.
+  - Both readers agree on refusals for unknown manifest and format versions, unknown operations, non-canonical manifests and envelopes, altered checkpoint pages, missing envelopes and checkpoint heads, and truncated envelopes. None of the opens publishes.
 - **SQL default.** A store with no `journal` option writes only manifest version 2 and SQL segments.
 
 ## Benchmarks
@@ -299,17 +300,16 @@ production code was not changed.
   meet a target). Options for a follow-up: a structured-mode default interval,
   an incremental state digest, or reusing unchanged pages' digests. Evidence:
   `capture-path-everymutation-local.json`, `capture-execpath-everymutation-100-local.json`.
-- **F-2 (diagnostics, fails closed): two runtime refusals are layout errors
-  rather than SPEC §12 categories.** A cold structured open reports an unknown
-  `journal.formatVersion` as `GitDbDatabaseLayoutError` (`manifestMalformed`),
-  where SPEC §12 and the Python reader say `unsupportedVersion`. It reports a
-  listed envelope missing from the tree as `GitDbDatabaseLayoutError`
-  (`journalIncomplete`), where the Python reader says `sequence`. Both refuse
-  before anything is installed or written. The other four tamperings carry the
-  same category in both readers. Red: [`red-run-before-expectations.log`](../../evidence/structured-journal/verification/red-run-before-expectations.log)
-  (the suite expecting the SPEC categories). Green: the suite pins the observed
-  mapping (`RUNTIME_CATEGORY`). The fix is a small mapping in the structured
-  layout check, if the coordinator wants the categories aligned.
+- **F-2 (diagnostics, fixed).** The original run refused unsupported
+  structured versions and missing envelopes before replay, but returned
+  generic layout errors. The follow-up uses `GitDbJournalFormatError` with
+  `unsupportedVersion` for unsupported versions and `sequence` for missing
+  envelopes and checkpoint heads. The structured manifest also preserves
+  the parser's `malformed` and `nonCanonical` categories. The integration
+  suite now checks the exact SPEC §12 category across both readers.
+  Migration still refuses an existing ref with an unreadable structured
+  manifest. The original mismatch is recorded in
+  [the red run](../../evidence/structured-journal/verification/red-run-before-expectations.log).
 - **Batched open refuses structured databases** (no `journal` option on
   `openNativeGitDatabases`), with the same error a single SQL-mode open gives
   (SPEC §17). This is an unsupported combination, not a defect. Open structured

@@ -744,7 +744,8 @@ async function publishOnTarget(
     })
   } catch (error: unknown) {
     if (
-      (error instanceof GitDbJournalFormatError && error.reason === "sqlJournal") ||
+      (error instanceof GitDbJournalFormatError &&
+        (error.reason === "sqlJournal" || error.reason === "invalidJournal")) ||
       error instanceof GitDbDatabaseLayoutError
     ) {
       throw new GitDbDatabaseExistsError(

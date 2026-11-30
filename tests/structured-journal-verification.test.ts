@@ -6,7 +6,6 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import {
   deleteDatabase,
   GitDb,
-  GitDbDatabaseLayoutError,
   GitDbGroupPublicationPendingError,
   GitDbGroupPublicationUncertainError,
   GitDbJournalFormatError,
@@ -1287,25 +1286,20 @@ describe.skipIf(!PYTHON)(
       })
     })
 
-    /** Where the runtime's refusal differs in kind from the SPEC.md §12 category (see below). */
-    // Observed (#38 finding V3): the runtime's layout check runs before replay and reports
-    // these two as GitDbDatabaseLayoutError problems rather than SPEC.md §12 categories.
-    const RUNTIME_CATEGORY: Readonly<Record<string, string>> = {
-      sequence: "layout:journalIncomplete",
-      unsupportedVersion: "layout:manifestMalformed",
-    }
-
     /**
      * Bad and unknown data, each committed to its own remote: both the Python
      * reader (on the exported files) and a cold structured open refuse it with
      * the same SPEC.md §12 category, and the open writes nothing.
      */
     it.each([
+      ["an unknown manifest version", "unsupportedVersion"],
       ["an unknown format version", "unsupportedVersion"],
       ["an unknown operation", "unknownOperation"],
+      ["a non-canonical manifest", "nonCanonical"],
       ["a non-canonical envelope", "nonCanonical"],
       ["a tampered checkpoint page", "digest"],
       ["an interrupted tree (envelope missing)", "sequence"],
+      ["an interrupted tree (checkpoint head missing)", "sequence"],
       ["a truncated envelope", "malformed"],
     ] as const)("%s is refused as %s by both readers", async (label, category) => {
       // A migrated database with a checkpoint and one envelope after it.
@@ -1332,6 +1326,9 @@ describe.skipIf(!PYTHON)(
       const edit = (path: string, change: (text: string) => string) =>
         files.set(path, change(files.get(path) ?? fail()))
       switch (label) {
+        case "an unknown manifest version":
+          edit("manifest.json", (text) => text.replace('"version":3', '"version":4'))
+          break
         case "an unknown format version":
           edit("manifest.json", (text) => text.replace('"formatVersion":1', '"formatVersion":2'))
           break
@@ -1341,11 +1338,17 @@ describe.skipIf(!PYTHON)(
         case "a non-canonical envelope":
           edit(envelopePath, (text) => `${text.slice(0, -1)} }`)
           break
+        case "a non-canonical manifest":
+          edit("manifest.json", (text) => `${text}\n`)
+          break
         case "a tampered checkpoint page":
           edit(pagePath, (text) => `${text} `)
           break
         case "an interrupted tree (envelope missing)":
           files.delete(envelopePath)
+          break
+        case "an interrupted tree (checkpoint head missing)":
+          files.delete("log/checkpoint.structured.json")
           break
         case "a truncated envelope":
           edit(envelopePath, (text) => text.slice(0, Math.floor(text.length / 2)))
@@ -1375,20 +1378,8 @@ describe.skipIf(!PYTHON)(
           remote: bad.url,
         }),
       }).catch((caught: unknown) => caught)
-      expect(error).toBeInstanceOf(Error)
-      // The runtime checks the stored layout (every listed envelope present) before it
-      // replays, so a missing envelope is a layout refusal there; the Python reader
-      // reports the same defect as SPEC.md §12 `sequence`.
-      const runtimeCategory =
-        error instanceof GitDbJournalFormatError
-          ? error.category
-          : error instanceof GitDbDatabaseLayoutError
-            ? `layout:${error.problem}`
-            : (error as Error).name
-      expect({ category: runtimeCategory, label }).toEqual({
-        category: RUNTIME_CATEGORY[category] ?? category,
-        label,
-      })
+      expect(error).toBeInstanceOf(GitDbJournalFormatError)
+      expect(error).toMatchObject({ category, reason: "invalidJournal" })
       expect(await bad.allRefs()).toEqual(refsBefore)
       expect(await bad.head()).toBe(commit)
     })

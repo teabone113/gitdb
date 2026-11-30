@@ -153,4 +153,3 @@ AssertionError: expected { …(2) } to deeply equal { category: 'sequence', …(
       Tests  8 failed | 17 passed (25)
    Start at  15:15:08
    Duration  232.98s (transform 472ms, setup 0ms, import 691ms, tests 232.17s, environment 0ms)
-
