@@ -98,6 +98,47 @@ export type GitDbStoreCapabilities = {
    * effects instead of SQL text. Absent means false: SQL-text journals.
    */
   readonly structuredJournal?: boolean
+  /**
+   * The store's pinned revisions stage migration creations (#37): a
+   * `GitDbRevisionCandidate` or `GitDbStructuredPublication` carrying
+   * `migration` is accepted only as the creation of a database on a revision
+   * without one (an absent ref or a ref with no file under the prefix), and
+   * the candidate commit records the provenance as `GitDB-Migration-*`
+   * trailers. Absent means false: `migrateSqlToStructured` and
+   * `migrateStructuredToSql` refuse the store.
+   */
+  readonly migrationPublication?: boolean
+}
+
+/**
+ * Provenance of a migration publication (#37, SPEC.md §18), recorded by the
+ * store in the candidate commit as trailers:
+ *
+ * ```text
+ * GitDB-Migration-Source-Format: sql | gitdb.structured-journal
+ * GitDB-Migration-Source-Revision: <full object id>
+ * GitDB-Migration-Source-Sequence: <n>
+ * GitDB-Migration-State-Digest: sha256:<hex>
+ * GitDB-Migration-History: checkpoint | reconstruction
+ * ```
+ *
+ * For a structured target the same facts are in the manifest
+ * (`journal.origin`); for a SQL target, whose manifest format is unchanged,
+ * the trailers are the only record.
+ */
+export type GitDbMigrationProvenance = {
+  readonly sourceFormat: "sql" | "gitdb.structured-journal"
+  /** Full Git object id of the source revision. */
+  readonly sourceRevision: string
+  readonly sourceSequence: number
+  /** The logical-state digest (SPEC.md §13) of source and target, verified equal. */
+  readonly stateDigest: string
+  /**
+   * `checkpoint`: a structured checkpoint at the source sequence;
+   * `reconstruction`: SQL statements that rebuild the state, not the
+   * source's historical statements.
+   */
+  readonly history: "checkpoint" | "reconstruction"
 }
 
 /** A journal document of a structured publication, by path relative to the database prefix. */
@@ -128,6 +169,14 @@ export type GitDbStructuredPublication = {
   readonly visibleSnapshot?: VisibleDatabaseSnapshot
   /** Staged candidates only: a participant of cross-database transaction `id` (see `GitDbRevisionCandidate`). */
   readonly transaction?: { readonly id: string }
+  /**
+   * Staged candidates only (`capabilities.migrationPublication`): the
+   * creation of a migrated database (#37). With it, and only on a revision
+   * without a database (`expectedSequence: null`), the publication may hold
+   * no envelope: a checkpoint at the manifest sequence and no listed
+   * segment, or nothing at sequence 0, under a migrated manifest origin.
+   */
+  readonly migration?: GitDbMigrationProvenance
 }
 
 export type GitDbStructuredLayout = {
@@ -281,6 +330,12 @@ export type GitDbRevisionCandidate = {
    * single-ref candidate.
    */
   readonly transaction?: { readonly id: string }
+  /**
+   * `capabilities.migrationPublication` only: the candidate creates a
+   * migrated database (#37) on a revision without one; its mutations are
+   * numbered from 1. The store records the provenance in the candidate.
+   */
+  readonly migration?: GitDbMigrationProvenance
 }
 
 /**

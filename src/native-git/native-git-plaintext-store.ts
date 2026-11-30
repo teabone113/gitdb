@@ -56,6 +56,7 @@ import {
 import {
   type GitDbCommitBatch,
   type GitDbCommitResult,
+  type GitDbMigrationProvenance,
   type GitDbPinnedRevision,
   type GitDbPinRevisionInput,
   type GitDbRevisionCandidate,
@@ -797,6 +798,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
               ...structured,
               atomicVisibleSnapshots: true,
               conditionalPublication: true,
+              migrationPublication: true,
               pinnedRevisions: true,
               remote: true,
               treeCommits: true,
@@ -1830,6 +1832,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       this.#assertNextStructured(base, structured as GitDbStructuredPublication)
     }
     const transaction = candidate?.transaction ?? structured?.transaction
+    const migration = candidate?.migration ?? structured?.migration
+    if (migration !== undefined) {
+      this.#assertMigrationCreation(base, migration, transaction, replacesConfirmed)
+    }
     if (transaction !== undefined) {
       if (typeof transaction.id !== "string" || !/^[0-9a-f]{32}$/.test(transaction.id)) {
         throw new GitDbStorageError(
@@ -1891,7 +1897,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       base: base.revision,
       entries,
       env: this.#commitEnv,
-      message: `${summary}\n\nGitDB-Attempt: ${attemptId}${transaction === undefined ? "" : `\nGitDB-Transaction: ${transaction.id}`}`,
+      message: `${migration === undefined ? summary : `${summary} (migration)`}\n\nGitDB-Attempt: ${attemptId}${transaction === undefined ? "" : `\nGitDB-Transaction: ${transaction.id}`}${migration === undefined ? "" : `\n${migrationTrailers(migration)}`}`,
       ...(removals === undefined || removals.length === 0 ? {} : { removals }),
     })
     let staging: string | null = await this.#stagingRef("candidate", this.#revisionRefs.root)
@@ -2437,7 +2443,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     } catch (error: unknown) {
       throw refuse(`its manifest is not a canonical version 3 manifest (${String(error)})`)
     }
-    const { files, segment } = classifyStructuredFiles(publication, refuse)
+    const { files, segment } = classifyStructuredFiles(
+      publication,
+      refuse,
+      publication.migration !== undefined,
+    )
+    if (publication.migration !== undefined) {
+      this.#assertMigratedStructured(base, publication, manifest, segment, refuse)
+      return
+    }
     if (publication.expectedSequence === null) {
       if (base.manifest !== null) throw refuse("it creates a database where one exists")
     } else if (base.manifest?.sequence !== publication.expectedSequence) {
@@ -2484,6 +2498,78 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     ) {
       throw refuse("its visible snapshot is not at its manifest sequence")
     }
+  }
+
+  /**
+   * A structured migration creation (#37, SPEC.md §18): on a revision
+   * without a database, a version 3 manifest with a migrated origin and no
+   * envelope, holding either nothing at sequence 0 or exactly a checkpoint at
+   * the manifest sequence (head and pages, no listed segment) and, at that
+   * sequence, an optional visible snapshot.
+   */
+  #assertMigratedStructured(
+    base: PinnedHistoryView,
+    publication: GitDbStructuredPublication,
+    manifest: StructuredManifest,
+    segment: string | null,
+    refuse: (reason: string) => Error,
+  ): void {
+    if (publication.expectedSequence !== null || base.manifest !== null) {
+      throw refuse("a migration creates a database only where none exists")
+    }
+    if (manifest.journal.origin.kind !== "migrated") {
+      throw refuse("a migration creation carries a migrated manifest origin")
+    }
+    if (segment !== null || manifest.logSegments.length > 0) {
+      throw refuse("a migration creation holds no transaction envelope")
+    }
+    if ((publication.removals ?? []).length > 0)
+      throw refuse("a migration creation removes nothing")
+    const checkpoint = manifest.journal.checkpoint
+    if (manifest.sequence === 0) {
+      if (checkpoint !== null || publication.files.length > 0) {
+        throw refuse("a migration at sequence 0 holds no checkpoint")
+      }
+      if (publication.visibleSnapshot !== undefined) {
+        throw refuse("a migration at sequence 0 holds no visible snapshot")
+      }
+      return
+    }
+    if (
+      checkpoint?.sequence !== manifest.sequence ||
+      !publication.files.some((file) => file.path === CHECKPOINT_HEAD_PATH)
+    ) {
+      throw refuse("a migration creation writes a checkpoint at its manifest sequence")
+    }
+    if (
+      publication.visibleSnapshot !== undefined &&
+      publication.visibleSnapshot.sequence !== manifest.sequence
+    ) {
+      throw refuse("its visible snapshot is not at its manifest sequence")
+    }
+  }
+
+  /**
+   * A migration candidate (#37) creates a database: never on a revision that
+   * holds one, never as a cross-database participant, never as the
+   * recreation of a deleted database, and its provenance must be well formed.
+   */
+  #assertMigrationCreation(
+    base: PinnedHistoryView,
+    migration: GitDbMigrationProvenance,
+    transaction: { readonly id: string } | undefined,
+    replacesConfirmed: string | undefined,
+  ): void {
+    const refuse = (reason: string) =>
+      new GitDbStorageError(
+        `native Git cannot stage a migration candidate on ${base.revision ?? "(absent)"} of ${this.#branch}: ${reason}; nothing was staged or published`,
+      )
+    if (base.manifest !== null) throw refuse("the revision already holds a database")
+    if (transaction !== undefined) throw refuse("a migration is never a cross-database participant")
+    if (replacesConfirmed !== undefined)
+      throw refuse("a migration never recreates a deleted database")
+    const problem = migrationProvenanceProblem(migration)
+    if (problem !== null) throw refuse(problem)
   }
 
   #structuredEntries(publication: GitDbStructuredPublication): readonly NativeGitTreeEntry[] {
@@ -4305,6 +4391,7 @@ function describePaths(paths: readonly string[]): string {
 function classifyStructuredFiles(
   publication: GitDbStructuredPublication,
   refuse: (reason: string) => Error,
+  checkpointOnly = false,
 ): { readonly files: readonly { readonly path: string }[]; readonly segment: string | null } {
   let segment: string | null = null
   const seen = new Set<string>()
@@ -4318,10 +4405,41 @@ function classifyStructuredFiles(
       segment = match[1] as string
     }
   }
-  if (segment === null && publication.files.length > 0) {
+  if (segment === null && publication.files.length > 0 && !checkpointOnly) {
     throw refuse("it writes checkpoint documents without a transaction envelope")
   }
   return { files: publication.files, segment }
+}
+
+/** What is wrong with migration provenance (`GitDbMigrationProvenance`), or `null`. */
+function migrationProvenanceProblem(migration: GitDbMigrationProvenance): string | null {
+  if (migration.sourceFormat !== "sql" && migration.sourceFormat !== "gitdb.structured-journal") {
+    return "its source format is neither sql nor gitdb.structured-journal"
+  }
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(migration.sourceRevision)) {
+    return "its source revision is not a full object id"
+  }
+  if (!Number.isSafeInteger(migration.sourceSequence) || migration.sourceSequence < 0) {
+    return "its source sequence is not a count"
+  }
+  if (!/^sha256:[0-9a-f]{64}$/.test(migration.stateDigest)) {
+    return "its state digest is malformed"
+  }
+  if (migration.history !== "checkpoint" && migration.history !== "reconstruction") {
+    return "its history is neither checkpoint nor reconstruction"
+  }
+  return null
+}
+
+/** The `GitDB-Migration-*` commit trailers of a migration candidate (see `GitDbMigrationProvenance`). */
+function migrationTrailers(migration: GitDbMigrationProvenance): string {
+  return [
+    `GitDB-Migration-Source-Format: ${migration.sourceFormat}`,
+    `GitDB-Migration-Source-Revision: ${migration.sourceRevision}`,
+    `GitDB-Migration-Source-Sequence: ${migration.sourceSequence}`,
+    `GitDB-Migration-State-Digest: ${migration.stateDigest}`,
+    `GitDB-Migration-History: ${migration.history}`,
+  ].join("\n")
 }
 
 function assertDatabaseRelativePath(path: string): void {

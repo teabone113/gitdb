@@ -1964,6 +1964,34 @@ async function materializeStructured(
   }
 }
 
+/**
+ * @internal Migration (#37): the verified state of one revision's structured
+ * database, replayed exactly as a cold open replays it (checkpoint, journal,
+ * equality index), into a new database the caller owns and must dispose.
+ * Refusals are `GitDbJournalFormatError`, as for an open.
+ */
+export async function replayStructuredRevision(
+  view: GitDbStructuredRevisionView,
+  where: string,
+): Promise<StructuredReplay> {
+  if (view.manifest === null) {
+    throw new GitDbJournalFormatError(`${where} holds no structured database`, "malformed")
+  }
+  const replayed = await materializeStructured(
+    view.manifest,
+    structuredReader(view, where),
+    new WeakMap(),
+    where,
+  )
+  try {
+    prepareEqualityIndex(structuredVisibleSnapshot(replayed.db, replayed.state.manifest.sequence))
+    return replayed
+  } catch (error: unknown) {
+    disposeDatabase(replayed.db)
+    throw error
+  }
+}
+
 function fullMaterialization(
   replayed: StructuredReplay,
   manifest: StructuredManifest,

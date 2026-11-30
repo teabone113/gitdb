@@ -650,3 +650,37 @@ export class GitDbJournalFormatError extends GitDbStorageError {
   /** `invalidJournal`: the SPEC.md §12 category; `null` otherwise. */
   readonly category: GitDbStructuredJournalErrorCategory | null
 }
+
+/**
+ * Why a migration (#37, `migrateSqlToStructured`, `migrateStructuredToSql`)
+ * was refused before anything was published:
+ *
+ * - `unsupportedStore`: a store lacks pinned revisions, conditional
+ *   publication or migration publication, or has the wrong journal format;
+ * - `sameDatabase`: source and target are the same database (in-place
+ *   conversion is never done);
+ * - `sourceMissing`: the source revision holds no database;
+ * - `unsupportedState`: the source state cannot be migrated exactly
+ *   (outside the target format, a compacted SQL journal, a value or schema
+ *   the target cannot reproduce);
+ * - `verificationFailed`: the staged target did not replay to the source's
+ *   logical state, or does not hold exactly the prepared documents.
+ */
+export type GitDbMigrationRefusal =
+  | "unsupportedStore"
+  | "sameDatabase"
+  | "sourceMissing"
+  | "unsupportedState"
+  | "verificationFailed"
+
+export class GitDbMigrationError extends GitDbStorageError {
+  readonly name = "GitDbMigrationError"
+
+  constructor(
+    message: string,
+    readonly reason: GitDbMigrationRefusal,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}

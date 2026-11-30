@@ -17,6 +17,8 @@ export {
   GitDbGroupTransportUnsupportedError,
   GitDbHandleInvalidatedError,
   GitDbJournalFormatError,
+  GitDbMigrationError,
+  type GitDbMigrationRefusal,
   type GitDbObservedRevision,
   GitDbParticipantBusyError,
   GitDbParticipantSetError,
@@ -57,6 +59,13 @@ export {
   openGitDb,
   transactAcross,
 } from "./gitdb/index.js"
+export {
+  type GitDbMigrationOptions,
+  type GitDbMigrationResult,
+  type GitDbStructuredToSqlOptions,
+  migrateSqlToStructured,
+  migrateStructuredToSql,
+} from "./gitdb/migration.js"
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
@@ -184,6 +193,7 @@ export {
   type GitDbInitialization,
   type GitDbLock,
   type GitDbLockInput,
+  type GitDbMigrationProvenance,
   type GitDbPinnedRevision,
   type GitDbPinRevisionInput,
   type GitDbRevisionCandidate,
