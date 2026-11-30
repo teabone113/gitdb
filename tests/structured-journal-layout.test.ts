@@ -203,6 +203,9 @@ describe("structured journal layout validation (#35)", { timeout: 600_000 }, () 
     ).catch((caught: unknown) => caught)
     expect(clean).toBeInstanceOf(GitDbJournalFormatError)
     expect((clean as GitDbJournalFormatError).reason).toBe("sqlJournal")
+    await rawPush(remote, { "log/malformed.structured.json": "{}" })
+    const malformed = await expectRefused(remote, mode)
+    expect(malformed.message).toContain("log/malformed.structured.json")
     for (const artifact of [
       { [`log/${seg(2)}.structured.json`]: "{}" },
       { [`log/checkpoint/${"b".repeat(64)}.json`]: "{}" },

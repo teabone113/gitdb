@@ -4217,7 +4217,7 @@ const STRUCTURED_FILE =
   /^log\/(?:[0-9]{20}\.structured\.json|checkpoint\.structured\.json|checkpoint\/[0-9a-f]{64}\.json)$/
 
 /** Structured artifacts a SQL-journal manifest never sits beside (SPEC.md §10 M5). */
-const STRUCTURED_ARTIFACT = /^log\/(?:[0-9]{20}\.structured\.json$|checkpoint)/
+const STRUCTURED_ARTIFACT = /^log\/(?:[^/]*\.structured\.json$|checkpoint)/
 
 const CHECKPOINT_PAGE = /^log\/checkpoint\/[0-9a-f]{64}\.json$/
 
