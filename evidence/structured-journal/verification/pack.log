@@ -1,0 +1,1922 @@
+
+> @3xhaust/gitdb@0.1.0 pack:dry-run /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
+> corepack pnpm build && COREPACK_ENABLE_STRICT=0 npm pack --dry-run --json
+
+
+> @3xhaust/gitdb@0.1.0 build /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
+> rm -rf dist && tsc -p tsconfig.json
+
+npm warn Unknown env config "npm-globalconfig". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "_jsr-registry". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+[
+  {
+    "id": "@3xhaust/gitdb@0.1.0",
+    "name": "@3xhaust/gitdb",
+    "version": "0.1.0",
+    "size": 791130,
+    "unpackedSize": 3404409,
+    "shasum": "f121febfbb83596ff59ee545f025d4c4811220d8",
+    "integrity": "sha512-mCysJKi9yUDBKyIA7JohfnxwrZYiQF6f7liOFh66PhMa2FQ94tfz2b/l2y7eMMs3FtsqP7LiybXMZTLYkNlJ+Q==",
+    "filename": "3xhaust-gitdb-0.1.0.tgz",
+    "files": [
+      {
+        "path": "README.md",
+        "size": 7376,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser.d.ts",
+        "size": 3369,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser.d.ts.map",
+        "size": 2140,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser.js",
+        "size": 1359,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser.js.map",
+        "size": 857,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/base64.d.ts",
+        "size": 442,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/base64.d.ts.map",
+        "size": 451,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/base64.js",
+        "size": 1708,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/base64.js.map",
+        "size": 2192,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-client.d.ts",
+        "size": 776,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-client.d.ts.map",
+        "size": 751,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-client.js",
+        "size": 7354,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-client.js.map",
+        "size": 7813,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-encrypted-store.d.ts",
+        "size": 1112,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-encrypted-store.d.ts.map",
+        "size": 933,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-encrypted-store.js",
+        "size": 4146,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-encrypted-store.js.map",
+        "size": 3920,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-plaintext-store.d.ts",
+        "size": 1030,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-plaintext-store.d.ts.map",
+        "size": 862,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-plaintext-store.js",
+        "size": 3437,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-plaintext-store.js.map",
+        "size": 3222,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-repository.d.ts",
+        "size": 293,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-repository.d.ts.map",
+        "size": 345,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-repository.js",
+        "size": 1676,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-repository.js.map",
+        "size": 1526,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-types.d.ts",
+        "size": 1480,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-types.d.ts.map",
+        "size": 1460,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-types.js",
+        "size": 622,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-types.js.map",
+        "size": 641,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-writer.d.ts",
+        "size": 442,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-writer.d.ts.map",
+        "size": 421,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-writer.js",
+        "size": 2507,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/github-fetch-writer.js.map",
+        "size": 2567,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/web-aes-gcm.d.ts",
+        "size": 295,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/web-aes-gcm.d.ts.map",
+        "size": 388,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/web-aes-gcm.js",
+        "size": 2407,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/browser/web-aes-gcm.js.map",
+        "size": 2532,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/keygen.d.ts",
+        "size": 83,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/keygen.d.ts.map",
+        "size": 148,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/keygen.js",
+        "size": 161,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/keygen.js.map",
+        "size": 246,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/main.d.ts",
+        "size": 65,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/main.d.ts.map",
+        "size": 112,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/main.js",
+        "size": 1953,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/main.js.map",
+        "size": 2312,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/store-factory.d.ts",
+        "size": 469,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/store-factory.d.ts.map",
+        "size": 524,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/store-factory.js",
+        "size": 1506,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/cli/store-factory.js.map",
+        "size": 1342,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/env.d.ts",
+        "size": 425,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/env.d.ts.map",
+        "size": 319,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/env.js",
+        "size": 647,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/env.js.map",
+        "size": 870,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/github-env.d.ts",
+        "size": 181,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/github-env.d.ts.map",
+        "size": 248,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/github-env.js",
+        "size": 670,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/config/github-env.js.map",
+        "size": 757,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/crypto/aes-gcm.d.ts",
+        "size": 344,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/crypto/aes-gcm.d.ts.map",
+        "size": 441,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/crypto/aes-gcm.js",
+        "size": 1606,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/crypto/aes-gcm.js.map",
+        "size": 1797,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/errors.d.ts",
+        "size": 28166,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/errors.d.ts.map",
+        "size": 8708,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/errors.js",
+        "size": 18173,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/errors.js.map",
+        "size": 6361,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/cross-database.d.ts",
+        "size": 12906,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/cross-database.d.ts.map",
+        "size": 4812,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/cross-database.js",
+        "size": 23255,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/cross-database.js.map",
+        "size": 18758,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/database.d.ts",
+        "size": 4309,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/database.d.ts.map",
+        "size": 1963,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/database.js",
+        "size": 6204,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/database.js.map",
+        "size": 4095,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/index.d.ts",
+        "size": 691,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/index.d.ts.map",
+        "size": 593,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/index.js",
+        "size": 254,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/index.js.map",
+        "size": 309,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/migration.d.ts",
+        "size": 3123,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/migration.d.ts.map",
+        "size": 1654,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/migration.js",
+        "size": 25984,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/migration.js.map",
+        "size": 19387,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/schema.d.ts",
+        "size": 1685,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/schema.d.ts.map",
+        "size": 1760,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/schema.js",
+        "size": 3899,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/schema.js.map",
+        "size": 4368,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/table.d.ts",
+        "size": 1294,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/table.d.ts.map",
+        "size": 1238,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/table.js",
+        "size": 1955,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/gitdb/table.js.map",
+        "size": 2323,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/errors.d.ts",
+        "size": 597,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/errors.d.ts.map",
+        "size": 600,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/errors.js",
+        "size": 1754,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/errors.js.map",
+        "size": 1547,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/git-database-client.d.ts",
+        "size": 1328,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/git-database-client.d.ts.map",
+        "size": 1194,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/git-database-client.js",
+        "size": 6317,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/git-database-client.js.map",
+        "size": 6162,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-encrypted-store.d.ts",
+        "size": 901,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-encrypted-store.d.ts.map",
+        "size": 817,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-encrypted-store.js",
+        "size": 6428,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-encrypted-store.js.map",
+        "size": 6500,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-plaintext-store.d.ts",
+        "size": 1130,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-plaintext-store.d.ts.map",
+        "size": 961,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-plaintext-store.js",
+        "size": 6410,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-plaintext-store.js.map",
+        "size": 5792,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-visible-snapshot.d.ts",
+        "size": 984,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-visible-snapshot.d.ts.map",
+        "size": 722,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-visible-snapshot.js",
+        "size": 3047,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/github-visible-snapshot.js.map",
+        "size": 3087,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/repository.d.ts",
+        "size": 1700,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/repository.d.ts.map",
+        "size": 1750,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/repository.js",
+        "size": 3733,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/repository.js.map",
+        "size": 3657,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/tree-commit-writer.d.ts",
+        "size": 554,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/tree-commit-writer.d.ts.map",
+        "size": 590,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/tree-commit-writer.js",
+        "size": 2217,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/tree-commit-writer.js.map",
+        "size": 1993,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/types.d.ts",
+        "size": 653,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/types.d.ts.map",
+        "size": 404,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/types.js",
+        "size": 488,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/github/types.js.map",
+        "size": 858,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/index.d.ts",
+        "size": 6219,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/index.d.ts.map",
+        "size": 3692,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/index.js",
+        "size": 2613,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/index.js.map",
+        "size": 1509,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/conflict.d.ts",
+        "size": 4744,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/conflict.d.ts.map",
+        "size": 1656,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/conflict.js",
+        "size": 5663,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/conflict.js.map",
+        "size": 4120,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/refresh.d.ts",
+        "size": 4536,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/refresh.d.ts.map",
+        "size": 1273,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/refresh.js",
+        "size": 5173,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/multi-ref/refresh.js.map",
+        "size": 2918,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-blob-batch.d.ts",
+        "size": 1493,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-blob-batch.d.ts.map",
+        "size": 486,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-blob-batch.js",
+        "size": 10209,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-blob-batch.js.map",
+        "size": 7976,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-cli.d.ts",
+        "size": 555,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-cli.d.ts.map",
+        "size": 704,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-cli.js",
+        "size": 3102,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/git-cli.js.map",
+        "size": 2995,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-config.d.ts",
+        "size": 1700,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-config.d.ts.map",
+        "size": 825,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-config.js",
+        "size": 5590,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-config.js.map",
+        "size": 4704,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-github-atomic.d.ts",
+        "size": 5580,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-github-atomic.d.ts.map",
+        "size": 1774,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-github-atomic.js",
+        "size": 11811,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-github-atomic.js.map",
+        "size": 7540,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-journal.d.ts",
+        "size": 13410,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-journal.d.ts.map",
+        "size": 4821,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-journal.js",
+        "size": 50437,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-journal.js.map",
+        "size": 37450,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-publication.d.ts",
+        "size": 16778,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-publication.d.ts.map",
+        "size": 5484,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-publication.js",
+        "size": 60265,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-publication.js.map",
+        "size": 41978,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-recovery.d.ts",
+        "size": 7611,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-recovery.d.ts.map",
+        "size": 2131,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-recovery.js",
+        "size": 41173,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-group-recovery.js.map",
+        "size": 28088,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-lifecycle-readiness.d.ts",
+        "size": 1646,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-lifecycle-readiness.d.ts.map",
+        "size": 732,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-lifecycle-readiness.js",
+        "size": 8467,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-lifecycle-readiness.js.map",
+        "size": 4992,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-multi-ref.d.ts",
+        "size": 11455,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-multi-ref.d.ts.map",
+        "size": 3757,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-multi-ref.js",
+        "size": 25320,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-multi-ref.js.map",
+        "size": 21467,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-plaintext-store.d.ts",
+        "size": 29415,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-plaintext-store.d.ts.map",
+        "size": 7406,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-plaintext-store.js",
+        "size": 176332,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-plaintext-store.js.map",
+        "size": 112772,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-publication.d.ts",
+        "size": 12059,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-publication.d.ts.map",
+        "size": 4179,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-publication.js",
+        "size": 25735,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-publication.js.map",
+        "size": 18121,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-recovery.d.ts",
+        "size": 14370,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-recovery.d.ts.map",
+        "size": 6065,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-recovery.js",
+        "size": 29318,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-recovery.js.map",
+        "size": 21968,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref-observation.d.ts",
+        "size": 4513,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref-observation.d.ts.map",
+        "size": 1645,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref-observation.js",
+        "size": 9897,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref-observation.js.map",
+        "size": 7498,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref.d.ts",
+        "size": 3314,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref.d.ts.map",
+        "size": 748,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref.js",
+        "size": 6453,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-ref.js.map",
+        "size": 4430,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-remote-identity.d.ts",
+        "size": 3211,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-remote-identity.d.ts.map",
+        "size": 1357,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-remote-identity.js",
+        "size": 9538,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-remote-identity.js.map",
+        "size": 7521,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-sync-state.d.ts",
+        "size": 13150,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-sync-state.d.ts.map",
+        "size": 3727,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-sync-state.js",
+        "size": 24149,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-sync-state.js.map",
+        "size": 17315,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-synchronizer.d.ts",
+        "size": 13730,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-synchronizer.d.ts.map",
+        "size": 6125,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-synchronizer.js",
+        "size": 27049,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/native-git/native-git-synchronizer.js.map",
+        "size": 20232,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/compaction.d.ts",
+        "size": 462,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/compaction.d.ts.map",
+        "size": 460,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/compaction.js",
+        "size": 1561,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/compaction.js.map",
+        "size": 1565,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/database.d.ts",
+        "size": 3018,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/database.d.ts.map",
+        "size": 1126,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/database.js",
+        "size": 9906,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/database.js.map",
+        "size": 8951,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine-options.d.ts",
+        "size": 1489,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine-options.d.ts.map",
+        "size": 636,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine-options.js",
+        "size": 53,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine-options.js.map",
+        "size": 130,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine.d.ts",
+        "size": 9929,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine.d.ts.map",
+        "size": 4119,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine.js",
+        "size": 78279,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/engine.js.map",
+        "size": 53995,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/equality-index.d.ts",
+        "size": 1029,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/equality-index.d.ts.map",
+        "size": 925,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/equality-index.js",
+        "size": 4685,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/equality-index.js.map",
+        "size": 5417,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/manifest-metadata.d.ts",
+        "size": 214,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/manifest-metadata.d.ts.map",
+        "size": 252,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/manifest-metadata.js",
+        "size": 256,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/manifest-metadata.js.map",
+        "size": 357,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/normalize.d.ts",
+        "size": 304,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/normalize.d.ts.map",
+        "size": 358,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/normalize.js",
+        "size": 1506,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/normalize.js.map",
+        "size": 1372,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/revision-materialization.d.ts",
+        "size": 15478,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/revision-materialization.d.ts.map",
+        "size": 4831,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/revision-materialization.js",
+        "size": 26732,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/revision-materialization.js.map",
+        "size": 17446,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/rows.d.ts",
+        "size": 576,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/rows.d.ts.map",
+        "size": 422,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/rows.js",
+        "size": 1971,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/rows.js.map",
+        "size": 2006,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/snapshot-policy.d.ts",
+        "size": 289,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/snapshot-policy.d.ts.map",
+        "size": 361,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/snapshot-policy.js",
+        "size": 523,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/snapshot-policy.js.map",
+        "size": 548,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/statement-kind.d.ts",
+        "size": 3716,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/statement-kind.d.ts.map",
+        "size": 659,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/statement-kind.js",
+        "size": 14747,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/statement-kind.js.map",
+        "size": 11463,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/capture.d.ts",
+        "size": 3151,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/capture.d.ts.map",
+        "size": 941,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/capture.js",
+        "size": 38244,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/capture.js.map",
+        "size": 36867,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/documents.d.ts",
+        "size": 1724,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/documents.d.ts.map",
+        "size": 656,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/documents.js",
+        "size": 17088,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/documents.js.map",
+        "size": 17754,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/format.d.ts",
+        "size": 9737,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/format.d.ts.map",
+        "size": 7335,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/format.js",
+        "size": 16123,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/format.js.map",
+        "size": 13987,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/journal.d.ts",
+        "size": 4580,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/journal.d.ts.map",
+        "size": 2313,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/journal.js",
+        "size": 9779,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/journal.js.map",
+        "size": 8503,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/reconstruction.d.ts",
+        "size": 829,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/reconstruction.d.ts.map",
+        "size": 589,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/reconstruction.js",
+        "size": 9241,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/reconstruction.js.map",
+        "size": 6562,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/replay.d.ts",
+        "size": 4271,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/replay.d.ts.map",
+        "size": 2526,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/replay.js",
+        "size": 39295,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/structured/replay.js.map",
+        "size": 37873,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/transaction.d.ts",
+        "size": 3733,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/transaction.d.ts.map",
+        "size": 1447,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/transaction.js",
+        "size": 7180,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/sql/transaction.js.map",
+        "size": 5533,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/atomic-write.d.ts",
+        "size": 592,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/atomic-write.d.ts.map",
+        "size": 625,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/atomic-write.js",
+        "size": 2357,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/atomic-write.js.map",
+        "size": 2730,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/group-participant.d.ts",
+        "size": 3587,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/group-participant.d.ts.map",
+        "size": 1339,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/group-participant.js",
+        "size": 638,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/group-participant.js.map",
+        "size": 422,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-encrypted-store.d.ts",
+        "size": 1229,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-encrypted-store.d.ts.map",
+        "size": 1094,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-encrypted-store.js",
+        "size": 4761,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-encrypted-store.js.map",
+        "size": 5195,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-lock.d.ts",
+        "size": 206,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-lock.d.ts.map",
+        "size": 278,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-lock.js",
+        "size": 4574,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-lock.js.map",
+        "size": 5188,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-plaintext-store.d.ts",
+        "size": 1488,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-plaintext-store.d.ts.map",
+        "size": 1259,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-plaintext-store.js",
+        "size": 7287,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-plaintext-store.js.map",
+        "size": 6969,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-visible-snapshot.d.ts",
+        "size": 796,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-visible-snapshot.d.ts.map",
+        "size": 852,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-visible-snapshot.js",
+        "size": 3575,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/local-visible-snapshot.js.map",
+        "size": 3849,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/plaintext-codec.d.ts",
+        "size": 1127,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/plaintext-codec.d.ts.map",
+        "size": 939,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/plaintext-codec.js",
+        "size": 3449,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/plaintext-codec.js.map",
+        "size": 4274,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/revision-history.d.ts",
+        "size": 1285,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/revision-history.d.ts.map",
+        "size": 528,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/revision-history.js",
+        "size": 1940,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/revision-history.js.map",
+        "size": 1378,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/store.d.ts",
+        "size": 20931,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/store.d.ts.map",
+        "size": 6908,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/store.js",
+        "size": 2951,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/store.js.map",
+        "size": 2964,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-indexes.d.ts",
+        "size": 403,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-indexes.d.ts.map",
+        "size": 482,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-indexes.js",
+        "size": 845,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-indexes.js.map",
+        "size": 1069,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-pages.d.ts",
+        "size": 799,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-pages.d.ts.map",
+        "size": 753,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-pages.js",
+        "size": 3238,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/storage/visible-pages.js.map",
+        "size": 3026,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/types.d.ts",
+        "size": 1731,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/types.d.ts.map",
+        "size": 1959,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/types.js",
+        "size": 144,
+        "mode": 420
+      },
+      {
+        "path": "dist/src/types.js.map",
+        "size": 231,
+        "mode": 420
+      },
+      {
+        "path": "docs/API.md",
+        "size": 110052,
+        "mode": 420
+      },
+      {
+        "path": "docs/ARCHITECTURE.md",
+        "size": 5998,
+        "mode": 420
+      },
+      {
+        "path": "docs/baseline/README.md",
+        "size": 22176,
+        "mode": 420
+      },
+      {
+        "path": "docs/baseline/RESULTS.md",
+        "size": 11586,
+        "mode": 420
+      },
+      {
+        "path": "docs/BENCHMARK_BASELINE.json",
+        "size": 665,
+        "mode": 420
+      },
+      {
+        "path": "docs/BENCHMARKS.md",
+        "size": 7724,
+        "mode": 420
+      },
+      {
+        "path": "docs/compare/README.md",
+        "size": 19615,
+        "mode": 420
+      },
+      {
+        "path": "docs/compare/REPLAY.md",
+        "size": 4343,
+        "mode": 420
+      },
+      {
+        "path": "docs/compare/RESULTS.md",
+        "size": 24770,
+        "mode": 420
+      },
+      {
+        "path": "docs/full-ref/README.md",
+        "size": 18100,
+        "mode": 420
+      },
+      {
+        "path": "docs/local-first/README.md",
+        "size": 30022,
+        "mode": 420
+      },
+      {
+        "path": "docs/local-first/RESULTS.md",
+        "size": 54801,
+        "mode": 420
+      },
+      {
+        "path": "docs/local-first/TEST_MATRIX.md",
+        "size": 13499,
+        "mode": 420
+      },
+      {
+        "path": "docs/MIGRATION.md",
+        "size": 5972,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/CONFLICT-REFRESH.md",
+        "size": 16005,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/GITHUB-ATOMIC.md",
+        "size": 16183,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/GITHUB-GROUPS.md",
+        "size": 10832,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/LIFECYCLE.md",
+        "size": 45811,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/LIVE-GITHUB-BENCH.md",
+        "size": 21951,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/PUBLICATION.md",
+        "size": 27487,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/README.md",
+        "size": 22078,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/RECOVERY.md",
+        "size": 34189,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/STAGING.md",
+        "size": 20193,
+        "mode": 420
+      },
+      {
+        "path": "docs/multi-ref/VERIFICATION.md",
+        "size": 61747,
+        "mode": 420
+      },
+      {
+        "path": "docs/README.ko.md",
+        "size": 7303,
+        "mode": 420
+      },
+      {
+        "path": "docs/RELEASE_NOTES.md",
+        "size": 5616,
+        "mode": 420
+      },
+      {
+        "path": "docs/RELEASE.md",
+        "size": 5497,
+        "mode": 420
+      },
+      {
+        "path": "docs/revision-aware/README.md",
+        "size": 52311,
+        "mode": 420
+      },
+      {
+        "path": "docs/revision-aware/RESULTS.md",
+        "size": 69637,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/BASELINE.md",
+        "size": 8720,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/CAPTURE.md",
+        "size": 18719,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/01-insert.json",
+        "size": 3625,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/02-update.json",
+        "size": 5462,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/03-delete.json",
+        "size": 5476,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/04-multi-statement-transaction.json",
+        "size": 5348,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/05-schema-evolution.json",
+        "size": 9626,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/06-generated-values.json",
+        "size": 5416,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/07-keyless-table.json",
+        "size": 5818,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/08-cascading-effects.json",
+        "size": 6898,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/09-values.json",
+        "size": 8482,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/10-checkpoint-and-tail.json",
+        "size": 8021,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/11-cross-database-participant.json",
+        "size": 3544,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/examples/invalid-cases.json",
+        "size": 128437,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/MIGRATION.md",
+        "size": 22854,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/READER.md",
+        "size": 24481,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/REPLAY.md",
+        "size": 26507,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/schema/gitdb-structured-journal-v1.schema.json",
+        "size": 17297,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/SPEC.md",
+        "size": 38478,
+        "mode": 420
+      },
+      {
+        "path": "docs/structured-journal/vectors/state-digests.json",
+        "size": 32829,
+        "mode": 420
+      },
+      {
+        "path": "examples/api-encrypted/index.mjs",
+        "size": 2577,
+        "mode": 420
+      },
+      {
+        "path": "examples/api-plaintext/index.mjs",
+        "size": 2423,
+        "mode": 420
+      },
+      {
+        "path": "examples/backend-switching/index.mjs",
+        "size": 2488,
+        "mode": 420
+      },
+      {
+        "path": "examples/backend-switching/README.md",
+        "size": 2158,
+        "mode": 420
+      },
+      {
+        "path": "examples/backend-switching/round-trip.d.mts",
+        "size": 1383,
+        "mode": 420
+      },
+      {
+        "path": "examples/backend-switching/round-trip.mjs",
+        "size": 8145,
+        "mode": 420
+      },
+      {
+        "path": "examples/backend-switching/target.d.mts",
+        "size": 691,
+        "mode": 420
+      },
+      {
+        "path": "examples/backend-switching/target.mjs",
+        "size": 4545,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 4427,
+        "mode": 420
+      }
+    ],
+    "entryCount": 379,
+    "bundled": []
+  }
+]

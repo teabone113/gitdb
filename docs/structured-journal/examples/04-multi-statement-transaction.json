@@ -1,0 +1,192 @@
+{
+  "title": "Multi-statement transaction",
+  "description": "One logical transaction of four write calls is one envelope covering sequences 3..6 (the four sequences SQL mode numbers it with), stored as segment 6 and published atomically with its manifest. Statements touching the same row are recorded in execution order; no net-effect folding. Composite keys are arrays in primary-key order.",
+  "sql": [
+    "CREATE TABLE stock (site STRING, sku STRING, qty INT, PRIMARY KEY (site, sku))",
+    "INSERT INTO stock VALUES ('syd', 'a', 5)",
+    "-- one transaction:",
+    "INSERT INTO stock VALUES ('mel', 'a', 1)",
+    "UPDATE stock SET qty = qty + 1 WHERE site = 'mel'",
+    "UPDATE stock SET qty = 3 WHERE site = 'syd'; DELETE FROM stock WHERE site = 'mel' AND sku = 'a'",
+    "INSERT INTO stock VALUES ('mel', 'b', 7)"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 6,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:06.000Z",
+      "logSegments": ["00000000000000000001", "00000000000000000002", "00000000000000000006"],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000000c",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "stock",
+            "schema": {
+              "columns": [
+                {
+                  "name": "site",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "sku",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "qty",
+                  "type": "INT",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["site", "sku"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000000d",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "stock",
+            "row": {
+              "site": "syd",
+              "sku": "a",
+              "qty": 5
+            }
+          }
+        ]
+      },
+      "00000000000000000006": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000000e",
+        "firstSequence": 3,
+        "lastSequence": 6,
+        "committedAt": "2026-11-30T00:00:06.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "stock",
+            "row": {
+              "site": "mel",
+              "sku": "a",
+              "qty": 1
+            }
+          },
+          {
+            "op": "update",
+            "table": "stock",
+            "key": ["mel", "a"],
+            "before": {
+              "qty": 1
+            },
+            "after": {
+              "qty": 2
+            }
+          },
+          {
+            "op": "update",
+            "table": "stock",
+            "key": ["syd", "a"],
+            "before": {
+              "qty": 5
+            },
+            "after": {
+              "qty": 3
+            }
+          },
+          {
+            "op": "delete",
+            "table": "stock",
+            "key": ["mel", "a"],
+            "before": {
+              "site": "mel",
+              "sku": "a",
+              "qty": 2
+            }
+          },
+          {
+            "op": "insert",
+            "table": "stock",
+            "row": {
+              "site": "mel",
+              "sku": "b",
+              "qty": 7
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 6,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "site",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "sku",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "qty",
+              "notNull": false,
+              "type": "INT"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "stock",
+          "primaryKey": ["site", "sku"],
+          "rows": [["mel", "b", 7], ["syd", "a", 3]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:536fa64b3eb54e426f25b90c2b2f5059890aa1d0b5fc2947770cdaaf620955a5"
+  }
+}

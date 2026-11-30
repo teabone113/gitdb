@@ -5,6 +5,9 @@
  * exactly when the process dies relative to the acknowledgement.
  *
  * Usage: node <flags> local-first-writer.ts <cacheDir> <remote> <gitBinary> <id> <name>
+ *
+ * `GITDB_TEST_JOURNAL=structured` opens the database with `journal: "structured"` (#38);
+ * the default is the store default (SQL journal).
  */
 import { GitDb, NativeGitPlaintextStore } from "../../src/index.js"
 
@@ -24,6 +27,7 @@ const store = new NativeGitPlaintextStore({
   gitBinary,
   publication: "localFirst",
   remote,
+  ...(process.env["GITDB_TEST_JOURNAL"] === "structured" ? { journal: "structured" as const } : {}),
 })
 const db = await GitDb.open({ store })
 process.stdout.write("OPEN\n")

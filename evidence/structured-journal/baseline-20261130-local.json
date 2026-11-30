@@ -1,0 +1,2560 @@
+{
+  "command": [
+    "node",
+    "scripts/structured-journal/run-baseline.mjs",
+    "--rev",
+    "6f33cf230b40b7f56841c4382bd8097adcf1a4bf",
+    "--rows",
+    "100,10000,100000",
+    "--segments",
+    "10,100,1000",
+    "--replay-samples",
+    "7,7,5",
+    "--write-samples",
+    "9",
+    "--out",
+    "evidence/structured-journal/baseline-20261130-local.json"
+  ],
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "memoryGiB": 16,
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0"
+  },
+  "fixtures": [
+    {
+      "commit": "ae179315f716168cbc6fb5dc317036b8936d67b6",
+      "journal": {
+        "bytes": 3841,
+        "bytesPerSegment": {
+          "max": 439,
+          "mean": 384.1,
+          "median": 439,
+          "min": 141,
+          "n": 10,
+          "p95": 439
+        },
+        "gzipBytes": 1877,
+        "manifestBytes": 498,
+        "segments": 10
+      },
+      "rows": 100,
+      "seedMs": 255.19329200000004,
+      "segments": 10,
+      "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+      "tree": "2f92a080773cd39c28152c135eacad40c88c8e1f",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 22.086833000000013,
+            "fetchMs": 33.27912499999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38238032,
+            "objectReadMs": 18.391583000000026,
+            "openMs": 212.92175,
+            "readManifestMs": 172.24724999999998,
+            "rssAfterOpenKiB": 104608,
+            "rssBeforeKiB": 100896,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          },
+          {
+            "engineMs": 21.989208000000048,
+            "fetchMs": 33.863292,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38234248,
+            "objectReadMs": 18.346749999999986,
+            "openMs": 199.15675000000002,
+            "readManifestMs": 158.64475,
+            "rssAfterOpenKiB": 104896,
+            "rssBeforeKiB": 100928,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          },
+          {
+            "engineMs": 23.06974999999997,
+            "fetchMs": 33.81537500000002,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38096488,
+            "objectReadMs": 18.274084000000016,
+            "openMs": 205.71016700000004,
+            "readManifestMs": 164.18375000000003,
+            "rssAfterOpenKiB": 104960,
+            "rssBeforeKiB": 101312,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          },
+          {
+            "engineMs": 21.595541999999966,
+            "fetchMs": 32.91716600000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 36917856,
+            "objectReadMs": 18.547667000000047,
+            "openMs": 197.03241699999998,
+            "readManifestMs": 156.718,
+            "rssAfterOpenKiB": 109424,
+            "rssBeforeKiB": 100928,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          },
+          {
+            "engineMs": 22.009500999999972,
+            "fetchMs": 31.11262500000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38307536,
+            "objectReadMs": 19.653625000000034,
+            "openMs": 204.221834,
+            "readManifestMs": 162.36925,
+            "rssAfterOpenKiB": 104848,
+            "rssBeforeKiB": 101280,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          },
+          {
+            "engineMs": 22.328001,
+            "fetchMs": 32.14587500000002,
+            "gitProcesses": 9,
+            "heapUsedBytes": 36337808,
+            "objectReadMs": 19.190207999999984,
+            "openMs": 198.112167,
+            "readManifestMs": 156.41404100000003,
+            "rssAfterOpenKiB": 108896,
+            "rssBeforeKiB": 100720,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          },
+          {
+            "engineMs": 21.971584999999948,
+            "fetchMs": 33.532167000000015,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38453584,
+            "objectReadMs": 18.808832999999993,
+            "openMs": 201.53983399999998,
+            "readManifestMs": 160.583125,
+            "rssAfterOpenKiB": 105568,
+            "rssBeforeKiB": 101888,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 212.92175,
+            "mean": 202.67070271428568,
+            "median": 201.53983399999998,
+            "min": 197.03241699999998,
+            "n": 7,
+            "p95": 212.92175
+          },
+          "fetchMs": {
+            "max": 33.863292,
+            "mean": 32.95223214285715,
+            "median": 33.27912499999999,
+            "min": 31.11262500000001,
+            "n": 7,
+            "p95": 33.863292
+          },
+          "objectReadMs": {
+            "max": 19.653625000000034,
+            "mean": 18.744678571428583,
+            "median": 18.547667000000047,
+            "min": 18.274084000000016,
+            "n": 7,
+            "p95": 19.653625000000034
+          },
+          "engineMs": {
+            "max": 23.06974999999997,
+            "mean": 22.15005999999999,
+            "median": 22.009500999999972,
+            "min": 21.595541999999966,
+            "n": 7,
+            "p95": 23.06974999999997
+          },
+          "readManifestMs": {
+            "max": 172.24724999999998,
+            "mean": 161.59430942857142,
+            "median": 160.583125,
+            "min": 156.41404100000003,
+            "n": 7,
+            "p95": 172.24724999999998
+          },
+          "peakRssMiB": {
+            "max": 106.859375,
+            "mean": 103.68303571428571,
+            "median": 102.5,
+            "min": 102.15625,
+            "n": 7,
+            "p95": 106.859375
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.5,
+            "mean": 98.765625,
+            "median": 98.5625,
+            "min": 98.359375,
+            "n": 7,
+            "p95": 99.5
+          },
+          "heapUsedMiB": {
+            "max": 36.67219543457031,
+            "mean": 36.04692077636719,
+            "median": 36.46302032470703,
+            "min": 34.65443420410156,
+            "n": 7,
+            "p95": 36.67219543457031
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "6987d453048d7954e50a60262ca2efe8b93da0ec",
+      "journal": {
+        "bytes": 13279,
+        "bytesPerSegment": {
+          "max": 150,
+          "mean": 132.79,
+          "median": 143,
+          "min": 114,
+          "n": 100,
+          "p95": 150
+        },
+        "gzipBytes": 13209,
+        "manifestBytes": 3019,
+        "segments": 100
+      },
+      "rows": 100,
+      "seedMs": 2735.368208,
+      "segments": 100,
+      "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+      "tree": "d727b520cfc765c2856f0aeea694bd1a9ce0a5bc",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 33.858292000000006,
+            "fetchMs": 33.36504099999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 42995144,
+            "objectReadMs": 18.215417000000002,
+            "openMs": 213.31225,
+            "readManifestMs": 161.006958,
+            "rssAfterOpenKiB": 106000,
+            "rssBeforeKiB": 100816,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          },
+          {
+            "engineMs": 33.960042000000016,
+            "fetchMs": 34.02449999999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 43328488,
+            "objectReadMs": 18.55841700000002,
+            "openMs": 211.68325000000002,
+            "readManifestMs": 158.91329100000002,
+            "rssAfterOpenKiB": 106080,
+            "rssBeforeKiB": 100800,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          },
+          {
+            "engineMs": 34.735375000000005,
+            "fetchMs": 35.93954099999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 40479160,
+            "objectReadMs": 18.061792000000025,
+            "openMs": 219.645458,
+            "readManifestMs": 166.63275,
+            "rssAfterOpenKiB": 115696,
+            "rssBeforeKiB": 102160,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          },
+          {
+            "engineMs": 35.115417000000036,
+            "fetchMs": 33.297833,
+            "gitProcesses": 9,
+            "heapUsedBytes": 41549144,
+            "objectReadMs": 18.332375000000013,
+            "openMs": 213.45775,
+            "readManifestMs": 159.774667,
+            "rssAfterOpenKiB": 114976,
+            "rssBeforeKiB": 101920,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          },
+          {
+            "engineMs": 34.465625000000045,
+            "fetchMs": 32.881208000000015,
+            "gitProcesses": 9,
+            "heapUsedBytes": 41594552,
+            "objectReadMs": 19.701250000000016,
+            "openMs": 213.12000000000003,
+            "readManifestMs": 158.722458,
+            "rssAfterOpenKiB": 114384,
+            "rssBeforeKiB": 101344,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          },
+          {
+            "engineMs": 33.36374799999999,
+            "fetchMs": 33.92141699999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 43031824,
+            "objectReadMs": 20.337583999999993,
+            "openMs": 214.09745800000002,
+            "readManifestMs": 160.133084,
+            "rssAfterOpenKiB": 106752,
+            "rssBeforeKiB": 101632,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          },
+          {
+            "engineMs": 35.88374900000005,
+            "fetchMs": 33.56537499999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 36687504,
+            "objectReadMs": 19.526042000000018,
+            "openMs": 214.01433300000002,
+            "readManifestMs": 158.35437499999998,
+            "rssAfterOpenKiB": 112992,
+            "rssBeforeKiB": 100816,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 219.645458,
+            "mean": 214.1900712857143,
+            "median": 213.45775,
+            "min": 211.68325000000002,
+            "n": 7,
+            "p95": 219.645458
+          },
+          "fetchMs": {
+            "max": 35.93954099999999,
+            "mean": 33.85641642857142,
+            "median": 33.56537499999999,
+            "min": 32.881208000000015,
+            "n": 7,
+            "p95": 35.93954099999999
+          },
+          "objectReadMs": {
+            "max": 20.337583999999993,
+            "mean": 18.961839571428584,
+            "median": 18.55841700000002,
+            "min": 18.061792000000025,
+            "n": 7,
+            "p95": 20.337583999999993
+          },
+          "engineMs": {
+            "max": 35.88374900000005,
+            "mean": 34.48317828571431,
+            "median": 34.465625000000045,
+            "min": 33.36374799999999,
+            "n": 7,
+            "p95": 35.88374900000005
+          },
+          "readManifestMs": {
+            "max": 166.63275,
+            "mean": 160.50536899999997,
+            "median": 159.774667,
+            "min": 158.35437499999998,
+            "n": 7,
+            "p95": 166.63275
+          },
+          "peakRssMiB": {
+            "max": 112.984375,
+            "mean": 108.38169642857143,
+            "median": 110.34375,
+            "min": 103.515625,
+            "n": 7,
+            "p95": 112.984375
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.765625,
+            "mean": 98.97991071428571,
+            "median": 98.96875,
+            "min": 98.4375,
+            "n": 7,
+            "p95": 99.765625
+          },
+          "heapUsedMiB": {
+            "max": 41.321266174316406,
+            "mean": 39.46383558000837,
+            "median": 39.66765594482422,
+            "min": 34.98793029785156,
+            "n": 7,
+            "p95": 41.321266174316406
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "c2e6853b7963bd0e357147980f6671f69d87974e",
+      "journal": {
+        "bytes": 118100,
+        "bytesPerSegment": {
+          "max": 141,
+          "mean": 118.1,
+          "median": 118,
+          "min": 115,
+          "n": 1000,
+          "p95": 121
+        },
+        "gzipBytes": 129364,
+        "manifestBytes": 28220,
+        "segments": 1000
+      },
+      "rows": 100,
+      "seedMs": 28820.407167000005,
+      "segments": 1000,
+      "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+      "tree": "87de2470dc9a40f976702300fc128101f7fe3972",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 143.59387599999997,
+            "fetchMs": 33.15616699999998,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38336368,
+            "objectReadMs": 22.92916600000001,
+            "openMs": 326.44674999999995,
+            "readManifestMs": 159.50975,
+            "rssAfterOpenKiB": 141200,
+            "rssBeforeKiB": 101904,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          },
+          {
+            "engineMs": 138.858,
+            "fetchMs": 32.552042,
+            "gitProcesses": 9,
+            "heapUsedBytes": 42750112,
+            "objectReadMs": 25.51658299999997,
+            "openMs": 325.941333,
+            "readManifestMs": 161.05291700000004,
+            "rssAfterOpenKiB": 137344,
+            "rssBeforeKiB": 93376,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          },
+          {
+            "engineMs": 143.3972500000001,
+            "fetchMs": 32.327709,
+            "gitProcesses": 9,
+            "heapUsedBytes": 43609832,
+            "objectReadMs": 24.20762499999995,
+            "openMs": 325.594958,
+            "readManifestMs": 157.54449999999997,
+            "rssAfterOpenKiB": 136336,
+            "rssBeforeKiB": 100960,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          },
+          {
+            "engineMs": 154.09008299999994,
+            "fetchMs": 32.659625000000005,
+            "gitProcesses": 9,
+            "heapUsedBytes": 39340744,
+            "objectReadMs": 23.04479200000003,
+            "openMs": 337.972541,
+            "readManifestMs": 160.42445800000002,
+            "rssAfterOpenKiB": 142688,
+            "rssBeforeKiB": 103072,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          },
+          {
+            "engineMs": 146.71375,
+            "fetchMs": 32.588458,
+            "gitProcesses": 9,
+            "heapUsedBytes": 43286024,
+            "objectReadMs": 24.351249999999993,
+            "openMs": 334.33849999999995,
+            "readManifestMs": 162.831125,
+            "rssAfterOpenKiB": 135728,
+            "rssBeforeKiB": 100896,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          },
+          {
+            "engineMs": 144.03008400000004,
+            "fetchMs": 33.85945899999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 38301504,
+            "objectReadMs": 23.661040999999955,
+            "openMs": 334.9275,
+            "readManifestMs": 166.8315,
+            "rssAfterOpenKiB": 138752,
+            "rssBeforeKiB": 101840,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          },
+          {
+            "engineMs": 143.45687499999988,
+            "fetchMs": 33.44033300000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 42111256,
+            "objectReadMs": 23.777375000000006,
+            "openMs": 323.56954199999996,
+            "readManifestMs": 155.88141700000003,
+            "rssAfterOpenKiB": 136416,
+            "rssBeforeKiB": 101648,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 337.972541,
+            "mean": 329.8273034285714,
+            "median": 326.44674999999995,
+            "min": 323.56954199999996,
+            "n": 7,
+            "p95": 337.972541
+          },
+          "fetchMs": {
+            "max": 33.85945899999999,
+            "mean": 32.940541857142854,
+            "median": 32.659625000000005,
+            "min": 32.327709,
+            "n": 7,
+            "p95": 33.85945899999999
+          },
+          "objectReadMs": {
+            "max": 25.51658299999997,
+            "mean": 23.92683314285713,
+            "median": 23.777375000000006,
+            "min": 22.92916600000001,
+            "n": 7,
+            "p95": 25.51658299999997
+          },
+          "engineMs": {
+            "max": 154.09008299999994,
+            "mean": 144.8771311428571,
+            "median": 143.59387599999997,
+            "min": 138.858,
+            "n": 7,
+            "p95": 154.09008299999994
+          },
+          "readManifestMs": {
+            "max": 166.8315,
+            "mean": 160.58223814285716,
+            "median": 160.42445800000002,
+            "min": 155.88141700000003,
+            "n": 7,
+            "p95": 166.8315
+          },
+          "peakRssMiB": {
+            "max": 139.34375,
+            "mean": 135.109375,
+            "median": 134.125,
+            "min": 132.546875,
+            "n": 7,
+            "p95": 139.34375
+          },
+          "rssBeforeOpenMiB": {
+            "max": 100.65625,
+            "mean": 98.171875,
+            "median": 99.265625,
+            "min": 91.1875,
+            "n": 7,
+            "p95": 100.65625
+          },
+          "heapUsedMiB": {
+            "max": 41.589576721191406,
+            "mean": 39.200897216796875,
+            "median": 40.160423278808594,
+            "min": 36.52716064453125,
+            "n": 7,
+            "p95": 41.589576721191406
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "785db9debdea0af69ead9610237ac4479841d0aa",
+      "journal": {
+        "bytes": 328741,
+        "bytesPerSegment": {
+          "max": 36787,
+          "mean": 32874.1,
+          "median": 36787,
+          "min": 141,
+          "n": 10,
+          "p95": 36787
+        },
+        "gzipBytes": 50141,
+        "manifestBytes": 498,
+        "segments": 10
+      },
+      "rows": 10000,
+      "seedMs": 249.16129199999705,
+      "segments": 10,
+      "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+      "tree": "eb9d0b8eb03d98dc4f676084c820823d0b64a784",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 691.6482500000001,
+            "fetchMs": 32.73191700000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 64441016,
+            "objectReadMs": 19.605999999999995,
+            "openMs": 869.9613750000001,
+            "readManifestMs": 158.52325,
+            "rssAfterOpenKiB": 153104,
+            "rssBeforeKiB": 102064,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 697.840125,
+            "fetchMs": 32.486209,
+            "gitProcesses": 9,
+            "heapUsedBytes": 59628416,
+            "objectReadMs": 20.34216600000002,
+            "openMs": 876.9285,
+            "readManifestMs": 158.55579200000003,
+            "rssAfterOpenKiB": 149280,
+            "rssBeforeKiB": 101632,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 691.503501,
+            "fetchMs": 33.696875000000006,
+            "gitProcesses": 9,
+            "heapUsedBytes": 62403544,
+            "objectReadMs": 20.047458000000006,
+            "openMs": 874.040083,
+            "readManifestMs": 162.31841599999998,
+            "rssAfterOpenKiB": 157200,
+            "rssBeforeKiB": 101008,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 693.817959,
+            "fetchMs": 33.043542,
+            "gitProcesses": 9,
+            "heapUsedBytes": 57573304,
+            "objectReadMs": 20.388250000000028,
+            "openMs": 874.360292,
+            "readManifestMs": 159.97654099999997,
+            "rssAfterOpenKiB": 150736,
+            "rssBeforeKiB": 101232,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 693.3328730000001,
+            "fetchMs": 32.27516700000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 62695816,
+            "objectReadMs": 19.810791999999992,
+            "openMs": 870.628916,
+            "readManifestMs": 157.29791699999998,
+            "rssAfterOpenKiB": 156560,
+            "rssBeforeKiB": 101776,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 697.7507899999999,
+            "fetchMs": 32.974042,
+            "gitProcesses": 9,
+            "heapUsedBytes": 62527008,
+            "objectReadMs": 20.484833999999978,
+            "openMs": 875.103833,
+            "readManifestMs": 156.68187500000002,
+            "rssAfterOpenKiB": 157824,
+            "rssBeforeKiB": 100928,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 709.2847909999998,
+            "fetchMs": 33.67224999999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 62463296,
+            "objectReadMs": 20.38016700000003,
+            "openMs": 892.5631659999999,
+            "readManifestMs": 162.723875,
+            "rssAfterOpenKiB": 155888,
+            "rssBeforeKiB": 100016,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 892.5631659999999,
+            "mean": 876.226595,
+            "median": 874.360292,
+            "min": 869.9613750000001,
+            "n": 7,
+            "p95": 892.5631659999999
+          },
+          "fetchMs": {
+            "max": 33.696875000000006,
+            "mean": 32.98285742857143,
+            "median": 32.974042,
+            "min": 32.27516700000001,
+            "n": 7,
+            "p95": 33.696875000000006
+          },
+          "objectReadMs": {
+            "max": 20.484833999999978,
+            "mean": 20.151381000000008,
+            "median": 20.34216600000002,
+            "min": 19.605999999999995,
+            "n": 7,
+            "p95": 20.484833999999978
+          },
+          "engineMs": {
+            "max": 709.2847909999998,
+            "mean": 696.4540412857143,
+            "median": 693.817959,
+            "min": 691.503501,
+            "n": 7,
+            "p95": 709.2847909999998
+          },
+          "readManifestMs": {
+            "max": 162.723875,
+            "mean": 159.43966657142855,
+            "median": 158.55579200000003,
+            "min": 156.68187500000002,
+            "n": 7,
+            "p95": 162.723875
+          },
+          "peakRssMiB": {
+            "max": 154.125,
+            "mean": 150.75223214285714,
+            "median": 152.234375,
+            "min": 145.78125,
+            "n": 7,
+            "p95": 154.125
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.671875,
+            "mean": 98.86383928571429,
+            "median": 98.859375,
+            "min": 97.671875,
+            "n": 7,
+            "p95": 99.671875
+          },
+          "heapUsedMiB": {
+            "max": 61.45574188232422,
+            "mean": 58.8188716343471,
+            "median": 59.56964111328125,
+            "min": 54.90618133544922,
+            "n": 7,
+            "p95": 61.45574188232422
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "acda7579efef81e45e3fabaa0be244cc9b539393",
+      "journal": {
+        "bytes": 337022,
+        "bytesPerSegment": {
+          "max": 3458,
+          "mean": 3370.22,
+          "median": 3458,
+          "min": 141,
+          "n": 100,
+          "p95": 3458
+        },
+        "gzipBytes": 60406,
+        "manifestBytes": 3019,
+        "segments": 100
+      },
+      "rows": 10000,
+      "seedMs": 2845.7545830000017,
+      "segments": 100,
+      "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+      "tree": "86283dedd214b7a03a0d87bc09b37cdc77cfefff",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 707.0617100000001,
+            "fetchMs": 33.94300000000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 60493824,
+            "objectReadMs": 20.596957999999972,
+            "openMs": 905.465417,
+            "readManifestMs": 177.571541,
+            "rssAfterOpenKiB": 147328,
+            "rssBeforeKiB": 93472,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 673.0540409999999,
+            "fetchMs": 33.50941700000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 61722328,
+            "objectReadMs": 20.442125000000033,
+            "openMs": 854.973583,
+            "readManifestMs": 161.21625,
+            "rssAfterOpenKiB": 152704,
+            "rssBeforeKiB": 100144,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 683.7887509999998,
+            "fetchMs": 46.235375000000005,
+            "gitProcesses": 9,
+            "heapUsedBytes": 62481080,
+            "objectReadMs": 21.090583000000038,
+            "openMs": 881.721875,
+            "readManifestMs": 176.61487499999998,
+            "rssAfterOpenKiB": 151392,
+            "rssBeforeKiB": 101888,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 675.470458,
+            "fetchMs": 32.961667000000006,
+            "gitProcesses": 9,
+            "heapUsedBytes": 54726016,
+            "objectReadMs": 19.832625000000007,
+            "openMs": 857.256416,
+            "readManifestMs": 161.71512499999997,
+            "rssAfterOpenKiB": 149104,
+            "rssBeforeKiB": 101088,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 715.057709,
+            "fetchMs": 32.707041000000004,
+            "gitProcesses": 9,
+            "heapUsedBytes": 61499992,
+            "objectReadMs": 19.90625,
+            "openMs": 894.5808750000001,
+            "readManifestMs": 159.38441600000002,
+            "rssAfterOpenKiB": 152896,
+            "rssBeforeKiB": 101728,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 685.502502,
+            "fetchMs": 58.19520899999998,
+            "gitProcesses": 9,
+            "heapUsedBytes": 61600512,
+            "objectReadMs": 22.13258300000001,
+            "openMs": 999.533584,
+            "readManifestMs": 291.655958,
+            "rssAfterOpenKiB": 150592,
+            "rssBeforeKiB": 100608,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          },
+          {
+            "engineMs": 747.6549580000001,
+            "fetchMs": 38.22395800000001,
+            "gitProcesses": 9,
+            "heapUsedBytes": 54593064,
+            "objectReadMs": 27.442499999999995,
+            "openMs": 951.724,
+            "readManifestMs": 176.404,
+            "rssAfterOpenKiB": 148848,
+            "rssBeforeKiB": 101632,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 999.533584,
+            "mean": 906.4651071428572,
+            "median": 894.5808750000001,
+            "min": 854.973583,
+            "n": 7,
+            "p95": 999.533584
+          },
+          "fetchMs": {
+            "max": 58.19520899999998,
+            "mean": 39.39652385714286,
+            "median": 33.94300000000001,
+            "min": 32.707041000000004,
+            "n": 7,
+            "p95": 58.19520899999998
+          },
+          "objectReadMs": {
+            "max": 27.442499999999995,
+            "mean": 21.634803428571438,
+            "median": 20.596957999999972,
+            "min": 19.832625000000007,
+            "n": 7,
+            "p95": 27.442499999999995
+          },
+          "engineMs": {
+            "max": 747.6549580000001,
+            "mean": 698.2271612857141,
+            "median": 685.502502,
+            "min": 673.0540409999999,
+            "n": 7,
+            "p95": 747.6549580000001
+          },
+          "readManifestMs": {
+            "max": 291.655958,
+            "mean": 186.36602357142857,
+            "median": 176.404,
+            "min": 159.38441600000002,
+            "n": 7,
+            "p95": 291.655958
+          },
+          "peakRssMiB": {
+            "max": 149.3125,
+            "mean": 146.88392857142858,
+            "median": 147.0625,
+            "min": 143.875,
+            "n": 7,
+            "p95": 149.3125
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.5,
+            "mean": 97.734375,
+            "median": 98.71875,
+            "min": 91.28125,
+            "n": 7,
+            "p95": 99.5
+          },
+          "heapUsedMiB": {
+            "max": 59.58660125732422,
+            "mean": 56.82765633719308,
+            "median": 58.650962829589844,
+            "min": 52.064002990722656,
+            "n": 7,
+            "p95": 59.58660125732422
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "e57b69d87bffd07e2363fd2f60491c21d28235c7",
+      "journal": {
+        "bytes": 422840,
+        "bytesPerSegment": {
+          "max": 456,
+          "mean": 422.84,
+          "median": 456,
+          "min": 115,
+          "n": 1000,
+          "p95": 456
+        },
+        "gzipBytes": 192702,
+        "manifestBytes": 28220,
+        "segments": 1000
+      },
+      "rows": 10000,
+      "seedMs": 29216.301124999998,
+      "segments": 1000,
+      "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+      "tree": "4c44117835a86efc53a61728b1ec31d4bf4cc5eb",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 805.2830840000001,
+            "fetchMs": 33.06299999999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 63185880,
+            "objectReadMs": 25.876374999999996,
+            "openMs": 997.056583,
+            "readManifestMs": 165.36008299999997,
+            "rssAfterOpenKiB": 155856,
+            "rssBeforeKiB": 101808,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          },
+          {
+            "engineMs": 783.416708,
+            "fetchMs": 31.577458000000007,
+            "gitProcesses": 9,
+            "heapUsedBytes": 63089488,
+            "objectReadMs": 24.915291000000025,
+            "openMs": 967.809166,
+            "readManifestMs": 159.09024999999997,
+            "rssAfterOpenKiB": 156000,
+            "rssBeforeKiB": 101792,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          },
+          {
+            "engineMs": 794.3149580000002,
+            "fetchMs": 32.89491699999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 57875464,
+            "objectReadMs": 25.077541999999994,
+            "openMs": 978.3442080000001,
+            "readManifestMs": 158.524833,
+            "rssAfterOpenKiB": 153488,
+            "rssBeforeKiB": 100544,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          },
+          {
+            "engineMs": 785.877792,
+            "fetchMs": 32.76641599999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 55012376,
+            "objectReadMs": 25.042958,
+            "openMs": 972.920042,
+            "readManifestMs": 161.55391699999998,
+            "rssAfterOpenKiB": 150016,
+            "rssBeforeKiB": 101904,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          },
+          {
+            "engineMs": 849.947041,
+            "fetchMs": 32.87537499999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 85544600,
+            "objectReadMs": 27.097499999999968,
+            "openMs": 1039.593083,
+            "readManifestMs": 162.097875,
+            "rssAfterOpenKiB": 178352,
+            "rssBeforeKiB": 101616,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          },
+          {
+            "engineMs": 789.2740819999999,
+            "fetchMs": 34.50537499999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 65296848,
+            "objectReadMs": 27.660458000000006,
+            "openMs": 977.208666,
+            "readManifestMs": 159.82516700000002,
+            "rssAfterOpenKiB": 150304,
+            "rssBeforeKiB": 94064,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          },
+          {
+            "engineMs": 789.3630839999998,
+            "fetchMs": 33.27654099999998,
+            "gitProcesses": 9,
+            "heapUsedBytes": 63210960,
+            "objectReadMs": 25.18787500000002,
+            "openMs": 974.4116669999999,
+            "readManifestMs": 159.448708,
+            "rssAfterOpenKiB": 155328,
+            "rssBeforeKiB": 100992,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 1039.593083,
+            "mean": 986.763345,
+            "median": 977.208666,
+            "min": 967.809166,
+            "n": 7,
+            "p95": 1039.593083
+          },
+          "fetchMs": {
+            "max": 34.50537499999999,
+            "mean": 32.99415457142856,
+            "median": 32.89491699999999,
+            "min": 31.577458000000007,
+            "n": 7,
+            "p95": 34.50537499999999
+          },
+          "objectReadMs": {
+            "max": 27.660458000000006,
+            "mean": 25.836857000000002,
+            "median": 25.18787500000002,
+            "min": 24.915291000000025,
+            "n": 7,
+            "p95": 27.660458000000006
+          },
+          "engineMs": {
+            "max": 849.947041,
+            "mean": 799.6395355714286,
+            "median": 789.3630839999998,
+            "min": 783.416708,
+            "n": 7,
+            "p95": 849.947041
+          },
+          "readManifestMs": {
+            "max": 165.36008299999997,
+            "mean": 160.84297614285714,
+            "median": 159.82516700000002,
+            "min": 158.524833,
+            "n": 7,
+            "p95": 165.36008299999997
+          },
+          "peakRssMiB": {
+            "max": 174.171875,
+            "mean": 153.36830357142858,
+            "median": 151.6875,
+            "min": 146.5,
+            "n": 7,
+            "p95": 174.171875
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.515625,
+            "mean": 98.03571428571429,
+            "median": 99.234375,
+            "min": 91.859375,
+            "n": 7,
+            "p95": 99.515625
+          },
+          "heapUsedMiB": {
+            "max": 81.5816879272461,
+            "mean": 61.7457275390625,
+            "median": 60.258750915527344,
+            "min": 52.463890075683594,
+            "n": 7,
+            "p95": 81.5816879272461
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "600e1ded1b7031ef98de729dbe1d80aeee9e3ec1",
+      "journal": {
+        "bytes": 3478741,
+        "bytesPerSegment": {
+          "max": 389011,
+          "mean": 347874.1,
+          "median": 389011,
+          "min": 141,
+          "n": 10,
+          "p95": 389011
+        },
+        "gzipBytes": 481476,
+        "manifestBytes": 498,
+        "segments": 10
+      },
+      "rows": 100000,
+      "seedMs": 274.69104099998367,
+      "segments": 10,
+      "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+      "tree": "dbce3b34a38e75ce1af587e01a5683a77ebdfb4f",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 6742.795334,
+            "fetchMs": 32.99645799999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 267848264,
+            "objectReadMs": 28.45308300000005,
+            "openMs": 6928.284167000001,
+            "readManifestMs": 156.83199999999997,
+            "rssAfterOpenKiB": 379232,
+            "rssBeforeKiB": 99056,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6586.796623999999,
+            "fetchMs": 35.070875,
+            "gitProcesses": 9,
+            "heapUsedBytes": 240214104,
+            "objectReadMs": 28.928792000000044,
+            "openMs": 6776.196749999999,
+            "readManifestMs": 160.299834,
+            "rssAfterOpenKiB": 368848,
+            "rssBeforeKiB": 100960,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6658.797624999999,
+            "fetchMs": 33.78125,
+            "gitProcesses": 9,
+            "heapUsedBytes": 237500784,
+            "objectReadMs": 28.695375000000013,
+            "openMs": 6849.787249999999,
+            "readManifestMs": 162.11287499999997,
+            "rssAfterOpenKiB": 381760,
+            "rssBeforeKiB": 100816,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6953.505293,
+            "fetchMs": 33.767584,
+            "gitProcesses": 9,
+            "heapUsedBytes": 287105280,
+            "objectReadMs": 29.129500000000007,
+            "openMs": 7145.675709,
+            "readManifestMs": 162.86608299999997,
+            "rssAfterOpenKiB": 401904,
+            "rssBeforeKiB": 101760,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6707.580168,
+            "fetchMs": 35.48029200000002,
+            "gitProcesses": 9,
+            "heapUsedBytes": 239726040,
+            "objectReadMs": 26.204791,
+            "openMs": 6896.1533340000005,
+            "readManifestMs": 162.19333400000002,
+            "rssAfterOpenKiB": 369104,
+            "rssBeforeKiB": 101776,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 7145.675709,
+            "mean": 6919.219442,
+            "median": 6896.1533340000005,
+            "min": 6776.196749999999,
+            "n": 5,
+            "p95": 7145.675709
+          },
+          "fetchMs": {
+            "max": 35.48029200000002,
+            "mean": 34.2192918,
+            "median": 33.78125,
+            "min": 32.99645799999999,
+            "n": 5,
+            "p95": 35.48029200000002
+          },
+          "objectReadMs": {
+            "max": 29.129500000000007,
+            "mean": 28.282308200000024,
+            "median": 28.695375000000013,
+            "min": 26.204791,
+            "n": 5,
+            "p95": 29.129500000000007
+          },
+          "engineMs": {
+            "max": 6953.505293,
+            "mean": 6729.8950088,
+            "median": 6707.580168,
+            "min": 6586.796623999999,
+            "n": 5,
+            "p95": 6953.505293
+          },
+          "readManifestMs": {
+            "max": 162.86608299999997,
+            "mean": 160.8608252,
+            "median": 162.11287499999997,
+            "min": 156.83199999999997,
+            "n": 5,
+            "p95": 162.86608299999997
+          },
+          "peakRssMiB": {
+            "max": 392.484375,
+            "mean": 371.259375,
+            "median": 370.34375,
+            "min": 360.203125,
+            "n": 5,
+            "p95": 392.484375
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.390625,
+            "mean": 98.509375,
+            "median": 98.59375,
+            "min": 96.734375,
+            "n": 5,
+            "p95": 99.390625
+          },
+          "heapUsedMiB": {
+            "max": 273.804931640625,
+            "mean": 242.6899856567383,
+            "median": 229.08602142333984,
+            "min": 226.49839782714844,
+            "n": 5,
+            "p95": 273.804931640625
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "d268ceb545a796209a13c47493ef70a2da2a879a",
+      "journal": {
+        "bytes": 3487022,
+        "bytesPerSegment": {
+          "max": 35477,
+          "mean": 34870.22,
+          "median": 35477,
+          "min": 141,
+          "n": 100,
+          "p95": 35477
+        },
+        "gzipBytes": 494974,
+        "manifestBytes": 3019,
+        "segments": 100
+      },
+      "rows": 100000,
+      "seedMs": 2894.867041999998,
+      "segments": 100,
+      "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+      "tree": "12aad6c096d0f512086b6123458f7dd4221f9887",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 6589.198793,
+            "fetchMs": 33.10862500000002,
+            "gitProcesses": 9,
+            "heapUsedBytes": 236951544,
+            "objectReadMs": 30.168124999999975,
+            "openMs": 6779.299166999999,
+            "readManifestMs": 159.68979099999999,
+            "rssAfterOpenKiB": 362320,
+            "rssBeforeKiB": 101056,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6476.434208,
+            "fetchMs": 34.29404199999999,
+            "gitProcesses": 9,
+            "heapUsedBytes": 237018120,
+            "objectReadMs": 29.941292000000033,
+            "openMs": 6669.823334,
+            "readManifestMs": 163.212125,
+            "rssAfterOpenKiB": 359664,
+            "rssBeforeKiB": 100832,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6533.750376,
+            "fetchMs": 35.849541999999985,
+            "gitProcesses": 9,
+            "heapUsedBytes": 236755112,
+            "objectReadMs": 31.090333000000044,
+            "openMs": 6726.817583,
+            "readManifestMs": 161.701041,
+            "rssAfterOpenKiB": 357776,
+            "rssBeforeKiB": 101760,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6570.365834,
+            "fetchMs": 32.851292,
+            "gitProcesses": 9,
+            "heapUsedBytes": 239553112,
+            "objectReadMs": 29.609500000000025,
+            "openMs": 6761.296709,
+            "readManifestMs": 161.090417,
+            "rssAfterOpenKiB": 354448,
+            "rssBeforeKiB": 100976,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          },
+          {
+            "engineMs": 6561.402041,
+            "fetchMs": 34.21516599999998,
+            "gitProcesses": 9,
+            "heapUsedBytes": 236606048,
+            "objectReadMs": 29.374916999999982,
+            "openMs": 6755.783,
+            "readManifestMs": 164.77704200000002,
+            "rssAfterOpenKiB": 363584,
+            "rssBeforeKiB": 100512,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 6779.299166999999,
+            "mean": 6738.6039586,
+            "median": 6755.783,
+            "min": 6669.823334,
+            "n": 5,
+            "p95": 6779.299166999999
+          },
+          "fetchMs": {
+            "max": 35.849541999999985,
+            "mean": 34.0637334,
+            "median": 34.21516599999998,
+            "min": 32.851292,
+            "n": 5,
+            "p95": 35.849541999999985
+          },
+          "objectReadMs": {
+            "max": 31.090333000000044,
+            "mean": 30.036833400000013,
+            "median": 29.941292000000033,
+            "min": 29.374916999999982,
+            "n": 5,
+            "p95": 31.090333000000044
+          },
+          "engineMs": {
+            "max": 6589.198793,
+            "mean": 6546.2302504,
+            "median": 6561.402041,
+            "min": 6476.434208,
+            "n": 5,
+            "p95": 6589.198793
+          },
+          "readManifestMs": {
+            "max": 164.77704200000002,
+            "mean": 162.09408320000003,
+            "median": 161.701041,
+            "min": 159.68979099999999,
+            "n": 5,
+            "p95": 164.77704200000002
+          },
+          "peakRssMiB": {
+            "max": 355.0625,
+            "mean": 351.13125,
+            "median": 351.234375,
+            "min": 346.140625,
+            "n": 5,
+            "p95": 355.0625
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.375,
+            "mean": 98.659375,
+            "median": 98.609375,
+            "min": 98.15625,
+            "n": 5,
+            "p95": 99.375
+          },
+          "heapUsedMiB": {
+            "max": 228.45565032958984,
+            "mean": 226.38014526367186,
+            "median": 225.97460174560547,
+            "min": 225.64511108398438,
+            "n": 5,
+            "p95": 228.45565032958984
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "commit": "ed93f50fa7f3ea046cec4805d76ea6170752605d",
+      "journal": {
+        "bytes": 3570899,
+        "bytesPerSegment": {
+          "max": 3628,
+          "mean": 3570.899,
+          "median": 3628,
+          "min": 115,
+          "n": 1000,
+          "p95": 3628
+        },
+        "gzipBytes": 598874,
+        "manifestBytes": 28220,
+        "segments": 1000
+      },
+      "rows": 100000,
+      "seedMs": 29084.19749999998,
+      "segments": 1000,
+      "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+      "tree": "82360cdc76c1870b084a135c88e1b6ca63ab8c92",
+      "replay": {
+        "samples": [
+          {
+            "engineMs": 6882.317207,
+            "fetchMs": 33.99116700000002,
+            "gitProcesses": 9,
+            "heapUsedBytes": 250628296,
+            "objectReadMs": 43.50204199999996,
+            "openMs": 7092.323916,
+            "readManifestMs": 166.099875,
+            "rssAfterOpenKiB": 358080,
+            "rssBeforeKiB": 101936,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d"
+          },
+          {
+            "engineMs": 6787.515416,
+            "fetchMs": 33.871207999999996,
+            "gitProcesses": 9,
+            "heapUsedBytes": 250728800,
+            "objectReadMs": 38.85441700000001,
+            "openMs": 6994.641541,
+            "readManifestMs": 167.854583,
+            "rssAfterOpenKiB": 361232,
+            "rssBeforeKiB": 100672,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d"
+          },
+          {
+            "engineMs": 6754.067752,
+            "fetchMs": 32.94216699999998,
+            "gitProcesses": 9,
+            "heapUsedBytes": 235949216,
+            "objectReadMs": 32.197415999999976,
+            "openMs": 6947.667917,
+            "readManifestMs": 160.985541,
+            "rssAfterOpenKiB": 355152,
+            "rssBeforeKiB": 101696,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d"
+          },
+          {
+            "engineMs": 7074.752750000001,
+            "fetchMs": 36.04925,
+            "gitProcesses": 9,
+            "heapUsedBytes": 250507728,
+            "objectReadMs": 42.85575,
+            "openMs": 7281.93375,
+            "readManifestMs": 163.90012499999997,
+            "rssAfterOpenKiB": 338944,
+            "rssBeforeKiB": 100752,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d"
+          },
+          {
+            "engineMs": 6741.119167999999,
+            "fetchMs": 31.933583,
+            "gitProcesses": 9,
+            "heapUsedBytes": 251303504,
+            "objectReadMs": 39.941250000000025,
+            "openMs": 6939.7492919999995,
+            "readManifestMs": 158.24279099999998,
+            "rssAfterOpenKiB": 357248,
+            "rssBeforeKiB": 100864,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d"
+          }
+        ],
+        "summary": {
+          "openMs": {
+            "max": 7281.93375,
+            "mean": 7051.2632832,
+            "median": 6994.641541,
+            "min": 6939.7492919999995,
+            "n": 5,
+            "p95": 7281.93375
+          },
+          "fetchMs": {
+            "max": 36.04925,
+            "mean": 33.757475,
+            "median": 33.871207999999996,
+            "min": 31.933583,
+            "n": 5,
+            "p95": 36.04925
+          },
+          "objectReadMs": {
+            "max": 43.50204199999996,
+            "mean": 39.470175,
+            "median": 39.941250000000025,
+            "min": 32.197415999999976,
+            "n": 5,
+            "p95": 43.50204199999996
+          },
+          "engineMs": {
+            "max": 7074.752750000001,
+            "mean": 6847.9544586,
+            "median": 6787.515416,
+            "min": 6741.119167999999,
+            "n": 5,
+            "p95": 7074.752750000001
+          },
+          "readManifestMs": {
+            "max": 167.854583,
+            "mean": 163.416583,
+            "median": 163.90012499999997,
+            "min": 158.24279099999998,
+            "n": 5,
+            "p95": 167.854583
+          },
+          "peakRssMiB": {
+            "max": 352.765625,
+            "mean": 345.83125,
+            "median": 348.875,
+            "min": 331,
+            "n": 5,
+            "p95": 352.765625
+          },
+          "rssBeforeOpenMiB": {
+            "max": 99.546875,
+            "mean": 98.8125,
+            "median": 98.5,
+            "min": 98.3125,
+            "n": 5,
+            "p95": 99.546875
+          },
+          "heapUsedMiB": {
+            "max": 239.6616973876953,
+            "mean": 236.3429153442383,
+            "median": 239.01776885986328,
+            "min": 225.01870727539062,
+            "n": 5,
+            "p95": 239.6616973876953
+          },
+          "gitProcesses": [
+            9
+          ]
+        }
+      }
+    }
+  ],
+  "method": {
+    "replay": "native Git sync store, primed file:// cache, fresh process per sample, one discarded warm-up",
+    "snapshotPolicy": {
+      "mode": "interval",
+      "mutations": 1000000000
+    },
+    "writes": "native Git local-first store (manual synchronization), one discarded warm-up per process"
+  },
+  "revision": "6f33cf230b40b7f56841c4382bd8097adcf1a4bf",
+  "writes": [
+    {
+      "baseFixture": {
+        "rows": 100,
+        "segments": 10,
+        "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+      },
+      "mutations": 1,
+      "rows": 100,
+      "heapUsedBytes": 39435272,
+      "rssBeforeKiB": 101888,
+      "rssPeakKiB": 115232,
+      "samples": [
+        {
+          "captureMs": 0.018374999999991815,
+          "encodedBytes": 125,
+          "localAckMs": 204.1026250000001,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.018542000000024927,
+          "encodedBytes": 125,
+          "localAckMs": 197.82212499999991,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.0367909999999938,
+          "encodedBytes": 125,
+          "localAckMs": 195.85958299999993,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.01629200000002129,
+          "encodedBytes": 125,
+          "localAckMs": 200.79575,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.017333000000007814,
+          "encodedBytes": 126,
+          "localAckMs": 201.10525000000007,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.01870799999983319,
+          "encodedBytes": 126,
+          "localAckMs": 194.167917,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.01700000000005275,
+          "encodedBytes": 126,
+          "localAckMs": 197.87625000000003,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.10754099999985556,
+          "encodedBytes": 126,
+          "localAckMs": 198.85541699999976,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.0187500000001819,
+          "encodedBytes": 126,
+          "localAckMs": 196.93979199999967,
+          "networkProcesses": 0,
+          "segments": 1
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.10754099999985556,
+          "mean": 0.029925777777773672,
+          "median": 0.018542000000024927,
+          "min": 0.01629200000002129,
+          "n": 9,
+          "p95": 0.10754099999985556
+        },
+        "encodedBytes": {
+          "max": 126,
+          "mean": 125.55555555555556,
+          "median": 126,
+          "min": 125,
+          "n": 9,
+          "p95": 126
+        },
+        "localAckMs": {
+          "max": 204.1026250000001,
+          "mean": 198.6138565555555,
+          "median": 197.87625000000003,
+          "min": 194.167917,
+          "n": 9,
+          "p95": 204.1026250000001
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          1
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 100,
+        "segments": 10,
+        "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+      },
+      "mutations": 10,
+      "rows": 100,
+      "heapUsedBytes": 47069784,
+      "rssBeforeKiB": 101536,
+      "rssPeakKiB": 130752,
+      "samples": [
+        {
+          "captureMs": 0.03591700000004039,
+          "encodedBytes": 1260,
+          "localAckMs": 240.006084,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02133400000002439,
+          "encodedBytes": 1260,
+          "localAckMs": 251.44895800000006,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.020207999999911408,
+          "encodedBytes": 1260,
+          "localAckMs": 256.5360840000001,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02158400000007532,
+          "encodedBytes": 1260,
+          "localAckMs": 258.65041700000006,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.022791000000097483,
+          "encodedBytes": 1250,
+          "localAckMs": 240.28116699999987,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02208299999983865,
+          "encodedBytes": 1260,
+          "localAckMs": 243.5564159999999,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02616699999998673,
+          "encodedBytes": 1260,
+          "localAckMs": 249.87429199999997,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.022832999999991443,
+          "encodedBytes": 1260,
+          "localAckMs": 244.14200000000028,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02170799999976225,
+          "encodedBytes": 1260,
+          "localAckMs": 249.86799999999994,
+          "networkProcesses": 0,
+          "segments": 10
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.03591700000004039,
+          "mean": 0.023847222222192006,
+          "median": 0.02208299999983865,
+          "min": 0.020207999999911408,
+          "n": 9,
+          "p95": 0.03591700000004039
+        },
+        "encodedBytes": {
+          "max": 1260,
+          "mean": 1258.888888888889,
+          "median": 1260,
+          "min": 1250,
+          "n": 9,
+          "p95": 1260
+        },
+        "localAckMs": {
+          "max": 258.65041700000006,
+          "mean": 248.262602,
+          "median": 249.86799999999994,
+          "min": 240.006084,
+          "n": 9,
+          "p95": 258.65041700000006
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          10
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 100,
+        "segments": 10,
+        "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd"
+      },
+      "mutations": 100,
+      "rows": 100,
+      "heapUsedBytes": 31972208,
+      "rssBeforeKiB": 100880,
+      "rssPeakKiB": 141184,
+      "samples": [
+        {
+          "captureMs": 0.09312499999987267,
+          "encodedBytes": 12590,
+          "localAckMs": 833.07275,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.043417000000317785,
+          "encodedBytes": 12590,
+          "localAckMs": 838.6419579999997,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.04366699999991397,
+          "encodedBytes": 12590,
+          "localAckMs": 797.0209159999999,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.05249999999978172,
+          "encodedBytes": 12590,
+          "localAckMs": 822.6503750000002,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.04383300000063173,
+          "encodedBytes": 12590,
+          "localAckMs": 836.3713339999995,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.042207999999845924,
+          "encodedBytes": 12590,
+          "localAckMs": 803.3848329999992,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.03937500000029104,
+          "encodedBytes": 12590,
+          "localAckMs": 847.2129589999995,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.05170799999996234,
+          "encodedBytes": 12590,
+          "localAckMs": 860.8098330000003,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.04541599999902246,
+          "encodedBytes": 12590,
+          "localAckMs": 803.0048340000012,
+          "networkProcesses": 0,
+          "segments": 100
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.09312499999987267,
+          "mean": 0.05058322222218218,
+          "median": 0.04383300000063173,
+          "min": 0.03937500000029104,
+          "n": 9,
+          "p95": 0.09312499999987267
+        },
+        "encodedBytes": {
+          "max": 12590,
+          "mean": 12590,
+          "median": 12590,
+          "min": 12590,
+          "n": 9,
+          "p95": 12590
+        },
+        "localAckMs": {
+          "max": 860.8098330000003,
+          "mean": 826.9077546666665,
+          "median": 833.07275,
+          "min": 797.0209159999999,
+          "n": 9,
+          "p95": 860.8098330000003
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          100
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 10000,
+        "segments": 10,
+        "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+      },
+      "mutations": 1,
+      "rows": 10000,
+      "heapUsedBytes": 133714040,
+      "rssBeforeKiB": 101520,
+      "rssPeakKiB": 233280,
+      "samples": [
+        {
+          "captureMs": 0.01841699999999946,
+          "encodedBytes": 125,
+          "localAckMs": 214.85608300000013,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.021291999999903055,
+          "encodedBytes": 125,
+          "localAckMs": 218.056916,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.020624999999881766,
+          "encodedBytes": 125,
+          "localAckMs": 216.37349999999992,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.019792000000052212,
+          "encodedBytes": 125,
+          "localAckMs": 208.4934169999999,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.019500000000334694,
+          "encodedBytes": 126,
+          "localAckMs": 210.30679099999998,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.0182079999999587,
+          "encodedBytes": 126,
+          "localAckMs": 211.36587499999996,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.018790999999964697,
+          "encodedBytes": 126,
+          "localAckMs": 215.74212499999976,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.14625000000023647,
+          "encodedBytes": 126,
+          "localAckMs": 220.65970900000002,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.01974999999993088,
+          "encodedBytes": 126,
+          "localAckMs": 212.40866700000015,
+          "networkProcesses": 0,
+          "segments": 1
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.14625000000023647,
+          "mean": 0.033625000000029104,
+          "median": 0.01974999999993088,
+          "min": 0.0182079999999587,
+          "n": 9,
+          "p95": 0.14625000000023647
+        },
+        "encodedBytes": {
+          "max": 126,
+          "mean": 125.55555555555556,
+          "median": 126,
+          "min": 125,
+          "n": 9,
+          "p95": 126
+        },
+        "localAckMs": {
+          "max": 220.65970900000002,
+          "mean": 214.25145366666663,
+          "median": 214.85608300000013,
+          "min": 208.4934169999999,
+          "n": 9,
+          "p95": 220.65970900000002
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          1
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 10000,
+        "segments": 10,
+        "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+      },
+      "mutations": 10,
+      "rows": 10000,
+      "heapUsedBytes": 134467416,
+      "rssBeforeKiB": 100848,
+      "rssPeakKiB": 232000,
+      "samples": [
+        {
+          "captureMs": 0.023957999999993262,
+          "encodedBytes": 1260,
+          "localAckMs": 274.93708400000014,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.022875000000112777,
+          "encodedBytes": 1260,
+          "localAckMs": 264.51025000000004,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.021207999999660387,
+          "encodedBytes": 1260,
+          "localAckMs": 269.7862500000001,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.024457999999867752,
+          "encodedBytes": 1260,
+          "localAckMs": 276.21041700000023,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02412499999991269,
+          "encodedBytes": 1270,
+          "localAckMs": 269.2705410000003,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.021582999999736785,
+          "encodedBytes": 1270,
+          "localAckMs": 280.8160420000004,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.030416999999943073,
+          "encodedBytes": 1270,
+          "localAckMs": 280.47858300000007,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.021125000000211003,
+          "encodedBytes": 1270,
+          "localAckMs": 272.38404200000014,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.025500000000192813,
+          "encodedBytes": 1270,
+          "localAckMs": 270.81325000000015,
+          "networkProcesses": 0,
+          "segments": 10
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.030416999999943073,
+          "mean": 0.023916555555514505,
+          "median": 0.023957999999993262,
+          "min": 0.021125000000211003,
+          "n": 9,
+          "p95": 0.030416999999943073
+        },
+        "encodedBytes": {
+          "max": 1270,
+          "mean": 1265.5555555555557,
+          "median": 1270,
+          "min": 1260,
+          "n": 9,
+          "p95": 1270
+        },
+        "localAckMs": {
+          "max": 280.8160420000004,
+          "mean": 273.2451621111113,
+          "median": 272.38404200000014,
+          "min": 264.51025000000004,
+          "n": 9,
+          "p95": 280.8160420000004
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          10
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 10000,
+        "segments": 10,
+        "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61"
+      },
+      "mutations": 100,
+      "rows": 10000,
+      "heapUsedBytes": 61261360,
+      "rssBeforeKiB": 102592,
+      "rssPeakKiB": 234624,
+      "samples": [
+        {
+          "captureMs": 0.06083300000000236,
+          "encodedBytes": 12700,
+          "localAckMs": 935.8023749999998,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.05437500000016371,
+          "encodedBytes": 12700,
+          "localAckMs": 938.796625,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.0641250000007858,
+          "encodedBytes": 12700,
+          "localAckMs": 932.6088749999999,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.044499999999970896,
+          "encodedBytes": 12700,
+          "localAckMs": 964.3836659999997,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.0434159999995245,
+          "encodedBytes": 12800,
+          "localAckMs": 867.8442079999995,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.058458000000428,
+          "encodedBytes": 12800,
+          "localAckMs": 907.4349160000002,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.05437499999970896,
+          "encodedBytes": 12800,
+          "localAckMs": 964.1901250000001,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.0645409999997355,
+          "encodedBytes": 12800,
+          "localAckMs": 977.8326660000002,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.050542000000859844,
+          "encodedBytes": 12800,
+          "localAckMs": 936.5805830000008,
+          "networkProcesses": 0,
+          "segments": 100
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.0645409999997355,
+          "mean": 0.0550183333334644,
+          "median": 0.05437500000016371,
+          "min": 0.0434159999995245,
+          "n": 9,
+          "p95": 0.0645409999997355
+        },
+        "encodedBytes": {
+          "max": 12800,
+          "mean": 12755.555555555555,
+          "median": 12800,
+          "min": 12700,
+          "n": 9,
+          "p95": 12800
+        },
+        "localAckMs": {
+          "max": 977.8326660000002,
+          "mean": 936.1637821111112,
+          "median": 936.5805830000008,
+          "min": 867.8442079999995,
+          "n": 9,
+          "p95": 977.8326660000002
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          100
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 100000,
+        "segments": 10,
+        "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+      },
+      "mutations": 1,
+      "rows": 100000,
+      "heapUsedBytes": 275892400,
+      "rssBeforeKiB": 94176,
+      "rssPeakKiB": 864912,
+      "samples": [
+        {
+          "captureMs": 0.020209000000249944,
+          "encodedBytes": 125,
+          "localAckMs": 416.21329199999946,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.020583000001352048,
+          "encodedBytes": 125,
+          "localAckMs": 397.23970799999915,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.029875000000174623,
+          "encodedBytes": 125,
+          "localAckMs": 388.8555410000008,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.021457999999256572,
+          "encodedBytes": 125,
+          "localAckMs": 421.2534579999992,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.022707999998601736,
+          "encodedBytes": 126,
+          "localAckMs": 403.52050000000054,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.025292000000263215,
+          "encodedBytes": 126,
+          "localAckMs": 436.74958399999923,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.02049999999871943,
+          "encodedBytes": 126,
+          "localAckMs": 406.6400419999991,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.12599999999838474,
+          "encodedBytes": 126,
+          "localAckMs": 416.2991660000007,
+          "networkProcesses": 0,
+          "segments": 1
+        },
+        {
+          "captureMs": 0.021917000000030384,
+          "encodedBytes": 126,
+          "localAckMs": 471.80683299999873,
+          "networkProcesses": 0,
+          "segments": 1
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.12599999999838474,
+          "mean": 0.03428244444411474,
+          "median": 0.021917000000030384,
+          "min": 0.020209000000249944,
+          "n": 9,
+          "p95": 0.12599999999838474
+        },
+        "encodedBytes": {
+          "max": 126,
+          "mean": 125.55555555555556,
+          "median": 126,
+          "min": 125,
+          "n": 9,
+          "p95": 126
+        },
+        "localAckMs": {
+          "max": 471.80683299999873,
+          "mean": 417.6197915555552,
+          "median": 416.21329199999946,
+          "min": 388.8555410000008,
+          "n": 9,
+          "p95": 471.80683299999873
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          1
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 100000,
+        "segments": 10,
+        "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+      },
+      "mutations": 10,
+      "rows": 100000,
+      "heapUsedBytes": 461240584,
+      "rssBeforeKiB": 101232,
+      "rssPeakKiB": 646720,
+      "samples": [
+        {
+          "captureMs": 0.031000000000858563,
+          "encodedBytes": 1260,
+          "localAckMs": 484.5352500000008,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.026417000000947155,
+          "encodedBytes": 1260,
+          "localAckMs": 499.430875,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.0687500000003638,
+          "encodedBytes": 1260,
+          "localAckMs": 511.3692089999986,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02645900000061374,
+          "encodedBytes": 1260,
+          "localAckMs": 529.3632499999985,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.023999999999432475,
+          "encodedBytes": 1270,
+          "localAckMs": 496.28000000000065,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.028790999998818734,
+          "encodedBytes": 1270,
+          "localAckMs": 553.7066670000004,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.03162499999962165,
+          "encodedBytes": 1270,
+          "localAckMs": 490.8020410000008,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.02616699999998673,
+          "encodedBytes": 1270,
+          "localAckMs": 473.34083400000054,
+          "networkProcesses": 0,
+          "segments": 10
+        },
+        {
+          "captureMs": 0.025499999999738066,
+          "encodedBytes": 1270,
+          "localAckMs": 480.7586250000004,
+          "networkProcesses": 0,
+          "segments": 10
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.0687500000003638,
+          "mean": 0.0320787777778201,
+          "median": 0.02645900000061374,
+          "min": 0.023999999999432475,
+          "n": 9,
+          "p95": 0.0687500000003638
+        },
+        "encodedBytes": {
+          "max": 1270,
+          "mean": 1265.5555555555557,
+          "median": 1270,
+          "min": 1260,
+          "n": 9,
+          "p95": 1270
+        },
+        "localAckMs": {
+          "max": 553.7066670000004,
+          "mean": 502.17630566666674,
+          "median": 496.28000000000065,
+          "min": 473.34083400000054,
+          "n": 9,
+          "p95": 553.7066670000004
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          10
+        ]
+      }
+    },
+    {
+      "baseFixture": {
+        "rows": 100000,
+        "segments": 10,
+        "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7"
+      },
+      "mutations": 100,
+      "rows": 100000,
+      "heapUsedBytes": 201880096,
+      "rssBeforeKiB": 93712,
+      "rssPeakKiB": 720944,
+      "samples": [
+        {
+          "captureMs": 0.05904199999895354,
+          "encodedBytes": 12700,
+          "localAckMs": 1350.0810409999995,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.058250000000043656,
+          "encodedBytes": 12700,
+          "localAckMs": 1257.479292,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.0656249999992724,
+          "encodedBytes": 12700,
+          "localAckMs": 1280.8381659999995,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.06025000000045111,
+          "encodedBytes": 12700,
+          "localAckMs": 1256.4242919999997,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.05229200000030687,
+          "encodedBytes": 12800,
+          "localAckMs": 1311.0029169999998,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.0645409999997355,
+          "encodedBytes": 12800,
+          "localAckMs": 1276.2586660000015,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.056000000000494765,
+          "encodedBytes": 12800,
+          "localAckMs": 1378.880874999999,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.05858300000181771,
+          "encodedBytes": 12800,
+          "localAckMs": 1295.5786249999983,
+          "networkProcesses": 0,
+          "segments": 100
+        },
+        {
+          "captureMs": 0.052833000001555774,
+          "encodedBytes": 12800,
+          "localAckMs": 1397.857,
+          "networkProcesses": 0,
+          "segments": 100
+        }
+      ],
+      "summary": {
+        "captureMs": {
+          "max": 0.0656249999992724,
+          "mean": 0.05860177777807015,
+          "median": 0.05858300000181771,
+          "min": 0.05229200000030687,
+          "n": 9,
+          "p95": 0.0656249999992724
+        },
+        "encodedBytes": {
+          "max": 12800,
+          "mean": 12755.555555555555,
+          "median": 12800,
+          "min": 12700,
+          "n": 9,
+          "p95": 12800
+        },
+        "localAckMs": {
+          "max": 1397.857,
+          "mean": 1311.6000971111107,
+          "median": 1295.5786249999983,
+          "min": 1256.4242919999997,
+          "n": 9,
+          "p95": 1397.857
+        },
+        "networkProcesses": [
+          0
+        ],
+        "segmentsPerTransaction": [
+          100
+        ]
+      }
+    }
+  ]
+}

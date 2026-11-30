@@ -1,0 +1,253 @@
+{
+  "title": "Cascading effects",
+  "description": "Every row a transaction changed is recorded as its own operation in effect order, including rows reached indirectly; a reader applies them as written and never derives effects from foreign keys. This envelope is the representation of a parent delete that reached two children. GitDB's engine performs no referential actions and its v1 writer refuses declared ones (SPEC.md PG-3), so a GitDB writer produces it from the explicit statements shown.",
+  "sql": [
+    "CREATE TABLE parents (id STRING PRIMARY KEY)",
+    "CREATE TABLE children (id STRING PRIMARY KEY, parent STRING REFERENCES parents(id))",
+    "INSERT INTO parents VALUES ('a'), ('b'); INSERT INTO children VALUES ('c1', 'a'), ('c2', 'a'), ('c3', 'b')",
+    "-- one transaction:",
+    "DELETE FROM children WHERE parent = 'a'",
+    "DELETE FROM parents WHERE id = 'a'"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 5,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:05.000Z",
+      "logSegments": [
+        "00000000000000000001",
+        "00000000000000000002",
+        "00000000000000000003",
+        "00000000000000000005"
+      ],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000023",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "parents",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "STRING",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000024",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "children",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "parent",
+                  "type": "STRING",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [
+                {
+                  "columns": ["parent"],
+                  "references": {
+                    "table": "parents",
+                    "columns": ["id"]
+                  }
+                }
+              ],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000003": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000025",
+        "firstSequence": 3,
+        "lastSequence": 3,
+        "committedAt": "2026-11-30T00:00:03.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "parents",
+            "row": {
+              "id": "a"
+            }
+          },
+          {
+            "op": "insert",
+            "table": "parents",
+            "row": {
+              "id": "b"
+            }
+          },
+          {
+            "op": "insert",
+            "table": "children",
+            "row": {
+              "id": "c1",
+              "parent": "a"
+            }
+          },
+          {
+            "op": "insert",
+            "table": "children",
+            "row": {
+              "id": "c2",
+              "parent": "a"
+            }
+          },
+          {
+            "op": "insert",
+            "table": "children",
+            "row": {
+              "id": "c3",
+              "parent": "b"
+            }
+          }
+        ]
+      },
+      "00000000000000000005": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000026",
+        "firstSequence": 4,
+        "lastSequence": 5,
+        "committedAt": "2026-11-30T00:00:05.000Z",
+        "operations": [
+          {
+            "op": "delete",
+            "table": "children",
+            "key": ["c1"],
+            "before": {
+              "id": "c1",
+              "parent": "a"
+            }
+          },
+          {
+            "op": "delete",
+            "table": "children",
+            "key": ["c2"],
+            "before": {
+              "id": "c2",
+              "parent": "a"
+            }
+          },
+          {
+            "op": "delete",
+            "table": "parents",
+            "key": ["a"],
+            "before": {
+              "id": "a"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 5,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "parent",
+              "notNull": false,
+              "type": "STRING"
+            }
+          ],
+          "foreignKeys": [
+            {
+              "columns": ["parent"],
+              "references": {
+                "table": "parents",
+                "columns": ["id"]
+              }
+            }
+          ],
+          "identity": null,
+          "indexes": [],
+          "name": "children",
+          "primaryKey": ["id"],
+          "rows": [["c3", "b"]],
+          "uniques": []
+        },
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "STRING"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "parents",
+          "primaryKey": ["id"],
+          "rows": [["b"]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:1dbfbc288b4079c3b1b698ef7a4ed7eb3fc1f6f94f9a872ce15b95fa14c7ecd5"
+  }
+}

@@ -608,3 +608,79 @@ export class GitDbDatabaseExistsError extends GitDbStorageError {
     super(message, options)
   }
 }
+
+/**
+ * The reader error categories of docs/structured-journal/SPEC.md §12.
+ */
+export type GitDbStructuredJournalErrorCategory =
+  | "malformed"
+  | "nonCanonical"
+  | "unsupportedVersion"
+  | "unknownOperation"
+  | "sequence"
+  | "integrity"
+  | "digest"
+
+/**
+ * A database's journal format does not match what the handle was opened for
+ * (#35, #36): a structured-journal store found a SQL-journal database
+ * (`sqlJournal`: mixed history is unsupported; convert explicitly), stored
+ * structured documents it cannot accept as a manifest (`malformed`), a
+ * structured journal that structured replay refused (`invalidJournal`, with
+ * the SPEC.md §12 `category`), or an operation on a structured database this
+ * release does not implement (`structuredReplayUnavailable`). Nothing was
+ * installed, initialized or written; a refresh that fails this way keeps the
+ * previously installed state.
+ */
+export class GitDbJournalFormatError extends GitDbStorageError {
+  readonly name = "GitDbJournalFormatError"
+
+  constructor(
+    message: string,
+    readonly reason: "sqlJournal" | "structuredReplayUnavailable" | "malformed" | "invalidJournal",
+    options?: ErrorOptions & {
+      /** `invalidJournal` only: the SPEC.md §12 category of the rejection. */
+      readonly category?: GitDbStructuredJournalErrorCategory
+    },
+  ) {
+    super(message, options)
+    this.category = options?.category ?? null
+  }
+
+  /** `invalidJournal`: the SPEC.md §12 category; `null` otherwise. */
+  readonly category: GitDbStructuredJournalErrorCategory | null
+}
+
+/**
+ * Why a migration (#37, `migrateSqlToStructured`, `migrateStructuredToSql`)
+ * was refused before anything was published:
+ *
+ * - `unsupportedStore`: a store lacks pinned revisions, conditional
+ *   publication or migration publication, or has the wrong journal format;
+ * - `sameDatabase`: source and target are the same database (in-place
+ *   conversion is never done);
+ * - `sourceMissing`: the source revision holds no database;
+ * - `unsupportedState`: the source state cannot be migrated exactly
+ *   (outside the target format, a compacted SQL journal, a value or schema
+ *   the target cannot reproduce);
+ * - `verificationFailed`: the staged target did not replay to the source's
+ *   logical state, or does not hold exactly the prepared documents.
+ */
+export type GitDbMigrationRefusal =
+  | "unsupportedStore"
+  | "sameDatabase"
+  | "sourceMissing"
+  | "unsupportedState"
+  | "verificationFailed"
+
+export class GitDbMigrationError extends GitDbStorageError {
+  readonly name = "GitDbMigrationError"
+
+  constructor(
+    message: string,
+    readonly reason: GitDbMigrationRefusal,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}

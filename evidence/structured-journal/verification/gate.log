@@ -1,0 +1,13 @@
+
+> @3xhaust/gitdb@0.1.0 benchmark:gate /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
+> corepack pnpm build && node scripts/benchmark-gate.mjs
+
+
+> @3xhaust/gitdb@0.1.0 build /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
+> rm -rf dist && tsc -p tsconfig.json
+
+benchmark gate passed
+profile: current
+repeat count: 1
+checked scenarios: local-plaintext, local-encrypted, table-upsert-single, table-insert, table-insert-many, table-upsert-many, table-indexed-lookup, reopen, compaction
+checked operations: plaintext-insert-batch, plaintext-select-filter, plaintext-join, plaintext-delete-filter, encrypted-insert-batch, encrypted-select-filter, encrypted-join, encrypted-delete-filter

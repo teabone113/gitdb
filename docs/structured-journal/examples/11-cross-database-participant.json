@@ -1,0 +1,127 @@
+{
+  "title": "Cross-database participant",
+  "description": "A participant of a Phase 4 cross-database transaction: its envelope carries the group identity (the same 32-hex id the candidate revision records as its GitDB-Transaction trailer) besides its own transaction id. Every participant database holds its own envelope; the group publication makes them visible together or not at all.",
+  "sql": [
+    "-- inside GitDb.transactionAcross([...]):",
+    "INSERT INTO ledger VALUES ('e1', -5)",
+    "INSERT INTO ledger VALUES ('e2', 5)"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 3,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:03.000Z",
+      "logSegments": ["00000000000000000001", "00000000000000000003"],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000002b",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "ledger",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "amount",
+                  "type": "INT",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000003": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000002c",
+        "firstSequence": 2,
+        "lastSequence": 3,
+        "committedAt": "2026-11-30T00:00:03.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "ledger",
+            "row": {
+              "id": "e1",
+              "amount": -5
+            }
+          },
+          {
+            "op": "insert",
+            "table": "ledger",
+            "row": {
+              "id": "e2",
+              "amount": 5
+            }
+          }
+        ],
+        "group": {
+          "id": "9f000000000000000000000000000000"
+        }
+      }
+    }
+  },
+  "expected": {
+    "sequence": 3,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "amount",
+              "notNull": false,
+              "type": "INT"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "ledger",
+          "primaryKey": ["id"],
+          "rows": [["e1", -5], ["e2", 5]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:71fd7e11c4cf7ca33ac7b110166bcab1a7121092dd044036d1d721094fa8200d"
+  }
+}

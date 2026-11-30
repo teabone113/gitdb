@@ -1,0 +1,191 @@
+{
+  "title": "Generated identities and defaults",
+  "description": "Generated identities and column defaults are recorded as the resolved values the engine stored; replay never generates or defaults anything. Identity counters are state: setIdentity records the counter after each statement that changed it, including the jump AlaSQL makes after an explicit identity value (100 makes the next generated value 105).",
+  "sql": [
+    "CREATE TABLE tickets (id INT IDENTITY(10,5) PRIMARY KEY, title STRING, status STRING DEFAULT 'open')",
+    "INSERT INTO tickets (title) VALUES ('first')",
+    "-- one transaction:",
+    "INSERT INTO tickets (id, title, status) VALUES (100, 'explicit', 'closed')",
+    "INSERT INTO tickets (title) VALUES ('after explicit')"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 4,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:04.000Z",
+      "logSegments": ["00000000000000000001", "00000000000000000002", "00000000000000000004"],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000001b",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "tickets",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "INT",
+                  "notNull": false
+                },
+                {
+                  "name": "title",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "status",
+                  "type": "STRING",
+                  "notNull": false,
+                  "default": "open"
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": {
+                "column": "id",
+                "seed": 10,
+                "step": 5
+              }
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000001c",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "tickets",
+            "row": {
+              "id": 10,
+              "title": "first",
+              "status": "open"
+            }
+          },
+          {
+            "op": "setIdentity",
+            "table": "tickets",
+            "column": "id",
+            "next": 15
+          }
+        ]
+      },
+      "00000000000000000004": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "0000000000000000000000000000001d",
+        "firstSequence": 3,
+        "lastSequence": 4,
+        "committedAt": "2026-11-30T00:00:04.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "tickets",
+            "row": {
+              "id": 100,
+              "title": "explicit",
+              "status": "closed"
+            }
+          },
+          {
+            "op": "setIdentity",
+            "table": "tickets",
+            "column": "id",
+            "next": 105
+          },
+          {
+            "op": "insert",
+            "table": "tickets",
+            "row": {
+              "id": 105,
+              "title": "after explicit",
+              "status": "open"
+            }
+          },
+          {
+            "op": "setIdentity",
+            "table": "tickets",
+            "column": "id",
+            "next": 110
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 4,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "INT"
+            },
+            {
+              "name": "title",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "status",
+              "notNull": false,
+              "type": "STRING",
+              "default": "open"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": {
+            "column": "id",
+            "seed": 10,
+            "step": 5,
+            "next": 110
+          },
+          "indexes": [],
+          "name": "tickets",
+          "primaryKey": ["id"],
+          "rows": [
+            [10, "first", "open"],
+            [100, "explicit", "closed"],
+            [105, "after explicit", "open"]
+          ],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:bec0745f5f7f349fab7e67862e49fac4d96d8af58624a04d970add1128467b33"
+  }
+}

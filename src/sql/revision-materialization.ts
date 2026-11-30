@@ -303,6 +303,38 @@ export async function materializeFull(
 }
 
 /**
+ * The revision's state rebuilt from its whole SQL journal through AlaSQL in a
+ * new database, as a cold open without a matching visible snapshot does,
+ * whether or not a visible snapshot exists: a faithful state (see
+ * `StagedRevision.faithful`), with the journal's column types, keys,
+ * constraints, defaults, identities and indexes. Migration (#37) reads a SQL
+ * database's logical state from it (SPEC.md §18: the source's logical state
+ * is what SQL replay produces). A compacted, discontinuous or qualified
+ * journal is refused as by `materializeFull`.
+ */
+export async function materializeJournal(pinned: GitDbRevisionView): Promise<AlaSqlDatabase> {
+  const manifest = pinned.manifest ?? emptyManifest()
+  const mutations = await readWholeJournal(pinned, manifest, await pinned.readVisibleSnapshot())
+  const qualified = qualifiedMutation(mutations)
+  if (qualified !== null) {
+    throw new SqlExecutionError(
+      qualified.sql,
+      `revision ${pinned.revision ?? "(absent)"} cannot be materialized: ${qualified.reason}; nothing was replayed`,
+    )
+  }
+  const db = createDatabase()
+  try {
+    for (const mutation of mutations) {
+      execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
+    }
+    return db
+  } catch (error: unknown) {
+    disposeDatabase(db)
+    throw error
+  }
+}
+
+/**
  * The first journal entry that names a database explicitly (see
  * `databaseQualifier`), checked before any entry is replayed: AlaSQL keeps
  * every database of the process in one registry, so replaying it would read
@@ -745,7 +777,7 @@ export async function prepareWrites(input: PrepareWritesInput): Promise<Prepared
  * `GitDbStagedRevision.readVisibleSnapshot`), so a due checkpoint that is
  * missing, unreadable or at another sequence is refused before the push.
  */
-async function assertCandidateSnapshot(
+export async function assertCandidateSnapshot(
   candidate: GitDbStagedRevision,
   expected: VisibleDatabaseSnapshot,
 ): Promise<void> {

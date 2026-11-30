@@ -108,7 +108,11 @@ export async function fleet(
     /** The fleet's database refs (default `refs/gitdb-data/runs/r<i>`). */
     readonly refs?: readonly string[]
     /** Extra configuration of every fleet store (for example `githubAtomicRefPrefix`). */
-    readonly storeConfig?: { readonly githubAtomicRefPrefix?: string }
+    readonly storeConfig?: {
+      readonly githubAtomicRefPrefix?: string
+      /** The journal format of every fleet and peer store (default: the store default, SQL; #38). */
+      readonly journal?: "sql" | "structured"
+    }
   } = {},
 ): Promise<Fleet> {
   const remote = await BareGitHubRemote.create(
@@ -178,6 +182,9 @@ export async function fleet(
             publication: "remoteAuthoritative",
             ref,
             remote: remote.url,
+            ...(options.storeConfig?.journal === undefined
+              ? {}
+              : { journal: options.storeConfig.journal }),
           }),
         }),
       )

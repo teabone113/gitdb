@@ -16,6 +16,9 @@ export {
   type GitDbGroupTransportRequirement,
   GitDbGroupTransportUnsupportedError,
   GitDbHandleInvalidatedError,
+  GitDbJournalFormatError,
+  GitDbMigrationError,
+  type GitDbMigrationRefusal,
   type GitDbObservedRevision,
   GitDbParticipantBusyError,
   GitDbParticipantSetError,
@@ -29,6 +32,7 @@ export {
   GitDbRevisionHistoryError,
   GitDbRevisionTargetError,
   GitDbRevisionWriteUnavailableError,
+  type GitDbStructuredJournalErrorCategory,
 } from "./errors.js"
 export {
   defineTable,
@@ -55,6 +59,13 @@ export {
   openGitDb,
   transactAcross,
 } from "./gitdb/index.js"
+export {
+  type GitDbMigrationOptions,
+  type GitDbMigrationResult,
+  type GitDbStructuredToSqlOptions,
+  migrateSqlToStructured,
+  migrateStructuredToSql,
+} from "./gitdb/migration.js"
 export { GitHubEncryptedStore } from "./github/github-encrypted-store.js"
 export { GitHubPlaintextStore } from "./github/github-plaintext-store.js"
 export {
@@ -165,6 +176,7 @@ export {
   type GitDbRefreshResult,
   type GitDbRevisionMaterialization,
   type GitDbRevisionState,
+  type GitDbStructuredReplayDiagnostics,
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "./sql/engine.js"
@@ -181,6 +193,7 @@ export {
   type GitDbInitialization,
   type GitDbLock,
   type GitDbLockInput,
+  type GitDbMigrationProvenance,
   type GitDbPinnedRevision,
   type GitDbPinRevisionInput,
   type GitDbRevisionCandidate,
@@ -190,6 +203,10 @@ export {
   type GitDbStore,
   type GitDbStoreCapabilities,
   type GitDbStoreV2,
+  type GitDbStructuredFile,
+  type GitDbStructuredLayout,
+  type GitDbStructuredPublication,
+  type GitDbStructuredRevisionView,
   type ManifestCompareAndSwap,
 } from "./storage/store.js"
 export type {

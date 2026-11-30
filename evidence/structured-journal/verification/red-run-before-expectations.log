@@ -1,0 +1,155 @@
+
+ RUN  v4.1.8 /Users/trevor/.t3/worktrees/GitDB/t3-5823fdb1-34faa686168eab6b
+
+ ❯ tests/structured-journal-verification.test.ts (25 tests | 8 failed) 232167ms
+     × offline writes and restarts lose and duplicate nothing when the publisher dies 'before its push reaches the remote' 158ms
+     × offline writes and restarts lose and duplicate nothing when the publisher dies 'after its push landed, before the ack…' 146ms
+     × publishes offline work in the background after reconnecting, without a new write 121ms
+     × keeps both histories when another writer advanced the remote, and never pushes over it 138ms
+     × two independent caches race one claim: one wins, the loser publishes nothing and retries explicitly 6917ms
+     × a batched open (SQL stores only) refuses a structured database and writes nothing 3256ms
+     × an unknown format version is refused as unsupportedVersion by both readers 15904ms
+     × an interrupted tree (envelope missing) is refused as sequence by both readers 15984ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > Phase 2 local-first durability in structured mode (#38; SQL: local-first-durability) > offline writes and restarts lose and duplicate nothing when the publisher dies 'before its push reaches the remote'
+ FAIL  tests/structured-journal-verification.test.ts > Phase 2 local-first durability in structured mode (#38; SQL: local-first-durability) > offline writes and restarts lose and duplicate nothing when the publisher dies 'after its push landed, before the ack…'
+ConfigError: open initialize applies only to stores with revision-aware reads (capabilities.pinnedRevisions)
+ ❯ Function.open src/sql/engine.ts:214:13
+    212|     }
+    213|     if (options.freshness !== undefined || options.initialize !== unde…
+    214|       throw new ConfigError(
+       |             ^
+    215|         `open ${options.freshness === undefined ? "initialize" : "fres…
+    216|       )
+ ❯ Function.#open src/gitdb/database.ts:123:38
+ ❯ Function.open src/gitdb/database.ts:103:24
+ ❯ tests/structured-journal-verification.test.ts:324:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > Phase 2 local-first durability in structured mode (#38; SQL: local-first-durability) > publishes offline work in the background after reconnecting, without a new write
+ConfigError: open initialize applies only to stores with revision-aware reads (capabilities.pinnedRevisions)
+ ❯ Function.open src/sql/engine.ts:214:13
+    212|     }
+    213|     if (options.freshness !== undefined || options.initialize !== unde…
+    214|       throw new ConfigError(
+       |             ^
+    215|         `open ${options.freshness === undefined ? "initialize" : "fres…
+    216|       )
+ ❯ Function.#open src/gitdb/database.ts:123:38
+ ❯ Function.open src/gitdb/database.ts:103:24
+ ❯ tests/structured-journal-verification.test.ts:411:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > Phase 2 local-first durability in structured mode (#38; SQL: local-first-durability) > keeps both histories when another writer advanced the remote, and never pushes over it
+ConfigError: open initialize applies only to stores with revision-aware reads (capabilities.pinnedRevisions)
+ ❯ Function.open src/sql/engine.ts:214:13
+    212|     }
+    213|     if (options.freshness !== undefined || options.initialize !== unde…
+    214|       throw new ConfigError(
+       |             ^
+    215|         `open ${options.freshness === undefined ? "initialize" : "fres…
+    216|       )
+ ❯ Function.#open src/gitdb/database.ts:123:38
+ ❯ Function.open src/gitdb/database.ts:103:24
+ ❯ tests/structured-journal-verification.test.ts:440:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > Phase 3 exact-base publication and restart recovery in structured mode (#38; SQL: revision-aware-transactions, revision-aware-recovery) > two independent caches race one claim: one wins, the loser publishes nothing and retries explicitly
+AssertionError: expected [ [ 'task-1' ], [ 'task-2' ] ] to deeply equal [ { id: 'task-1' }, { id: 'task-2' } ]
+
+- Expected
++ Received
+
+  [
+-   {
+-     "id": "task-1",
+-   },
+-   {
+-     "id": "task-2",
+-   },
++   [
++     "task-1",
++   ],
++   [
++     "task-2",
++   ],
+  ]
+
+ ❯ tests/structured-journal-verification.test.ts:609:55
+    607|       envelope.operations.filter((operation) => operation.op === "upda…
+    608|     )
+    609|     expect(updates.map((operation) => operation.key)).toEqual([{ id: "…
+       |                                                       ^
+    610|     expect(await winner.getEngine().logicalStateDigest()).not.toBe(awa…
+    611|     await winner.refresh()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > unsupported structured combinations fail before anything is written (#38) > a batched open (SQL stores only) refuses a structured database and writes nothing
+AssertionError: expected ZodError: [
+  {
+    "code": "invalid_unio… { …(8) } to be an instance of GitDbDatabaseLayoutError
+ ❯ tests/structured-journal-verification.test.ts:1076:27
+    1074|       // The SQL-mode store refuses the version 3 layout before replay…
+    1075|       const entry = result.entries[0] as { readonly error: Error }
+    1076|       expect(entry.error).toBeInstanceOf(GitDbDatabaseLayoutError)
+       |                           ^
+    1077|     }
+    1078|     expect(await remote.allRefs()).toEqual(before)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > migration output and refusals through the independent Python reader (#38) > an unknown format version is refused as unsupportedVersion by both readers
+AssertionError: expected { …(2) } to deeply equal { Object (category, label) }
+
+- Expected
++ Received
+
+  {
+-   "category": "unsupportedVersion",
++   "category": "layout:manifestMalformed",
+    "label": "an unknown format version",
+  }
+
+ ❯ tests/structured-journal-verification.test.ts:1308:50
+    1306|           ? `layout:${error.problem}`
+    1307|           : (error as Error).name
+    1308|     expect({ category: runtimeCategory, label }).toEqual({
+       |                                                  ^
+    1309|       category: RUNTIME_CATEGORY[category] ?? category,
+    1310|       label,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/structured-journal-verification.test.ts > migration output and refusals through the independent Python reader (#38) > an interrupted tree (envelope missing) is refused as sequence by both readers
+AssertionError: expected { …(2) } to deeply equal { category: 'sequence', …(1) }
+
+- Expected
++ Received
+
+  {
+-   "category": "sequence",
++   "category": "layout:journalIncomplete",
+    "label": "an interrupted tree (envelope missing)",
+  }
+
+ ❯ tests/structured-journal-verification.test.ts:1308:50
+    1306|           ? `layout:${error.problem}`
+    1307|           : (error as Error).name
+    1308|     expect({ category: runtimeCategory, label }).toEqual({
+       |                                                  ^
+    1309|       category: RUNTIME_CATEGORY[category] ?? category,
+    1310|       label,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  8 failed | 17 passed (25)
+   Start at  15:15:08
+   Duration  232.98s (transform 472ms, setup 0ms, import 691ms, tests 232.17s, environment 0ms)

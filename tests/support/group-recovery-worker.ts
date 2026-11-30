@@ -17,6 +17,9 @@
  * - `list`: `readPendingGroupPublications`.
  *
  * Usage: node <flags> group-recovery-worker.ts <cacheDir> <remote> <gitBinary> <operation> [args...]
+ *
+ * `GITDB_TEST_JOURNAL=structured` opens every store with `journal: "structured"` (#38);
+ * the default is the store default (SQL journal).
  */
 import {
   GitDb,
@@ -44,6 +47,9 @@ const open = async (ref: string) =>
       publication: "remoteAuthoritative",
       ref,
       remote,
+      ...(process.env["GITDB_TEST_JOURNAL"] === "structured"
+        ? { journal: "structured" as const }
+        : {}),
     }),
     tables: [Item],
   })

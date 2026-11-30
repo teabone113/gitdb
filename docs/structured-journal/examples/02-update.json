@@ -1,0 +1,199 @@
+{
+  "title": "Update",
+  "description": "A multi-row UPDATE becomes one update per affected row, addressed by its key before the operation and carrying before/after images of exactly the changed columns. A key change is an update of the key columns: the row's identity becomes the new key. Setting NULL is an ordinary value change.",
+  "sql": [
+    "CREATE TABLE people (id STRING PRIMARY KEY, name STRING, team STRING)",
+    "INSERT INTO people VALUES ('p1', 'Ada', 'core'), ('p2', 'Grace', 'core')",
+    "UPDATE people SET team = 'storage' WHERE team = 'core'",
+    "UPDATE people SET id = 'p9', name = NULL WHERE id = 'p1'"
+  ],
+  "database": {
+    "manifest": {
+      "version": 3,
+      "sequence": 4,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:04.000Z",
+      "logSegments": [
+        "00000000000000000001",
+        "00000000000000000002",
+        "00000000000000000003",
+        "00000000000000000004"
+      ],
+      "metadata": {
+        "storageEngine": "gitdb"
+      },
+      "journal": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "checkpoint": null,
+        "origin": {
+          "kind": "created"
+        }
+      }
+    },
+    "segments": {
+      "00000000000000000001": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000003",
+        "firstSequence": 1,
+        "lastSequence": 1,
+        "committedAt": "2026-11-30T00:00:01.000Z",
+        "operations": [
+          {
+            "op": "createTable",
+            "table": "people",
+            "schema": {
+              "columns": [
+                {
+                  "name": "id",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "name",
+                  "type": "STRING",
+                  "notNull": false
+                },
+                {
+                  "name": "team",
+                  "type": "STRING",
+                  "notNull": false
+                }
+              ],
+              "primaryKey": ["id"],
+              "uniques": [],
+              "checks": [],
+              "foreignKeys": [],
+              "identity": null
+            }
+          }
+        ]
+      },
+      "00000000000000000002": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000004",
+        "firstSequence": 2,
+        "lastSequence": 2,
+        "committedAt": "2026-11-30T00:00:02.000Z",
+        "operations": [
+          {
+            "op": "insert",
+            "table": "people",
+            "row": {
+              "id": "p1",
+              "name": "Ada",
+              "team": "core"
+            }
+          },
+          {
+            "op": "insert",
+            "table": "people",
+            "row": {
+              "id": "p2",
+              "name": "Grace",
+              "team": "core"
+            }
+          }
+        ]
+      },
+      "00000000000000000003": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000005",
+        "firstSequence": 3,
+        "lastSequence": 3,
+        "committedAt": "2026-11-30T00:00:03.000Z",
+        "operations": [
+          {
+            "op": "update",
+            "table": "people",
+            "key": ["p1"],
+            "before": {
+              "team": "core"
+            },
+            "after": {
+              "team": "storage"
+            }
+          },
+          {
+            "op": "update",
+            "table": "people",
+            "key": ["p2"],
+            "before": {
+              "team": "core"
+            },
+            "after": {
+              "team": "storage"
+            }
+          }
+        ]
+      },
+      "00000000000000000004": {
+        "format": "gitdb.structured-journal",
+        "formatVersion": 1,
+        "kind": "transaction",
+        "id": "00000000000000000000000000000006",
+        "firstSequence": 4,
+        "lastSequence": 4,
+        "committedAt": "2026-11-30T00:00:04.000Z",
+        "operations": [
+          {
+            "op": "update",
+            "table": "people",
+            "key": ["p1"],
+            "before": {
+              "id": "p1",
+              "name": "Ada"
+            },
+            "after": {
+              "id": "p9",
+              "name": null
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "sequence": 4,
+    "state": {
+      "format": "gitdb.logical-state",
+      "formatVersion": 1,
+      "tables": [
+        {
+          "checks": [],
+          "columns": [
+            {
+              "name": "id",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "name",
+              "notNull": false,
+              "type": "STRING"
+            },
+            {
+              "name": "team",
+              "notNull": false,
+              "type": "STRING"
+            }
+          ],
+          "foreignKeys": [],
+          "identity": null,
+          "indexes": [],
+          "name": "people",
+          "primaryKey": ["id"],
+          "rows": [["p2", "Grace", "storage"], ["p9", null, "storage"]],
+          "uniques": []
+        }
+      ]
+    },
+    "stateDigest": "sha256:10b2411f671493456683a065a2336daf6e8c11e3d962a15963366619a1ca09d8"
+  }
+}

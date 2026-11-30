@@ -1708,6 +1708,122 @@ anything, and nothing here makes publication across refs atomic.
 See [multi-ref/CONFLICT-REFRESH.md](multi-ref/CONFLICT-REFRESH.md) for the
 test matrix and benchmark.
 
+## Structured mutation journals (opt-in, preview)
+
+SQL-text journals stay the default for every store. The native Git store can
+be opted in to structured mutation journals
+([docs/structured-journal/SPEC.md](structured-journal/SPEC.md)), which record
+the resolved effects of each logical transaction (rows inserted, updated and
+deleted with before-images, schema changes and identity counters) instead of
+SQL text:
+
+```ts
+const db = await GitDb.open({
+  store: new NativeGitPlaintextStore({
+    cacheDir: ".gitdb/structured-cache.git",
+    journal: "structured",
+    remote: "https://github.com/3x-haust/my-project-db.git",
+  }),
+})
+```
+
+- Every publication mode (`sync`, `localFirst`, `remoteAuthoritative`) and
+  cross-database transactions are supported. One logical transaction is one
+  canonical envelope, published with the version 3 manifest (and any due
+  checkpoint and visible snapshot) in one commit or candidate.
+- Such a store creates a structured database on a prefix holding no file and
+  reopens an existing one by structured replay (#36): the verified checkpoint
+  (head digest, page names, row counts, row ids, logical-state digest), then
+  every listed envelope, applied as recorded effects to the engine's tables
+  without parsing or executing journal SQL. Schema is materialized through
+  generated DDL that must round-trip through the capture planner exactly.
+  Replay works in every publication mode, from the local cache without
+  network (`localFirst` reopen, `freshness: "cached"`), for `refresh()`
+  (incremental when the revision keeps the installed checkpoint, with its
+  head and pages unchanged by content identity, and extends its journal,
+  otherwise in full; `materialization` reports which), for
+  local-first bootstrap and for adopting a remote revision in `sync()`
+  (validated by a full replay before anything moves).
+- A journal that cannot be replayed fails with `GitDbJournalFormatError`
+  (`reason: "invalidJournal"`, `category` one of SPEC.md §12's `malformed`,
+  `nonCanonical`, `unsupportedVersion`, `unknownOperation`, `sequence`,
+  `integrity`, `digest`) before anything is installed, bootstrapped,
+  adopted or written; a failed `refresh()` keeps the previously installed
+  revision and state. The format operations `renameTable`, `dropColumn`,
+  `renameColumn` and `dropIndex`, which the writer refuses, are refused by
+  the reader as `unknownOperation`. A SQL database is refused (`sqlJournal`);
+  SQL-journal store methods, batched opens and compaction of a structured
+  database are refused (`ConfigError`, `GitDbRevisionWriteUnavailableError`); convert explicitly with the migration functions below.
+- `db.getEngine().structuredReplayDiagnostics()` reports where the last
+  structured replay's time went (retrieval, decoding, replay, index build,
+  digests); a diagnostics shape, not a stable format.
+- Writes outside the supported subset (views, triggers, referential actions,
+  expression defaults, `ALTER TABLE … RENAME/DROP/MODIFY`, `DROP INDEX`,
+  `SELECT … INTO`, `INSERT … DEFAULT VALUES`, NULL primary-key values, values
+  and names outside format version 1, and the SQL revision-aware writes
+  refuse) fail before anything is published.
+- Other stores (local, encrypted, GitHub REST, browser) keep SQL journals.
+
+See [docs/structured-journal/CAPTURE.md](structured-journal/CAPTURE.md) and
+[docs/structured-journal/REPLAY.md](structured-journal/REPLAY.md).
+
+### Migrating between SQL and structured journals (#37)
+
+```ts
+import { migrateSqlToStructured, migrateStructuredToSql } from "@3xhaust/gitdb"
+
+const result = await migrateSqlToStructured({
+  source: new NativeGitPlaintextStore({ cacheDir: ".gitdb/src.git", journal: "sql",
+    publication: "remoteAuthoritative", ref: "refs/heads/main", remote }),
+  target: new NativeGitPlaintextStore({ cacheDir: ".gitdb/dst.git", journal: "structured",
+    publication: "remoteAuthoritative", ref: "refs/gitdb-data/structured", remote }),
+})
+// result.source.revision / .sequence, result.target.revision, result.stateDigest
+```
+
+- **Explicit, never in place.** Both stores must be native Git
+  `remoteAuthoritative` (`capabilities.pinnedRevisions`,
+  `conditionalPublication`, `migrationPublication`) with opposite `journal`
+  settings, on different refs (`sameDatabase` otherwise: the same
+  repository, ref and prefix, or the source's own ref under another prefix).
+  The source is pinned and only read.
+- **Verified pins only.** Source and target are pinned with
+  `pinRevision({ freshness: "validate", requireVerified: true })`: while a
+  publication attempt of either store's authority is pending (for example a
+  write whose acknowledgement was lost, which may already have landed), the
+  migration fails with `GitDbPublicationPendingError` before staging
+  anything, instead of reading the last confirmed view. Settle it with
+  `resolvePendingPublication()` or migrate from a fresh cache. Ordinary opens
+  keep serving the last confirmed view while an attempt is pending.
+- **SQL → structured** writes one checkpoint at the source sequence (no
+  envelope), a version 3 manifest whose `journal.origin` records the source
+  revision, sequence and state digest, and the visible snapshot. Individual
+  SQL transactions stay in the source's history.
+- **Structured → SQL** writes a SQL journal of generated statements (DDL,
+  multi-row inserts, `rowsPerStatement` default 1,000, identity counters,
+  indexes) that reconstructs the state; it is not the original history.
+  The SQL manifest is unchanged in format.
+- **Provenance**: the target commit carries `GitDB-Migration-Source-Format`,
+  `-Source-Revision`, `-Source-Sequence`, `-State-Digest` and `-History`
+  trailers (`GitDbMigrationProvenance`); structured targets also keep it in
+  `journal.origin`.
+- **Verified, then one publication.** The staged candidate is read back and
+  replayed by the cold-open code; its logical-state digest must equal the
+  source's before one create-if-absent push of the target ref. The target ref
+  must be absent: an existing ref, with a database of either format or with
+  no file under the prefix at all, is `GitDbDatabaseExistsError` with nothing
+  written; a concurrent creation `GitDbRevisionConflictError`;
+  unknown outcomes are `GitDbPublicationUncertainError`, pending until
+  `resolvePendingPublication()` (optionally `{ retry: true }`) settles them.
+- **Refusals** (`GitDbMigrationError`, `reason`: `unsupportedStore`,
+  `sameDatabase`, `sourceMissing`, `unsupportedState`, `verificationFailed`)
+  publish nothing; for example schema outside the structured subset, a
+  compacted SQL journal, NULLs (PG-12), `-0`/±∞/NaN or loosely typed numeric
+  columns for a SQL target.
+
+Details, guarantees, tests and benchmark:
+[docs/structured-journal/MIGRATION.md](structured-journal/MIGRATION.md).
+
 ## Compaction
 
 ```ts

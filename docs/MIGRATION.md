@@ -87,6 +87,17 @@ Page snapshots replace old whole-table `data.json` snapshots. New plaintext
 checkpoints write `pages/*.json`, `pages.json`, `indexes.json`, and
 `snapshot.json`.
 
+### Structured mutation journals (Phase 5, specified)
+
+The SQL-text journal above stays the default and is unchanged. Phase 5 will add
+an opt-in structured journal, specified in
+[structured-journal/SPEC.md](structured-journal/SPEC.md); this release neither
+reads nor writes it. Structured databases use a manifest with `version: 3` and
+journal segments at `log/<segment>.structured.json`. Every existing reader
+refuses a version 3 manifest without writing anything. Mixed SQL and structured
+history in one database is not supported; conversion will be an explicit
+migration into a new ref or root.
+
 ## Store Contract V2
 
 `store contract v2` is additive. Existing v1 stores that implement

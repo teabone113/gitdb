@@ -87,6 +87,8 @@ export class PinnedTransaction implements GitDbTransaction {
   readonly #committed: () => AlaSqlDatabase
   readonly #stage: () => Promise<AlaSqlDatabase>
   readonly #refuseWrite: (() => Error) | null
+  readonly #executeWrite: (staged: AlaSqlDatabase, normalized: string, sql: string) => unknown
+  readonly #undefinedAsNull: boolean
   readonly #writes: string[] = []
   #staging: Promise<AlaSqlDatabase> | null = null
   #staged: AlaSqlDatabase | null = null
@@ -103,10 +105,19 @@ export class PinnedTransaction implements GitDbTransaction {
     readonly stage: () => Promise<AlaSqlDatabase>
     /** Set when the store cannot publish: every write is refused with this error. */
     readonly refuseWrite: (() => Error) | null
+    /**
+     * Runs one classified write on the staged copy; defaults to `execOn`.
+     * Structured journals (#35) capture the write's resolved effects here.
+     */
+    readonly executeWrite?: (staged: AlaSqlDatabase, normalized: string, sql: string) => unknown
+    /** Structured journals (#35): results read engine `undefined` NULLs as `null` (see `toRows`). */
+    readonly undefinedAsNull?: boolean
   }) {
     this.#committed = input.committed
     this.#stage = input.stage
     this.#refuseWrite = input.refuseWrite
+    this.#executeWrite = input.executeWrite ?? execOn
+    this.#undefinedAsNull = input.undefinedAsNull === true
   }
 
   async execute(sql: string): Promise<SqlResult> {
@@ -118,7 +129,9 @@ export class PinnedTransaction implements GitDbTransaction {
       return { command: commandTag(sql, 0), rowCount: 0, rows: [] }
     }
     if (statement.kind === "read") {
-      const rows = toRows(execOn(this.#staged ?? this.#committed(), statement.normalized, sql))
+      const rows = toRows(execOn(this.#staged ?? this.#committed(), statement.normalized, sql), {
+        undefinedAsNull: this.#undefinedAsNull,
+      })
       return { command: commandTag(sql, rows.length), rowCount: rows.length, rows }
     }
     if (this.#refuseWrite !== null) {
@@ -156,10 +169,10 @@ export class PinnedTransaction implements GitDbTransaction {
       )
     }
     try {
-      const result = execOn(staged, statement.normalized, sql)
+      const result = this.#executeWrite(staged, statement.normalized, sql)
       // Recorded as soon as it changed the staged state, before anything else can fail.
       this.#writes.push(sql)
-      return pinnedResult(sql, result)
+      return pinnedResult(sql, result, this.#undefinedAsNull)
     } catch (error: unknown) {
       this.#failure = error instanceof Error ? error : new SqlExecutionError(sql, String(error))
       throw this.#failure
@@ -189,14 +202,14 @@ export class PinnedTransaction implements GitDbTransaction {
  * The result of one SQL call. A call of several statements (a write after a
  * read) reports its last statement, as AlaSQL returns one result per statement.
  */
-function pinnedResult(sql: string, result: unknown): SqlResult {
+function pinnedResult(sql: string, result: unknown, undefinedAsNull = false): SqlResult {
   const last =
     Array.isArray(result) &&
     result.length > 0 &&
     result.every((item) => Array.isArray(item) || typeof item === "number" || item === undefined)
       ? result.at(-1)
       : result
-  const rows = toRows(last)
+  const rows = toRows(last, { undefinedAsNull })
   const rowCount = rows.length > 0 ? rows.length : typeof last === "number" ? last : 0
   return { command: commandTag(sql, rowCount), rowCount, rows }
 }

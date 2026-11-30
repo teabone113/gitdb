@@ -1,0 +1,4352 @@
+{
+  "capture": [
+    {
+      "mutations": 1,
+      "rows": 100,
+      "rssBeforeKiB": 48464,
+      "rssPeakKiB": 101520,
+      "samples": [
+        {
+          "captureOverheadMs": 0.241375000000005,
+          "envelopeBytes": 300,
+          "executeMs": 0.35899999999998045,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.23887499999997885,
+          "sqlStageMs": 0.24808300000000827,
+          "stageMs": 0.21329099999999812,
+          "structuredMs": 0.48024999999998386
+        },
+        {
+          "captureOverheadMs": 0.1475420000000156,
+          "envelopeBytes": 300,
+          "executeMs": 0.33687499999999204,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.28179099999999835,
+          "sqlStageMs": 0.33079100000000494,
+          "stageMs": 0.22887500000001637,
+          "structuredMs": 0.42933300000001395
+        },
+        {
+          "captureOverheadMs": 0.14716599999999858,
+          "envelopeBytes": 300,
+          "executeMs": 0.27966700000001765,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.19404199999999605,
+          "sqlStageMs": 0.26524999999998045,
+          "stageMs": 0.2643330000000219,
+          "structuredMs": 0.3412079999999946
+        },
+        {
+          "captureOverheadMs": -0.10187500000000682,
+          "envelopeBytes": 300,
+          "executeMs": 0.2938750000000141,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 0.45674999999999955,
+          "sqlStageMs": 0.2094160000000045,
+          "stageMs": 0.20891699999998536,
+          "structuredMs": 0.3548749999999927
+        },
+        {
+          "captureOverheadMs": 0.1655839999999671,
+          "envelopeBytes": 301,
+          "executeMs": 0.27004199999998946,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.16458300000002168,
+          "sqlStageMs": 0.18679099999999949,
+          "stageMs": 0.19695799999999508,
+          "structuredMs": 0.3301669999999888
+        },
+        {
+          "captureOverheadMs": 0.18041699999997718,
+          "envelopeBytes": 301,
+          "executeMs": 0.28004199999998036,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.15704200000001833,
+          "sqlStageMs": 0.18541700000000105,
+          "stageMs": 0.179333999999983,
+          "structuredMs": 0.3374589999999955
+        },
+        {
+          "captureOverheadMs": 0.24374999999997726,
+          "envelopeBytes": 301,
+          "executeMs": 0.34054199999999923,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.1581250000000125,
+          "sqlStageMs": 0.18662499999999227,
+          "stageMs": 0.1820419999999956,
+          "structuredMs": 0.40187499999998977
+        },
+        {
+          "captureOverheadMs": 0.4244589999999846,
+          "envelopeBytes": 301,
+          "executeMs": 0.3305419999999799,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.15420800000001122,
+          "sqlStageMs": 0.20395800000000008,
+          "stageMs": 0.180958999999973,
+          "structuredMs": 0.5786669999999958
+        },
+        {
+          "captureOverheadMs": 0.17924999999999613,
+          "envelopeBytes": 301,
+          "executeMs": 0.27004199999998946,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.16058300000000258,
+          "sqlStageMs": 0.19225000000000136,
+          "stageMs": 0.17866600000002109,
+          "structuredMs": 0.3398329999999987
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 0.45674999999999955,
+          "mean": 0.21844433333333768,
+          "median": 0.16458300000002168,
+          "min": 0.15420800000001122,
+          "n": 9,
+          "p95": 0.45674999999999955
+        },
+        "structuredMs": {
+          "max": 0.5786669999999958,
+          "mean": 0.3992963333333282,
+          "median": 0.3548749999999927,
+          "min": 0.3301669999999888,
+          "n": 9,
+          "p95": 0.5786669999999958
+        },
+        "executeMs": {
+          "max": 0.35899999999998045,
+          "mean": 0.30673633333332695,
+          "median": 0.2938750000000141,
+          "min": 0.27004199999998946,
+          "n": 9,
+          "p95": 0.35899999999998045
+        },
+        "captureOverheadMs": {
+          "max": 0.4244589999999846,
+          "mean": 0.18085199999999052,
+          "median": 0.17924999999999613,
+          "min": -0.10187500000000682,
+          "n": 9,
+          "p95": 0.4244589999999846
+        },
+        "sqlStageMs": {
+          "max": 0.33079100000000494,
+          "mean": 0.22317566666666583,
+          "median": 0.20395800000000008,
+          "min": 0.18541700000000105,
+          "n": 9,
+          "p95": 0.33079100000000494
+        },
+        "stageMs": {
+          "max": 0.2643330000000219,
+          "mean": 0.20370833333333216,
+          "median": 0.19695799999999508,
+          "min": 0.17866600000002109,
+          "n": 9,
+          "p95": 0.2643330000000219
+        },
+        "envelopeBytes": {
+          "max": 301,
+          "mean": 300.55555555555554,
+          "median": 301,
+          "min": 300,
+          "n": 9,
+          "p95": 301
+        },
+        "sqlBytes": {
+          "max": 120,
+          "mean": 119.55555555555556,
+          "median": 120,
+          "min": 119,
+          "n": 9,
+          "p95": 120
+        },
+        "manifestBytes": {
+          "max": 292,
+          "mean": 292,
+          "median": 292,
+          "min": 292,
+          "n": 9,
+          "p95": 292
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "rows": 100,
+      "rssBeforeKiB": 48880,
+      "rssPeakKiB": 121376,
+      "samples": [
+        {
+          "captureOverheadMs": 1.0868330000000128,
+          "envelopeBytes": 1148,
+          "executeMs": 2.5547909999999945,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.5982919999999865,
+          "sqlStageMs": 0.29579200000000583,
+          "stageMs": 0.19770799999997735,
+          "structuredMs": 2.6851249999999993
+        },
+        {
+          "captureOverheadMs": 1.7132909999999981,
+          "envelopeBytes": 1148,
+          "executeMs": 3.093041999999997,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.5337920000000054,
+          "sqlStageMs": 0.22424999999998363,
+          "stageMs": 0.21062499999999318,
+          "structuredMs": 3.2470830000000035
+        },
+        {
+          "captureOverheadMs": 1.7908329999999921,
+          "envelopeBytes": 1148,
+          "executeMs": 3.2578750000000127,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.606375000000014,
+          "sqlStageMs": 0.3477500000000191,
+          "stageMs": 0.26679200000000947,
+          "structuredMs": 3.3972080000000062
+        },
+        {
+          "captureOverheadMs": 0.5691250000000139,
+          "envelopeBytes": 1148,
+          "executeMs": 3.2807090000000017,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 2.8503749999999854,
+          "sqlStageMs": 0.2609999999999957,
+          "stageMs": 0.2188329999999894,
+          "structuredMs": 3.4194999999999993
+        },
+        {
+          "captureOverheadMs": 0.9637920000000122,
+          "envelopeBytes": 1139,
+          "executeMs": 2.179666999999995,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1191,
+          "sqlMs": 1.3569999999999993,
+          "sqlStageMs": 0.23279099999999175,
+          "stageMs": 0.21112499999998136,
+          "structuredMs": 2.3207920000000115
+        },
+        {
+          "captureOverheadMs": 0.6891240000000209,
+          "envelopeBytes": 1148,
+          "executeMs": 2.1698330000000112,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.577791999999988,
+          "sqlStageMs": 0.19387500000001978,
+          "stageMs": 0.18554100000000062,
+          "structuredMs": 2.266916000000009
+        },
+        {
+          "captureOverheadMs": 1.115251000000029,
+          "envelopeBytes": 1148,
+          "executeMs": 2.195083000000011,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.1822909999999922,
+          "sqlStageMs": 0.1852909999999781,
+          "stageMs": 0.17995799999999917,
+          "structuredMs": 2.2975420000000213
+        },
+        {
+          "captureOverheadMs": 2.060208000000017,
+          "envelopeBytes": 1148,
+          "executeMs": 3.1733330000000137,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.468041999999997,
+          "sqlStageMs": 0.17799999999999727,
+          "stageMs": 0.18562500000001592,
+          "structuredMs": 3.528250000000014
+        },
+        {
+          "captureOverheadMs": 0.914999999999992,
+          "envelopeBytes": 1148,
+          "executeMs": 2.1979169999999897,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 1.4010419999999897,
+          "sqlStageMs": 0.23120899999997846,
+          "stageMs": 0.19708299999999213,
+          "structuredMs": 2.3160419999999817
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 2.8503749999999854,
+          "mean": 1.6194445555555508,
+          "median": 1.5337920000000054,
+          "min": 1.1822909999999922,
+          "n": 9,
+          "p95": 2.8503749999999854
+        },
+        "structuredMs": {
+          "max": 3.528250000000014,
+          "mean": 2.830939777777783,
+          "median": 2.6851249999999993,
+          "min": 2.266916000000009,
+          "n": 9,
+          "p95": 3.528250000000014
+        },
+        "executeMs": {
+          "max": 3.2807090000000017,
+          "mean": 2.6780277777777806,
+          "median": 2.5547909999999945,
+          "min": 2.1698330000000112,
+          "n": 9,
+          "p95": 3.2807090000000017
+        },
+        "captureOverheadMs": {
+          "max": 2.060208000000017,
+          "mean": 1.211495222222232,
+          "median": 1.0868330000000128,
+          "min": 0.5691250000000139,
+          "n": 9,
+          "p95": 2.060208000000017
+        },
+        "sqlStageMs": {
+          "max": 0.3477500000000191,
+          "mean": 0.23888422222221883,
+          "median": 0.23120899999997846,
+          "min": 0.17799999999999727,
+          "n": 9,
+          "p95": 0.3477500000000191
+        },
+        "stageMs": {
+          "max": 0.26679200000000947,
+          "mean": 0.2059211111111065,
+          "median": 0.19770799999997735,
+          "min": 0.17995799999999917,
+          "n": 9,
+          "p95": 0.26679200000000947
+        },
+        "envelopeBytes": {
+          "max": 1148,
+          "mean": 1147,
+          "median": 1148,
+          "min": 1139,
+          "n": 9,
+          "p95": 1148
+        },
+        "sqlBytes": {
+          "max": 1201,
+          "mean": 1199.888888888889,
+          "median": 1201,
+          "min": 1191,
+          "n": 9,
+          "p95": 1201
+        },
+        "manifestBytes": {
+          "max": 293,
+          "mean": 293,
+          "median": 293,
+          "min": 293,
+          "n": 9,
+          "p95": 293
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "rows": 100,
+      "rssBeforeKiB": 48608,
+      "rssPeakKiB": 129776,
+      "samples": [
+        {
+          "captureOverheadMs": 8.999166999999971,
+          "envelopeBytes": 9601,
+          "executeMs": 21.70504199999999,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 13.058625000000006,
+          "sqlStageMs": 0.29270800000000463,
+          "stageMs": 0.23387500000001182,
+          "structuredMs": 22.057791999999978
+        },
+        {
+          "captureOverheadMs": 9.422916999999984,
+          "envelopeBytes": 9601,
+          "executeMs": 21.278167000000025,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 12.202957999999995,
+          "sqlStageMs": 0.2934579999999869,
+          "stageMs": 0.257458999999983,
+          "structuredMs": 21.62587499999998
+        },
+        {
+          "captureOverheadMs": 10.095708000000002,
+          "envelopeBytes": 9601,
+          "executeMs": 21.50725,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.71633300000002,
+          "sqlStageMs": 0.21754100000003973,
+          "stageMs": 0.35137500000001864,
+          "structuredMs": 21.812041000000022
+        },
+        {
+          "captureOverheadMs": 10.810124999999971,
+          "envelopeBytes": 9601,
+          "executeMs": 22.16137500000002,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.682749999999999,
+          "sqlStageMs": 0.2173750000000041,
+          "stageMs": 0.3397499999999809,
+          "structuredMs": 22.49287499999997
+        },
+        {
+          "captureOverheadMs": 11.025290999999982,
+          "envelopeBytes": 9601,
+          "executeMs": 21.980250000000012,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 11.211917000000028,
+          "sqlStageMs": 0.28758300000004056,
+          "stageMs": 0.2080829999999878,
+          "structuredMs": 22.23720800000001
+        },
+        {
+          "captureOverheadMs": 10.541791999999987,
+          "envelopeBytes": 9601,
+          "executeMs": 20.857542000000024,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 10.627250000000004,
+          "sqlStageMs": 0.19308300000000145,
+          "stageMs": 0.1819590000000062,
+          "structuredMs": 21.16904199999999
+        },
+        {
+          "captureOverheadMs": 11.15212600000001,
+          "envelopeBytes": 9601,
+          "executeMs": 21.479959000000008,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 10.66233299999999,
+          "sqlStageMs": 0.19974999999999454,
+          "stageMs": 0.18274999999999864,
+          "structuredMs": 21.814459
+        },
+        {
+          "captureOverheadMs": 9.810749999999985,
+          "envelopeBytes": 9601,
+          "executeMs": 22.067917000000023,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 12.845124999999996,
+          "sqlStageMs": 0.22554199999996172,
+          "stageMs": 0.21729200000004312,
+          "structuredMs": 22.65587499999998
+        },
+        {
+          "captureOverheadMs": 11.126000000000033,
+          "envelopeBytes": 9601,
+          "executeMs": 21.75324999999998,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12082,
+          "sqlMs": 10.95391699999999,
+          "sqlStageMs": 0.23200000000002774,
+          "stageMs": 0.19787500000001046,
+          "structuredMs": 22.079917000000023
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 13.058625000000006,
+          "mean": 11.662356444444448,
+          "median": 11.682749999999999,
+          "min": 10.627250000000004,
+          "n": 9,
+          "p95": 13.058625000000006
+        },
+        "structuredMs": {
+          "max": 22.65587499999998,
+          "mean": 21.993898222222217,
+          "median": 22.057791999999978,
+          "min": 21.16904199999999,
+          "n": 9,
+          "p95": 22.65587499999998
+        },
+        "executeMs": {
+          "max": 22.16137500000002,
+          "mean": 21.643416888888897,
+          "median": 21.70504199999999,
+          "min": 20.857542000000024,
+          "n": 9,
+          "p95": 22.16137500000002
+        },
+        "captureOverheadMs": {
+          "max": 11.15212600000001,
+          "mean": 10.331541777777769,
+          "median": 10.541791999999987,
+          "min": 8.999166999999971,
+          "n": 9,
+          "p95": 11.15212600000001
+        },
+        "sqlStageMs": {
+          "max": 0.2934579999999869,
+          "mean": 0.23989333333334015,
+          "median": 0.22554199999996172,
+          "min": 0.19308300000000145,
+          "n": 9,
+          "p95": 0.2934579999999869
+        },
+        "stageMs": {
+          "max": 0.35137500000001864,
+          "mean": 0.24115755555556007,
+          "median": 0.21729200000004312,
+          "min": 0.1819590000000062,
+          "n": 9,
+          "p95": 0.35137500000001864
+        },
+        "envelopeBytes": {
+          "max": 9601,
+          "mean": 9601,
+          "median": 9601,
+          "min": 9601,
+          "n": 9,
+          "p95": 9601
+        },
+        "sqlBytes": {
+          "max": 12082,
+          "mean": 12082,
+          "median": 12082,
+          "min": 12082,
+          "n": 9,
+          "p95": 12082
+        },
+        "manifestBytes": {
+          "max": 294,
+          "mean": 294,
+          "median": 294,
+          "min": 294,
+          "n": 9,
+          "p95": 294
+        }
+      }
+    },
+    {
+      "mutations": 1,
+      "rows": 10000,
+      "rssBeforeKiB": 49040,
+      "rssPeakKiB": 181312,
+      "samples": [
+        {
+          "captureOverheadMs": 3.6070820000002186,
+          "envelopeBytes": 300,
+          "executeMs": 3.479541000000154,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 1.2784589999998843,
+          "sqlStageMs": 1.002999999999929,
+          "stageMs": 3.6714160000001357,
+          "structuredMs": 4.885541000000103
+        },
+        {
+          "captureOverheadMs": 0.6803339999999025,
+          "envelopeBytes": 300,
+          "executeMs": 1.0660419999999249,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 1.1332079999999678,
+          "sqlStageMs": 0.9581670000000031,
+          "stageMs": 2.211415999999872,
+          "structuredMs": 1.8135419999998703
+        },
+        {
+          "captureOverheadMs": 6.15458300000023,
+          "envelopeBytes": 300,
+          "executeMs": 6.366375000000062,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 1.0157079999999041,
+          "sqlStageMs": 0.7856249999999818,
+          "stageMs": 6.0145420000001195,
+          "structuredMs": 7.170291000000134
+        },
+        {
+          "captureOverheadMs": 0.8256249999999454,
+          "envelopeBytes": 300,
+          "executeMs": 1.2808330000000296,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 1.2014169999999922,
+          "sqlStageMs": 1.0085830000000442,
+          "stageMs": 2.408374999999978,
+          "structuredMs": 2.0270419999999376
+        },
+        {
+          "captureOverheadMs": 0.8608330000001843,
+          "envelopeBytes": 301,
+          "executeMs": 1.381125000000111,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 1.2964999999999236,
+          "sqlStageMs": 0.8374159999998483,
+          "stageMs": 3.5304580000001806,
+          "structuredMs": 2.157333000000108
+        },
+        {
+          "captureOverheadMs": -2.4919159999999465,
+          "envelopeBytes": 301,
+          "executeMs": 1.143542000000025,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 4.411499999999933,
+          "sqlStageMs": 0.7887920000000577,
+          "stageMs": 2.1640420000001086,
+          "structuredMs": 1.9195839999999862
+        },
+        {
+          "captureOverheadMs": 1.1243340000000899,
+          "envelopeBytes": 301,
+          "executeMs": 1.4055000000000746,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 1.0880829999998696,
+          "sqlStageMs": 0.8011249999999563,
+          "stageMs": 8.102082999999993,
+          "structuredMs": 2.2124169999999594
+        },
+        {
+          "captureOverheadMs": 1.2904159999998228,
+          "envelopeBytes": 301,
+          "executeMs": 1.2552499999999327,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 0.9608340000002045,
+          "sqlStageMs": 0.7908750000001419,
+          "stageMs": 7.310999999999922,
+          "structuredMs": 2.2512500000000273
+        },
+        {
+          "captureOverheadMs": 0.8422080000000278,
+          "envelopeBytes": 301,
+          "executeMs": 1.1430829999999332,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 1.055458999999928,
+          "sqlStageMs": 0.8393749999997908,
+          "stageMs": 2.4074580000001333,
+          "structuredMs": 1.8976669999999558
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 4.411499999999933,
+          "mean": 1.4934631111110674,
+          "median": 1.1332079999999678,
+          "min": 0.9608340000002045,
+          "n": 9,
+          "p95": 4.411499999999933
+        },
+        "structuredMs": {
+          "max": 7.170291000000134,
+          "mean": 2.92607411111112,
+          "median": 2.157333000000108,
+          "min": 1.8135419999998703,
+          "n": 9,
+          "p95": 7.170291000000134
+        },
+        "executeMs": {
+          "max": 6.366375000000062,
+          "mean": 2.05792122222225,
+          "median": 1.2808330000000296,
+          "min": 1.0660419999999249,
+          "n": 9,
+          "p95": 6.366375000000062
+        },
+        "captureOverheadMs": {
+          "max": 6.15458300000023,
+          "mean": 1.4326110000000527,
+          "median": 0.8608330000001843,
+          "min": -2.4919159999999465,
+          "n": 9,
+          "p95": 6.15458300000023
+        },
+        "sqlStageMs": {
+          "max": 1.0085830000000442,
+          "mean": 0.868106444444417,
+          "median": 0.8374159999998483,
+          "min": 0.7856249999999818,
+          "n": 9,
+          "p95": 1.0085830000000442
+        },
+        "stageMs": {
+          "max": 8.102082999999993,
+          "mean": 4.2023100000000495,
+          "median": 3.5304580000001806,
+          "min": 2.1640420000001086,
+          "n": 9,
+          "p95": 8.102082999999993
+        },
+        "envelopeBytes": {
+          "max": 301,
+          "mean": 300.55555555555554,
+          "median": 301,
+          "min": 300,
+          "n": 9,
+          "p95": 301
+        },
+        "sqlBytes": {
+          "max": 120,
+          "mean": 119.55555555555556,
+          "median": 120,
+          "min": 119,
+          "n": 9,
+          "p95": 120
+        },
+        "manifestBytes": {
+          "max": 292,
+          "mean": 292,
+          "median": 292,
+          "min": 292,
+          "n": 9,
+          "p95": 292
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "rows": 10000,
+      "rssBeforeKiB": 48608,
+      "rssPeakKiB": 157616,
+      "samples": [
+        {
+          "captureOverheadMs": -61.42045800000005,
+          "envelopeBytes": 1148,
+          "executeMs": 21.17791699999998,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 84.26579200000015,
+          "sqlStageMs": 4.0650419999999485,
+          "stageMs": 9.757125000000087,
+          "structuredMs": 22.845334000000094
+        },
+        {
+          "captureOverheadMs": 2.575373999999556,
+          "envelopeBytes": 1148,
+          "executeMs": 17.827624999999898,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 16.112084000000323,
+          "sqlStageMs": 1.8428329999997004,
+          "stageMs": 3.507000000000062,
+          "structuredMs": 18.68745799999988
+        },
+        {
+          "captureOverheadMs": 3.0237080000006245,
+          "envelopeBytes": 1148,
+          "executeMs": 14.211500000000342,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 12.013541999999688,
+          "sqlStageMs": 1.0159169999997175,
+          "stageMs": 3.9097090000000208,
+          "structuredMs": 15.037250000000313
+        },
+        {
+          "captureOverheadMs": 3.600376000000324,
+          "envelopeBytes": 1148,
+          "executeMs": 13.905541999999969,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 11.524332999999842,
+          "sqlStageMs": 0.9935420000001614,
+          "stageMs": 2.8585410000000593,
+          "structuredMs": 15.124709000000166
+        },
+        {
+          "captureOverheadMs": 3.00458400000025,
+          "envelopeBytes": 1158,
+          "executeMs": 15.672583999999915,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 13.583749999999782,
+          "sqlStageMs": 0.9829580000000533,
+          "stageMs": 2.84375,
+          "structuredMs": 16.58833400000003
+        },
+        {
+          "captureOverheadMs": 0.3776259999999638,
+          "envelopeBytes": 1158,
+          "executeMs": 19.441125000000284,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 20.45929100000012,
+          "sqlStageMs": 0.9337080000000242,
+          "stageMs": 3.6472909999997682,
+          "structuredMs": 20.836917000000085
+        },
+        {
+          "captureOverheadMs": 6.242667000000438,
+          "envelopeBytes": 1158,
+          "executeMs": 20.678750000000036,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 15.782874999999876,
+          "sqlStageMs": 1.7112499999998363,
+          "stageMs": 7.67370899999969,
+          "structuredMs": 22.025542000000314
+        },
+        {
+          "captureOverheadMs": -5.668791999999939,
+          "envelopeBytes": 1158,
+          "executeMs": 14.688040999999885,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 21.50983300000007,
+          "sqlStageMs": 1.3980839999999262,
+          "stageMs": 3.636334000000261,
+          "structuredMs": 15.841041000000132
+        },
+        {
+          "captureOverheadMs": 3.9676250000002256,
+          "envelopeBytes": 1158,
+          "executeMs": 18.103000000000065,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 15.09112499999992,
+          "sqlStageMs": 0.8705840000002354,
+          "stageMs": 2.442207999999937,
+          "structuredMs": 19.058750000000146
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 84.26579200000015,
+          "mean": 23.371402777777753,
+          "median": 15.782874999999876,
+          "min": 11.524332999999842,
+          "n": 9,
+          "p95": 84.26579200000015
+        },
+        "structuredMs": {
+          "max": 22.845334000000094,
+          "mean": 18.449481666666795,
+          "median": 18.68745799999988,
+          "min": 15.037250000000313,
+          "n": 9,
+          "p95": 22.845334000000094
+        },
+        "executeMs": {
+          "max": 21.17791699999998,
+          "mean": 17.300676000000042,
+          "median": 17.827624999999898,
+          "min": 13.905541999999969,
+          "n": 9,
+          "p95": 21.17791699999998
+        },
+        "captureOverheadMs": {
+          "max": 6.242667000000438,
+          "mean": -4.921921111110957,
+          "median": 3.00458400000025,
+          "min": -61.42045800000005,
+          "n": 9,
+          "p95": 6.242667000000438
+        },
+        "sqlStageMs": {
+          "max": 4.0650419999999485,
+          "mean": 1.5348797777777337,
+          "median": 1.0159169999997175,
+          "min": 0.8705840000002354,
+          "n": 9,
+          "p95": 4.0650419999999485
+        },
+        "stageMs": {
+          "max": 9.757125000000087,
+          "mean": 4.475074111111098,
+          "median": 3.636334000000261,
+          "min": 2.442207999999937,
+          "n": 9,
+          "p95": 9.757125000000087
+        },
+        "envelopeBytes": {
+          "max": 1158,
+          "mean": 1153.5555555555557,
+          "median": 1158,
+          "min": 1148,
+          "n": 9,
+          "p95": 1158
+        },
+        "sqlBytes": {
+          "max": 1211,
+          "mean": 1206.5555555555557,
+          "median": 1211,
+          "min": 1201,
+          "n": 9,
+          "p95": 1211
+        },
+        "manifestBytes": {
+          "max": 293,
+          "mean": 293,
+          "median": 293,
+          "min": 293,
+          "n": 9,
+          "p95": 293
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "rows": 10000,
+      "rssBeforeKiB": 48672,
+      "rssPeakKiB": 209872,
+      "samples": [
+        {
+          "captureOverheadMs": 18.773041999999805,
+          "envelopeBytes": 9709,
+          "executeMs": 118.19012499999985,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 101.07112500000017,
+          "sqlStageMs": 0.8759589999999662,
+          "stageMs": 2.7117909999999483,
+          "structuredMs": 119.84416699999997
+        },
+        {
+          "captureOverheadMs": 18.07145800000012,
+          "envelopeBytes": 9709,
+          "executeMs": 122.95270800000026,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 105.93612499999995,
+          "sqlStageMs": 1.6044999999999163,
+          "stageMs": 2.172375000000102,
+          "structuredMs": 124.00758300000007
+        },
+        {
+          "captureOverheadMs": 18.02637500000037,
+          "envelopeBytes": 9709,
+          "executeMs": 124.80579200000011,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 107.76995799999986,
+          "sqlStageMs": 0.8811249999998836,
+          "stageMs": 3.4567079999997077,
+          "structuredMs": 125.79633300000023
+        },
+        {
+          "captureOverheadMs": 9.798958000000312,
+          "envelopeBytes": 9709,
+          "executeMs": 118.24025000000029,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 109.93029200000001,
+          "sqlStageMs": 0.8762090000000171,
+          "stageMs": 2.866207999999915,
+          "structuredMs": 119.72925000000032
+        },
+        {
+          "captureOverheadMs": 15.107041999999637,
+          "envelopeBytes": 9809,
+          "executeMs": 122.21908399999984,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 108.30829200000016,
+          "sqlStageMs": 0.8637499999999818,
+          "stageMs": 2.4049580000000788,
+          "structuredMs": 123.4153339999998
+        },
+        {
+          "captureOverheadMs": 15.013750000000528,
+          "envelopeBytes": 9809,
+          "executeMs": 125.2908339999999,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 111.34912499999973,
+          "sqlStageMs": 1.0657499999997526,
+          "stageMs": 2.1513340000001335,
+          "structuredMs": 126.36287500000026
+        },
+        {
+          "captureOverheadMs": 9.79962499999965,
+          "envelopeBytes": 9809,
+          "executeMs": 118.14545800000042,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 109.76950000000033,
+          "sqlStageMs": 0.8381249999997635,
+          "stageMs": 5.314542000000074,
+          "structuredMs": 119.56912499999999
+        },
+        {
+          "captureOverheadMs": 16.646875000000364,
+          "envelopeBytes": 9809,
+          "executeMs": 115.08504099999982,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 99.72141599999986,
+          "sqlStageMs": 0.8479580000002898,
+          "stageMs": 2.5318750000001273,
+          "structuredMs": 116.36829100000023
+        },
+        {
+          "captureOverheadMs": 12.411707999999635,
+          "envelopeBytes": 9809,
+          "executeMs": 117.1457919999998,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 105.80391700000018,
+          "sqlStageMs": 0.9203339999999116,
+          "stageMs": 2.970542000000023,
+          "structuredMs": 118.21562499999982
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 111.34912499999973,
+          "mean": 106.62886111111114,
+          "median": 107.76995799999986,
+          "min": 99.72141599999986,
+          "n": 9,
+          "p95": 111.34912499999973
+        },
+        "structuredMs": {
+          "max": 126.36287500000026,
+          "mean": 121.47873144444452,
+          "median": 119.84416699999997,
+          "min": 116.36829100000023,
+          "n": 9,
+          "p95": 126.36287500000026
+        },
+        "executeMs": {
+          "max": 125.2908339999999,
+          "mean": 120.23056488888892,
+          "median": 118.24025000000029,
+          "min": 115.08504099999982,
+          "n": 9,
+          "p95": 125.2908339999999
+        },
+        "captureOverheadMs": {
+          "max": 18.773041999999805,
+          "mean": 14.84987033333338,
+          "median": 15.107041999999637,
+          "min": 9.798958000000312,
+          "n": 9,
+          "p95": 18.773041999999805
+        },
+        "sqlStageMs": {
+          "max": 1.6044999999999163,
+          "mean": 0.9748566666666092,
+          "median": 0.8762090000000171,
+          "min": 0.8381249999997635,
+          "n": 9,
+          "p95": 1.6044999999999163
+        },
+        "stageMs": {
+          "max": 5.314542000000074,
+          "mean": 2.9533703333333454,
+          "median": 2.7117909999999483,
+          "min": 2.1513340000001335,
+          "n": 9,
+          "p95": 5.314542000000074
+        },
+        "envelopeBytes": {
+          "max": 9809,
+          "mean": 9764.555555555555,
+          "median": 9809,
+          "min": 9709,
+          "n": 9,
+          "p95": 9809
+        },
+        "sqlBytes": {
+          "max": 12292,
+          "mean": 12247.555555555555,
+          "median": 12292,
+          "min": 12192,
+          "n": 9,
+          "p95": 12292
+        },
+        "manifestBytes": {
+          "max": 294,
+          "mean": 294,
+          "median": 294,
+          "min": 294,
+          "n": 9,
+          "p95": 294
+        }
+      }
+    },
+    {
+      "mutations": 1,
+      "rows": 100000,
+      "rssBeforeKiB": 48544,
+      "rssPeakKiB": 607312,
+      "samples": [
+        {
+          "captureOverheadMs": 5.04120900000089,
+          "envelopeBytes": 300,
+          "executeMs": 7.330334000000221,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 10.257125000000087,
+          "sqlStageMs": 6.566875000000437,
+          "stageMs": 31.20037500000035,
+          "structuredMs": 15.298334000000978
+        },
+        {
+          "captureOverheadMs": 8.383207999999286,
+          "envelopeBytes": 300,
+          "executeMs": 13.903291999999055,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 12.735249999999724,
+          "sqlStageMs": 17.644415999999183,
+          "stageMs": 63.6385420000006,
+          "structuredMs": 21.11845799999901
+        },
+        {
+          "captureOverheadMs": 12.83429199999955,
+          "envelopeBytes": 300,
+          "executeMs": 7.853124999999636,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 12.511124999999083,
+          "sqlStageMs": 8.081916999999521,
+          "stageMs": 35.01116700000057,
+          "structuredMs": 25.345416999998633
+        },
+        {
+          "captureOverheadMs": 17.681542000000263,
+          "envelopeBytes": 300,
+          "executeMs": 16.299041999998735,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 119,
+          "sqlMs": 6.000167000000147,
+          "sqlStageMs": 6.938707999999679,
+          "stageMs": 40.580167000000074,
+          "structuredMs": 23.68170900000041
+        },
+        {
+          "captureOverheadMs": 24.07079199999862,
+          "envelopeBytes": 301,
+          "executeMs": 14.080792000000656,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 7.860750000001644,
+          "sqlStageMs": 17.328583999998955,
+          "stageMs": 81.9340000000011,
+          "structuredMs": 31.931542000000263
+        },
+        {
+          "captureOverheadMs": 7.573124999998981,
+          "envelopeBytes": 301,
+          "executeMs": 9.488790999999765,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 9.423625000001266,
+          "sqlStageMs": 6.49541599999975,
+          "stageMs": 33.52087500000016,
+          "structuredMs": 16.996750000000247
+        },
+        {
+          "captureOverheadMs": 19.796582999999373,
+          "envelopeBytes": 301,
+          "executeMs": 20.64887500000077,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 8.070625000000291,
+          "sqlStageMs": 19.220250000000306,
+          "stageMs": 35.30241699999897,
+          "structuredMs": 27.867207999999664
+        },
+        {
+          "captureOverheadMs": 3.834541000000172,
+          "envelopeBytes": 301,
+          "executeMs": 7.781166999999186,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 11.490166999999929,
+          "sqlStageMs": 7.090457999998762,
+          "stageMs": 36.54783299999872,
+          "structuredMs": 15.3247080000001
+        },
+        {
+          "captureOverheadMs": 17.196501000000353,
+          "envelopeBytes": 301,
+          "executeMs": 16.345957999999882,
+          "manifestBytes": 292,
+          "operations": 1,
+          "sqlBytes": 120,
+          "sqlMs": 6.332540999999765,
+          "sqlStageMs": 17.280416999999943,
+          "stageMs": 43.9909579999985,
+          "structuredMs": 23.529042000000118
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 12.735249999999724,
+          "mean": 9.409041666666882,
+          "median": 9.423625000001266,
+          "min": 6.000167000000147,
+          "n": 9,
+          "p95": 12.735249999999724
+        },
+        "structuredMs": {
+          "max": 31.931542000000263,
+          "mean": 22.34368533333327,
+          "median": 23.529042000000118,
+          "min": 15.298334000000978,
+          "n": 9,
+          "p95": 31.931542000000263
+        },
+        "executeMs": {
+          "max": 20.64887500000077,
+          "mean": 12.636819555555324,
+          "median": 13.903291999999055,
+          "min": 7.330334000000221,
+          "n": 9,
+          "p95": 20.64887500000077
+        },
+        "captureOverheadMs": {
+          "max": 24.07079199999862,
+          "mean": 12.934643666666387,
+          "median": 12.83429199999955,
+          "min": 3.834541000000172,
+          "n": 9,
+          "p95": 24.07079199999862
+        },
+        "sqlStageMs": {
+          "max": 19.220250000000306,
+          "mean": 11.849671222221836,
+          "median": 8.081916999999521,
+          "min": 6.49541599999975,
+          "n": 9,
+          "p95": 19.220250000000306
+        },
+        "stageMs": {
+          "max": 81.9340000000011,
+          "mean": 44.63625933333323,
+          "median": 36.54783299999872,
+          "min": 31.20037500000035,
+          "n": 9,
+          "p95": 81.9340000000011
+        },
+        "envelopeBytes": {
+          "max": 301,
+          "mean": 300.55555555555554,
+          "median": 301,
+          "min": 300,
+          "n": 9,
+          "p95": 301
+        },
+        "sqlBytes": {
+          "max": 120,
+          "mean": 119.55555555555556,
+          "median": 120,
+          "min": 119,
+          "n": 9,
+          "p95": 120
+        },
+        "manifestBytes": {
+          "max": 292,
+          "mean": 292,
+          "median": 292,
+          "min": 292,
+          "n": 9,
+          "p95": 292
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "rows": 100000,
+      "rssBeforeKiB": 48656,
+      "rssPeakKiB": 556544,
+      "samples": [
+        {
+          "captureOverheadMs": 14.08062500000051,
+          "envelopeBytes": 1148,
+          "executeMs": 44.74141700000109,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 40.36391700000058,
+          "sqlStageMs": 10.858541999999943,
+          "stageMs": 29.932291000000987,
+          "structuredMs": 54.44454200000109
+        },
+        {
+          "captureOverheadMs": 158.24095899999884,
+          "envelopeBytes": 1148,
+          "executeMs": 184.90087499999936,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 38.14408300000105,
+          "sqlStageMs": 6.739666999999827,
+          "stageMs": 51.018583000000945,
+          "structuredMs": 196.38504199999988
+        },
+        {
+          "captureOverheadMs": 22.377125999999407,
+          "envelopeBytes": 1148,
+          "executeMs": 52.961584000000585,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 39.89179100000001,
+          "sqlStageMs": 9.540209000000687,
+          "stageMs": 41.30662499999926,
+          "structuredMs": 62.26891699999942
+        },
+        {
+          "captureOverheadMs": 13.346041999999215,
+          "envelopeBytes": 1148,
+          "executeMs": 55.627042000000074,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1201,
+          "sqlMs": 51.017375000001266,
+          "sqlStageMs": 7.857124999998632,
+          "stageMs": 48.40558400000009,
+          "structuredMs": 64.36341700000048
+        },
+        {
+          "captureOverheadMs": 27.397249999998166,
+          "envelopeBytes": 1158,
+          "executeMs": 54.50983300000007,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 35.87079200000153,
+          "sqlStageMs": 7.3367920000000595,
+          "stageMs": 116.33429199999955,
+          "structuredMs": 63.268041999999696
+        },
+        {
+          "captureOverheadMs": 15.668208999999479,
+          "envelopeBytes": 1158,
+          "executeMs": 42.3011660000011,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 35.41479100000106,
+          "sqlStageMs": 7.9007499999988795,
+          "stageMs": 39.06550000000061,
+          "structuredMs": 51.08300000000054
+        },
+        {
+          "captureOverheadMs": 15.342499999998836,
+          "envelopeBytes": 1158,
+          "executeMs": 48.547209000000294,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 42.297334000000774,
+          "sqlStageMs": 6.775499999999738,
+          "stageMs": 51.890541999999186,
+          "structuredMs": 57.63983399999961
+        },
+        {
+          "captureOverheadMs": 15.672499999998763,
+          "envelopeBytes": 1158,
+          "executeMs": 44.50037499999962,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 37.89825000000019,
+          "sqlStageMs": 6.828290999999808,
+          "stageMs": 46.862333000000945,
+          "structuredMs": 53.57074999999895
+        },
+        {
+          "captureOverheadMs": 16.845290999999634,
+          "envelopeBytes": 1158,
+          "executeMs": 46.23374999999942,
+          "manifestBytes": 293,
+          "operations": 10,
+          "sqlBytes": 1211,
+          "sqlMs": 38.42054199999984,
+          "sqlStageMs": 7.2010840000002645,
+          "stageMs": 37.21287500000108,
+          "structuredMs": 55.265832999999475
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 51.017375000001266,
+          "mean": 39.924319444445146,
+          "median": 38.42054199999984,
+          "min": 35.41479100000106,
+          "n": 9,
+          "p95": 51.017375000001266
+        },
+        "structuredMs": {
+          "max": 196.38504199999988,
+          "mean": 73.14326411111102,
+          "median": 57.63983399999961,
+          "min": 51.08300000000054,
+          "n": 9,
+          "p95": 196.38504199999988
+        },
+        "executeMs": {
+          "max": 184.90087499999936,
+          "mean": 63.813694555555735,
+          "median": 48.547209000000294,
+          "min": 42.3011660000011,
+          "n": 9,
+          "p95": 184.90087499999936
+        },
+        "captureOverheadMs": {
+          "max": 158.24095899999884,
+          "mean": 33.21894466666587,
+          "median": 15.672499999998763,
+          "min": 13.346041999999215,
+          "n": 9,
+          "p95": 158.24095899999884
+        },
+        "sqlStageMs": {
+          "max": 10.858541999999943,
+          "mean": 7.8931066666664265,
+          "median": 7.3367920000000595,
+          "min": 6.739666999999827,
+          "n": 9,
+          "p95": 10.858541999999943
+        },
+        "stageMs": {
+          "max": 116.33429199999955,
+          "mean": 51.336513888889186,
+          "median": 46.862333000000945,
+          "min": 29.932291000000987,
+          "n": 9,
+          "p95": 116.33429199999955
+        },
+        "envelopeBytes": {
+          "max": 1158,
+          "mean": 1153.5555555555557,
+          "median": 1158,
+          "min": 1148,
+          "n": 9,
+          "p95": 1158
+        },
+        "sqlBytes": {
+          "max": 1211,
+          "mean": 1206.5555555555557,
+          "median": 1211,
+          "min": 1201,
+          "n": 9,
+          "p95": 1211
+        },
+        "manifestBytes": {
+          "max": 293,
+          "mean": 293,
+          "median": 293,
+          "min": 293,
+          "n": 9,
+          "p95": 293
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "rows": 100000,
+      "rssBeforeKiB": 48368,
+      "rssPeakKiB": 641184,
+      "samples": [
+        {
+          "captureOverheadMs": 34.09229199999936,
+          "envelopeBytes": 9709,
+          "executeMs": 350.9042499999996,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 325.5288330000003,
+          "sqlStageMs": 8.21033399999942,
+          "stageMs": 42.18745800000033,
+          "structuredMs": 359.62112499999967
+        },
+        {
+          "captureOverheadMs": 12.877540999999837,
+          "envelopeBytes": 9709,
+          "executeMs": 336.244999999999,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 330.64370899999994,
+          "sqlStageMs": 7.325291999999536,
+          "stageMs": 55.87908299999981,
+          "structuredMs": 343.5212499999998
+        },
+        {
+          "captureOverheadMs": 45.47250000000167,
+          "envelopeBytes": 9709,
+          "executeMs": 352.8018340000017,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 314.873834,
+          "sqlStageMs": 10.136124999999083,
+          "stageMs": 39.294292000000496,
+          "structuredMs": 360.34633400000166
+        },
+        {
+          "captureOverheadMs": 26.335916999998517,
+          "envelopeBytes": 9709,
+          "executeMs": 360.3835829999989,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12192,
+          "sqlMs": 341.5287499999995,
+          "sqlStageMs": 7.609958999999435,
+          "stageMs": 51.353666999999405,
+          "structuredMs": 367.864666999998
+        },
+        {
+          "captureOverheadMs": 24.853290999999444,
+          "envelopeBytes": 9809,
+          "executeMs": 368.6001670000005,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 351.33841700000266,
+          "sqlStageMs": 10.994249999999738,
+          "stageMs": 102.98033299999952,
+          "structuredMs": 376.1917080000021
+        },
+        {
+          "captureOverheadMs": 60.66462499999761,
+          "envelopeBytes": 9809,
+          "executeMs": 392.2657500000023,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 339.13195800000176,
+          "sqlStageMs": 12.380417000000307,
+          "stageMs": 44.698208000001614,
+          "structuredMs": 399.7965829999994
+        },
+        {
+          "captureOverheadMs": 32.186915999998746,
+          "envelopeBytes": 9809,
+          "executeMs": 373.99075000000084,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 351.89129200000025,
+          "sqlStageMs": 10.96466700000019,
+          "stageMs": 41.12425000000076,
+          "structuredMs": 384.078207999999
+        },
+        {
+          "captureOverheadMs": 38.92837500000314,
+          "envelopeBytes": 9809,
+          "executeMs": 366.18883300000016,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 336.7983749999985,
+          "sqlStageMs": 6.879541000002064,
+          "stageMs": 40.39962500000183,
+          "structuredMs": 375.72675000000163
+        },
+        {
+          "captureOverheadMs": 74.68333300000086,
+          "envelopeBytes": 9809,
+          "executeMs": 401.4385829999992,
+          "manifestBytes": 294,
+          "operations": 100,
+          "sqlBytes": 12292,
+          "sqlMs": 336.23208299999897,
+          "sqlStageMs": 7.198124999998981,
+          "stageMs": 39.90091599999869,
+          "structuredMs": 410.9154159999998
+        }
+      ],
+      "summary": {
+        "sqlMs": {
+          "max": 351.89129200000025,
+          "mean": 336.44080566666685,
+          "median": 336.7983749999985,
+          "min": 314.873834,
+          "n": 9,
+          "p95": 351.89129200000025
+        },
+        "structuredMs": {
+          "max": 410.9154159999998,
+          "mean": 375.3402267777779,
+          "median": 375.72675000000163,
+          "min": 343.5212499999998,
+          "n": 9,
+          "p95": 410.9154159999998
+        },
+        "executeMs": {
+          "max": 401.4385829999992,
+          "mean": 366.97986111111135,
+          "median": 366.18883300000016,
+          "min": 336.244999999999,
+          "n": 9,
+          "p95": 401.4385829999992
+        },
+        "captureOverheadMs": {
+          "max": 74.68333300000086,
+          "mean": 38.899421111111025,
+          "median": 34.09229199999936,
+          "min": 12.877540999999837,
+          "n": 9,
+          "p95": 74.68333300000086
+        },
+        "sqlStageMs": {
+          "max": 12.380417000000307,
+          "mean": 9.077634444444307,
+          "median": 8.21033399999942,
+          "min": 6.879541000002064,
+          "n": 9,
+          "p95": 12.380417000000307
+        },
+        "stageMs": {
+          "max": 102.98033299999952,
+          "mean": 50.86864800000027,
+          "median": 42.18745800000033,
+          "min": 39.294292000000496,
+          "n": 9,
+          "p95": 102.98033299999952
+        },
+        "envelopeBytes": {
+          "max": 9809,
+          "mean": 9764.555555555555,
+          "median": 9809,
+          "min": 9709,
+          "n": 9,
+          "p95": 9809
+        },
+        "sqlBytes": {
+          "max": 12292,
+          "mean": 12247.555555555555,
+          "median": 12292,
+          "min": 12192,
+          "n": 9,
+          "p95": 12292
+        },
+        "manifestBytes": {
+          "max": 294,
+          "mean": 294,
+          "median": 294,
+          "min": 294,
+          "n": 9,
+          "p95": 294
+        }
+      }
+    }
+  ],
+  "command": [
+    "node",
+    "scripts/structured-journal/run-capture.mjs",
+    "--rev",
+    "3ed272db52eab8576ee2a4420d503a485c962fee",
+    "--rows",
+    "100,10000,100000",
+    "--mutations",
+    "1,10,100",
+    "--write-samples",
+    "9",
+    "--capture-samples",
+    "9",
+    "--out",
+    "evidence/structured-journal/capture-20261130-local.json"
+  ],
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "memoryGiB": 16,
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0"
+  },
+  "method": {
+    "capture": "in-process, no Git: staged copy of the fixture state; SQL = execute + encode entries; structured = capture while executing + canonical envelope and manifest",
+    "fixture": "#34 10-commit write fixture per row count, built through GitDb in the measured mode",
+    "snapshotPolicy": {
+      "mode": "interval",
+      "mutations": 1000000000
+    },
+    "writes": "native Git local-first store, manual synchronization, fresh process per cell, one discarded warm-up"
+  },
+  "revision": "3ed272db52eab8576ee2a4420d503a485c962fee",
+  "writes": [
+    {
+      "mutations": 1,
+      "overheadMedian": -0.007699818498547062,
+      "rows": 100,
+      "sql": {
+        "buildMs": 1925.1647500000001,
+        "finalStateDigest": "sha256:83ef3b8c38f519785956c50b72a40a8d0bf2f7e2768508d1e24cca7df6b25ff4",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 42037168,
+        "heapAfterWritesBytes": 37838400,
+        "journal": "sql",
+        "rssAfterBuildKiB": 118752,
+        "rssBeforeKiB": 48240,
+        "rssPeakKiB": 119440,
+        "samples": [
+          {
+            "journalBytes": 120,
+            "manifestBytes": 554,
+            "segments": 1,
+            "storeMs": 188.78054200000042,
+            "cpuMs": 15.121,
+            "localAckMs": 189.92141700000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 582,
+            "segments": 1,
+            "storeMs": 205.29491700000017,
+            "cpuMs": 16.134,
+            "localAckMs": 206.36333400000012,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 610,
+            "segments": 1,
+            "storeMs": 187.260084,
+            "cpuMs": 39.787,
+            "localAckMs": 188.359375,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 177.96720800000003,
+            "cpuMs": 16.102,
+            "localAckMs": 179.00341600000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 666,
+            "segments": 1,
+            "storeMs": 182.99195800000007,
+            "cpuMs": 17.533,
+            "localAckMs": 184.07966699999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 694,
+            "segments": 1,
+            "storeMs": 185.69725000000017,
+            "cpuMs": 18.958,
+            "localAckMs": 186.54733299999998,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 722,
+            "segments": 1,
+            "storeMs": 183.08274999999958,
+            "cpuMs": 14.545,
+            "localAckMs": 183.94425,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 750,
+            "segments": 1,
+            "storeMs": 192.03466700000035,
+            "cpuMs": 15.487,
+            "localAckMs": 193.5032500000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 778,
+            "segments": 1,
+            "storeMs": 188.59662500000013,
+            "cpuMs": 18.69,
+            "localAckMs": 189.50433299999986,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 39.787,
+            "mean": 19.150777777777776,
+            "median": 16.134,
+            "min": 14.545,
+            "n": 9,
+            "p95": 39.787
+          },
+          "journalBytes": {
+            "max": 121,
+            "mean": 120.55555555555556,
+            "median": 121,
+            "min": 120,
+            "n": 9,
+            "p95": 121
+          },
+          "localAckMs": {
+            "max": 206.36333400000012,
+            "mean": 189.0251527777778,
+            "median": 188.359375,
+            "min": 179.00341600000002,
+            "n": 9,
+            "p95": 206.36333400000012
+          },
+          "manifestBytes": {
+            "max": 778,
+            "mean": 666,
+            "median": 666,
+            "min": 554,
+            "n": 9,
+            "p95": 778
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 205.29491700000017,
+            "mean": 187.96733344444453,
+            "median": 187.260084,
+            "min": 177.96720800000003,
+            "n": 9,
+            "p95": 205.29491700000017
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 1927.173167,
+        "finalStateDigest": "sha256:83ef3b8c38f519785956c50b72a40a8d0bf2f7e2768508d1e24cca7df6b25ff4",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 30875360,
+        "heapAfterWritesBytes": 42856408,
+        "journal": "structured",
+        "rssAfterBuildKiB": 128656,
+        "rssBeforeKiB": 48448,
+        "rssPeakKiB": 128656,
+        "samples": [
+          {
+            "journalBytes": 302,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 183.65104199999996,
+            "cpuMs": 16.017,
+            "localAckMs": 184.9541250000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 183.7081250000001,
+            "cpuMs": 17.166,
+            "localAckMs": 185.096583,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 187.34741600000007,
+            "cpuMs": 18.387,
+            "localAckMs": 188.69275000000016,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 196.1302499999997,
+            "cpuMs": 17.842,
+            "localAckMs": 197.63033399999995,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 187.01408400000037,
+            "cpuMs": 15.584,
+            "localAckMs": 188.3221249999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 185.55591700000014,
+            "cpuMs": 16.6,
+            "localAckMs": 186.90904200000023,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 184.6439580000001,
+            "cpuMs": 14.777,
+            "localAckMs": 186.1013750000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 707,
+            "segments": 1,
+            "storeMs": 182.05487500000027,
+            "cpuMs": 14.019,
+            "localAckMs": 183.69466699999975,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 730,
+            "segments": 1,
+            "storeMs": 185.92658400000073,
+            "cpuMs": 17.811,
+            "localAckMs": 187.2212500000005,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 18.387,
+            "mean": 16.467,
+            "median": 16.6,
+            "min": 14.019,
+            "n": 9,
+            "p95": 18.387
+          },
+          "journalBytes": {
+            "max": 303,
+            "mean": 302.55555555555554,
+            "median": 303,
+            "min": 302,
+            "n": 9,
+            "p95": 303
+          },
+          "localAckMs": {
+            "max": 197.63033399999995,
+            "mean": 187.62469455555564,
+            "median": 186.90904200000023,
+            "min": 183.69466699999975,
+            "n": 9,
+            "p95": 197.63033399999995
+          },
+          "manifestBytes": {
+            "max": 730,
+            "mean": 638,
+            "median": 638,
+            "min": 546,
+            "n": 9,
+            "p95": 730
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 196.1302499999997,
+            "mean": 186.22580566666682,
+            "median": 185.55591700000014,
+            "min": 182.05487500000027,
+            "n": 9,
+            "p95": 196.1302499999997
+          }
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "overheadMedian": -0.18521641879362116,
+      "rows": 100,
+      "sql": {
+        "buildMs": 1943.2859169999997,
+        "finalStateDigest": "sha256:3d26679bdabc7491eaa3a060b462463b0993beda9873c871a3a4c0df244ee0cb",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 36651240,
+        "heapAfterWritesBytes": 45363944,
+        "journal": "sql",
+        "rssAfterBuildKiB": 112128,
+        "rssBeforeKiB": 48128,
+        "rssPeakKiB": 132560,
+        "samples": [
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1058,
+            "segments": 10,
+            "storeMs": 268.8517499999998,
+            "cpuMs": 40.132,
+            "localAckMs": 275.2873749999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1338,
+            "segments": 10,
+            "storeMs": 259.01358400000026,
+            "cpuMs": 24.162,
+            "localAckMs": 261.6004160000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1618,
+            "segments": 10,
+            "storeMs": 249.62316599999986,
+            "cpuMs": 27.732,
+            "localAckMs": 252.43937499999993,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1898,
+            "segments": 10,
+            "storeMs": 249.63037499999973,
+            "cpuMs": 44.303,
+            "localAckMs": 252.92250000000013,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1200,
+            "manifestBytes": 2178,
+            "segments": 10,
+            "storeMs": 265.99675000000025,
+            "cpuMs": 25.975,
+            "localAckMs": 268.626792,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 2458,
+            "segments": 10,
+            "storeMs": 248.27862499999992,
+            "cpuMs": 28.596,
+            "localAckMs": 250.9016660000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 2738,
+            "segments": 10,
+            "storeMs": 235.66025000000081,
+            "cpuMs": 21.666,
+            "localAckMs": 237.88450000000012,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1211,
+            "manifestBytes": 3019,
+            "segments": 10,
+            "storeMs": 230.56562500000018,
+            "cpuMs": 26.272,
+            "localAckMs": 232.83687499999996,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 3299,
+            "segments": 10,
+            "storeMs": 233.9385000000002,
+            "cpuMs": 21.237,
+            "localAckMs": 236.260542,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 44.303,
+            "mean": 28.897222222222222,
+            "median": 26.272,
+            "min": 21.237,
+            "n": 9,
+            "p95": 44.303
+          },
+          "journalBytes": {
+            "max": 1220,
+            "mean": 1210.111111111111,
+            "median": 1210,
+            "min": 1200,
+            "n": 9,
+            "p95": 1220
+          },
+          "localAckMs": {
+            "max": 275.2873749999999,
+            "mean": 252.08444900000006,
+            "median": 252.43937499999993,
+            "min": 232.83687499999996,
+            "n": 9,
+            "p95": 275.2873749999999
+          },
+          "manifestBytes": {
+            "max": 3299,
+            "mean": 2178.222222222222,
+            "median": 2178,
+            "min": 1058,
+            "n": 9,
+            "p95": 3299
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            10
+          ],
+          "storeMs": {
+            "max": 268.8517499999998,
+            "mean": 249.06206944444455,
+            "median": 249.62316599999986,
+            "min": 230.56562500000018,
+            "n": 9,
+            "p95": 268.8517499999998
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 2093.0205419999998,
+        "finalStateDigest": "sha256:3d26679bdabc7491eaa3a060b462463b0993beda9873c871a3a4c0df244ee0cb",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 40955920,
+        "heapAfterWritesBytes": 42829376,
+        "journal": "structured",
+        "rssAfterBuildKiB": 124880,
+        "rssBeforeKiB": 48480,
+        "rssPeakKiB": 127936,
+        "samples": [
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 203.10795899999994,
+            "cpuMs": 21.289,
+            "localAckMs": 207.87954100000024,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 200.90237499999967,
+            "cpuMs": 21.953,
+            "localAckMs": 205.68345799999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 200.2579579999997,
+            "cpuMs": 22.263,
+            "localAckMs": 204.95033299999977,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 196.79945799999996,
+            "cpuMs": 43.529,
+            "localAckMs": 201.95791700000018,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1200,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 218.72070900000017,
+            "cpuMs": 25.279,
+            "localAckMs": 223.39933299999984,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1209,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 207.74970900000017,
+            "cpuMs": 22.574,
+            "localAckMs": 212.66354200000023,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1209,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 193.0525829999997,
+            "cpuMs": 19.46,
+            "localAckMs": 197.75037500000053,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 213.30970799999977,
+            "cpuMs": 23.365,
+            "localAckMs": 218.14720900000066,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1211,
+            "manifestBytes": 731,
+            "segments": 1,
+            "storeMs": 199.3296250000003,
+            "cpuMs": 23.445,
+            "localAckMs": 204.0181249999996,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 43.529,
+            "mean": 24.795222222222222,
+            "median": 22.574,
+            "min": 19.46,
+            "n": 9,
+            "p95": 43.529
+          },
+          "journalBytes": {
+            "max": 1211,
+            "mean": 1181.6666666666667,
+            "median": 1200,
+            "min": 1149,
+            "n": 9,
+            "p95": 1211
+          },
+          "localAckMs": {
+            "max": 223.39933299999984,
+            "mean": 208.494425888889,
+            "median": 205.68345799999997,
+            "min": 197.75037500000053,
+            "n": 9,
+            "p95": 223.39933299999984
+          },
+          "manifestBytes": {
+            "max": 731,
+            "mean": 638.2222222222222,
+            "median": 638,
+            "min": 546,
+            "n": 9,
+            "p95": 731
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 218.72070900000017,
+            "mean": 203.69223155555548,
+            "median": 200.90237499999967,
+            "min": 193.0525829999997,
+            "n": 9,
+            "p95": 218.72070900000017
+          }
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "overheadMedian": -0.6796297095381933,
+      "rows": 100,
+      "sql": {
+        "buildMs": 2130.181,
+        "finalStateDigest": "sha256:de7528726a1811c18b6dc4d9f955959d36a9e3469e9f8e3dfbeedbec4e94f234",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 36901704,
+        "heapAfterWritesBytes": 33625784,
+        "journal": "sql",
+        "rssAfterBuildKiB": 112336,
+        "rssBeforeKiB": 48624,
+        "rssPeakKiB": 139648,
+        "samples": [
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 6099,
+            "segments": 100,
+            "storeMs": 741.1941660000002,
+            "cpuMs": 84.929,
+            "localAckMs": 759.8753339999998,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 8899,
+            "segments": 100,
+            "storeMs": 739.4283340000002,
+            "cpuMs": 73.723,
+            "localAckMs": 753.7392500000005,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 11699,
+            "segments": 100,
+            "storeMs": 749.006625,
+            "cpuMs": 74.492,
+            "localAckMs": 762.7699579999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 14499,
+            "segments": 100,
+            "storeMs": 769.8427919999995,
+            "cpuMs": 83.144,
+            "localAckMs": 786.3453750000008,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 17299,
+            "segments": 100,
+            "storeMs": 763.2371249999997,
+            "cpuMs": 81.547,
+            "localAckMs": 775.5258750000003,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 20099,
+            "segments": 100,
+            "storeMs": 741.2586250000004,
+            "cpuMs": 74.62,
+            "localAckMs": 754.1752079999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 22899,
+            "segments": 100,
+            "storeMs": 715.5954160000001,
+            "cpuMs": 95.432,
+            "localAckMs": 729.0699589999995,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12190,
+            "manifestBytes": 25699,
+            "segments": 100,
+            "storeMs": 748.6652079999985,
+            "cpuMs": 93.945,
+            "localAckMs": 766.7906670000011,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12201,
+            "manifestBytes": 28500,
+            "segments": 100,
+            "storeMs": 779.7674590000006,
+            "cpuMs": 98.522,
+            "localAckMs": 793.8125419999997,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 98.522,
+            "mean": 84.48377777777779,
+            "median": 83.144,
+            "min": 73.723,
+            "n": 9,
+            "p95": 98.522
+          },
+          "journalBytes": {
+            "max": 12201,
+            "mean": 12191.222222222223,
+            "median": 12190,
+            "min": 12190,
+            "n": 9,
+            "p95": 12201
+          },
+          "localAckMs": {
+            "max": 793.8125419999997,
+            "mean": 764.6782408888889,
+            "median": 762.7699579999999,
+            "min": 729.0699589999995,
+            "n": 9,
+            "p95": 793.8125419999997
+          },
+          "manifestBytes": {
+            "max": 28500,
+            "mean": 17299.11111111111,
+            "median": 17299,
+            "min": 6099,
+            "n": 9,
+            "p95": 28500
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            100
+          ],
+          "storeMs": {
+            "max": 779.7674590000006,
+            "mean": 749.7773055555555,
+            "median": 748.6652079999985,
+            "min": 715.5954160000001,
+            "n": 9,
+            "p95": 779.7674590000006
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 2054.8127910000003,
+        "finalStateDigest": "sha256:de7528726a1811c18b6dc4d9f955959d36a9e3469e9f8e3dfbeedbec4e94f234",
+        "fixtureStateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+        "heapAfterBuildBytes": 36079128,
+        "heapAfterWritesBytes": 43032912,
+        "journal": "structured",
+        "rssAfterBuildKiB": 126560,
+        "rssBeforeKiB": 48448,
+        "rssPeakKiB": 138992,
+        "samples": [
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 547,
+            "segments": 1,
+            "storeMs": 206.78499999999985,
+            "cpuMs": 59.118,
+            "localAckMs": 247.255541,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 570,
+            "segments": 1,
+            "storeMs": 208.94179200000008,
+            "cpuMs": 61.415,
+            "localAckMs": 244.08337500000016,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 593,
+            "segments": 1,
+            "storeMs": 209.358792,
+            "cpuMs": 55.121,
+            "localAckMs": 244.368833,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 616,
+            "segments": 1,
+            "storeMs": 335.28595799999994,
+            "cpuMs": 60.428,
+            "localAckMs": 372.991583,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 639,
+            "segments": 1,
+            "storeMs": 227.0209160000004,
+            "cpuMs": 59.112,
+            "localAckMs": 268.19554100000005,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 662,
+            "segments": 1,
+            "storeMs": 199.5532919999996,
+            "cpuMs": 56.826,
+            "localAckMs": 241.00254199999927,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 685,
+            "segments": 1,
+            "storeMs": 198.0680829999992,
+            "cpuMs": 55.229,
+            "localAckMs": 232.86891600000035,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10203,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 196.2596249999997,
+            "cpuMs": 54.073,
+            "localAckMs": 231.00904199999968,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 10204,
+            "manifestBytes": 732,
+            "segments": 1,
+            "storeMs": 217.18470799999977,
+            "cpuMs": 56.786,
+            "localAckMs": 252.41849999999977,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 61.415,
+            "mean": 57.567555555555565,
+            "median": 56.826,
+            "min": 54.073,
+            "n": 9,
+            "p95": 61.415
+          },
+          "journalBytes": {
+            "max": 10204,
+            "mean": 10203.111111111111,
+            "median": 10203,
+            "min": 10203,
+            "n": 9,
+            "p95": 10204
+          },
+          "localAckMs": {
+            "max": 372.991583,
+            "mean": 259.3548747777777,
+            "median": 244.368833,
+            "min": 231.00904199999968,
+            "n": 9,
+            "p95": 372.991583
+          },
+          "manifestBytes": {
+            "max": 732,
+            "mean": 639.1111111111111,
+            "median": 639,
+            "min": 547,
+            "n": 9,
+            "p95": 732
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 335.28595799999994,
+            "mean": 222.05090733333316,
+            "median": 208.94179200000008,
+            "min": 196.2596249999997,
+            "n": 9,
+            "p95": 335.28595799999994
+          }
+        }
+      }
+    },
+    {
+      "mutations": 1,
+      "overheadMedian": -0.034884801255372744,
+      "rows": 10000,
+      "sql": {
+        "buildMs": 3310.484125,
+        "finalStateDigest": "sha256:4ff64abb64587930996b0ba60b0aef616d882be5bffe5abcc5f1a52715838b37",
+        "fixtureStateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+        "heapAfterBuildBytes": 69983848,
+        "heapAfterWritesBytes": 78128328,
+        "journal": "sql",
+        "rssAfterBuildKiB": 170256,
+        "rssBeforeKiB": 48496,
+        "rssPeakKiB": 181280,
+        "samples": [
+          {
+            "journalBytes": 120,
+            "manifestBytes": 554,
+            "segments": 1,
+            "storeMs": 192.12237499999992,
+            "cpuMs": 40.193,
+            "localAckMs": 207.91991700000017,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 582,
+            "segments": 1,
+            "storeMs": 205.16241700000046,
+            "cpuMs": 39.232,
+            "localAckMs": 220.9390829999993,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 610,
+            "segments": 1,
+            "storeMs": 204.18966699999964,
+            "cpuMs": 40.329,
+            "localAckMs": 220.8563749999994,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 194.28220899999997,
+            "cpuMs": 36.035,
+            "localAckMs": 210.0016250000008,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 666,
+            "segments": 1,
+            "storeMs": 197.37162500000068,
+            "cpuMs": 73.94,
+            "localAckMs": 215.61099999999988,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 694,
+            "segments": 1,
+            "storeMs": 206.8618749999996,
+            "cpuMs": 37.655,
+            "localAckMs": 222.79391600000054,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 722,
+            "segments": 1,
+            "storeMs": 227.04912500000046,
+            "cpuMs": 35.859,
+            "localAckMs": 242.76525000000038,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 750,
+            "segments": 1,
+            "storeMs": 205.37375000000065,
+            "cpuMs": 36.373,
+            "localAckMs": 221.35670899999968,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 778,
+            "segments": 1,
+            "storeMs": 206.21787500000028,
+            "cpuMs": 39.681,
+            "localAckMs": 221.91949999999997,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 73.94,
+            "mean": 42.14411111111111,
+            "median": 39.232,
+            "min": 35.859,
+            "n": 9,
+            "p95": 73.94
+          },
+          "journalBytes": {
+            "max": 121,
+            "mean": 120.55555555555556,
+            "median": 121,
+            "min": 120,
+            "n": 9,
+            "p95": 121
+          },
+          "localAckMs": {
+            "max": 242.76525000000038,
+            "mean": 220.46259722222223,
+            "median": 220.9390829999993,
+            "min": 207.91991700000017,
+            "n": 9,
+            "p95": 242.76525000000038
+          },
+          "manifestBytes": {
+            "max": 778,
+            "mean": 666,
+            "median": 666,
+            "min": 554,
+            "n": 9,
+            "p95": 778
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 227.04912500000046,
+            "mean": 204.29232422222242,
+            "median": 205.16241700000046,
+            "min": 192.12237499999992,
+            "n": 9,
+            "p95": 227.04912500000046
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 4374.0860410000005,
+        "finalStateDigest": "sha256:4ff64abb64587930996b0ba60b0aef616d882be5bffe5abcc5f1a52715838b37",
+        "fixtureStateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+        "heapAfterBuildBytes": 74817864,
+        "heapAfterWritesBytes": 140839400,
+        "journal": "structured",
+        "rssAfterBuildKiB": 166224,
+        "rssBeforeKiB": 48544,
+        "rssPeakKiB": 245120,
+        "samples": [
+          {
+            "journalBytes": 302,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 207.2911670000003,
+            "cpuMs": 37.724,
+            "localAckMs": 223.67216700000063,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 199.95908400000008,
+            "cpuMs": 35.925,
+            "localAckMs": 209.5877500000006,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 203.75562499999978,
+            "cpuMs": 34.497,
+            "localAckMs": 213.5786249999992,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 203.2022080000006,
+            "cpuMs": 33.137,
+            "localAckMs": 213.23166700000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 190.53987499999948,
+            "cpuMs": 34.061,
+            "localAckMs": 201.43495799999982,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 213.6022499999999,
+            "cpuMs": 41.667,
+            "localAckMs": 230.06070799999998,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 227.64020899999923,
+            "cpuMs": 37.783,
+            "localAckMs": 238.81279199999972,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 707,
+            "segments": 1,
+            "storeMs": 194.64216699999997,
+            "cpuMs": 33.542,
+            "localAckMs": 204.73733300000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 730,
+            "segments": 1,
+            "storeMs": 198.0813330000001,
+            "cpuMs": 36.746,
+            "localAckMs": 208.1840829999992,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 41.667,
+            "mean": 36.120222222222225,
+            "median": 35.925,
+            "min": 33.137,
+            "n": 9,
+            "p95": 41.667
+          },
+          "journalBytes": {
+            "max": 303,
+            "mean": 302.55555555555554,
+            "median": 303,
+            "min": 302,
+            "n": 9,
+            "p95": 303
+          },
+          "localAckMs": {
+            "max": 238.81279199999972,
+            "mean": 215.92223144444435,
+            "median": 213.23166700000002,
+            "min": 201.43495799999982,
+            "n": 9,
+            "p95": 238.81279199999972
+          },
+          "manifestBytes": {
+            "max": 730,
+            "mean": 638,
+            "median": 638,
+            "min": 546,
+            "n": 9,
+            "p95": 730
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 227.64020899999923,
+            "mean": 204.3015464444444,
+            "median": 203.2022080000006,
+            "min": 190.53987499999948,
+            "n": 9,
+            "p95": 227.64020899999923
+          }
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "overheadMedian": -0.1907346730166013,
+      "rows": 10000,
+      "sql": {
+        "buildMs": 2786.2805829999998,
+        "finalStateDigest": "sha256:a0806e064e95b36cd7054df13231e169102acaabbe2e5f7ae469ba43c05115ba",
+        "fixtureStateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+        "heapAfterBuildBytes": 100510672,
+        "heapAfterWritesBytes": 119386200,
+        "journal": "sql",
+        "rssAfterBuildKiB": 192208,
+        "rssBeforeKiB": 48592,
+        "rssPeakKiB": 215808,
+        "samples": [
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1058,
+            "segments": 10,
+            "storeMs": 241.76808399999982,
+            "cpuMs": 61.511,
+            "localAckMs": 268.15691700000025,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1338,
+            "segments": 10,
+            "storeMs": 246.1832919999997,
+            "cpuMs": 57.358,
+            "localAckMs": 272.23116700000037,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1618,
+            "segments": 10,
+            "storeMs": 252.6674580000008,
+            "cpuMs": 61.83,
+            "localAckMs": 279.3658340000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1898,
+            "segments": 10,
+            "storeMs": 259.27666599999975,
+            "cpuMs": 62.159,
+            "localAckMs": 285.637334,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 2178,
+            "segments": 10,
+            "storeMs": 252.26966699999957,
+            "cpuMs": 55.169,
+            "localAckMs": 277.0140000000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 2458,
+            "segments": 10,
+            "storeMs": 254.37087500000052,
+            "cpuMs": 57.969,
+            "localAckMs": 280.9961250000006,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 2738,
+            "segments": 10,
+            "storeMs": 244.21600000000035,
+            "cpuMs": 56.265,
+            "localAckMs": 269.7469169999995,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1221,
+            "manifestBytes": 3019,
+            "segments": 10,
+            "storeMs": 255.15041699999983,
+            "cpuMs": 64.068,
+            "localAckMs": 282.28941699999996,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1230,
+            "manifestBytes": 3299,
+            "segments": 10,
+            "storeMs": 265.1880000000001,
+            "cpuMs": 57.863,
+            "localAckMs": 291.25354199999947,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 64.068,
+            "mean": 59.35466666666667,
+            "median": 57.969,
+            "min": 55.169,
+            "n": 9,
+            "p95": 64.068
+          },
+          "journalBytes": {
+            "max": 1230,
+            "mean": 1216.7777777777778,
+            "median": 1220,
+            "min": 1210,
+            "n": 9,
+            "p95": 1230
+          },
+          "localAckMs": {
+            "max": 291.25354199999947,
+            "mean": 278.5212503333334,
+            "median": 279.3658340000002,
+            "min": 268.15691700000025,
+            "n": 9,
+            "p95": 291.25354199999947
+          },
+          "manifestBytes": {
+            "max": 3299,
+            "mean": 2178.222222222222,
+            "median": 2178,
+            "min": 1058,
+            "n": 9,
+            "p95": 3299
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            10
+          ],
+          "storeMs": {
+            "max": 265.1880000000001,
+            "mean": 252.34338433333338,
+            "median": 252.6674580000008,
+            "min": 241.76808399999982,
+            "n": 9,
+            "p95": 265.1880000000001
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 4154.007667,
+        "finalStateDigest": "sha256:a0806e064e95b36cd7054df13231e169102acaabbe2e5f7ae469ba43c05115ba",
+        "fixtureStateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+        "heapAfterBuildBytes": 74646856,
+        "heapAfterWritesBytes": 93992760,
+        "journal": "structured",
+        "rssAfterBuildKiB": 170048,
+        "rssBeforeKiB": 48368,
+        "rssPeakKiB": 198096,
+        "samples": [
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 207.35566600000038,
+            "cpuMs": 53.053,
+            "localAckMs": 232.01783299999988,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 199.2826669999995,
+            "cpuMs": 56.755,
+            "localAckMs": 226.43466700000045,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 191.48441600000024,
+            "cpuMs": 54.836,
+            "localAckMs": 216.70141700000022,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 204.941417,
+            "cpuMs": 115.502,
+            "localAckMs": 229.91866700000082,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1159,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 196.4633330000006,
+            "cpuMs": 61.812,
+            "localAckMs": 226.08108300000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1159,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 204.25816699999996,
+            "cpuMs": 52.573,
+            "localAckMs": 229.83287500000006,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1159,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 196.87829200000033,
+            "cpuMs": 47.073,
+            "localAckMs": 219.2515830000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1160,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 201.20737499999996,
+            "cpuMs": 51.227,
+            "localAckMs": 225.4230830000006,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1161,
+            "manifestBytes": 731,
+            "segments": 1,
+            "storeMs": 200.53441700000076,
+            "cpuMs": 56.336,
+            "localAckMs": 225.9119579999997,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 115.502,
+            "mean": 61.01855555555556,
+            "median": 54.836,
+            "min": 47.073,
+            "n": 9,
+            "p95": 115.502
+          },
+          "journalBytes": {
+            "max": 1161,
+            "mean": 1154.888888888889,
+            "median": 1159,
+            "min": 1149,
+            "n": 9,
+            "p95": 1161
+          },
+          "localAckMs": {
+            "max": 232.01783299999988,
+            "mean": 225.730351777778,
+            "median": 226.08108300000004,
+            "min": 216.70141700000022,
+            "n": 9,
+            "p95": 232.01783299999988
+          },
+          "manifestBytes": {
+            "max": 731,
+            "mean": 638.2222222222222,
+            "median": 638,
+            "min": 546,
+            "n": 9,
+            "p95": 731
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 207.35566600000038,
+            "mean": 200.26730555555574,
+            "median": 200.53441700000076,
+            "min": 191.48441600000024,
+            "n": 9,
+            "p95": 207.35566600000038
+          }
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "overheadMedian": -0.6032031755454988,
+      "rows": 10000,
+      "sql": {
+        "buildMs": 2887.689042,
+        "finalStateDigest": "sha256:21ab868aee19930b792e2273e2f26498f32c15119b5ee10504dca5f762e41125",
+        "fixtureStateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+        "heapAfterBuildBytes": 102367784,
+        "heapAfterWritesBytes": 92399432,
+        "journal": "sql",
+        "rssAfterBuildKiB": 197824,
+        "rssBeforeKiB": 48832,
+        "rssPeakKiB": 234304,
+        "samples": [
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 6099,
+            "segments": 100,
+            "storeMs": 754.0776249999999,
+            "cpuMs": 278.299,
+            "localAckMs": 874.6002500000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 8899,
+            "segments": 100,
+            "storeMs": 725.0039999999999,
+            "cpuMs": 264.697,
+            "localAckMs": 852.6831670000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 11699,
+            "segments": 100,
+            "storeMs": 783.767167,
+            "cpuMs": 254.17,
+            "localAckMs": 907.923084,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 14499,
+            "segments": 100,
+            "storeMs": 815.2394590000004,
+            "cpuMs": 296.554,
+            "localAckMs": 938.2093750000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 17299,
+            "segments": 100,
+            "storeMs": 768.685042000001,
+            "cpuMs": 267.78,
+            "localAckMs": 892.6664999999994,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 20099,
+            "segments": 100,
+            "storeMs": 740.4145419999986,
+            "cpuMs": 257.568,
+            "localAckMs": 865.3555410000008,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 22899,
+            "segments": 100,
+            "storeMs": 845.0920839999999,
+            "cpuMs": 246.886,
+            "localAckMs": 961.9994999999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 25699,
+            "segments": 100,
+            "storeMs": 792.3776249999992,
+            "cpuMs": 275.719,
+            "localAckMs": 925.4295000000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12411,
+            "manifestBytes": 28500,
+            "segments": 100,
+            "storeMs": 762.9349580000016,
+            "cpuMs": 274.411,
+            "localAckMs": 892.7600000000002,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 296.554,
+            "mean": 268.4537777777778,
+            "median": 267.78,
+            "min": 246.886,
+            "n": 9,
+            "p95": 296.554
+          },
+          "journalBytes": {
+            "max": 12411,
+            "mean": 12356.777777777777,
+            "median": 12400,
+            "min": 12300,
+            "n": 9,
+            "p95": 12411
+          },
+          "localAckMs": {
+            "max": 961.9994999999999,
+            "mean": 901.2918796666668,
+            "median": 892.7600000000002,
+            "min": 852.6831670000001,
+            "n": 9,
+            "p95": 961.9994999999999
+          },
+          "manifestBytes": {
+            "max": 28500,
+            "mean": 17299.11111111111,
+            "median": 17299,
+            "min": 6099,
+            "n": 9,
+            "p95": 28500
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            100
+          ],
+          "storeMs": {
+            "max": 845.0920839999999,
+            "mean": 776.3991668888889,
+            "median": 768.685042000001,
+            "min": 725.0039999999999,
+            "n": 9,
+            "p95": 845.0920839999999
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 4179.293167,
+        "finalStateDigest": "sha256:21ab868aee19930b792e2273e2f26498f32c15119b5ee10504dca5f762e41125",
+        "fixtureStateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+        "heapAfterBuildBytes": 132348960,
+        "heapAfterWritesBytes": 124565336,
+        "journal": "structured",
+        "rssAfterBuildKiB": 226864,
+        "rssBeforeKiB": 48736,
+        "rssPeakKiB": 244336,
+        "samples": [
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 547,
+            "segments": 1,
+            "storeMs": 202.53050000000076,
+            "cpuMs": 290.347,
+            "localAckMs": 352.38058399999954,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 570,
+            "segments": 1,
+            "storeMs": 207.57387500000004,
+            "cpuMs": 249.726,
+            "localAckMs": 359.5507090000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 593,
+            "segments": 1,
+            "storeMs": 208.27079099999992,
+            "cpuMs": 240.088,
+            "localAckMs": 349.96920899999986,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 616,
+            "segments": 1,
+            "storeMs": 202.60758400000032,
+            "cpuMs": 232.044,
+            "localAckMs": 344.32016699999986,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 639,
+            "segments": 1,
+            "storeMs": 211.12570799999958,
+            "cpuMs": 232.15,
+            "localAckMs": 354.5504170000004,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 662,
+            "segments": 1,
+            "storeMs": 222.49133299999994,
+            "cpuMs": 239.682,
+            "localAckMs": 370.65541699999994,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 685,
+            "segments": 1,
+            "storeMs": 213.71908299999996,
+            "cpuMs": 234.672,
+            "localAckMs": 356.5472920000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 197.71399999999994,
+            "cpuMs": 250.807,
+            "localAckMs": 349.01800000000003,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9812,
+            "manifestBytes": 732,
+            "segments": 1,
+            "storeMs": 211.1962080000003,
+            "cpuMs": 241.22,
+            "localAckMs": 354.24433300000055,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 290.347,
+            "mean": 245.63733333333332,
+            "median": 240.088,
+            "min": 232.044,
+            "n": 9,
+            "p95": 290.347
+          },
+          "journalBytes": {
+            "max": 9812,
+            "mean": 9766.666666666666,
+            "median": 9811,
+            "min": 9711,
+            "n": 9,
+            "p95": 9812
+          },
+          "localAckMs": {
+            "max": 370.65541699999994,
+            "mean": 354.58179200000006,
+            "median": 354.24433300000055,
+            "min": 344.32016699999986,
+            "n": 9,
+            "p95": 370.65541699999994
+          },
+          "manifestBytes": {
+            "max": 732,
+            "mean": 639.1111111111111,
+            "median": 639,
+            "min": 547,
+            "n": 9,
+            "p95": 732
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 222.49133299999994,
+            "mean": 208.5810091111112,
+            "median": 208.27079099999992,
+            "min": 197.71399999999994,
+            "n": 9,
+            "p95": 222.49133299999994
+          }
+        }
+      }
+    },
+    {
+      "mutations": 1,
+      "overheadMedian": -0.0014553833542823025,
+      "rows": 100000,
+      "sql": {
+        "buildMs": 10134.838749999999,
+        "finalStateDigest": "sha256:a3de3e27ee55d8472aa82dbce8b216e351109985ab68169a69070da223c6188f",
+        "fixtureStateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+        "heapAfterBuildBytes": 526734784,
+        "heapAfterWritesBytes": 567651248,
+        "journal": "sql",
+        "rssAfterBuildKiB": 660832,
+        "rssBeforeKiB": 48912,
+        "rssPeakKiB": 749824,
+        "samples": [
+          {
+            "journalBytes": 120,
+            "manifestBytes": 554,
+            "segments": 1,
+            "storeMs": 201.5971669999999,
+            "cpuMs": 250.298,
+            "localAckMs": 378.7420000000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 582,
+            "segments": 1,
+            "storeMs": 208.37445800000023,
+            "cpuMs": 300.242,
+            "localAckMs": 402.55716700000085,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 610,
+            "segments": 1,
+            "storeMs": 203.3377500000006,
+            "cpuMs": 232.212,
+            "localAckMs": 373.20866600000045,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 120,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 210.57691700000032,
+            "cpuMs": 251.161,
+            "localAckMs": 396.7797920000012,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 666,
+            "segments": 1,
+            "storeMs": 201.98550000000068,
+            "cpuMs": 412.08,
+            "localAckMs": 420.73329100000046,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 694,
+            "segments": 1,
+            "storeMs": 387.74225000000115,
+            "cpuMs": 387.5,
+            "localAckMs": 651.4219589999993,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 722,
+            "segments": 1,
+            "storeMs": 374.0273750000015,
+            "cpuMs": 276.417,
+            "localAckMs": 564.4071249999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 750,
+            "segments": 1,
+            "storeMs": 197.2925839999989,
+            "cpuMs": 253.221,
+            "localAckMs": 385.66150000000016,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 121,
+            "manifestBytes": 778,
+            "segments": 1,
+            "storeMs": 213.90795900000012,
+            "cpuMs": 269.557,
+            "localAckMs": 410.1394999999993,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 412.08,
+            "mean": 292.5208888888889,
+            "median": 269.557,
+            "min": 232.212,
+            "n": 9,
+            "p95": 412.08
+          },
+          "journalBytes": {
+            "max": 121,
+            "mean": 120.55555555555556,
+            "median": 121,
+            "min": 120,
+            "n": 9,
+            "p95": 121
+          },
+          "localAckMs": {
+            "max": 651.4219589999993,
+            "mean": 442.62788888888906,
+            "median": 402.55716700000085,
+            "min": 373.20866600000045,
+            "n": 9,
+            "p95": 651.4219589999993
+          },
+          "manifestBytes": {
+            "max": 778,
+            "mean": 666,
+            "median": 666,
+            "min": 554,
+            "n": 9,
+            "p95": 778
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 387.74225000000115,
+            "mean": 244.3157733333337,
+            "median": 208.37445800000023,
+            "min": 197.2925839999989,
+            "n": 9,
+            "p95": 387.74225000000115
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 24267.742125,
+        "finalStateDigest": "sha256:a3de3e27ee55d8472aa82dbce8b216e351109985ab68169a69070da223c6188f",
+        "fixtureStateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+        "heapAfterBuildBytes": 491977040,
+        "heapAfterWritesBytes": 365778360,
+        "journal": "structured",
+        "rssAfterBuildKiB": 616800,
+        "rssBeforeKiB": 48848,
+        "rssPeakKiB": 800480,
+        "samples": [
+          {
+            "journalBytes": 302,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 204.24016699999993,
+            "cpuMs": 227.511,
+            "localAckMs": 363.5934589999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 214.68966699999874,
+            "cpuMs": 424.068,
+            "localAckMs": 401.971292000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 217.1826660000006,
+            "cpuMs": 379.185,
+            "localAckMs": 505.46099999999933,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 302,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 204.6752919999999,
+            "cpuMs": 227.615,
+            "localAckMs": 370.7630419999987,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 211.16037499999948,
+            "cpuMs": 216.228,
+            "localAckMs": 364.99220799999966,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 217.73341699999946,
+            "cpuMs": 232.645,
+            "localAckMs": 387.8999580000018,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 217.0348329999979,
+            "cpuMs": 307.655,
+            "localAckMs": 447.70750000000044,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 707,
+            "segments": 1,
+            "storeMs": 229.6339169999992,
+            "cpuMs": 439.982,
+            "localAckMs": 424.30683299999873,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 303,
+            "manifestBytes": 730,
+            "segments": 1,
+            "storeMs": 208.02758299999914,
+            "cpuMs": 351.039,
+            "localAckMs": 455.88408400000117,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 439.982,
+            "mean": 311.7697777777778,
+            "median": 307.655,
+            "min": 216.228,
+            "n": 9,
+            "p95": 439.982
+          },
+          "journalBytes": {
+            "max": 303,
+            "mean": 302.55555555555554,
+            "median": 303,
+            "min": 302,
+            "n": 9,
+            "p95": 303
+          },
+          "localAckMs": {
+            "max": 505.46099999999933,
+            "mean": 413.61993066666685,
+            "median": 401.971292000002,
+            "min": 363.5934589999997,
+            "n": 9,
+            "p95": 505.46099999999933
+          },
+          "manifestBytes": {
+            "max": 730,
+            "mean": 638,
+            "median": 638,
+            "min": 546,
+            "n": 9,
+            "p95": 730
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 229.6339169999992,
+            "mean": 213.81976855555493,
+            "median": 214.68966699999874,
+            "min": 204.24016699999993,
+            "n": 9,
+            "p95": 229.6339169999992
+          }
+        }
+      }
+    },
+    {
+      "mutations": 10,
+      "overheadMedian": -0.21029298723830292,
+      "rows": 100000,
+      "sql": {
+        "buildMs": 9792.919917000001,
+        "finalStateDigest": "sha256:7dc049fcb72bf4ee5f65987db1210d2caaa5b122f01434837e47dc9d3862bf5b",
+        "fixtureStateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+        "heapAfterBuildBytes": 598154264,
+        "heapAfterWritesBytes": 248352688,
+        "journal": "sql",
+        "rssAfterBuildKiB": 704880,
+        "rssBeforeKiB": 48704,
+        "rssPeakKiB": 963056,
+        "samples": [
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1058,
+            "segments": 10,
+            "storeMs": 257.90683399999944,
+            "cpuMs": 472.692,
+            "localAckMs": 519.5084169999991,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1338,
+            "segments": 10,
+            "storeMs": 249.1224999999995,
+            "cpuMs": 463.782,
+            "localAckMs": 497.3225829999992,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1618,
+            "segments": 10,
+            "storeMs": 238.57295899999917,
+            "cpuMs": 308.331,
+            "localAckMs": 451.65479100000084,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1210,
+            "manifestBytes": 1898,
+            "segments": 10,
+            "storeMs": 265.4496670000008,
+            "cpuMs": 314.544,
+            "localAckMs": 480.75437500000044,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 2178,
+            "segments": 10,
+            "storeMs": 265.52499999999964,
+            "cpuMs": 337.183,
+            "localAckMs": 504.3287080000009,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 2458,
+            "segments": 10,
+            "storeMs": 261.6698749999996,
+            "cpuMs": 312.982,
+            "localAckMs": 483.44187500000044,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1220,
+            "manifestBytes": 2738,
+            "segments": 10,
+            "storeMs": 253.02820799999972,
+            "cpuMs": 321.602,
+            "localAckMs": 488.9186669999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1221,
+            "manifestBytes": 3019,
+            "segments": 10,
+            "storeMs": 269.36654199999975,
+            "cpuMs": 308.212,
+            "localAckMs": 489.03666599999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1230,
+            "manifestBytes": 3299,
+            "segments": 10,
+            "storeMs": 244.1866659999996,
+            "cpuMs": 447.198,
+            "localAckMs": 486.1714579999989,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 472.692,
+            "mean": 365.1695555555555,
+            "median": 321.602,
+            "min": 308.212,
+            "n": 9,
+            "p95": 472.692
+          },
+          "journalBytes": {
+            "max": 1230,
+            "mean": 1216.7777777777778,
+            "median": 1220,
+            "min": 1210,
+            "n": 9,
+            "p95": 1230
+          },
+          "localAckMs": {
+            "max": 519.5084169999991,
+            "mean": 489.0152822222222,
+            "median": 488.9186669999999,
+            "min": 451.65479100000084,
+            "n": 9,
+            "p95": 519.5084169999991
+          },
+          "manifestBytes": {
+            "max": 3299,
+            "mean": 2178.222222222222,
+            "median": 2178,
+            "min": 1058,
+            "n": 9,
+            "p95": 3299
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            10
+          ],
+          "storeMs": {
+            "max": 269.36654199999975,
+            "mean": 256.0920278888886,
+            "median": 257.90683399999944,
+            "min": 238.57295899999917,
+            "n": 9,
+            "p95": 269.36654199999975
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 23156.789875,
+        "finalStateDigest": "sha256:7dc049fcb72bf4ee5f65987db1210d2caaa5b122f01434837e47dc9d3862bf5b",
+        "fixtureStateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+        "heapAfterBuildBytes": 399408184,
+        "heapAfterWritesBytes": 430987632,
+        "journal": "structured",
+        "rssAfterBuildKiB": 692352,
+        "rssBeforeKiB": 48480,
+        "rssPeakKiB": 984736,
+        "samples": [
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 546,
+            "segments": 1,
+            "storeMs": 205.64804199999708,
+            "cpuMs": 243.402,
+            "localAckMs": 381.1849169999987,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 569,
+            "segments": 1,
+            "storeMs": 201.58895800000028,
+            "cpuMs": 250.759,
+            "localAckMs": 378.72579100000075,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 592,
+            "segments": 1,
+            "storeMs": 209.86841600000116,
+            "cpuMs": 255.568,
+            "localAckMs": 386.1025000000009,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1149,
+            "manifestBytes": 615,
+            "segments": 1,
+            "storeMs": 200.66149999999834,
+            "cpuMs": 280.306,
+            "localAckMs": 382.0735829999976,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1159,
+            "manifestBytes": 638,
+            "segments": 1,
+            "storeMs": 207.2062079999996,
+            "cpuMs": 308.909,
+            "localAckMs": 431.00908400000117,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1159,
+            "manifestBytes": 661,
+            "segments": 1,
+            "storeMs": 220.7971660000003,
+            "cpuMs": 263.969,
+            "localAckMs": 405.5242920000019,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1159,
+            "manifestBytes": 684,
+            "segments": 1,
+            "storeMs": 202.35787499999788,
+            "cpuMs": 341.633,
+            "localAckMs": 398.3233330000003,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1160,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 198.51408400000219,
+            "cpuMs": 557.584,
+            "localAckMs": 508.81391599999915,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 1161,
+            "manifestBytes": 731,
+            "segments": 1,
+            "storeMs": 206.12975000000006,
+            "cpuMs": 246.135,
+            "localAckMs": 381.7359580000011,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 557.584,
+            "mean": 305.3627777777777,
+            "median": 263.969,
+            "min": 243.402,
+            "n": 9,
+            "p95": 557.584
+          },
+          "journalBytes": {
+            "max": 1161,
+            "mean": 1154.888888888889,
+            "median": 1159,
+            "min": 1149,
+            "n": 9,
+            "p95": 1161
+          },
+          "localAckMs": {
+            "max": 508.81391599999915,
+            "mean": 405.94370822222237,
+            "median": 386.1025000000009,
+            "min": 378.72579100000075,
+            "n": 9,
+            "p95": 508.81391599999915
+          },
+          "manifestBytes": {
+            "max": 731,
+            "mean": 638.2222222222222,
+            "median": 638,
+            "min": 546,
+            "n": 9,
+            "p95": 731
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 220.7971660000003,
+            "mean": 205.8635554444441,
+            "median": 205.64804199999708,
+            "min": 198.51408400000219,
+            "n": 9,
+            "p95": 220.7971660000003
+          }
+        }
+      }
+    },
+    {
+      "mutations": 100,
+      "overheadMedian": -0.40582197503783657,
+      "rows": 100000,
+      "sql": {
+        "buildMs": 11885.46375,
+        "finalStateDigest": "sha256:d4037d37a13e8b38fc7e4fe06e72a73199c93dd4931f00032dad757a80b747b1",
+        "fixtureStateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+        "heapAfterBuildBytes": 330155272,
+        "heapAfterWritesBytes": 401738600,
+        "journal": "sql",
+        "rssAfterBuildKiB": 523664,
+        "rssBeforeKiB": 48352,
+        "rssPeakKiB": 833888,
+        "samples": [
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 6099,
+            "segments": 100,
+            "storeMs": 794.5725409999995,
+            "cpuMs": 794.169,
+            "localAckMs": 1339.9310000000005,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 8899,
+            "segments": 100,
+            "storeMs": 753.4080420000009,
+            "cpuMs": 758.842,
+            "localAckMs": 1297.7941249999985,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 11699,
+            "segments": 100,
+            "storeMs": 732.7899590000015,
+            "cpuMs": 741.282,
+            "localAckMs": 1261.341958000001,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12300,
+            "manifestBytes": 14499,
+            "segments": 100,
+            "storeMs": 767.6886249999989,
+            "cpuMs": 752.616,
+            "localAckMs": 1319.8671670000003,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 17299,
+            "segments": 100,
+            "storeMs": 739.3372500000005,
+            "cpuMs": 763.963,
+            "localAckMs": 1289.9840409999997,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 20099,
+            "segments": 100,
+            "storeMs": 741.335583,
+            "cpuMs": 787.438,
+            "localAckMs": 1312.3193749999991,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 22899,
+            "segments": 100,
+            "storeMs": 741.5037499999999,
+            "cpuMs": 1057.094,
+            "localAckMs": 1364.5460840000014,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12400,
+            "manifestBytes": 25699,
+            "segments": 100,
+            "storeMs": 753.9135830000014,
+            "cpuMs": 708.831,
+            "localAckMs": 1259.6792090000017,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 12411,
+            "manifestBytes": 28500,
+            "segments": 100,
+            "storeMs": 737.6752080000006,
+            "cpuMs": 738.194,
+            "localAckMs": 1261.0201669999988,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 1057.094,
+            "mean": 789.1587777777778,
+            "median": 758.842,
+            "min": 708.831,
+            "n": 9,
+            "p95": 1057.094
+          },
+          "journalBytes": {
+            "max": 12411,
+            "mean": 12356.777777777777,
+            "median": 12400,
+            "min": 12300,
+            "n": 9,
+            "p95": 12411
+          },
+          "localAckMs": {
+            "max": 1364.5460840000014,
+            "mean": 1300.7203473333334,
+            "median": 1297.7941249999985,
+            "min": 1259.6792090000017,
+            "n": 9,
+            "p95": 1364.5460840000014
+          },
+          "manifestBytes": {
+            "max": 28500,
+            "mean": 17299.11111111111,
+            "median": 17299,
+            "min": 6099,
+            "n": 9,
+            "p95": 28500
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            100
+          ],
+          "storeMs": {
+            "max": 794.5725409999995,
+            "mean": 751.3582823333337,
+            "median": 741.5037499999999,
+            "min": 732.7899590000015,
+            "n": 9,
+            "p95": 794.5725409999995
+          }
+        }
+      },
+      "structured": {
+        "buildMs": 23091.282083,
+        "finalStateDigest": "sha256:d4037d37a13e8b38fc7e4fe06e72a73199c93dd4931f00032dad757a80b747b1",
+        "fixtureStateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+        "heapAfterBuildBytes": 608579896,
+        "heapAfterWritesBytes": 209908776,
+        "journal": "structured",
+        "rssAfterBuildKiB": 700592,
+        "rssBeforeKiB": 48416,
+        "rssPeakKiB": 987872,
+        "samples": [
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 547,
+            "segments": 1,
+            "storeMs": 222.33750000000146,
+            "cpuMs": 960.053,
+            "localAckMs": 835.1162920000024,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 570,
+            "segments": 1,
+            "storeMs": 208.81495799999902,
+            "cpuMs": 814.933,
+            "localAckMs": 771.1207499999982,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 593,
+            "segments": 1,
+            "storeMs": 204.74774999999863,
+            "cpuMs": 632.074,
+            "localAckMs": 681.4296250000007,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9711,
+            "manifestBytes": 616,
+            "segments": 1,
+            "storeMs": 221.9519999999975,
+            "cpuMs": 685.089,
+            "localAckMs": 724.8107920000002,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 639,
+            "segments": 1,
+            "storeMs": 204.52487499999916,
+            "cpuMs": 681.528,
+            "localAckMs": 727.0338749999974,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 662,
+            "segments": 1,
+            "storeMs": 225.0612089999995,
+            "cpuMs": 710.073,
+            "localAckMs": 777.1189160000031,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 685,
+            "segments": 1,
+            "storeMs": 212.83774999999878,
+            "cpuMs": 808.308,
+            "localAckMs": 863.6905829999996,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9811,
+            "manifestBytes": 708,
+            "segments": 1,
+            "storeMs": 206.58820899999773,
+            "cpuMs": 721.398,
+            "localAckMs": 757.452874999999,
+            "networkProcesses": 0
+          },
+          {
+            "journalBytes": 9812,
+            "manifestBytes": 732,
+            "segments": 1,
+            "storeMs": 212.37733300000036,
+            "cpuMs": 731.602,
+            "localAckMs": 778.7917080000007,
+            "networkProcesses": 0
+          }
+        ],
+        "summary": {
+          "cpuMs": {
+            "max": 960.053,
+            "mean": 749.4508888888889,
+            "median": 721.398,
+            "min": 632.074,
+            "n": 9,
+            "p95": 960.053
+          },
+          "journalBytes": {
+            "max": 9812,
+            "mean": 9766.666666666666,
+            "median": 9811,
+            "min": 9711,
+            "n": 9,
+            "p95": 9812
+          },
+          "localAckMs": {
+            "max": 863.6905829999996,
+            "mean": 768.5072684444445,
+            "median": 771.1207499999982,
+            "min": 681.4296250000007,
+            "n": 9,
+            "p95": 863.6905829999996
+          },
+          "manifestBytes": {
+            "max": 732,
+            "mean": 639.1111111111111,
+            "median": 639,
+            "min": 547,
+            "n": 9,
+            "p95": 732
+          },
+          "networkProcesses": [
+            0
+          ],
+          "segmentsPerTransaction": [
+            1
+          ],
+          "storeMs": {
+            "max": 225.0612089999995,
+            "mean": 213.24906488888803,
+            "median": 212.37733300000036,
+            "min": 204.52487499999916,
+            "n": 9,
+            "p95": 225.0612089999995
+          }
+        }
+      }
+    }
+  ]
+}

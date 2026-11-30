@@ -36,6 +36,21 @@ export interface GitDbStore {
    * journal and visible snapshot all belong to it. See `GitDbPinnedRevision`.
    */
   pinRevision?(input: GitDbPinRevisionInput): Promise<GitDbPinnedRevision>
+  /**
+   * Structured-journal stores (`capabilities.structuredJournal`, #35): reads
+   * the database prefix as it is now (as `readManifest` would, pinning the
+   * same state for the next publication) and returns its stored manifest
+   * bytes, or `null` when the prefix holds no file at all. A prefix holding
+   * files but no manifest is refused, never reported as empty.
+   */
+  readStructuredLayout?(): Promise<GitDbStructuredLayout>
+  /**
+   * Structured-journal stores: publishes the canonical documents of one
+   * structured publication in one atomic commit of the store, conditioned on
+   * the base manifest's sequence (`expectedSequence`; `null`: the prefix holds
+   * no file). Nothing is written when the condition fails.
+   */
+  commitStructured?(publication: GitDbStructuredPublication): Promise<void>
 }
 
 export interface GitDbStoreV2 extends GitDbStore {
@@ -74,6 +89,131 @@ export type GitDbStoreCapabilities = {
    * false: writes are refused with `GitDbRevisionWriteUnavailableError`.
    */
   readonly conditionalPublication?: boolean
+  /**
+   * The store was opted in to structured mutation journals (#35,
+   * docs/structured-journal/SPEC.md): it reads and writes only version 3
+   * (structured) databases through `readStructuredLayout`/`commitStructured`
+   * or, with `pinnedRevisions`, `GitDbPinnedRevision.stageStructured`, and
+   * refuses every SQL-journal read and write. `GitDb` then records resolved
+   * effects instead of SQL text. Absent means false: SQL-text journals.
+   */
+  readonly structuredJournal?: boolean
+  /**
+   * The store's pinned revisions stage migration creations (#37): a
+   * `GitDbRevisionCandidate` or `GitDbStructuredPublication` carrying
+   * `migration` is accepted only as the creation of a database on a freshly
+   * verified absent ref (published create-if-absent; an existing ref, even one
+   * with no file under the prefix, is refused), never through the legacy
+   * `commitStructured` path, and
+   * the candidate commit records the provenance as `GitDB-Migration-*`
+   * trailers. Absent means false: `migrateSqlToStructured` and
+   * `migrateStructuredToSql` refuse the store.
+   */
+  readonly migrationPublication?: boolean
+}
+
+/**
+ * Provenance of a migration publication (#37, SPEC.md §18), recorded by the
+ * store in the candidate commit as trailers:
+ *
+ * ```text
+ * GitDB-Migration-Source-Format: sql | gitdb.structured-journal
+ * GitDB-Migration-Source-Revision: <full object id>
+ * GitDB-Migration-Source-Sequence: <n>
+ * GitDB-Migration-State-Digest: sha256:<hex>
+ * GitDB-Migration-History: checkpoint | reconstruction
+ * ```
+ *
+ * For a structured target the same facts are in the manifest
+ * (`journal.origin`); for a SQL target, whose manifest format is unchanged,
+ * the trailers are the only record.
+ */
+export type GitDbMigrationProvenance = {
+  readonly sourceFormat: "sql" | "gitdb.structured-journal"
+  /** Full Git object id of the source revision. */
+  readonly sourceRevision: string
+  readonly sourceSequence: number
+  /** The logical-state digest (SPEC.md §13) of source and target, verified equal. */
+  readonly stateDigest: string
+  /**
+   * `checkpoint`: a structured checkpoint at the source sequence;
+   * `reconstruction`: SQL statements that rebuild the state, not the
+   * source's historical statements.
+   */
+  readonly history: "checkpoint" | "reconstruction"
+}
+
+/** A journal document of a structured publication, by path relative to the database prefix. */
+export type GitDbStructuredFile = {
+  readonly path: string
+  /** Exact stored bytes (canonical JSON, SPEC.md §3). */
+  readonly content: string
+}
+
+/**
+ * One structured-journal publication (#35): everything one logical
+ * transaction adds, written exactly as given. A structured store publishes it
+ * in one atomic commit (or, staged, one candidate revision).
+ */
+export type GitDbStructuredPublication = {
+  /** Canonical bytes of the version 3 manifest the publication installs. */
+  readonly manifest: string
+  /**
+   * The sequence of the manifest the publication is built on; `null` creates
+   * the database, which requires a prefix holding no file at all.
+   */
+  readonly expectedSequence: number | null
+  /** New journal documents, all under `log/`: at most one transaction envelope, and any checkpoint. */
+  readonly files: readonly GitDbStructuredFile[]
+  /** Superseded checkpoint pages (paths under `log/checkpoint/`) the publication removes. */
+  readonly removals?: readonly string[]
+  /** A due visible snapshot at the new manifest sequence, in its SQL-mode format. */
+  readonly visibleSnapshot?: VisibleDatabaseSnapshot
+  /** Staged candidates only: a participant of cross-database transaction `id` (see `GitDbRevisionCandidate`). */
+  readonly transaction?: { readonly id: string }
+  /**
+   * Staged candidates only (`capabilities.migrationPublication`): the
+   * creation of a migrated database (#37). With it, and only on an absent ref
+   * (`expectedSequence: null`, pinned revision `null`), the publication may hold
+   * no envelope: a checkpoint at the manifest sequence and no listed
+   * segment, or nothing at sequence 0, under a migrated manifest origin.
+   */
+  readonly migration?: GitDbMigrationProvenance
+}
+
+export type GitDbStructuredLayout = {
+  /** Stored manifest bytes; `null` when the prefix holds no file. */
+  readonly manifest: string | null
+  /**
+   * Stored bytes of database files of exactly the state `manifest` was read
+   * from (paths relative to the prefix, `null` when absent), in request
+   * order, so structured replay (#36) reads one consistent state. Text is
+   * strict UTF-8: invalid bytes are refused, a byte-order mark is kept.
+   */
+  readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
+}
+
+/** The structured-journal documents of one revision (structured stores only). */
+export type GitDbStructuredRevisionView = {
+  /** Stored manifest bytes; `null` when the revision holds no database. */
+  readonly manifest: string | null
+  /** Stored bytes of a database file by path relative to the prefix; `null` when absent. */
+  readFile(path: string): Promise<string | null>
+  /**
+   * Batched `readFile` (#36): the stored bytes of several files of this
+   * revision in request order, read in one pass where the store can.
+   */
+  readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
+  /**
+   * An immutable content identity of a database file of this revision (path
+   * relative to the prefix; native Git: its blob id), `undefined` when the
+   * file is absent. Equal identities at two revisions mean equal bytes; an
+   * incremental structured refresh (#36) reuses an installed checkpoint only
+   * when its head and every page keep their identities, and otherwise
+   * replays the revision in full. A store without it never refreshes a
+   * checkpoint-backed structured state incrementally.
+   */
+  fileIdentity?(path: string): string | undefined
 }
 
 /**
@@ -113,6 +253,16 @@ export type GitDbPinRevisionInput = {
    * `pinRevision` fails with `GitDbRevisionTargetError`.
    */
   readonly target?: string
+  /**
+   * Serve only a freshly verified revision (#37 migrations): while a
+   * publication attempt of this authority (or an unresolved cross-database
+   * group including its ref) has no terminal outcome, the pin fails with its
+   * typed pending error (`GitDbPublicationPendingError`, or the group's)
+   * instead of serving the last confirmed view. Nothing is fetched,
+   * installed or changed. Absent: an open serves the last confirmed view
+   * while an attempt is pending, as before.
+   */
+  readonly requireVerified?: true
 }
 
 /** The database at one immutable revision, read entirely from that revision. */
@@ -129,6 +279,12 @@ export interface GitDbRevisionView {
   readVisibleSnapshot(): Promise<VisibleDatabaseSnapshot | null>
   /** A content identity of a journal segment at this revision, `undefined` when absent. */
   segmentIdentity(segment: SegmentId): string | undefined
+  /**
+   * Structured-journal stores only (#35). `manifest` above is then the
+   * journal position of the version 3 manifest (sequence and listed
+   * segments) and `readMutations` refuses; the stored documents are read here.
+   */
+  readonly structured?: GitDbStructuredRevisionView
 }
 
 /**
@@ -157,6 +313,11 @@ export interface GitDbPinnedRevision extends GitDbRevisionView {
    * write builds on exactly the revision it published.
    */
   stage?(candidate: GitDbRevisionCandidate): Promise<GitDbStagedRevision>
+  /**
+   * Structured-journal stores with conditional publication (#35): like
+   * `stage`, for a structured publication built on exactly this revision.
+   */
+  stageStructured?(publication: GitDbStructuredPublication): Promise<GitDbStagedRevision>
 }
 
 /** Database files a staged revision adds on top of its base revision. */
@@ -181,6 +342,12 @@ export type GitDbRevisionCandidate = {
    * single-ref candidate.
    */
   readonly transaction?: { readonly id: string }
+  /**
+   * `capabilities.migrationPublication` only: the candidate creates a
+   * migrated database (#37) on an absent ref (pinned revision `null`); its mutations are
+   * numbered from 1. The store records the provenance in the candidate.
+   */
+  readonly migration?: GitDbMigrationProvenance
 }
 
 /**
