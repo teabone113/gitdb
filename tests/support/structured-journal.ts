@@ -132,7 +132,11 @@ export class MemoryStructuredStore {
   async readStructuredLayout() {
     const manifest = this.files.get("manifest.json") ?? null
     if (manifest === null && this.files.size > 0) throw new Error("files without a manifest")
-    return { manifest }
+    const files = new Map(this.files)
+    return {
+      manifest,
+      readFiles: async (paths: readonly string[]) => paths.map((path) => files.get(path) ?? null),
+    }
   }
 
   async commitStructured(publication: import("../../src/index.js").GitDbStructuredPublication) {

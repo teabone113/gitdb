@@ -610,22 +610,43 @@ export class GitDbDatabaseExistsError extends GitDbStorageError {
 }
 
 /**
+ * The reader error categories of docs/structured-journal/SPEC.md §12.
+ */
+export type GitDbStructuredJournalErrorCategory =
+  | "malformed"
+  | "nonCanonical"
+  | "unsupportedVersion"
+  | "unknownOperation"
+  | "sequence"
+  | "integrity"
+  | "digest"
+
+/**
  * A database's journal format does not match what the handle was opened for
- * (#35): a structured-journal store found a SQL-journal database
- * (`sqlJournal`: mixed history is unsupported; convert explicitly), a
- * structured database this release can create and extend in-session but not
- * yet replay (`structuredReplayUnavailable`: reading a structured journal
- * back is #36), or stored structured documents it cannot accept
- * (`malformed`). Nothing was installed, initialized or written.
+ * (#35, #36): a structured-journal store found a SQL-journal database
+ * (`sqlJournal`: mixed history is unsupported; convert explicitly), stored
+ * structured documents it cannot accept as a manifest (`malformed`), a
+ * structured journal that structured replay refused (`invalidJournal`, with
+ * the SPEC.md §12 `category`), or an operation on a structured database this
+ * release does not implement (`structuredReplayUnavailable`). Nothing was
+ * installed, initialized or written; a refresh that fails this way keeps the
+ * previously installed state.
  */
 export class GitDbJournalFormatError extends GitDbStorageError {
   readonly name = "GitDbJournalFormatError"
 
   constructor(
     message: string,
-    readonly reason: "sqlJournal" | "structuredReplayUnavailable" | "malformed",
-    options?: ErrorOptions,
+    readonly reason: "sqlJournal" | "structuredReplayUnavailable" | "malformed" | "invalidJournal",
+    options?: ErrorOptions & {
+      /** `invalidJournal` only: the SPEC.md §12 category of the rejection. */
+      readonly category?: GitDbStructuredJournalErrorCategory
+    },
   ) {
     super(message, options)
+    this.category = options?.category ?? null
   }
+
+  /** `invalidJournal`: the SPEC.md §12 category; `null` otherwise. */
+  readonly category: GitDbStructuredJournalErrorCategory | null
 }

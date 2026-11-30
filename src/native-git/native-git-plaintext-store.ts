@@ -25,6 +25,7 @@ import {
 } from "../github/github-visible-snapshot.js"
 import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import { GitDbEngine } from "../sql/engine.js"
+import { decodeStoredText } from "../sql/structured/documents.js"
 import {
   CHECKPOINT_HEAD_PATH,
   classifyManifest,
@@ -2227,7 +2228,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   ): Promise<{ readonly bytes: string | null; readonly manifest: StructuredManifest | null }> {
     if (tree === null) return { bytes: null, manifest: null }
     const path = `${this.#prefix}/manifest.json`
-    const bytes = await this.#readNullable(tree, path)
+    let bytes: string | null
+    try {
+      bytes = (await this.#readStructuredFiles(tree, ["manifest.json"]))[0] ?? null
+    } catch (error: unknown) {
+      if (
+        error instanceof GitDbDatabaseLayoutError ||
+        error instanceof NativeGitLocalStateCorruptError
+      ) {
+        throw error
+      }
+      throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
+    }
     if (bytes === null) {
       if (tree.blobs.size > 0) {
         throw this.#layout(
@@ -2352,12 +2364,46 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return {
       structured: {
         manifest: view.structuredManifest ?? null,
-        readFile: async (path: string) => {
-          assertDatabaseRelativePath(path)
-          return await this.#readNullable(tree, `${this.#prefix}/${path}`)
-        },
+        readFile: async (path: string) =>
+          (await this.#readStructuredFiles(tree, [path]))[0] ?? null,
+        readFiles: async (paths: readonly string[]) => await this.#readStructuredFiles(tree, paths),
       },
     }
+  }
+
+  /**
+   * Structured mode: stored bytes of database files of one tree (paths
+   * relative to the prefix), in request order, `null` for an absent file,
+   * read in one `cat-file --batch` pass. Text is strict UTF-8 (SPEC.md §3):
+   * invalid bytes are refused and a byte-order mark is kept. In `localFirst`
+   * mode a listed object missing from the cache is corrupt local state.
+   */
+  async #readStructuredFiles(
+    tree: PinnedTree | null,
+    paths: readonly string[],
+  ): Promise<readonly (string | null)[]> {
+    const blobs: string[] = []
+    const slots = paths.map((path) => {
+      assertDatabaseRelativePath(path)
+      const blob = tree?.blobs.get(`${this.#prefix}/${path}`)
+      if (blob !== undefined) blobs.push(blob)
+      return blob
+    })
+    let contents: string[]
+    try {
+      contents = await readGitBlobs(
+        blobs,
+        (content, id) => decodeStoredText(content, `object ${id}`),
+        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
+      )
+    } catch (error: unknown) {
+      if (this.#mode === "localFirst" && isMissingObject(error)) {
+        throw this.#corrupt(tree, "a structured journal object is missing from the cache", error)
+      }
+      throw error
+    }
+    let next = 0
+    return slots.map((blob) => (blob === undefined ? null : (contents[next++] as string)))
   }
 
   #structuredManifest(bytes: string): StructuredManifest {
@@ -2494,7 +2540,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const tree = await this.#load()
     try {
       const { bytes } = await this.#structuredManifestAt(tree)
-      return { manifest: bytes }
+      return {
+        manifest: bytes,
+        readFiles: async (paths: readonly string[]) => await this.#readStructuredFiles(tree, paths),
+      }
     } catch (error: unknown) {
       if (this.#mode === "localFirst" && error instanceof GitDbDatabaseLayoutError) {
         throw this.#corrupt(tree, error.message, error)
@@ -3428,13 +3477,27 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         return this.#invalidRemote(remote, "its tree cannot be listed", error)
       }
       if (this.#structuredJournal) {
-        // Adopting a remote structured revision means replaying it (#36).
-        return tree.blobs.size === 0
-          ? null
-          : this.#invalidRemote(
-              remote,
-              "adopting a remote structured-journal revision needs structured replay, which this release does not implement yet (#36)",
-            )
+        // Verified adoption (#36): the shared structured layout checks, then a
+        // full structured replay of the fetched revision exactly as a reopen
+        // would perform it, into a scratch state that is discarded.
+        const { bytes } = await this.#structuredManifestAt(tree)
+        if (bytes === null) {
+          const established =
+            upstream !== null &&
+            (await this.#listTree(upstream)).blobs.has(`${this.#prefix}/manifest.json`)
+          return established
+            ? this.#invalidRemote(
+                remote,
+                `it has no ${this.#prefix}/manifest.json, but the confirmed upstream ${upstream} has one`,
+              )
+            : null
+        }
+        await GitDbEngine.validateStructuredState(
+          bytes,
+          async (paths) => await this.#readStructuredFiles(tree, paths),
+          `fetched revision ${remote}`,
+        )
+        return null
       }
       const manifest = await this.#manifestAt(tree)
       if (manifest === null) {
@@ -3662,10 +3725,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         )
       }
       if (this.#structuredJournal) {
-        // The shared structured layout check runs on the fetched tree before
-        // anything is installed, so a corrupt or mixed layout leaves no local
-        // state behind.
-        await this.#structuredManifestAt({ ...(await this.#listTree(fetched)), fetched: true })
+        // The shared structured layout check and a full structured replay
+        // (#36) run on the fetched tree before anything is installed, so a
+        // corrupt, mixed or unreplayable database leaves no local state behind.
+        const tree: PinnedTree = { ...(await this.#listTree(fetched)), fetched: true }
+        const { bytes } = await this.#structuredManifestAt(tree)
+        if (bytes !== null) {
+          await GitDbEngine.validateStructuredState(
+            bytes,
+            async (paths) => await this.#readStructuredFiles(tree, paths),
+            `fetched revision ${fetched}`,
+          )
+        }
       }
       return await this.#installBootstrap(fetched)
     } finally {

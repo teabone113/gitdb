@@ -9,7 +9,7 @@ import { replayStoredDatabase } from "./structured-journal-reference.js"
 import { cleanup, filesAt, scratch, storedDatabase } from "./support/structured-journal.js"
 
 /**
- * SQL/structured parity (#35): the shared constraint cases
+ * SQL/structured parity (#35, #36): the shared constraint cases
  * (`sql-constraint-cases.ts`, also run by the backend and publication-mode
  * parity suites) and a CRUD flow run through the ordinary GitDb API against
  * a SQL-journal and a structured-journal native Git database with identical
@@ -17,8 +17,12 @@ import { cleanup, filesAt, scratch, storedDatabase } from "./support/structured-
  * is then reopened (journal replay), and its logical state (schemas, keys,
  * constraints, identity counters, indexes and rows; SPEC.md §13) must equal
  * both the structured handle's and the independent reference reader's replay
- * of the structured bytes. The cases' after-reopen steps run on the reopened
- * SQL handle and on the structured handle (structured replay is #36).
+ * of the structured bytes. The structured database is then reopened too, on a
+ * same cache (structured replay, #36), and must hold the same state; the
+ * cases' after-reopen steps run on both reopened handles with identical
+ * outcomes, and a further cold reopen of the structured database from the
+ * remote on a fresh cache (a writable round trip) must again equal the reopened SQL state and the reference
+ * reader's replay of the bytes it wrote.
  */
 
 const NEVER: SnapshotPolicy = { mode: "interval", mutations: 1_000_000_000 }
@@ -106,13 +110,18 @@ describe("SQL and structured journal parity (#35)", { timeout: 600_000 }, () => 
     const reopened = await open(remote, "sql", sql.cacheDir)
     expect(reopened.db.getEngine().getRevision()).toBeUndefined()
     expect(await reopened.db.getEngine().logicalStateDigest()).toBe(written)
-    for (const step of testCase.afterReopen) await runStep(reopened, structured, step)
-    expect(await reopened.db.getEngine().logicalStateDigest()).toBe(
-      await structured.db.getEngine().logicalStateDigest(),
-    )
-    expect(await structuredReplayDigest(structured)).toBe(
-      await structured.db.getEngine().logicalStateDigest(),
-    )
+    // Reopen the structured database by structured replay on the same cache.
+    const replayed = await open(remote, "structured", structured.cacheDir)
+    expect(await replayed.db.getEngine().logicalStateDigest()).toBe(written)
+    for (const step of testCase.afterReopen) await runStep(reopened, replayed, step)
+    const after = await reopened.db.getEngine().logicalStateDigest()
+    expect(await replayed.db.getEngine().logicalStateDigest()).toBe(after)
+    expect(await structuredReplayDigest(replayed)).toBe(after)
+    // Round trip: what the reopened structured handle wrote reopens again,
+    // from the remote on a fresh cache.
+    await replayed.store.flush()
+    const again = await open(remote, "structured")
+    expect(await again.db.getEngine().logicalStateDigest()).toBe(after)
   })
 
   it("CRUD API and table schema sync", async () => {
@@ -152,5 +161,24 @@ describe("SQL and structured journal parity (#35)", { timeout: 600_000 }, () => 
     const reopened = await open(remote, "sql", sql.cacheDir, [Person])
     expect(await reopened.db.getEngine().logicalStateDigest()).toBe(written)
     expect(await rows(structured)).toEqual(await rows(reopened))
+    // The structured database reopens by structured replay with the same rows,
+    // and keeps writing through the CRUD API after reopen.
+    const replayed = await open(remote, "structured", structured.cacheDir, [Person])
+    expect(await replayed.db.getEngine().logicalStateDigest()).toBe(written)
+    expect(await rows(replayed)).toEqual(await rows(reopened))
+    for (const database of [reopened, replayed]) {
+      const people = database.db.table(Person)
+      await people.upsert({ active: true, id: "p1", name: "Ada", score: 10 })
+      await people.insert({ active: false, id: "p5", name: "Grace", score: 5 })
+      await people.deleteWhere({ id: "p4" })
+    }
+    expect(await rows(replayed)).toEqual(await rows(reopened))
+    const after = await reopened.db.getEngine().logicalStateDigest()
+    expect(await replayed.db.getEngine().logicalStateDigest()).toBe(after)
+    expect(await structuredReplayDigest(replayed)).toBe(after)
+    await replayed.store.flush()
+    const again = await open(remote, "structured", undefined, [Person])
+    expect(await again.db.getEngine().logicalStateDigest()).toBe(after)
+    expect(await rows(again)).toEqual(await rows(reopened))
   })
 })

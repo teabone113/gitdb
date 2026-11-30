@@ -3,7 +3,6 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { canonicalJson } from "../scripts/structured-journal/logical-state.mjs"
 import {
   GitDb,
-  GitDbJournalFormatError,
   GitDbRevisionConflictError,
   type GitDbStructuredPublication,
   NativeGitPlaintextStore,
@@ -223,7 +222,7 @@ describe("structured journal publication (#35)", { timeout: 600_000 }, () => {
   })
 
   describe("remote-authoritative failures", () => {
-    it("a conflicting writer publishes nothing; the handle keeps its state and cannot replay yet", async () => {
+    it("a conflicting writer publishes nothing; the handle keeps its state until it refreshes", async () => {
       const remote = await newRemote()
       const first = await structuredStore(remote, "remoteAuthoritative")
       const db = await GitDb.open({
@@ -244,10 +243,16 @@ describe("structured journal publication (#35)", { timeout: 600_000 }, () => {
       expect(db.getRevision()).toEqual(revision)
       expect(await db.query("SELECT * FROM t")).toEqual([])
       expect(head).not.toBe(moved)
-      // Refreshing would install a structured revision by replay (#36): refused, nothing installed.
-      const refresh = await db.refresh().catch((caught: unknown) => caught)
-      expect(refresh).toBeInstanceOf(GitDbJournalFormatError)
-      expect(db.getRevision()).toEqual(revision)
+      // Refreshing installs the moved revision by structured replay (#36):
+      // its database is unchanged, so no envelope is replayed.
+      const refresh = await db.refresh()
+      expect(refresh.revision).toBe(moved)
+      expect(refresh.materialization).toMatchObject({ kind: "incremental", replayedMutations: 0 })
+      await db.execute("INSERT INTO t VALUES (1)")
+      expect(await db.query("SELECT * FROM t")).toEqual([{ id: 1 }])
+      expect(replayStoredDatabase(storedDatabase(await remoteFiles(remote))).digest).toBe(
+        await db.getEngine().logicalStateDigest(),
+      )
     })
 
     it("an unverifiable candidate is discarded before publication", async () => {

@@ -17,7 +17,8 @@ new NativeGitPlaintextStore({ cacheDir, remote, journal: "structured" })
 | Native Git `remoteAuthoritative` | supported: one candidate and one compare-and-swap per logical transaction; create-only initialization (`initialize: "ifMissing"`, `GitDb.create`), or creation together with the first transaction on an uninitialized revision |
 | Cross-database transactions (`transactAcross`) | supported: one envelope per participant carrying `group.id` (= the `GitDB-Transaction` trailer), one atomic push |
 | `LocalPlaintextStore`, `LocalEncryptedStore`, GitHub REST, browser fetch stores, custom stores | SQL journals only (no `structuredJournal` capability). Encrypted stores stay SQL by specification (PG-15) |
-| Reopen of a non-empty structured database, `refresh()`, local-first adoption of a remote structured revision, batched opens, compaction | refused with `GitDbJournalFormatError` (`structuredReplayUnavailable`) or `ConfigError`, nothing written: replay is #36 |
+| Reopen of a non-empty structured database, `refresh()`, local-first bootstrap and adoption of a remote structured revision | implemented by structured replay (#36, [REPLAY.md](REPLAY.md)) |
+| Batched opens, compaction | still refused (`ConfigError`, `GitDbRevisionWriteUnavailableError`), nothing written; see REPLAY.md "Deferred" |
 | Lifecycle operations (`deleteDatabase`, moves) on a structured database | not tested in #35; no claim is made |
 
 A structured store opens a prefix holding no file by publishing the canonical version 3 manifest alone (its first visible state), opens an existing structured database only while it is empty (sequence 0, no checkpoint), and refuses a SQL-journal database (`sqlJournal`), malformed documents (`malformed`, or `GitDbDatabaseLayoutError`), a prefix with files but no manifest, a SQL-journal manifest beside structured artifacts and a version 3 manifest beside SQL-journal segments or `log/` files its journal does not account for (an unlisted envelope not retained at or before its checkpoint, checkpoint documents without a checkpoint, anything else; `GitDbDatabaseLayoutError`, `journalMalformed`, checked before anything is installed, including a local-first bootstrap), and every SQL-journal store method. A SQL-mode store keeps refusing version 3 manifests (SPEC.md §17).
@@ -58,7 +59,7 @@ Capture records what AlaSQL 4.17.3 stores, so these engine behaviors (pre-existi
 - `SELECT … INTO` and `INSERT … DEFAULT VALUES` append rows without AlaSQL's key, unique and identity maintenance; capture refuses them (use `INSERT … SELECT`).
 - `ALTER TABLE … RENAME COLUMN / DROP COLUMN / RENAME TO / MODIFY` and `DROP INDEX` are defined by the format but refused until shared-suite cases exist (SPEC.md §14).
 
-## What #36 must close
+## What #36 had to close (done; see [REPLAY.md](REPLAY.md))
 
 - **Replay into the engine**: materialize a verified checkpoint plus envelopes into AlaSQL tables (DDL from `TableSchema`, re-parsing `CHECK` text and constant defaults; identity counters; indexes), with row ids registered in `RowIds` and the catalog in `StructuredJournalState`, rejecting PG-9 key/unique collisions; then lift the `structuredReplayUnavailable` refusals in `openStructuredManifest`/`openStructuredRevision` (`src/sql/engine.ts`), `refresh()`, local-first adoption (`#validateFetched`), batched opens (`preload`) and compaction.
 - **Readers of the production bytes**: #35 verifies the writer's bytes only through the independent test-only reference reader (`tests/structured-journal-reference.ts`) and the logical-state digest; the runtime has no structured reader yet (`classifyManifest` validates only the manifest).

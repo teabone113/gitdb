@@ -52,6 +52,7 @@ import {
   assertDatabaseAppendOnly,
   type GitDbRefreshOptions,
   type GitDbRefreshResult,
+  type GitDbRevisionMaterialization,
   type GitDbRevisionState,
   type InstalledRevision,
   initializeRevision,
@@ -71,11 +72,15 @@ import {
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
 import { type RowIds, StructuredCapture } from "./structured/capture.js"
-import { classifyManifest, logicalStateDigest } from "./structured/format.js"
+import {
+  classifyManifest,
+  logicalStateDigest,
+  StructuredFormatError,
+  type StructuredManifest,
+} from "./structured/format.js"
 import {
   asCreation,
   catalogOfSqlDatabase,
-  emptyStructuredState,
   initializationPublication,
   initialStructuredState,
   journalPosition,
@@ -84,6 +89,14 @@ import {
   prepareStructuredPublication,
   type StructuredJournalState,
 } from "./structured/journal.js"
+import {
+  incrementalRefusal,
+  replayStructured,
+  replayStructuredTail,
+  type StructuredReplay,
+  type StructuredReplayStats,
+  type StructuredSource,
+} from "./structured/replay.js"
 import {
   classifyPinnedSql,
   EngineTransaction,
@@ -165,7 +178,9 @@ export class GitDbEngine {
    */
   #structuredUninitialized = false
   /** Row ids of keyless tables across every state of this engine (see `RowIds`). */
-  readonly #rowIds: RowIds = new WeakMap()
+  #rowIds: RowIds = new WeakMap()
+  /** Structured mode: where the time of the last structured replay went (#36 diagnostics). */
+  #lastStructuredReplay: GitDbStructuredReplayDiagnostics | null = null
 
   static {
     groupAccess = {
@@ -240,12 +255,20 @@ export class GitDbEngine {
       )
     }
     const layout = await store.readStructuredLayout()
+    const rowIds: RowIds = new WeakMap()
     let state: StructuredJournalState
+    let replayed: StructuredReplay | null = null
     if (layout.manifest === null) {
       state = initialStructuredState()
       await store.commitStructured(initializationPublication(state))
     } else {
-      state = openStructuredManifest(layout.manifest, "the store's database")
+      replayed = await materializeStructured(
+        layout.manifest,
+        structuredReader(layout, "the store's database"),
+        rowIds,
+        "the store's database",
+      )
+      state = replayed.state
     }
     const engine = new GitDbEngine(
       store,
@@ -254,7 +277,16 @@ export class GitDbEngine {
       options.durability ?? "sync",
     )
     engine.#structured = state
+    engine.#rowIds = rowIds
+    if (replayed !== null) {
+      disposeDatabase(engine.#db)
+      engine.#db = replayed.db
+    }
+    const started = performance.now()
     engine.#rebuildIndexes()
+    if (replayed !== null) {
+      engine.#lastStructuredReplay = diagnostics(replayed, performance.now() - started)
+    }
     return engine
   }
 
@@ -333,7 +365,9 @@ export class GitDbEngine {
       )
     }
     const structured = isStructuredStore(options.store)
+    const rowIds: RowIds = new WeakMap()
     let structuredState: StructuredJournalState | null = null
+    let structuredStats: GitDbStructuredReplayDiagnostics | null = null
     let staged: StagedRevision | undefined
     let published: GitDbPinnedRevision | undefined
     try {
@@ -342,7 +376,8 @@ export class GitDbEngine {
           published,
           staged,
           state: structuredState,
-        } = await openStructuredRevision(pinned, initialize))
+          stats: structuredStats,
+        } = await openStructuredRevision(pinned, initialize, rowIds))
         if (published === undefined) await pinned.confirm()
       } else if (pinned.manifest === null && initialize === "ifMissing") {
         ;({ published, staged } = await initializeRevision(pinned))
@@ -377,6 +412,8 @@ export class GitDbEngine {
     if (structuredState !== null) {
       engine.#structured = structuredState
       engine.#structuredUninitialized = pinned.manifest === null && published === undefined
+      engine.#rowIds = rowIds
+      engine.#lastStructuredReplay = structuredStats
     }
     engine.#install(
       installed,
@@ -432,7 +469,6 @@ export class GitDbEngine {
     const freshness = validateFreshness(options.freshness ?? "validate")
     const target = options.target
     if (this.#retired !== null) throw this.#retired
-    if (this.#structured !== null) throw structuredReplayUnavailable("refresh")
     this.#assertNotHeld("refresh")
     return await this.#enqueueMutation(async () => {
       if (this.#retired !== null) throw this.#retired
@@ -488,6 +524,18 @@ export class GitDbEngine {
           })
         }
         assertDatabaseAppendOnly(installed, this.#manifest, pinned)
+        if (this.#structured !== null) {
+          const refreshed = await this.#materializeStructuredRefresh(installed, pinned)
+          staged = refreshed.staged
+          payload = {
+            ...this.#installPayload(pinned, refreshed.staged),
+            structured: refreshed.state,
+            structuredUninitialized: pinned.manifest === null,
+          }
+          await pinned.confirm()
+          this.#lastStructuredReplay = refreshed.stats
+          return result(this.#finishRefresh(payload))
+        }
         const hidden = installed.faithful ? null : this.#hiddenBasisOf(installed)
         const incremental = await materializeIncremental(
           installed,
@@ -509,10 +557,110 @@ export class GitDbEngine {
         await pinned.release().catch(() => undefined)
         throw error
       }
-      const installedState = this.#commitInstall(payload)
-      this.#invalidated = null
-      return result(installedState)
+      return result(this.#finishRefresh(payload))
     })
+  }
+
+  #finishRefresh(payload: InstallPayload): GitDbRevisionState {
+    const installedState = this.#commitInstall(payload)
+    this.#invalidated = null
+    return installedState
+  }
+
+  /**
+   * Structured mode (#36): the state of a pinned revision that extends the
+   * installed one. When the revision keeps the installed checkpoint and its
+   * listed journal extends the installed journal (every installed segment
+   * with the same content identity), only the new envelopes are replayed,
+   * on a staged copy of the installed state; otherwise the revision is
+   * replayed in full from its own checkpoint and journal. Either way the
+   * installed state is never modified, and a refused document fails the
+   * refresh with the previous state installed.
+   */
+  async #materializeStructuredRefresh(
+    installed: InstalledRevision,
+    pinned: GitDbPinnedRevision,
+  ): Promise<{
+    readonly staged: StagedRevision
+    readonly state: StructuredJournalState
+    readonly stats: GitDbStructuredReplayDiagnostics | null
+  }> {
+    const where = `revision ${pinned.revision ?? "(absent)"}`
+    if (pinned.manifest === null) {
+      const state = initialStructuredState()
+      return { staged: emptyStructuredRevision(state, "full"), state, stats: null }
+    }
+    const bytes = pinned.structured?.manifest
+    if (bytes === undefined || bytes === null) {
+      throw new GitDbJournalFormatError(
+        `${where} reports a database but no structured manifest; nothing was installed`,
+        "malformed",
+      )
+    }
+    const manifest = structuredManifestFrom(bytes, where)
+    const current = this.#structured as StructuredJournalState
+    const reader = structuredReader(pinned.structured as GitDbStructuredRevisionReader, where)
+    let fallbackReason: string | null = installed.manifestPresent
+      ? incrementalRefusal(current.manifest, manifest)
+      : "no installed journal to extend"
+    if (fallbackReason === null) {
+      for (const segment of current.manifest.logSegments) {
+        const identity = installed.segmentIdentities.get(segmentId(segment))
+        if (identity === undefined || identity !== pinned.segmentIdentity(segmentId(segment))) {
+          fallbackReason = `the identity of installed journal segment ${segment} cannot be verified`
+          break
+        }
+      }
+    }
+    let replayed: StructuredReplay
+    try {
+      replayed =
+        fallbackReason === null
+          ? await replayStructuredTail(
+              { manifest: bytes, readFiles: reader },
+              { db: this.#db, state: current },
+              this.#rowIds,
+            )
+          : await replayStructured({ manifest: bytes, readFiles: reader }, this.#rowIds)
+    } catch (error: unknown) {
+      throw journalError(error, where)
+    }
+    const started = performance.now()
+    let staged: StagedRevision
+    try {
+      staged = {
+        db: replayed.db,
+        faithful: true,
+        indexes: prepareEqualityIndex(structuredVisibleSnapshot(replayed.db, manifest.sequence)),
+        manifest: journalPosition(manifest),
+        materialization:
+          fallbackReason === null
+            ? {
+                kind: "incremental",
+                replayedMutations: replayed.envelopes,
+                ...(replayed.replayed === null ? {} : { replayed: replayed.replayed }),
+              }
+            : { ...fullMaterialization(replayed, manifest), fallbackReason },
+      }
+    } catch (error: unknown) {
+      disposeDatabase(replayed.db)
+      throw error
+    }
+    return {
+      staged,
+      state: replayed.state,
+      stats: diagnostics(replayed, performance.now() - started),
+    }
+  }
+
+  /**
+   * Structured mode (#36): where the time of this handle's last structured
+   * replay (open or refresh) went; `undefined` when it replayed none (SQL
+   * mode, a new or uninitialized database, or a state it published itself).
+   * Diagnostics for benchmarks and tests; not a stable format.
+   */
+  structuredReplayDiagnostics(): GitDbStructuredReplayDiagnostics | undefined {
+    return this.#lastStructuredReplay ?? undefined
   }
 
   /** Binds a conflict refresh to the repository that supplied the observation. */
@@ -616,7 +764,7 @@ export class GitDbEngine {
     this.#manifest = staged.manifest
     if (payload.structured !== undefined) {
       this.#structured = payload.structured
-      this.#structuredUninitialized = false
+      this.#structuredUninitialized = payload.structuredUninitialized === true
     }
     this.#indexes.install(staged.indexes)
     this.#installed = installed
@@ -661,6 +809,25 @@ export class GitDbEngine {
       engine.#rebuildIndexes()
     } finally {
       disposeDatabase(engine.#db)
+    }
+  }
+
+  /**
+   * Structured mode (#36): checks that stored structured documents form a
+   * database an ordinary reopen can install, by replaying them exactly as a
+   * cold open would into a scratch state that is then discarded. Nothing is
+   * written. Throws `GitDbJournalFormatError` when they cannot be replayed.
+   */
+  static async validateStructuredState(
+    manifest: string,
+    readFiles: StructuredSource["readFiles"],
+    where: string,
+  ): Promise<void> {
+    const replayed = await materializeStructured(manifest, readFiles, new WeakMap(), where)
+    try {
+      prepareEqualityIndex(structuredVisibleSnapshot(replayed.db, replayed.state.manifest.sequence))
+    } finally {
+      disposeDatabase(replayed.db)
     }
   }
 
@@ -1571,6 +1738,14 @@ export type InstallPayload = {
   readonly staged: StagedRevision
   /** Structured mode: the journal state installed together with `staged`. */
   readonly structured?: StructuredJournalState
+  /** Structured mode: the installed revision holds no database yet. */
+  readonly structuredUninitialized?: boolean
+}
+
+/** Where the time of one structured replay went (#36); all durations in milliseconds. */
+export type GitDbStructuredReplayDiagnostics = StructuredReplayStats & {
+  /** Building the equality indexes of the replayed state (`GitDbEngine` lookups). */
+  readonly equalityIndexMs: number
 }
 
 /** A participant candidate prepared for a group publication (#30). */
@@ -1676,20 +1851,30 @@ function isStructuredStore(store: GitDbStore): boolean {
   return store.capabilities?.structuredJournal === true
 }
 
-function structuredReplayUnavailable(operation: string): GitDbJournalFormatError {
-  return new GitDbJournalFormatError(
-    `${operation} of a structured-journal database needs structured replay, which this release does not implement yet (#36); nothing was read, installed or written`,
-    "structuredReplayUnavailable",
-  )
+/** A store's structured documents as a replay source reader. */
+type GitDbStructuredRevisionReader = {
+  readFile?(path: string): Promise<string | null>
+  readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
+}
+
+function structuredReader(
+  view: GitDbStructuredRevisionReader,
+  where: string,
+): StructuredSource["readFiles"] {
+  const { readFile, readFiles } = view
+  if (readFiles !== undefined) return async (paths) => await readFiles.call(view, paths)
+  if (readFile !== undefined) {
+    return async (paths) =>
+      await Promise.all(paths.map(async (path) => await readFile.call(view, path)))
+  }
+  throw new ConfigError(`${where}: the structured store cannot read journal documents`)
 }
 
 /**
- * The committed journal state of stored manifest bytes, for an open that
- * cannot replay a structured journal yet: only an empty structured database
- * (sequence 0, no checkpoint) is accepted. A SQL-journal manifest is mixed
- * history and refused, and so is anything malformed.
+ * The structured manifest of stored bytes: a SQL-journal manifest is mixed
+ * history and refused (`sqlJournal`), and so is anything malformed.
  */
-function openStructuredManifest(bytes: string, where: string): StructuredJournalState {
+function structuredManifestFrom(bytes: string, where: string): StructuredManifest {
   let classified: ReturnType<typeof classifyManifest>
   try {
     classified = classifyManifest(bytes)
@@ -1697,7 +1882,10 @@ function openStructuredManifest(bytes: string, where: string): StructuredJournal
     throw new GitDbJournalFormatError(
       `${where} holds a manifest a structured-journal store cannot accept (${error instanceof Error ? error.message : String(error)}); nothing was installed or written`,
       "malformed",
-      { cause: error },
+      {
+        cause: error,
+        ...(error instanceof StructuredFormatError ? { category: error.category } : {}),
+      },
     )
   }
   if (classified.kind === "sql") {
@@ -1706,28 +1894,71 @@ function openStructuredManifest(bytes: string, where: string): StructuredJournal
       "sqlJournal",
     )
   }
-  if (classified.manifest.sequence !== 0) {
-    throw structuredReplayUnavailable(
-      `opening ${where} at sequence ${classified.manifest.sequence}`,
-    )
-  }
-  return emptyStructuredState(classified.manifest)
+  return classified.manifest
+}
+
+/** A structured replay refusal as the public error; anything else unchanged. */
+function journalError(error: unknown, where: string): unknown {
+  if (!(error instanceof StructuredFormatError)) return error
+  return new GitDbJournalFormatError(
+    `${where} holds a structured journal that cannot be replayed (${error.category}: ${error.message}); nothing was installed or written`,
+    "invalidJournal",
+    { category: error.category, cause: error },
+  )
 }
 
 /**
- * The structured state a revision-aware open installs: an empty database
- * (published now for `ifMissing`, or left uninitialized), or an existing
- * empty structured database. See `openStructuredManifest`.
+ * The verified state of a stored structured database (#36): its manifest is
+ * classified (SQL journals and malformed manifests are refused), then its
+ * checkpoint and journal are replayed into a new database. Nothing is
+ * installed or written here; any refusal discards the partial state.
  */
-async function openStructuredRevision(
-  pinned: GitDbPinnedRevision,
-  initialize: "never" | "ifMissing",
-): Promise<{
-  readonly published: GitDbPinnedRevision | undefined
-  readonly staged: StagedRevision
-  readonly state: StructuredJournalState
-}> {
-  const empty = (state: StructuredJournalState, kind: "full" | "published"): StagedRevision => ({
+async function materializeStructured(
+  bytes: string,
+  readFiles: StructuredSource["readFiles"],
+  rowIds: RowIds,
+  where: string,
+): Promise<StructuredReplay> {
+  structuredManifestFrom(bytes, where)
+  try {
+    return await replayStructured({ manifest: bytes, readFiles }, rowIds)
+  } catch (error: unknown) {
+    throw journalError(error, where)
+  }
+}
+
+function fullMaterialization(
+  replayed: StructuredReplay,
+  manifest: StructuredManifest,
+): GitDbRevisionMaterialization {
+  return {
+    kind: "full",
+    replayedMutations: replayed.envelopes,
+    source: "journal",
+    ...(replayed.replayed === null ? {} : { replayed: replayed.replayed }),
+    ...(replayed.checkpoint === null
+      ? {}
+      : {
+          checkpoint: {
+            sequence: replayed.checkpoint.sequence,
+            trust: replayed.checkpoint.sequence === manifest.sequence ? "restored" : "verified",
+          },
+        }),
+  }
+}
+
+function diagnostics(
+  replayed: StructuredReplay,
+  equalityIndexMs: number,
+): GitDbStructuredReplayDiagnostics {
+  return { ...replayed.stats, equalityIndexMs }
+}
+
+function emptyStructuredRevision(
+  state: StructuredJournalState,
+  kind: "full" | "published",
+): StagedRevision {
+  return {
     db: createDatabase(),
     faithful: true,
     indexes: prepareEqualityIndex({ sequence: 0, tables: [] }),
@@ -1736,21 +1967,70 @@ async function openStructuredRevision(
       kind === "full"
         ? { kind, replayedMutations: 0, source: "journal" }
         : { kind, replayedMutations: 0 },
-  })
+  }
+}
+
+/**
+ * The structured state a revision-aware open installs: the revision's
+ * database replayed from its checkpoint and journal (#36), or an empty
+ * database (published now for `ifMissing`, or left uninitialized).
+ */
+async function openStructuredRevision(
+  pinned: GitDbPinnedRevision,
+  initialize: "never" | "ifMissing",
+  rowIds: RowIds,
+): Promise<{
+  readonly published: GitDbPinnedRevision | undefined
+  readonly staged: StagedRevision
+  readonly state: StructuredJournalState
+  readonly stats: GitDbStructuredReplayDiagnostics | null
+}> {
   if (pinned.manifest !== null) {
-    const bytes = pinned.structured?.manifest
-    if (bytes === undefined || bytes === null) {
+    const where = `revision ${pinned.revision ?? "(absent)"}`
+    const view = pinned.structured
+    const bytes = view?.manifest
+    if (view === undefined || bytes === undefined || bytes === null) {
       throw new GitDbJournalFormatError(
-        `revision ${pinned.revision ?? "(absent)"} reports a database but no structured manifest; nothing was installed`,
+        `${where} reports a database but no structured manifest; nothing was installed`,
         "malformed",
       )
     }
-    const state = openStructuredManifest(bytes, `revision ${pinned.revision ?? "(absent)"}`)
-    return { published: undefined, staged: empty(state, "full"), state }
+    const replayed = await materializeStructured(
+      bytes,
+      structuredReader(view, where),
+      rowIds,
+      where,
+    )
+    const started = performance.now()
+    try {
+      const staged: StagedRevision = {
+        db: replayed.db,
+        faithful: true,
+        indexes: prepareEqualityIndex(
+          structuredVisibleSnapshot(replayed.db, replayed.state.manifest.sequence),
+        ),
+        manifest: journalPosition(replayed.state.manifest),
+        materialization: fullMaterialization(replayed, replayed.state.manifest),
+      }
+      return {
+        published: undefined,
+        staged,
+        state: replayed.state,
+        stats: diagnostics(replayed, performance.now() - started),
+      }
+    } catch (error: unknown) {
+      disposeDatabase(replayed.db)
+      throw error
+    }
   }
   const state = initialStructuredState()
   if (initialize !== "ifMissing") {
-    return { published: undefined, staged: empty(state, "full"), state }
+    return {
+      published: undefined,
+      staged: emptyStructuredRevision(state, "full"),
+      state,
+      stats: null,
+    }
   }
   if (pinned.stageStructured === undefined) {
     throw new ConfigError(
@@ -1766,7 +2046,7 @@ async function openStructuredRevision(
       )
     }
     const published = await candidate.publish()
-    return { published, staged: empty(state, "published"), state }
+    return { published, staged: emptyStructuredRevision(state, "published"), state, stats: null }
   } finally {
     await candidate.discard().catch(() => undefined)
   }

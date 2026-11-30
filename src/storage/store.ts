@@ -133,6 +133,13 @@ export type GitDbStructuredPublication = {
 export type GitDbStructuredLayout = {
   /** Stored manifest bytes; `null` when the prefix holds no file. */
   readonly manifest: string | null
+  /**
+   * Stored bytes of database files of exactly the state `manifest` was read
+   * from (paths relative to the prefix, `null` when absent), in request
+   * order, so structured replay (#36) reads one consistent state. Text is
+   * strict UTF-8: invalid bytes are refused, a byte-order mark is kept.
+   */
+  readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
 }
 
 /** The structured-journal documents of one revision (structured stores only). */
@@ -141,6 +148,11 @@ export type GitDbStructuredRevisionView = {
   readonly manifest: string | null
   /** Stored bytes of a database file by path relative to the prefix; `null` when absent. */
   readFile(path: string): Promise<string | null>
+  /**
+   * Batched `readFile` (#36): the stored bytes of several files of this
+   * revision in request order, read in one pass where the store can.
+   */
+  readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
 }
 
 /**

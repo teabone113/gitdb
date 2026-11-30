@@ -8,6 +8,8 @@
  * available in Node 20+ and every browser.
  */
 
+import type { GitDbStructuredJournalErrorCategory } from "../../errors.js"
+
 export const JOURNAL_FORMAT = "gitdb.structured-journal"
 export const LOGICAL_STATE_FORMAT = "gitdb.logical-state"
 export const FORMAT_VERSION = 1
@@ -158,9 +160,23 @@ export type CheckpointPage = {
   readonly rows: readonly ({ readonly row: EncodedRow } & { readonly rid?: number })[]
 }
 
+/**
+ * The reader error categories of SPEC.md §12. Every rejection of stored
+ * structured documents reports exactly one of them.
+ */
+export type StructuredErrorCategory = GitDbStructuredJournalErrorCategory
+
 /** Thrown for a value, name or document outside format version 1. */
 export class StructuredFormatError extends Error {
   readonly name = "StructuredFormatError"
+
+  constructor(
+    message: string,
+    /** The SPEC.md §12 category of the rejection. */
+    readonly category: StructuredErrorCategory = "malformed",
+  ) {
+    super(message)
+  }
 }
 
 /**
@@ -403,10 +419,22 @@ export function classifyManifest(bytes: string): ManifestClassification {
   const version = parsed["version"]
   if (version === 1 || version === 2) return { kind: "sql", version }
   if (version !== STRUCTURED_MANIFEST_VERSION) {
-    throw new StructuredFormatError(`unsupported manifest version ${JSON.stringify(version)}`)
+    throw new StructuredFormatError(
+      `unsupported manifest version ${JSON.stringify(version)}`,
+      "unsupportedVersion",
+    )
   }
-  if (canonicalJson(parsed) !== bytes) {
-    throw new StructuredFormatError("the version 3 manifest bytes are not canonical JSON")
+  let canonical: string
+  try {
+    canonical = canonicalJson(parsed)
+  } catch (error: unknown) {
+    throw new StructuredFormatError(`the manifest holds a non-JSON value: ${String(error)}`)
+  }
+  if (canonical !== bytes) {
+    throw new StructuredFormatError(
+      "the version 3 manifest bytes are not canonical JSON",
+      "nonCanonical",
+    )
   }
   exactMembers(
     "manifest",
@@ -423,6 +451,7 @@ export function classifyManifest(bytes: string): ManifestClassification {
   if (journal["formatVersion"] !== FORMAT_VERSION) {
     throw new StructuredFormatError(
       `unsupported journal formatVersion ${JSON.stringify(journal["formatVersion"])}`,
+      "unsupportedVersion",
     )
   }
   const origin = journal["origin"]
@@ -463,18 +492,27 @@ export function classifyManifest(bytes: string): ManifestClassification {
   }
   for (let index = 1; index < segments.length; index += 1) {
     if ((segments[index - 1] as string) >= (segments[index] as string)) {
-      throw new StructuredFormatError("manifest logSegments are not strictly increasing (M1)")
+      throw new StructuredFormatError(
+        "manifest logSegments are not strictly increasing (M1)",
+        "sequence",
+      )
     }
   }
   if (sequence === 0 && (segments.length > 0 || checkpoint !== null)) {
-    throw new StructuredFormatError("an empty database lists journal state (M3)")
+    throw new StructuredFormatError("an empty database lists journal state (M3)", "sequence")
   }
   const last = segments.at(-1)
   if (last !== undefined && Number.parseInt(last as string, 10) !== sequence) {
-    throw new StructuredFormatError("the last listed segment does not end at the manifest sequence")
+    throw new StructuredFormatError(
+      "the last listed segment does not end at the manifest sequence",
+      "sequence",
+    )
   }
   if (last === undefined && sequence > 0 && checkpoint?.["sequence"] !== sequence) {
-    throw new StructuredFormatError("the manifest lists no journal up to its sequence (M2)")
+    throw new StructuredFormatError(
+      "the manifest lists no journal up to its sequence (M2)",
+      "sequence",
+    )
   }
   return { kind: "structured", manifest: parsed as unknown as StructuredManifest }
 }

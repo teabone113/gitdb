@@ -6,7 +6,7 @@ import { canonicalJson } from "../scripts/structured-journal/logical-state.mjs"
 import {
   defineTable,
   GitDb,
-  GitDbJournalFormatError,
+  type GitDbJournalFormatError,
   NativeGitPlaintextStore,
   type SnapshotPolicy,
 } from "../src/index.js"
@@ -746,22 +746,23 @@ describe("structured journal capture (#35)", { timeout: 600_000 }, () => {
       expect(replayStoredDatabase(storedDatabase(files)).sequence).toBe(0)
     })
 
-    it("refuses SQL databases, non-empty structured databases and every SQL-journal method", async () => {
+    it("reopens non-empty structured databases and refuses SQL databases and every SQL-journal method", async () => {
       const remote = await newRemote()
       const opened = await localFirst(remote)
       await opened.db.execute("CREATE TABLE t (id INT PRIMARY KEY)")
       await opened.store.flush()
-      // A structured database past sequence 0 cannot be replayed yet (#36):
-      // refused on open, nothing written.
+      // A structured database past sequence 0 reopens by structured replay
+      // (#36, formerly refused); the open writes nothing.
       const reopened = new NativeGitPlaintextStore({
         cacheDir: join(await scratch("cache"), "cache.git"),
         journal: "structured",
         remote: remote.url,
       })
       const head = await remote.head()
-      const error = await GitDb.open({ store: reopened }).catch((caught: unknown) => caught)
-      expect(error).toBeInstanceOf(GitDbJournalFormatError)
-      expect((error as GitDbJournalFormatError).reason).toBe("structuredReplayUnavailable")
+      const replayed = await GitDb.open({ store: reopened })
+      expect(await replayed.getEngine().logicalStateDigest()).toBe(
+        await opened.db.getEngine().logicalStateDigest(),
+      )
       expect(await remote.head()).toBe(head)
       // A SQL-mode store keeps refusing the version 3 manifest (SPEC.md §17).
       const sqlStore = new NativeGitPlaintextStore({

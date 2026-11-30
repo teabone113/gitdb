@@ -244,13 +244,14 @@ describe("structured journal layout validation (#35)", { timeout: 600_000 }, () 
     expect(replayStoredDatabase(storedDatabase(files)).digest).toBe(
       await db.getEngine().logicalStateDigest(),
     )
-    // A fresh open passes layout validation and stops only at replay (#36).
+    // A fresh open passes layout validation and replays the checkpoint and its tail (#36).
     const reopened = await open(
       store(remote, mode, join(await scratch("cache"), "cache.git")),
       mode,
-    ).catch((caught: unknown) => caught)
-    expect(reopened).not.toBeInstanceOf(GitDbDatabaseLayoutError)
-    expect(String(reopened)).toMatch(/#36|replay/)
+    )
+    expect(await reopened.getEngine().logicalStateDigest()).toBe(
+      await db.getEngine().logicalStateDigest(),
+    )
     // An unlisted envelope after the checkpoint is an orphan.
     await rawPush(remote, { [`log/${seg(9)}.structured.json`]: "{}" })
     const error = await expectRefused(remote, mode)

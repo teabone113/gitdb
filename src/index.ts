@@ -30,6 +30,7 @@ export {
   GitDbRevisionHistoryError,
   GitDbRevisionTargetError,
   GitDbRevisionWriteUnavailableError,
+  type GitDbStructuredJournalErrorCategory,
 } from "./errors.js"
 export {
   defineTable,
@@ -166,6 +167,7 @@ export {
   type GitDbRefreshResult,
   type GitDbRevisionMaterialization,
   type GitDbRevisionState,
+  type GitDbStructuredReplayDiagnostics,
   type GitDbTransaction,
   type SnapshotPolicy,
 } from "./sql/engine.js"

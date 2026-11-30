@@ -1731,13 +1731,31 @@ const db = await GitDb.open({
   cross-database transactions are supported. One logical transaction is one
   canonical envelope, published with the version 3 manifest (and any due
   checkpoint and visible snapshot) in one commit or candidate.
-- Such a store creates a structured database only on a prefix holding no
-  file, and opens an existing one only while it is still empty: reading a
-  non-empty structured journal back (reopen, `refresh()`, adopting a remote
-  revision in local-first `sync()`, batched opens, compaction) is not
-  implemented yet and fails with `GitDbJournalFormatError`
-  (`structuredReplayUnavailable`) or `ConfigError`, writing nothing. A SQL
-  database is refused (`sqlJournal`); SQL-journal store methods are refused.
+- Such a store creates a structured database on a prefix holding no file and
+  reopens an existing one by structured replay (#36): the verified checkpoint
+  (head digest, page names, row counts, row ids, logical-state digest), then
+  every listed envelope, applied as recorded effects to the engine's tables
+  without parsing or executing journal SQL. Schema is materialized through
+  generated DDL that must round-trip through the capture planner exactly.
+  Replay works in every publication mode, from the local cache without
+  network (`localFirst` reopen, `freshness: "cached"`), for `refresh()`
+  (incremental when the revision keeps the installed checkpoint and extends
+  its journal, otherwise in full; `materialization` reports which), for
+  local-first bootstrap and for adopting a remote revision in `sync()`
+  (validated by a full replay before anything moves).
+- A journal that cannot be replayed fails with `GitDbJournalFormatError`
+  (`reason: "invalidJournal"`, `category` one of SPEC.md §12's `malformed`,
+  `nonCanonical`, `unsupportedVersion`, `unknownOperation`, `sequence`,
+  `integrity`, `digest`) before anything is installed, bootstrapped,
+  adopted or written; a failed `refresh()` keeps the previously installed
+  revision and state. The format operations `renameTable`, `dropColumn`,
+  `renameColumn` and `dropIndex`, which the writer refuses, are refused by
+  the reader as `unknownOperation`. A SQL database is refused (`sqlJournal`);
+  SQL-journal store methods, batched opens and compaction of a structured
+  database are refused (`ConfigError`, `GitDbRevisionWriteUnavailableError`).
+- `db.getEngine().structuredReplayDiagnostics()` reports where the last
+  structured replay's time went (retrieval, decoding, replay, index build,
+  digests); a diagnostics shape, not a stable format.
 - Writes outside the supported subset (views, triggers, referential actions,
   expression defaults, `ALTER TABLE … RENAME/DROP/MODIFY`, `DROP INDEX`,
   `SELECT … INTO`, `INSERT … DEFAULT VALUES`, NULL primary-key values, values
@@ -1745,7 +1763,8 @@ const db = await GitDb.open({
   refuse) fail before anything is published.
 - Other stores (local, encrypted, GitHub REST, browser) keep SQL journals.
 
-See [docs/structured-journal/CAPTURE.md](structured-journal/CAPTURE.md).
+See [docs/structured-journal/CAPTURE.md](structured-journal/CAPTURE.md) and
+[docs/structured-journal/REPLAY.md](structured-journal/REPLAY.md).
 
 ## Compaction
 
