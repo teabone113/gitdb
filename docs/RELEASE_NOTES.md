@@ -1,6 +1,35 @@
-# GitDB Runtime Rebuild Release Notes
+# GitDB Release Notes
 
-## Pull Request Draft
+## Native Git backend
+
+GitDB now has a Node backend that uses the Git executable and a persistent
+bare cache. The standalone package is `@teabone113/gitdb`. The browser
+entrypoint continues to support GitHub REST plaintext and encrypted stores.
+
+- **Choose the write boundary.** Native Git supports synchronous publication,
+  offline local-first commits with manual or automatic batch publication, and
+  remote-authoritative writes with exact revision leases. Cached opens and
+  established local-first writes use zero network operations.
+- **Recover interrupted publication.** Pinned reads, staged refresh, typed
+  conflicts, and durable single-ref and group attempt records let callers
+  verify uncertain pushes after a restart using the same persistent cache.
+  Remote-authoritative writes can publish journal, manifest, and due snapshots
+  in one candidate.
+- **Scale across refs.** Branches and custom refs support database discovery
+  and selective batch open. Atomic multi-ref transactions and conditional
+  delete, archive, and restore work on certified local bare reftable remotes
+  and with the [GitHub HTTPS custom-ref opt-in](multi-ref/GITHUB-GROUPS.md).
+- **Opt in to structured journals.** Record resolved transaction effects,
+  verify checkpoints, replay through the native runtime or independent Python
+  reader, and migrate supported SQL and structured databases into new refs.
+
+See the [README quick start](../README.md#native-git-quick-start), the
+[native Git API](API.md#native-git-store-node-only), and the
+[matched latency and scale benchmarks](BENCHMARKS.md#native-git-and-local-first-evidence).
+
+## Previous runtime rebuild
+
+### Pull Request Draft
 
 Title:
 
@@ -28,7 +57,7 @@ Reviewer focus:
 - Release safety: live npm publish requires the `npm-publish` environment and
   npm trusted publisher setup.
 
-## Architecture
+### Architecture
 
 GitDB is now framed as "GitHub repository as database + GitDB client runtime"
 instead of a wire-protocol shell over files. The runtime owns:
@@ -44,7 +73,7 @@ instead of a wire-protocol shell over files. The runtime owns:
 The public contract is documented in `docs/ENGINE_CONTRACT.md`,
 `docs/ARCHITECTURE.md`, `docs/API.md`, and `docs/MIGRATION.md`.
 
-## Performance
+### Performance
 
 Benchmark evidence was refreshed on 2026-06-15 KST with
 `GITDB_BENCH_ROWS=250 corepack pnpm benchmark:compare`.
@@ -72,7 +101,7 @@ Compared with the previous same-row baseline:
 Full data lives in `docs/BENCHMARKS.md`, `site/benchmark.json`, and
 `site/benchmark.md`.
 
-## Migration
+### Migration
 
 Existing users should migrate toward the first-party runtime surface:
 
@@ -86,7 +115,7 @@ Existing users should migrate toward the first-party runtime surface:
 
 Old external adapter positioning is intentionally not part of this release.
 
-## Known limits
+### Known limits
 
 - GitDB remains experimental and is not a mature distributed OLTP database.
 - Local writes are single-writer with stale lock recovery.
@@ -96,7 +125,7 @@ Old external adapter positioning is intentionally not part of this release.
 - Live GitHub benchmarks, npm publish, GitHub releases, and Pages release
   validation are credential-gated.
 
-## Verification
+### Verification
 
 Local verification commands for this rebuild:
 
@@ -118,7 +147,7 @@ Website QA evidence:
 - `evidence/rebuild/task-22-site.png`
 - `evidence/rebuild/task-22-site-mobile.png`
 
-## Live Handoff Checklist
+### Live Handoff Checklist
 
 GitHub push and PR:
 
@@ -129,7 +158,7 @@ GitHub push and PR:
 
 npm publish:
 
-- Configure npm trusted publisher for `3x-haust/gitdb`, workflow
+- Configure npm trusted publisher for `teabone113/gitdb`, workflow
   `release.yml`, environment `npm-publish`, allowed action `npm publish`.
 - Protect the GitHub environment `npm-publish` with required reviewers.
 - Create and push a `v*` tag.
@@ -140,15 +169,15 @@ Pages deployment:
 
 - Merge to `main` only after PR checks pass.
 - Confirm `.github/workflows/pages.yml` deploys `site`.
-- Open `https://3x-haust.github.io/gitdb/` and verify the guarantee matrix,
+- Open the deployed GitDB Pages site and verify the guarantee matrix,
   benchmark table, API links, and npm install link.
 
 Post-release smoke:
 
 ```bash
-npm view @3xhaust/gitdb version
-npm view @3xhaust/gitdb dist.tarball
-npm pack @3xhaust/gitdb --dry-run
+npm view @teabone113/gitdb version
+npm view @teabone113/gitdb dist.tarball
+npm pack @teabone113/gitdb --dry-run
 ```
 
 Then install the published package in a temporary project and run a minimal

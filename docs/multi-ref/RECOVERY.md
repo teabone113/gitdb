@@ -27,7 +27,7 @@ import {
   resolveGroupPublication,
   GitDbGroupPublicationUncertainError,
   GitDbGroupPublicationPendingError,
-} from "@3xhaust/gitdb"
+} from "@teabone113/gitdb"
 
 try {
   await transactAcross({ run, lease }, async (tx) => { /* ... */ })

@@ -1,14 +1,29 @@
 # GitDB Benchmarks
 
-Benchmarks answer one practical question: when GitDB has a small database open,
-how long do common operations take?
-
-The operation table is the easiest place to start. It measures local plaintext,
-local encrypted, live GitHub plaintext, and live GitHub encrypted stores, then
-times insert, filtered select, join, and filtered delete. GitHub rows include the
-network round trip and Git commit time because the repository is the database.
+The native Git results cover open and write latency, offline acknowledgement,
+remote confirmation, multi-ref scaling, and structured replay. The operation
+tables below retain the local filesystem and GitHub REST baselines for common
+inserts, queries, joins, and deletes.
 
 ## Native Git and local-first evidence
+
+These are median results for the specific fixtures linked below. Remote
+confirmation includes the GitHub round trip. A local-first acknowledgement
+finishes at the cache, and publication has its own timing.
+
+| Workload | Measured result |
+| --- | --- |
+| Live GitHub warm reopen and single write, REST vs native Git `sync` (p1) | Warm reopen **1.72 → 0.93 s**. Remote-confirmed write **6.19 → 3.95 s**. [Matched comparison](compare/README.md) |
+| Local-first small fixture with direct Git | Single write acknowledged in **154 ms** with zero network operations. Manual flush confirmed a burst of ten in **3.29 s**, down from **37.94 s** in synchronous mode. [Live results](local-first/README.md#results-live-github) |
+| Remote-authoritative single write vs native Git `sync` | **1.5–1.6× faster** across three live profiles, with one push carrying the journal, manifest, and due snapshot. Local transport was slower with the extra bookkeeping. [Matched profiles](revision-aware/README.md#matched-phase-1-profiles) |
+| Live GitHub atomic group, 10 existing refs | **5.51 s** publication versus **23.94 s** sequentially. One push and one verification read versus ten pushes. Three samples. [Group benchmark](multi-ref/LIVE-GITHUB-BENCH.md) |
+| Live discovery and batch open, 1,000 → 10,000 synthetic refs | Discovery **0.87 → 1.05 s**. Warm validated batch of 100 **6.80 → 6.81 s** with one fetch. Sequential controls took about **121 s** with one sample at each population. [Run and raw timings](https://github.com/teabone113/gitdb/issues/50#issuecomment-7275661981) |
+| Local structured replay, 100 rows × 1,000 segments, snapshots disabled | Engine replay **5.23× faster** and end-to-end warm open **1.52× faster**. The default per-write structured checkpoint incurred **29.6%** higher local acknowledgement time at 10,000 rows in a separate cell. [Matched verification](structured-journal/VERIFICATION.md#performance-targets) |
+
+Discovery reads the full ref advertisement, even for a narrow prefix. In
+the live scale run it grew from 118 KB to 1.01 MB with the same 100 active
+refs. Exact-ref batch fetches advertised 9.8 KB for the same 100 selected
+refs at both populations. Cache-only opens used zero network operations.
 
 - REST vs native Git (Phase 1, live): [compare/README.md](compare/README.md)
 - Batched journal replay (#23): [compare/REPLAY.md](compare/REPLAY.md)
@@ -19,6 +34,9 @@ network round trip and Git commit time because the repository is the database.
 - Phase 3 revision-aware release gates, the Phase 1 profiles rerun against
   Phase 1 sync and Phase 2 local-first, and the 1/4/16-writer coordination
   workload (#13, local and live): [revision-aware/README.md](revision-aware/README.md)
+- Phase 4 benchmarks cover ref discovery, selective opens, contention, and
+  atomic publication. [Multi-ref verification](multi-ref/VERIFICATION.md) and
+  [live GitHub group benchmarks](multi-ref/LIVE-GITHUB-BENCH.md)
 - Phase 5 structured-journal SQL baseline: matched fixtures, journal bytes,
   replay and capture time, peak memory and state digests at 100/10k/100k rows
   and 10/100/1,000 segments (#34, local): [structured-journal/BASELINE.md](structured-journal/BASELINE.md)

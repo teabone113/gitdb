@@ -1,14 +1,20 @@
 # GitDB Migration Guide
 
 This guide covers the public npm API and durable storage format supported by
-GitDB 0.1.x while the runtime is being rebuilt around an explicit storage engine
-contract.
+GitDB 0.1.x.
+
+## Package identity
+
+Install the package built from this repository and import
+`@teabone113/gitdb` in Node or `@teabone113/gitdb/browser` in browser code.
+Changing the package name does not change the stored data format.
+See the [source installation instructions](../README.md#install).
 
 ## Public API
 
 The root package export is the Node consumer surface. The browser subpath is the
-stable serverless/extension surface. Treat anything outside these lists as
-internal unless a future release documents it here.
+stable serverless/extension surface. See the [API reference](API.md) for
+additional exports and their requirements.
 
 - `GitDb`
 - `openGitDb`
@@ -24,6 +30,7 @@ internal unless a future release documents it here.
 - `LocalEncryptedStore`
 - `GitHubPlaintextStore`
 - `GitHubEncryptedStore`
+- `NativeGitPlaintextStore`
 - `GitDbStore`
 - `GitDbStoreV2`
 - `GitDbCommitBatch`
@@ -35,7 +42,7 @@ internal unless a future release documents it here.
 GitDB is ESM-only. The npm root export provides `import` and `types`; it does
 not provide a CommonJS `require` condition.
 
-The `@3xhaust/gitdb/browser` export includes the shared runtime API plus:
+The `@teabone113/gitdb/browser` export includes the shared runtime API plus:
 
 - `GitHubFetchPlaintextStore`
 - `GitHubFetchEncryptedStore`
@@ -87,16 +94,27 @@ Page snapshots replace old whole-table `data.json` snapshots. New plaintext
 checkpoints write `pages/*.json`, `pages.json`, `indexes.json`, and
 `snapshot.json`.
 
-### Structured mutation journals (Phase 5, specified)
+### Switching to native Git
 
-The SQL-text journal above stays the default and is unchanged. Phase 5 will add
-an opt-in structured journal, specified in
-[structured-journal/SPEC.md](structured-journal/SPEC.md); this release neither
-reads nor writes it. Structured databases use a manifest with `version: 3` and
-journal segments at `log/<segment>.structured.json`. Every existing reader
-refuses a version 3 manifest without writing anything. Mixed SQL and structured
-history in one database is not supported; conversion will be an explicit
-migration into a new ref or root.
+Use `NativeGitPlaintextStore` in the Node runtime and point it at the same
+branch and prefix as your existing GitHub REST plaintext store. SQL journals
+use the same plaintext layout. The store switch needs no format conversion.
+Arrange a writer handover before switching, and flush or resolve any
+outstanding local-first work on the original cache. See the
+[backend-switching example](../examples/backend-switching/README.md).
+
+### Structured mutation journals (opt-in)
+
+New native Git databases can use `journal: "structured"`. They use a manifest
+with `version: 3` and segments at `log/<segment>.structured.json`. SQL-text
+journals remain the default. SQL-only plaintext readers refuse version 3.
+
+To convert a supported database, use `migrateSqlToStructured` or
+`migrateStructuredToSql` with two remote-authoritative native stores. The
+migration pins the source, verifies the target's replayed state digest, then
+conditionally publishes to a verified absent target ref. The source retains its
+original format and history. See the
+[migration guide and supported SQL subset](structured-journal/MIGRATION.md).
 
 ## Store Contract V2
 

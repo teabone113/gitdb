@@ -1,13 +1,13 @@
 # GitDB API
 
-This page documents the public runtime surface exported by `@3xhaust/gitdb`.
+This page documents the public runtime surface exported by `@teabone113/gitdb`.
 
 GitDB has two entrypoints:
 
-- `@3xhaust/gitdb/browser`: browser/extension/static app surface. Uses `fetch`,
+- `@teabone113/gitdb/browser`: browser/extension/static app surface. Uses `fetch`,
   GitHub REST/Git Database APIs, and Web Crypto.
-- `@3xhaust/gitdb`: Node surface. Includes local filesystem stores, CLI helpers,
-  and Octokit-backed GitHub stores.
+- `@teabone113/gitdb`: Node surface. Includes `NativeGitPlaintextStore`, local
+  filesystem stores, CLI helpers, and Octokit-backed GitHub stores.
 
 GitDB is ESM-only.
 
@@ -16,7 +16,7 @@ GitDB is ESM-only.
 Plaintext GitHub database:
 
 ```ts
-import { defineTable, GitDb, GitHubFetchPlaintextStore } from "@3xhaust/gitdb/browser"
+import { defineTable, GitDb, GitHubFetchPlaintextStore } from "@teabone113/gitdb/browser"
 import { z } from "zod"
 
 const TodoRow = z.object({
@@ -53,7 +53,7 @@ import {
   createWebAesGcmCipher,
   GitDb,
   GitHubFetchEncryptedStore,
-} from "@3xhaust/gitdb/browser"
+} from "@teabone113/gitdb/browser"
 
 const cipher = await createWebAesGcmCipher(base64UrlEncoded32ByteKey)
 const db = await GitDb.open({
@@ -137,7 +137,7 @@ write GitHub commits when a GitHub store is configured.
 Local plaintext:
 
 ```ts
-import { GitDb, LocalPlaintextStore } from "@3xhaust/gitdb"
+import { GitDb, LocalPlaintextStore } from "@teabone113/gitdb"
 
 const db = await GitDb.open({
   store: new LocalPlaintextStore({ root: ".gitdb" }),
@@ -147,7 +147,7 @@ const db = await GitDb.open({
 Local encrypted:
 
 ```ts
-import { GitDb, LocalEncryptedStore, createAesGcmCipher } from "@3xhaust/gitdb"
+import { GitDb, LocalEncryptedStore, createAesGcmCipher } from "@teabone113/gitdb"
 
 const db = await GitDb.open({
   store: new LocalEncryptedStore({
@@ -160,11 +160,11 @@ const db = await GitDb.open({
 Node GitHub stores remain available from the root entrypoint:
 
 ```ts
-import { GitHubPlaintextStore } from "@3xhaust/gitdb"
+import { GitHubPlaintextStore } from "@teabone113/gitdb"
 
 new GitHubPlaintextStore({
   branch: "main",
-  owner: "3x-haust",
+  owner: "your-github-user",
   prefix: "gitdb/v1",
   repo: "my-project-db",
   token: process.env.GITDB_GITHUB_TOKEN ?? "",
@@ -173,21 +173,33 @@ new GitHubPlaintextStore({
 
 ### Native Git store (Node only)
 
-`NativeGitPlaintextStore` reads and writes the same plaintext manifest, journal
-and visible snapshot layout as `GitHubPlaintextStore`, using the local `git`
-executable against any remote `git fetch`/`git push` accept. It keeps a
-persistent bare cache (no working tree) and is exported only from the Node
-entrypoint; `@3xhaust/gitdb/browser` does not import it.
+`NativeGitPlaintextStore` uses the local `git` executable and a persistent bare
+cache. Its default SQL journal shares the plaintext manifest, journal, and
+visible snapshot layout with `GitHubPlaintextStore`. The opt-in
+[structured journal](#structured-mutation-journals-opt-in-preview) uses
+manifest v3. The browser entrypoint uses fetch-based GitHub stores.
+
+| Publication mode | Acknowledgement and coordination |
+| --- | --- |
+| `sync` (default) | Synchronous Git publication. Use one active writer per ref. |
+| [`localFirst`](#local-first-transactions-opt-in) | Acknowledge the local commit and publish separately by manual flush or automatic synchronization. Use one logical owner per ref. |
+| [`remoteAuthoritative`](#remote-authoritative-reads-at-a-pinned-revision-opt-in-phase-3) | Read a pinned revision. Acknowledge writes after conditional remote publication. Use explicit refresh after conflicts and durable recovery for uncertain outcomes. |
+
+Single-ref operations use Git fetch and push on the configured remote. For
+groups and lifecycle operations, see the
+[local transport requirements](multi-ref/PUBLICATION.md) and
+[GitHub custom-ref opt-in](multi-ref/GITHUB-GROUPS.md). For large inventories,
+use [ref discovery and selective batch open](#discovering-and-batch-opening-many-database-refs-28).
 
 ```ts
-import { GitDb, NativeGitPlaintextStore } from "@3xhaust/gitdb"
+import { GitDb, NativeGitPlaintextStore } from "@teabone113/gitdb"
 
 const db = await GitDb.open({
   store: new NativeGitPlaintextStore({
     branch: "main",
     cacheDir: ".gitdb/native-cache.git",
     prefix: "gitdb/v1",
-    remote: "https://github.com/3x-haust/my-project-db.git",
+    remote: "https://github.com/your-github-user/my-project-db.git",
     // Optional: identity for published commits; defaults to Git configuration.
     identity: { email: "gitdb@example.invalid", name: "GitDB" },
   }),
@@ -271,7 +283,7 @@ shared cache. See [multi-ref/README.md](multi-ref/README.md) for the design,
 test matrix and benchmark.
 
 ```ts
-import { discoverNativeGitRefs, openNativeGitDatabases } from "@3xhaust/gitdb"
+import { discoverNativeGitRefs, openNativeGitDatabases } from "@teabone113/gitdb"
 
 const listing = await discoverNativeGitRefs({
   prefix: "refs/gitdb-data/runs/",
@@ -392,7 +404,7 @@ for (const entry of entries) {
 #### Cross-database transactions over an explicit ref set (#30, staging)
 
 ```ts
-import { transactAcross } from "@3xhaust/gitdb"
+import { transactAcross } from "@teabone113/gitdb"
 
 const result = await transactAcross({ run: runDb, lease: leaseDb }, async (tx) => {
   const [lease] = await tx.lease.query("SELECT * FROM leases WHERE id = 'l1'")
@@ -471,7 +483,7 @@ name, is refused with `GitDbGroupPublicationPendingError` and never sees the
 group's data. After an unknown outcome or a crash:
 
 ```ts
-import { readPendingGroupPublications, resolveGroupPublication } from "@3xhaust/gitdb"
+import { readPendingGroupPublications, resolveGroupPublication } from "@teabone113/gitdb"
 
 const pending = await readPendingGroupPublications({ cacheDir }) // local, no network
 const result = await resolveGroupPublication({ cacheDir, remote, transactionId, retry: false })
@@ -541,7 +553,7 @@ Details, test matrix and preparation benchmark:
 #### Database lifecycle: conditional deletion, archive and restore (#39)
 
 ```ts
-import { deleteDatabase, GitDb, moveDatabase, transactAcross } from "@3xhaust/gitdb"
+import { deleteDatabase, GitDb, moveDatabase, transactAcross } from "@teabone113/gitdb"
 
 // Standalone: one leased push each.
 await deleteDatabase(leaseDb, { expectedRevision: leaseDb.getRevision()!.revision! })
@@ -679,7 +691,7 @@ const store = new NativeGitPlaintextStore({
   bootstrap: "remote",
   cacheDir: ".gitdb/native-cache.git",
   publication: "localFirst",
-  remote: "https://github.com/3x-haust/my-project-db.git",
+  remote: "https://github.com/your-github-user/my-project-db.git",
 })
 const db = await GitDb.open({ store })
 await store.readRevisions() // { local: "<local tip>", upstream: "<confirmed upstream>" }
@@ -889,7 +901,7 @@ const store = new NativeGitPlaintextStore({
   bootstrap: "remote",
   cacheDir: ".gitdb/native-cache.git",
   publication: "localFirst",
-  remote: "https://github.com/3x-haust/my-project-db.git",
+  remote: "https://github.com/your-github-user/my-project-db.git",
   // Default { mode: "manual" }: no network operation unless flush() or sync() is called.
   synchronization: { mode: "automatic", delayMs: 100, retry: { initialDelayMs: 1_000, maxDelayMs: 60_000 } },
 })
@@ -1610,8 +1622,8 @@ GitDB does not publish multi-ref transactions yet: staging is #30, the
 atomic publisher is #31 and group recovery is #32. Nothing here publishes
 anything, and nothing here makes publication across refs atomic.
 
-- `GitDbMultiRefConflictError` (exported from both `@3xhaust/gitdb` and
-  `@3xhaust/gitdb/browser`) reports that a group publication over one
+- `GitDbMultiRefConflictError` (exported from both `@teabone113/gitdb` and
+  `@teabone113/gitdb/browser`) reports that a group publication over one
   repository was refused as a whole. `repository` is the credential-free
   key of the verified repository (see `resolveDatabaseIdentity` below). `participants` lists one entry per participating database, in
   order: `identity` (`{ repository, ref, prefix }`), `expectedRevision` (the
@@ -1722,7 +1734,7 @@ const db = await GitDb.open({
   store: new NativeGitPlaintextStore({
     cacheDir: ".gitdb/structured-cache.git",
     journal: "structured",
-    remote: "https://github.com/3x-haust/my-project-db.git",
+    remote: "https://github.com/your-github-user/my-project-db.git",
   }),
 })
 ```
@@ -1770,7 +1782,7 @@ See [docs/structured-journal/CAPTURE.md](structured-journal/CAPTURE.md) and
 ### Migrating between SQL and structured journals (#37)
 
 ```ts
-import { migrateSqlToStructured, migrateStructuredToSql } from "@3xhaust/gitdb"
+import { migrateSqlToStructured, migrateStructuredToSql } from "@teabone113/gitdb"
 
 const result = await migrateSqlToStructured({
   source: new NativeGitPlaintextStore({ cacheDir: ".gitdb/src.git", journal: "sql",

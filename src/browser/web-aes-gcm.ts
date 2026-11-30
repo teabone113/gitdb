@@ -69,7 +69,7 @@ function arrayBufferFromBytes(value: Uint8Array): ArrayBuffer {
 function browserCrypto(): Crypto {
   const crypto = globalThis.crypto
   if (crypto === undefined || crypto.subtle === undefined) {
-    throw new CryptoKeyError("Web Crypto is required for @3xhaust/gitdb/browser encryption")
+    throw new CryptoKeyError("Web Crypto is required for browser encryption")
   }
   return crypto
 }

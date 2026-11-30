@@ -3,7 +3,7 @@
 Status: implemented for the native Git store in `remoteAuthoritative` mode, in both directions, for the supported subset. SQL-text journals stay the default; nothing converts a database implicitly or in place. Format: [SPEC.md](SPEC.md) §18 (and §10 `journal.origin`, §13 digests, §17 isolation). Capture: [CAPTURE.md](CAPTURE.md). Replay: [REPLAY.md](REPLAY.md).
 
 ```ts
-import { migrateSqlToStructured, migrateStructuredToSql, NativeGitPlaintextStore } from "@3xhaust/gitdb"
+import { migrateSqlToStructured, migrateStructuredToSql, NativeGitPlaintextStore } from "@teabone113/gitdb"
 
 const store = (ref: string, journal: "sql" | "structured", cacheDir: string) =>
   new NativeGitPlaintextStore({ cacheDir, journal, publication: "remoteAuthoritative", ref, remote })

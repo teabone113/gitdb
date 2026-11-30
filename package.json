@@ -1,11 +1,14 @@
 {
-  "name": "@3xhaust/gitdb",
+  "name": "@teabone113/gitdb",
   "version": "0.1.0",
-  "description": "Use a GitHub repository as an application database.",
+  "description": "Standalone embedded relational database backed by native Git, with offline writes and remote-confirmed transactions.",
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
-  "homepage": "https://3x-haust.github.io/gitdb/",
+  "homepage": "https://github.com/teabone113/gitdb#readme",
+  "bugs": {
+    "url": "https://github.com/teabone113/gitdb/issues"
+  },
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
@@ -80,6 +83,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/3x-haust/gitdb.git"
+    "url": "git+https://github.com/teabone113/gitdb.git"
   }
 }

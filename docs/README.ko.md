@@ -1,19 +1,17 @@
 # GitDB
 
-[English](../README.md) | 한국어 | [Website](https://3x-haust.github.io/gitdb/)
+[English](../README.md) | 한국어
 
-GitDB는 GitHub 저장소를 backend로 쓰는 서버리스 RDB식 데이터베이스입니다.
-데이터는 해당 저장소 안에 커밋된 파일로 남습니다: manifest, replay 가능한
-mutation log, 선택적인 plaintext snapshot입니다. 별도 DB 서버를 띄우지 않습니다.
+GitDB는 Git 커밋에 데이터를 저장하는 임베디드 관계형 데이터베이스입니다.
+Node 앱이나 서비스에서는 네이티브 Git 백엔드를, 브라우저나 확장 프로그램에서는
+GitHub REST 백엔드를 사용할 수 있습니다. 별도 DB 서버가 필요하지 않습니다.
 
 Extension, static app, demo, agent, 작은 tool처럼 backend infra를 두기 어려운
 곳에서 table, query, transaction 같은 관계형 DB 동작을 쓰기 위해 만들었습니다.
 
 ```text
-serverless app
-  -> GitDB table, SQL, transaction, index operation
-  -> GitHub repository가 database
-  -> Git commit이 durable history
+Node 앱 또는 서비스 -> GitDB -> 네이티브 Git + 영구 캐시 -> Git 원격 저장소
+브라우저 또는 확장 프로그램 -> GitDB -> GitHub REST API -> GitHub 저장소
 ```
 
 GitDB는 서버리스 코드에 작은 RDB 형태를 제공합니다: schema, row, indexed
@@ -39,29 +37,36 @@ management, client-side GitHub token으로 접근되면 안 되는 데이터에�
 
 | 영역 | 현재 동작 |
 | --- | --- |
-| Serverless package export | `@3xhaust/gitdb/browser`의 fetch 기반 GitHub store와 Web Crypto |
-| Node entrypoint | `@3xhaust/gitdb`의 CLI, local store, Octokit 기반 GitHub store |
+| Serverless package export | `@teabone113/gitdb/browser`의 fetch 기반 GitHub store와 Web Crypto |
+| Node entrypoint | `@teabone113/gitdb`의 네이티브 Git, CLI, 로컬 저장소, Octokit 기반 GitHub 저장소 |
 | App API | `GitDb.open`, `openGitDb`, `defineTable`, typed table handle |
 | Table API | `insert`, `insertMany`, `upsert`, `upsertMany`, `select`, `first`, `deleteWhere` |
 | SQL engine | `CREATE TABLE`, `INSERT`, `DELETE`, `SELECT`, join, grouping, ordering, aggregate |
 | GitHub storage | non-force Git ref update를 쓰는 plaintext/encrypted manifest/log store |
+| Native Git storage | 브랜치 또는 사용자 지정 ref의 평문 데이터베이스와 영구 bare Git 캐시 |
 | Local storage | Node 개발과 CLI용 plaintext/encrypted store |
 | Durability | manifest-gated mutation log replay |
-| Concurrency | 열린 database당 single writer, GitHub branch conflict retry |
+| Concurrency | 핸들별 쓰기 직렬화, 원격 기준 모드의 리비전 충돌 감지, 지원되는 전송 방식에서 다중 ref 원자적 게시 |
 | CLI | `gitdb keygen`, `gitdb query`, `gitdb check` |
+
+## 네이티브 Git 백엔드
+
+- `localFirst`는 초기 설정 후 네트워크 없이 로컬 커밋을 만들고, 수동 또는 자동으로 여러 커밋을 게시합니다.
+- `remoteAuthoritative`는 확인된 리비전에 읽기를 고정하고, 정확한 기준 리비전을 조건으로 원격에 게시합니다. 응답이 유실되면 같은 캐시에 남은 기록으로 게시 결과를 확인할 수 있습니다.
+- 브랜치와 사용자 지정 ref에서 데이터베이스를 검색하고 필요한 ref만 일괄 열 수 있습니다. 지원되는 전송 방식에서는 다중 ref 트랜잭션과 조건부 삭제, 보관, 복원을 사용할 수 있습니다.
+- 선택형 구조화 저널은 트랜잭션 결과를 기록하며, 체크포인트 검증과 독립 Python 리더를 지원합니다.
+
+사용 예제와 측정 결과는 [네이티브 Git 빠른 시작](../README.md#native-git-quick-start)과
+[벤치마크](BENCHMARKS.md#native-git-and-local-first-evidence)에 있습니다.
 
 ## 서버리스 빠른 시작
 
-설치:
-
-```bash
-npm install @3xhaust/gitdb
-```
+[소스에서 빌드한 패키지](../README.md#install)를 앱에 설치합니다.
 
 서버가 없는 앱에서는 browser-safe package export를 씁니다:
 
 ```ts
-import { defineTable, GitDb, GitHubFetchPlaintextStore } from "@3xhaust/gitdb/browser"
+import { defineTable, GitDb, GitHubFetchPlaintextStore } from "@teabone113/gitdb/browser"
 import { z } from "zod"
 
 const TodoRow = z.object({
@@ -102,7 +107,7 @@ import {
   createWebAesGcmCipher,
   GitDb,
   GitHubFetchEncryptedStore,
-} from "@3xhaust/gitdb/browser"
+} from "@teabone113/gitdb/browser"
 
 const cipher = await createWebAesGcmCipher(base64UrlEncoded32ByteKey)
 const db = await GitDb.open({
@@ -165,7 +170,7 @@ orphan 파일이 있어도 DB state가 되지 않습니다.
 Root package export에는 Node-only local store와 CLI helper가 포함됩니다:
 
 ```ts
-import { GitDb, LocalPlaintextStore } from "@3xhaust/gitdb"
+import { GitDb, LocalPlaintextStore } from "@teabone113/gitdb"
 
 const db = await GitDb.open({
   store: new LocalPlaintextStore({ root: ".gitdb" }),
@@ -194,7 +199,7 @@ GITDB_ENCRYPTION=off GITDB_ROOT=.gitdb \
 GitHub-backed store는 예제와 같은 환경 변수를 씁니다:
 
 ```env
-GITDB_GITHUB_OWNER=3x-haust
+GITDB_GITHUB_OWNER=your-github-user
 GITDB_GITHUB_REPO=my-project-db
 GITDB_GITHUB_BRANCH=main
 GITDB_GITHUB_PREFIX=gitdb/v1

@@ -224,7 +224,7 @@ async function responseJson(response: Response, method: string, path: string): P
 function defaultFetch(): GitHubFetch {
   const fetcher = globalThis.fetch
   if (fetcher === undefined) {
-    throw new GitDbStorageError("@3xhaust/gitdb/browser requires fetch")
+    throw new GitDbStorageError("The browser GitHub stores require fetch")
   }
   return (url, init) => fetcher(url, init)
 }

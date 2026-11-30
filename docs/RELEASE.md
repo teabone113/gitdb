@@ -71,7 +71,7 @@ Required environment:
 
 ```env
 GITDB_GITHUB_TOKEN=github_token_with_contents_write_access
-GITDB_GITHUB_OWNER=3x-haust
+GITDB_GITHUB_OWNER=your-github-user
 GITDB_GITHUB_REPO=gitdb-benchmark-sandbox
 GITDB_GITHUB_BRANCH=gitdb-bench
 GITDB_BENCH_GITHUB_PREFIX=gitdb/bench-YYYYMMDD
@@ -107,7 +107,7 @@ OpenID Connect rather than a long-lived `NPM_TOKEN`. Configure the npm package
 trusted publisher to point at this repository and the release workflow:
 
 ```text
-Organization or user: 3x-haust
+Organization or user: teabone113
 Repository: gitdb
 Workflow filename: release.yml
 Environment name: npm-publish
@@ -152,9 +152,9 @@ post-release smoke validation.
 After publish, validate:
 
 ```bash
-npm view @3xhaust/gitdb version
-npm view @3xhaust/gitdb dist.tarball
-npm pack @3xhaust/gitdb --dry-run
+npm view @teabone113/gitdb version
+npm view @teabone113/gitdb dist.tarball
+npm pack @teabone113/gitdb --dry-run
 ```
 
 Then open the public site and verify the benchmark table, guarantee matrix,

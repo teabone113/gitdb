@@ -1,11 +1,10 @@
 # GitDB Architecture
 
-GitDB treats a GitHub repository as database storage. Application code talks to
-GitDB tables and SQL; GitDB persists committed state into repository files and
-advances Git history with non-force ref updates.
-
-The design is intentionally small: no DB server, no ORM compatibility layer, no
-wire protocol service. The repository is the durable store.
+GitDB runs tables, SQL, and transactions in the application's runtime. The
+native backend persists state through the Git executable, a local bare cache,
+and a Git remote. Browser clients and the Octokit adapter can use GitHub's REST
+API to reach the same SQL-journal plaintext layout. Local filesystem stores
+are also available.
 
 ## Runtime Layers
 
@@ -28,7 +27,7 @@ wire protocol service. The repository is the durable store.
    - Additive batch commit boundary
    - Optional local snapshots, locks, compaction, and tree commits
 
-4. **GitHub database repository**
+4. **Database storage**
    - Plaintext manifest/log files for reviewable repositories
    - Encrypted manifest/log files for opaque repositories
    - Git commits as durable history
@@ -39,29 +38,36 @@ The manifest is the committed boundary. A mutation becomes database state only
 when the manifest references its segment. Unreferenced files may exist after a
 crash or failed commit, but they are not replayed.
 
-For GitHub stores, a batch write creates a tree containing the new log segments
-and manifest, creates a commit, and updates the branch ref with `force: false`.
-If the branch moved, GitDB retries from the latest ref.
+The GitHub REST stores create a tree containing the new log segments and
+manifest, create a commit, and update the branch ref with `force: false`.
+If the branch moved, the REST adapter retries from the latest ref.
 
 ```text
 read ref -> read base commit -> create tree -> create commit -> update ref
 ```
 
-The Node-only native Git store publishes the same files with local Git
-plumbing. It builds the candidate tree from the ref commit it last read or
-published (unrelated paths are preserved), checks any expected manifest
-sequence at that commit, and pushes with a lease on it. A write whose path
-would collide with an existing file or directory of the other shape is rejected
-before the push rather than replacing that content. The remote applies the
-ref update only if the ref still equals that commit. Rejected or uncertain
-pushes are surfaced to the caller and never retried or forced. The readable
-tree of the candidate is prepared before the push, so a confirmed push
-advances the store immediately; updating the local tracking ref afterwards is
-best-effort and cannot fail the write.
+The native store builds a candidate on the exact base commit while preserving
+unrelated paths. The acknowledgement boundary depends on the publication mode.
 
-```text
-fetch ref -> base commit -> temp index + blobs -> commit-tree -> push --force-with-lease=<base>
-```
+- **Synchronous.** Build the candidate and publish with an exact Git lease.
+  The cache retains objects for subsequent fetches.
+- **Local-first.** Commit and advance a cache-local ref. Flush or automatic
+  synchronization publishes multiple pending commits together. A local
+  acknowledgement leaves remote confirmation outstanding.
+- **Remote-authoritative.** Read one pinned commit. Stage SQL, indexes, and
+  any due snapshot before publication. Record the candidate in the cache,
+  push with an exact lease, and then install the acknowledged state. A stale
+  base yields a typed conflict. An uncertain outcome keeps the durable
+  attempt available for resolution.
+
+Each database can live on a branch or a full custom ref. Discovery lists a
+namespace, and selective batch open fetches only requested SQL-journal refs. A
+`transactAcross` group stages candidates together and uses one atomic push
+with a lease for each ref. Supported transports are certified local bare
+reftable repositories and HTTPS GitHub with the
+[custom-ref opt-in](multi-ref/GITHUB-GROUPS.md), which also performs a
+verification read. Conditional delete, archive, and restore use the same
+group boundary.
 
 ## Browser Store
 
@@ -78,26 +84,29 @@ token or OAuth flow with repository contents access.
 
 ## Recovery
 
-On open:
+The store reconstructs the in-memory state on open.
 
 1. Read the manifest from the configured store.
-2. Read a visible snapshot only if the store supports it.
-3. Use the snapshot only when its checkpoint sequence equals the manifest
-   sequence.
-4. Otherwise replay manifest-listed mutation segments in order.
-5. Rebuild equality indexes from recovered rows.
+2. For SQL journals, restore a visible snapshot at the manifest sequence
+   when available. Otherwise replay the listed journal segments.
+3. For structured journals, verify any checkpoint and apply the following
+   envelopes in order using their recorded row and schema effects.
+4. Rebuild equality indexes from the recovered rows.
 
-This is why stale page files, stale `indexes.json`, and orphan mutation files do
-not corrupt query results.
+Revision-aware refresh builds the new state beside the current one and
+installs it after validation. If a single-ref or group publication is
+uncertain, the durable cache record pins the attempt across process restarts.
+Recovery checks remote history before settling and can explicitly retry the
+same candidate and leases where allowed.
 
 ## Guarantee Matrix
 
 | Area | What GitDB guarantees | What it does not claim |
 | --- | --- | --- |
 | GitHub storage | Manifest and log files are committed into a repository through Git history. | Low-latency server database behavior |
-| Transactions | Successful mutations advance one manifest sequence boundary. Failed mutations restore previous committed state. | Cross-device distributed transactions |
-| Concurrency | One opened runtime serializes its own writes; GitHub ref conflicts trigger retry. Native Git publication is conditioned on the exact base ref and rejects on conflict. | Mature multi-writer OLTP coordination; native Git supports one active writer per database ref |
-| Durability | Manifest-listed mutation logs replay on open. Matching snapshots can replace replay. | Trusting uncheckpointed snapshot files |
+| Transactions | A successful transaction advances the committed manifest. Supported native group publication advances an explicit ref set atomically. | Atomic commit across separate repositories or arbitrary Git transports |
+| Concurrency | Per-handle serialization. Remote-authoritative writes detect stale revisions and let the caller refresh and re-evaluate. | Automatic reconciliation of competing edits |
+| Durability | Manifest-listed journal replay, verified checkpoints, and persistent cache records for interrupted publication. | Recovery of unpublished work after its cache is lost |
 | Indexes | Equality indexes rebuild from committed rows and accelerate safe equality lookups. | Full SQL optimizer or range indexes |
 | Compaction | Local plaintext compaction writes checkpoint first, manifest second, deletes old logs last. | Browser or encrypted compaction |
 

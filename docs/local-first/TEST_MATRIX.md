@@ -8,15 +8,15 @@ Results are from the final tree run recorded at the end of this page.
 
 | Id | Store | Entry point | Runtime | Publication | Encryption |
 | --- | --- | --- | --- | --- | --- |
-| LP | `LocalPlaintextStore` | `@3xhaust/gitdb` | Node | local files (atomic writes, lock) | plaintext |
-| LE | `LocalEncryptedStore` | `@3xhaust/gitdb` | Node | local files | AES-GCM |
-| RP | `GitHubPlaintextStore` (Octokit REST, legacy) | `@3xhaust/gitdb` | Node | synchronous REST tree commits | plaintext |
-| RE | `GitHubEncryptedStore` | `@3xhaust/gitdb` | Node | synchronous REST tree commits | AES-GCM |
-| BP | `GitHubFetchPlaintextStore` | `@3xhaust/gitdb/browser` | browser API (`fetch`) | synchronous REST tree commits | plaintext |
-| BE | `GitHubFetchEncryptedStore` | `@3xhaust/gitdb/browser` | browser API (`fetch`, WebCrypto) | synchronous REST tree commits | AES-GCM |
-| NS | `NativeGitPlaintextStore`, `publication: "sync"` (Phase 1) | `@3xhaust/gitdb` | Node + `git` | push per commit | plaintext |
-| NM | `NativeGitPlaintextStore`, `publication: "localFirst"`, manual | `@3xhaust/gitdb` | Node + `git` | local commit; `flush()`/`sync()` | plaintext only |
-| NA | `NativeGitPlaintextStore`, `publication: "localFirst"`, automatic | `@3xhaust/gitdb` | Node + `git` | local commit; background push | plaintext only |
+| LP | `LocalPlaintextStore` | `@teabone113/gitdb` | Node | local files (atomic writes, lock) | plaintext |
+| LE | `LocalEncryptedStore` | `@teabone113/gitdb` | Node | local files | AES-GCM |
+| RP | `GitHubPlaintextStore` (Octokit REST, legacy) | `@teabone113/gitdb` | Node | synchronous REST tree commits | plaintext |
+| RE | `GitHubEncryptedStore` | `@teabone113/gitdb` | Node | synchronous REST tree commits | AES-GCM |
+| BP | `GitHubFetchPlaintextStore` | `@teabone113/gitdb/browser` | browser API (`fetch`) | synchronous REST tree commits | plaintext |
+| BE | `GitHubFetchEncryptedStore` | `@teabone113/gitdb/browser` | browser API (`fetch`, WebCrypto) | synchronous REST tree commits | AES-GCM |
+| NS | `NativeGitPlaintextStore`, `publication: "sync"` (Phase 1) | `@teabone113/gitdb` | Node + `git` | push per commit | plaintext |
+| NM | `NativeGitPlaintextStore`, `publication: "localFirst"`, manual | `@teabone113/gitdb` | Node + `git` | local commit; `flush()`/`sync()` | plaintext only |
+| NA | `NativeGitPlaintextStore`, `publication: "localFirst"`, automatic | `@teabone113/gitdb` | Node + `git` | local commit; background push | plaintext only |
 
 Native Git stores are Node-only and are never reachable from the browser entry
 point. Local-first storage is plaintext by design (#14): there is no encrypted
