@@ -37,7 +37,6 @@ import {
   CHECKPOINT_HEAD_PATH,
   type CheckpointHead,
   type CheckpointPage,
-  type CheckpointTable,
   canonicalJson,
   checkpointPagePath,
   classifyManifest,
@@ -1036,12 +1035,14 @@ function assertSchema(name: string, schema: TableSchema): void {
   }
 }
 
-/** Checkpoint tables in an order where every referenced table is created first. */
-function creationOrder(tables: readonly CheckpointTable[]): readonly CheckpointTable[] {
+/** Tables in an order where every referenced table is created first (checkpoints, migration). */
+export function creationOrder<
+  T extends { readonly name: string; readonly schema: Pick<TableSchema, "foreignKeys"> },
+>(tables: readonly T[]): readonly T[] {
   const byName = new Map(tables.map((table) => [table.name, table]))
-  const ordered: CheckpointTable[] = []
+  const ordered: T[] = []
   const state = new Map<string, "visiting" | "done">()
-  const visit = (table: CheckpointTable) => {
+  const visit = (table: T) => {
     const seen = state.get(table.name)
     if (seen === "done") return
     if (seen === "visiting")
@@ -1058,12 +1059,12 @@ function creationOrder(tables: readonly CheckpointTable[]): readonly CheckpointT
   return ordered
 }
 
-function quote(identifier: string): string {
+export function quote(identifier: string): string {
   // Portable identifiers (SPEC.md §4) never contain a backtick.
   return `\`${identifier}\``
 }
 
-function columnList(columns: readonly string[]): string {
+export function columnList(columns: readonly string[]): string {
   return columns.map(quote).join(", ")
 }
 
@@ -1092,7 +1093,7 @@ export function createTableSql(name: string, schema: TableSchema): string {
   return `CREATE TABLE ${quote(name)} (${parts.join(", ")})`
 }
 
-function createIndexSql(table: string, index: IndexDefinition): string {
+export function createIndexSql(table: string, index: IndexDefinition): string {
   return `CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${quote(index.name)} ON ${quote(table)} (${columnList(index.columns)})`
 }
 
@@ -1105,7 +1106,7 @@ function literal(value: EncodedValue): string {
 }
 
 /** A plain decimal literal (AlaSQL parses no exponent form) for a finite number. */
-function numberLiteral(value: number): string {
+export function numberLiteral(value: number): string {
   if (!Number.isFinite(value) || Object.is(value, -0)) {
     fail("integrity", `${value} cannot be declared`)
   }

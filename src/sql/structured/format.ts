@@ -130,8 +130,29 @@ export type StructuredManifest = {
     readonly format: typeof JOURNAL_FORMAT
     readonly formatVersion: typeof FORMAT_VERSION
     readonly checkpoint: CheckpointReference | null
-    readonly origin: { readonly kind: "created" }
+    readonly origin: ManifestOrigin
   }
+}
+
+/**
+ * Where a structured database came from (SPEC.md §10, §18): created as a
+ * structured database, or migrated from a source database whose format,
+ * revision, sequence and logical-state digest are recorded.
+ */
+export type ManifestOrigin =
+  | { readonly kind: "created" }
+  | {
+      readonly kind: "migrated"
+      readonly history: "transactions" | "checkpoint"
+      readonly source: MigrationSource
+    }
+
+export type MigrationSource = {
+  readonly format: "sql" | typeof JOURNAL_FORMAT
+  /** Full Git object id of the source revision, or `null` when the source has none. */
+  readonly revision: string | null
+  readonly sequence: number
+  readonly stateDigest: string
 }
 
 export type CheckpointTable = {
@@ -454,11 +475,7 @@ export function classifyManifest(bytes: string): ManifestClassification {
       "unsupportedVersion",
     )
   }
-  const origin = journal["origin"]
-  if (!isObject(origin) || origin["kind"] !== "created" || Object.keys(origin).length !== 1) {
-    // Migrated origins are #37's; this writer neither creates nor extends them.
-    throw new StructuredFormatError("manifest journal origin is not {kind: created}")
-  }
+  assertOrigin(journal["origin"])
   const checkpoint = journal["checkpoint"]
   if (checkpoint !== null) {
     if (!isObject(checkpoint)) throw new StructuredFormatError("manifest checkpoint is malformed")
@@ -515,6 +532,40 @@ export function classifyManifest(bytes: string): ManifestClassification {
     )
   }
   return { kind: "structured", manifest: parsed as unknown as StructuredManifest }
+}
+
+/** `journal.origin`: `{kind: "created"}` or a migrated origin (SPEC.md §18), exactly. */
+function assertOrigin(origin: unknown): void {
+  if (!isObject(origin)) throw new StructuredFormatError("manifest journal origin is not an object")
+  if (origin["kind"] === "created") {
+    exactMembers("manifest journal origin", origin, ["kind"], [])
+    return
+  }
+  if (origin["kind"] !== "migrated") {
+    throw new StructuredFormatError("manifest journal origin kind is not created or migrated")
+  }
+  exactMembers("manifest journal origin", origin, ["history", "kind", "source"], [])
+  if (origin["history"] !== "transactions" && origin["history"] !== "checkpoint") {
+    throw new StructuredFormatError("manifest journal origin history is malformed")
+  }
+  const source = origin["source"]
+  if (!isObject(source)) throw new StructuredFormatError("manifest origin source is malformed")
+  exactMembers(
+    "manifest origin source",
+    source,
+    ["format", "revision", "sequence", "stateDigest"],
+    [],
+  )
+  const revision = source["revision"]
+  if (
+    (source["format"] !== "sql" && source["format"] !== JOURNAL_FORMAT) ||
+    (revision !== null &&
+      (typeof revision !== "string" || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(revision))) ||
+    !isCount(source["sequence"]) ||
+    !isDigest(source["stateDigest"])
+  ) {
+    throw new StructuredFormatError("manifest origin source is malformed")
+  }
 }
 
 function exactMembers(

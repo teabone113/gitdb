@@ -1,0 +1,2718 @@
+{
+  "command": [
+    "node",
+    "scripts/structured-journal/run-migration.mjs",
+    "--rev",
+    "a7982ea",
+    "--rows",
+    "100,10000,100000",
+    "--segments",
+    "10,100,1000",
+    "--samples",
+    "3,3,2",
+    "--out",
+    "evidence/structured-journal/migration-20261130-local.json"
+  ],
+  "environment": {
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "cpus": 8,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "memoryGiB": 16,
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0"
+  },
+  "fixtures": [
+    {
+      "rows": 100,
+      "segments": 10,
+      "source": {
+        "bytes": {
+          "files": 11,
+          "total": 4339,
+          "journal": 3841,
+          "manifest": 498
+        },
+        "commit": "1c4135ce04d102071cc571a6c2d490bede69080c",
+        "sequence": 10
+      },
+      "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 3,
+            "generatedBytes": 3026,
+            "rows": 100,
+            "rssAfterKiB": 122208,
+            "rssBeforeKiB": 100400,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetRevision": "f3435c4aef982f28a7d5a9f618c444693f994c6f",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 21.41700000000003,
+              "sourceMs": 286.62754099999995,
+              "publishMs": 702.940417,
+              "stageMs": 372.91262500000005,
+              "verifyMs": 72.87866699999995
+            },
+            "totalMs": 1831.9237500000002,
+            "targetBytes": {
+              "files": 3,
+              "total": 3412,
+              "journal": 3162,
+              "manifest": 250
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 3026,
+            "rows": 100,
+            "rssAfterKiB": 126896,
+            "rssBeforeKiB": 100896,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetRevision": "203f2713d3c6cbb70af0d22491ce33d25b2725f4",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 24.315000000000055,
+              "sourceMs": 325.029834,
+              "publishMs": 722.4655,
+              "stageMs": 284.69674999999995,
+              "verifyMs": 68.53437499999995
+            },
+            "totalMs": 1754.218584,
+            "targetBytes": {
+              "files": 3,
+              "total": 3412,
+              "journal": 3162,
+              "manifest": 250
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 3026,
+            "rows": 100,
+            "rssAfterKiB": 128832,
+            "rssBeforeKiB": 99616,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetRevision": "3fd3c9b483482ddae43a95a404da92a6dfa4bcb6",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 13.461542000000009,
+              "sourceMs": 300.291,
+              "publishMs": 742.4145000000001,
+              "stageMs": 287.687375,
+              "verifyMs": 65.52762499999994
+            },
+            "totalMs": 1752.691917,
+            "targetBytes": {
+              "files": 3,
+              "total": 3412,
+              "journal": 3162,
+              "manifest": 250
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 24.315000000000055,
+            "mean": 19.7311806666667,
+            "median": 21.41700000000003,
+            "min": 13.461542000000009,
+            "n": 3,
+            "p95": 24.315000000000055
+          },
+          "documents": [
+            3
+          ],
+          "peakRssMiB": {
+            "max": 125.8125,
+            "mean": 123.02604166666667,
+            "median": 123.921875,
+            "min": 119.34375,
+            "n": 3,
+            "p95": 125.8125
+          },
+          "publishMs": {
+            "max": 742.4145000000001,
+            "mean": 722.6068056666667,
+            "median": 722.4655,
+            "min": 702.940417,
+            "n": 3,
+            "p95": 742.4145000000001
+          },
+          "sourceMs": {
+            "max": 325.029834,
+            "mean": 303.9827916666666,
+            "median": 300.291,
+            "min": 286.62754099999995,
+            "n": 3,
+            "p95": 325.029834
+          },
+          "stageMs": {
+            "max": 372.91262500000005,
+            "mean": 315.09891666666664,
+            "median": 287.687375,
+            "min": 284.69674999999995,
+            "n": 3,
+            "p95": 372.91262500000005
+          },
+          "targetBytes": [
+            3412
+          ],
+          "targetSequence": [
+            2
+          ],
+          "totalMs": {
+            "max": 1831.9237500000002,
+            "mean": 1779.611417,
+            "median": 1754.218584,
+            "min": 1752.691917,
+            "n": 3,
+            "p95": 1831.9237500000002
+          },
+          "verifyMs": {
+            "max": 72.87866699999995,
+            "mean": 68.98022233333329,
+            "median": 68.53437499999995,
+            "min": 65.52762499999994,
+            "n": 3,
+            "p95": 72.87866699999995
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 3,
+            "generatedBytes": 8854,
+            "rows": 100,
+            "rssAfterKiB": 121728,
+            "rssBeforeKiB": 102512,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetRevision": "7a1587004ee7ac9e61a1598b840d307abf570876",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 10.666624999999954,
+              "sourceMs": 303.973333,
+              "publishMs": 715.887416,
+              "stageMs": 336.8145840000001,
+              "verifyMs": 171.63774999999987
+            },
+            "totalMs": 1900.001916,
+            "targetBytes": {
+              "files": 8,
+              "total": 29421,
+              "visibleSnapshot": 20567,
+              "checkpoint": 8195,
+              "manifest": 659
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 8854,
+            "rows": 100,
+            "rssAfterKiB": 121920,
+            "rssBeforeKiB": 102464,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetRevision": "80a646a0d432b6d88df5fff15f13920fc79f1265",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 11.317790999999943,
+              "sourceMs": 383.96870900000005,
+              "publishMs": 719.5220000000002,
+              "stageMs": 370.82925,
+              "verifyMs": 171.84970799999996
+            },
+            "totalMs": 2007.8789160000001,
+            "targetBytes": {
+              "files": 8,
+              "total": 29421,
+              "visibleSnapshot": 20567,
+              "checkpoint": 8195,
+              "manifest": 659
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 8854,
+            "rows": 100,
+            "rssAfterKiB": 121088,
+            "rssBeforeKiB": 102160,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetDigest": "sha256:6a496b38fa97855aba736ed13bd69c30eecbfa49be031d8065d8e4e05404abcd",
+            "targetRevision": "11ec3037d8a766638e9a05102b1a9aed87e628ec",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 10.567542000000003,
+              "sourceMs": 304.79095800000005,
+              "publishMs": 775.2933330000001,
+              "stageMs": 338.6037920000001,
+              "verifyMs": 164.81454199999985
+            },
+            "totalMs": 1913.986042,
+            "targetBytes": {
+              "files": 8,
+              "total": 29421,
+              "visibleSnapshot": 20567,
+              "checkpoint": 8195,
+              "manifest": 659
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 11.317790999999943,
+            "mean": 10.850652666666633,
+            "median": 10.666624999999954,
+            "min": 10.567542000000003,
+            "n": 3,
+            "p95": 11.317790999999943
+          },
+          "documents": [
+            3
+          ],
+          "peakRssMiB": {
+            "max": 119.0625,
+            "mean": 118.72916666666667,
+            "median": 118.875,
+            "min": 118.25,
+            "n": 3,
+            "p95": 119.0625
+          },
+          "publishMs": {
+            "max": 775.2933330000001,
+            "mean": 736.9009163333334,
+            "median": 719.5220000000002,
+            "min": 715.887416,
+            "n": 3,
+            "p95": 775.2933330000001
+          },
+          "sourceMs": {
+            "max": 383.96870900000005,
+            "mean": 330.91100000000006,
+            "median": 304.79095800000005,
+            "min": 303.973333,
+            "n": 3,
+            "p95": 383.96870900000005
+          },
+          "stageMs": {
+            "max": 370.82925,
+            "mean": 348.7492086666668,
+            "median": 338.6037920000001,
+            "min": 336.8145840000001,
+            "n": 3,
+            "p95": 370.82925
+          },
+          "targetBytes": [
+            29421
+          ],
+          "targetSequence": [
+            10
+          ],
+          "totalMs": {
+            "max": 2007.8789160000001,
+            "mean": 1940.6222913333331,
+            "median": 1913.986042,
+            "min": 1900.001916,
+            "n": 3,
+            "p95": 2007.8789160000001
+          },
+          "verifyMs": {
+            "max": 171.84970799999996,
+            "mean": 169.43399999999988,
+            "median": 171.63774999999987,
+            "min": 164.81454199999985,
+            "n": 3,
+            "p95": 171.84970799999996
+          }
+        }
+      }
+    },
+    {
+      "rows": 100,
+      "segments": 100,
+      "source": {
+        "bytes": {
+          "files": 101,
+          "total": 16298,
+          "journal": 13279,
+          "manifest": 3019
+        },
+        "commit": "e7a56d185bd1b15ffa4ea3c99cc449df67855d20",
+        "sequence": 100
+      },
+      "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 3,
+            "generatedBytes": 3066,
+            "rows": 100,
+            "rssAfterKiB": 125936,
+            "rssBeforeKiB": 101088,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetRevision": "789f2f5c39df4282e8e9d082ae7b0f57038055e2",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 14.949707999999987,
+              "sourceMs": 317.652584,
+              "publishMs": 719.311833,
+              "stageMs": 281.75966600000004,
+              "verifyMs": 63.879459
+            },
+            "totalMs": 1729.943834,
+            "targetBytes": {
+              "files": 3,
+              "total": 3452,
+              "journal": 3202,
+              "manifest": 250
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 3066,
+            "rows": 100,
+            "rssAfterKiB": 131936,
+            "rssBeforeKiB": 101616,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetRevision": "4cfe6e38d0ec6b5d35ae5f9cf2b147f8a7ca4706",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 16.74512500000003,
+              "sourceMs": 380.825292,
+              "publishMs": 734.0657500000002,
+              "stageMs": 301.97791699999993,
+              "verifyMs": 77.28250000000003
+            },
+            "totalMs": 1898.5159159999998,
+            "targetBytes": {
+              "files": 3,
+              "total": 3452,
+              "journal": 3202,
+              "manifest": 250
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 3066,
+            "rows": 100,
+            "rssAfterKiB": 125504,
+            "rssBeforeKiB": 100704,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetRevision": "bc53cc233c48ff29524a0115320f3e080496f0a2",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 16.309415999999942,
+              "sourceMs": 366.826084,
+              "publishMs": 736.9247499999999,
+              "stageMs": 304.10854200000006,
+              "verifyMs": 66.02420800000004
+            },
+            "totalMs": 1811.400083,
+            "targetBytes": {
+              "files": 3,
+              "total": 3452,
+              "journal": 3202,
+              "manifest": 250
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 16.74512500000003,
+            "mean": 16.00141633333332,
+            "median": 16.309415999999942,
+            "min": 14.949707999999987,
+            "n": 3,
+            "p95": 16.74512500000003
+          },
+          "documents": [
+            3
+          ],
+          "peakRssMiB": {
+            "max": 128.84375,
+            "mean": 124.796875,
+            "median": 122.984375,
+            "min": 122.5625,
+            "n": 3,
+            "p95": 128.84375
+          },
+          "publishMs": {
+            "max": 736.9247499999999,
+            "mean": 730.1007776666667,
+            "median": 734.0657500000002,
+            "min": 719.311833,
+            "n": 3,
+            "p95": 736.9247499999999
+          },
+          "sourceMs": {
+            "max": 380.825292,
+            "mean": 355.10132,
+            "median": 366.826084,
+            "min": 317.652584,
+            "n": 3,
+            "p95": 380.825292
+          },
+          "stageMs": {
+            "max": 304.10854200000006,
+            "mean": 295.94870833333334,
+            "median": 301.97791699999993,
+            "min": 281.75966600000004,
+            "n": 3,
+            "p95": 304.10854200000006
+          },
+          "targetBytes": [
+            3452
+          ],
+          "targetSequence": [
+            2
+          ],
+          "totalMs": {
+            "max": 1898.5159159999998,
+            "mean": 1813.2866110000002,
+            "median": 1811.400083,
+            "min": 1729.943834,
+            "n": 3,
+            "p95": 1898.5159159999998
+          },
+          "verifyMs": {
+            "max": 77.28250000000003,
+            "mean": 69.0620556666667,
+            "median": 66.02420800000004,
+            "min": 63.879459,
+            "n": 3,
+            "p95": 77.28250000000003
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 3,
+            "generatedBytes": 8898,
+            "rows": 100,
+            "rssAfterKiB": 131328,
+            "rssBeforeKiB": 100720,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetRevision": "bdfed7d6b861ccffc9adb2a5029fbc5e73bea845",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 16.408207999999945,
+              "sourceMs": 370.541958,
+              "publishMs": 796.2839999999999,
+              "stageMs": 352.6167090000001,
+              "verifyMs": 160.24962499999992
+            },
+            "totalMs": 2066.973625,
+            "targetBytes": {
+              "files": 8,
+              "total": 30918,
+              "visibleSnapshot": 22020,
+              "checkpoint": 8236,
+              "manifest": 662
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 8898,
+            "rows": 100,
+            "rssAfterKiB": 132448,
+            "rssBeforeKiB": 102656,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetRevision": "a085c438531326d51010313675111e07f9f85141",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 6.375,
+              "sourceMs": 428.58762500000006,
+              "publishMs": 767.5172500000001,
+              "stageMs": 338.52649999999994,
+              "verifyMs": 199.6249580000001
+            },
+            "totalMs": 2093.1018750000003,
+            "targetBytes": {
+              "files": 8,
+              "total": 30918,
+              "visibleSnapshot": 22020,
+              "checkpoint": 8236,
+              "manifest": 662
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 8898,
+            "rows": 100,
+            "rssAfterKiB": 130432,
+            "rssBeforeKiB": 102416,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetDigest": "sha256:5c44d510863ac83cecaa1be8555f69868aa9f38db588400ee40de0640cb7dde2",
+            "targetRevision": "c3704195a59b42330952a45a710d1cde0aad31d3",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 11.623917000000006,
+              "sourceMs": 338.05150000000003,
+              "publishMs": 784.5420420000003,
+              "stageMs": 377.30837499999996,
+              "verifyMs": 191.35191699999996
+            },
+            "totalMs": 2042.592833,
+            "targetBytes": {
+              "files": 8,
+              "total": 30918,
+              "visibleSnapshot": 22020,
+              "checkpoint": 8236,
+              "manifest": 662
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 16.408207999999945,
+            "mean": 11.46904166666665,
+            "median": 11.623917000000006,
+            "min": 6.375,
+            "n": 3,
+            "p95": 16.408207999999945
+          },
+          "documents": [
+            3
+          ],
+          "peakRssMiB": {
+            "max": 129.34375,
+            "mean": 128.32291666666666,
+            "median": 128.25,
+            "min": 127.375,
+            "n": 3,
+            "p95": 129.34375
+          },
+          "publishMs": {
+            "max": 796.2839999999999,
+            "mean": 782.7810973333335,
+            "median": 784.5420420000003,
+            "min": 767.5172500000001,
+            "n": 3,
+            "p95": 796.2839999999999
+          },
+          "sourceMs": {
+            "max": 428.58762500000006,
+            "mean": 379.06036100000006,
+            "median": 370.541958,
+            "min": 338.05150000000003,
+            "n": 3,
+            "p95": 428.58762500000006
+          },
+          "stageMs": {
+            "max": 377.30837499999996,
+            "mean": 356.15052799999995,
+            "median": 352.6167090000001,
+            "min": 338.52649999999994,
+            "n": 3,
+            "p95": 377.30837499999996
+          },
+          "targetBytes": [
+            30918
+          ],
+          "targetSequence": [
+            100
+          ],
+          "totalMs": {
+            "max": 2093.1018750000003,
+            "mean": 2067.5561110000003,
+            "median": 2066.973625,
+            "min": 2042.592833,
+            "n": 3,
+            "p95": 2093.1018750000003
+          },
+          "verifyMs": {
+            "max": 199.6249580000001,
+            "mean": 183.74216666666666,
+            "median": 191.35191699999996,
+            "min": 160.24962499999992,
+            "n": 3,
+            "p95": 199.6249580000001
+          }
+        }
+      }
+    },
+    {
+      "rows": 100,
+      "segments": 1000,
+      "source": {
+        "bytes": {
+          "files": 1001,
+          "total": 146320,
+          "journal": 118100,
+          "manifest": 28220
+        },
+        "commit": "4394d14f22e0861d84b6c777cc664bee16c9939e",
+        "sequence": 1000
+      },
+      "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 3,
+            "generatedBytes": 3226,
+            "rows": 100,
+            "rssAfterKiB": 128560,
+            "rssBeforeKiB": 100464,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetRevision": "500d9ac8b376aa5795eb6748a7fdf3471648f0d0",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 12.284833999999933,
+              "sourceMs": 318.15904100000006,
+              "publishMs": 734.2426249999999,
+              "stageMs": 306.89920800000004,
+              "verifyMs": 74.68620800000008
+            },
+            "totalMs": 1795.117083,
+            "targetBytes": {
+              "files": 3,
+              "total": 3612,
+              "journal": 3362,
+              "manifest": 250
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 3226,
+            "rows": 100,
+            "rssAfterKiB": 128768,
+            "rssBeforeKiB": 101728,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetRevision": "aeb7c4f55e53f1d6dd6d3e0e5c578d331d81880b",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 16.19608299999993,
+              "sourceMs": 317.766542,
+              "publishMs": 731.3092079999999,
+              "stageMs": 337.91479200000003,
+              "verifyMs": 63.74000000000001
+            },
+            "totalMs": 1792.764709,
+            "targetBytes": {
+              "files": 3,
+              "total": 3612,
+              "journal": 3362,
+              "manifest": 250
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 3226,
+            "rows": 100,
+            "rssAfterKiB": 129584,
+            "rssBeforeKiB": 99360,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetRevision": "6f43e9af0e8f0ece105e1d4aa899dacc7b156130",
+            "targetSequence": 2,
+            "timings": {
+              "buildMs": 13.822457999999983,
+              "sourceMs": 360.27991700000007,
+              "publishMs": 757.447416,
+              "stageMs": 288.15095800000006,
+              "verifyMs": 72.45441699999992
+            },
+            "totalMs": 1802.971208,
+            "targetBytes": {
+              "files": 3,
+              "total": 3612,
+              "journal": 3362,
+              "manifest": 250
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 16.19608299999993,
+            "mean": 14.101124999999948,
+            "median": 13.822457999999983,
+            "min": 12.284833999999933,
+            "n": 3,
+            "p95": 16.19608299999993
+          },
+          "documents": [
+            3
+          ],
+          "peakRssMiB": {
+            "max": 126.546875,
+            "mean": 125.94791666666667,
+            "median": 125.75,
+            "min": 125.546875,
+            "n": 3,
+            "p95": 126.546875
+          },
+          "publishMs": {
+            "max": 757.447416,
+            "mean": 740.9997496666665,
+            "median": 734.2426249999999,
+            "min": 731.3092079999999,
+            "n": 3,
+            "p95": 757.447416
+          },
+          "sourceMs": {
+            "max": 360.27991700000007,
+            "mean": 332.06850000000003,
+            "median": 318.15904100000006,
+            "min": 317.766542,
+            "n": 3,
+            "p95": 360.27991700000007
+          },
+          "stageMs": {
+            "max": 337.91479200000003,
+            "mean": 310.9883193333334,
+            "median": 306.89920800000004,
+            "min": 288.15095800000006,
+            "n": 3,
+            "p95": 337.91479200000003
+          },
+          "targetBytes": [
+            3612
+          ],
+          "targetSequence": [
+            2
+          ],
+          "totalMs": {
+            "max": 1802.971208,
+            "mean": 1796.951,
+            "median": 1795.117083,
+            "min": 1792.764709,
+            "n": 3,
+            "p95": 1802.971208
+          },
+          "verifyMs": {
+            "max": 74.68620800000008,
+            "mean": 70.29354166666667,
+            "median": 72.45441699999992,
+            "min": 63.74000000000001,
+            "n": 3,
+            "p95": 74.68620800000008
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 3,
+            "generatedBytes": 9062,
+            "rows": 100,
+            "rssAfterKiB": 140304,
+            "rssBeforeKiB": 101072,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetRevision": "8cca537eacca844499db7c3cdebaf601c45aaaeb",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 20.22524999999996,
+              "sourceMs": 783.5762080000001,
+              "publishMs": 785.1150839999998,
+              "stageMs": 359.68004199999996,
+              "verifyMs": 166.60704099999998
+            },
+            "totalMs": 2477.7015,
+            "targetBytes": {
+              "files": 8,
+              "total": 32803,
+              "visibleSnapshot": 23741,
+              "checkpoint": 8397,
+              "manifest": 665
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 9062,
+            "rows": 100,
+            "rssAfterKiB": 142064,
+            "rssBeforeKiB": 101776,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetRevision": "0d032f7993ac3dc6f9896cac003185f7f064dc04",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 8.214584000000059,
+              "sourceMs": 844.6926659999999,
+              "publishMs": 699.7035420000002,
+              "stageMs": 611.3002080000001,
+              "verifyMs": 169.50249999999983
+            },
+            "totalMs": 2647.261667,
+            "targetBytes": {
+              "files": 8,
+              "total": 32803,
+              "visibleSnapshot": 23741,
+              "checkpoint": 8397,
+              "manifest": 665
+            }
+          },
+          {
+            "documents": 3,
+            "generatedBytes": 9062,
+            "rows": 100,
+            "rssAfterKiB": 138160,
+            "rssBeforeKiB": 100160,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetDigest": "sha256:aaffdcdf74fba455fe960cc0ca88ffee1c152fa3ab0ab9cc90e599309b604f36",
+            "targetRevision": "dae3e5e3a03359bdf1d5f269f2029de2dd6bccc8",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 12.316874999999982,
+              "sourceMs": 732.7229159999999,
+              "publishMs": 739.3903329999998,
+              "stageMs": 391.2137499999999,
+              "verifyMs": 166.57145800000012
+            },
+            "totalMs": 2361.9885409999997,
+            "targetBytes": {
+              "files": 8,
+              "total": 32803,
+              "visibleSnapshot": 23741,
+              "checkpoint": 8397,
+              "manifest": 665
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 20.22524999999996,
+            "mean": 13.585569666666666,
+            "median": 12.316874999999982,
+            "min": 8.214584000000059,
+            "n": 3,
+            "p95": 20.22524999999996
+          },
+          "documents": [
+            3
+          ],
+          "peakRssMiB": {
+            "max": 138.734375,
+            "mean": 136.890625,
+            "median": 137.015625,
+            "min": 134.921875,
+            "n": 3,
+            "p95": 138.734375
+          },
+          "publishMs": {
+            "max": 785.1150839999998,
+            "mean": 741.4029863333332,
+            "median": 739.3903329999998,
+            "min": 699.7035420000002,
+            "n": 3,
+            "p95": 785.1150839999998
+          },
+          "sourceMs": {
+            "max": 844.6926659999999,
+            "mean": 786.9972633333333,
+            "median": 783.5762080000001,
+            "min": 732.7229159999999,
+            "n": 3,
+            "p95": 844.6926659999999
+          },
+          "stageMs": {
+            "max": 611.3002080000001,
+            "mean": 454.06466666666665,
+            "median": 391.2137499999999,
+            "min": 359.68004199999996,
+            "n": 3,
+            "p95": 611.3002080000001
+          },
+          "targetBytes": [
+            32803
+          ],
+          "targetSequence": [
+            1000
+          ],
+          "totalMs": {
+            "max": 2647.261667,
+            "mean": 2495.6505693333334,
+            "median": 2477.7015,
+            "min": 2361.9885409999997,
+            "n": 3,
+            "p95": 2647.261667
+          },
+          "verifyMs": {
+            "max": 169.50249999999983,
+            "mean": 167.56033299999999,
+            "median": 166.60704099999998,
+            "min": 166.57145800000012,
+            "n": 3,
+            "p95": 169.50249999999983
+          }
+        }
+      }
+    },
+    {
+      "rows": 10000,
+      "segments": 10,
+      "source": {
+        "bytes": {
+          "files": 11,
+          "total": 329239,
+          "journal": 328741,
+          "manifest": 498
+        },
+        "commit": "b8a58963818e9dd997c48b63c47c144d980db628",
+        "sequence": 10
+      },
+      "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 12,
+            "generatedBytes": 328493,
+            "rows": 10000,
+            "rssAfterKiB": 175344,
+            "rssBeforeKiB": 101536,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "1d2ff53e10311fc2ea566ebc45289a1f481531c2",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 802.8437090000001,
+              "sourceMs": 575.7396659999999,
+              "publishMs": 891.0392919999995,
+              "stageMs": 481.8774999999998,
+              "verifyMs": 1962.8084160000003
+            },
+            "totalMs": 5053.539125,
+            "targetBytes": {
+              "files": 12,
+              "total": 329746,
+              "journal": 329243,
+              "manifest": 503
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 328493,
+            "rows": 10000,
+            "rssAfterKiB": 172272,
+            "rssBeforeKiB": 102752,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "01eb113ae27b3e93ff4bd1b0c57b9a036897351f",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 1033.8270420000001,
+              "sourceMs": 1409.0835,
+              "publishMs": 809.7384169999996,
+              "stageMs": 374.6129579999997,
+              "verifyMs": 2164.9762920000003
+            },
+            "totalMs": 6180.1655,
+            "targetBytes": {
+              "files": 12,
+              "total": 329746,
+              "journal": 329243,
+              "manifest": 503
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 328493,
+            "rows": 10000,
+            "rssAfterKiB": 204624,
+            "rssBeforeKiB": 101632,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "6f8374233115e9a952707034e6a6fb68b0ecf14d",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 934.7659580000001,
+              "sourceMs": 517.877084,
+              "publishMs": 766.5625840000002,
+              "stageMs": 400.67108399999984,
+              "verifyMs": 1736.8306660000003
+            },
+            "totalMs": 4653.839083,
+            "targetBytes": {
+              "files": 12,
+              "total": 329746,
+              "journal": 329243,
+              "manifest": 503
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 1033.8270420000001,
+            "mean": 923.8122363333335,
+            "median": 934.7659580000001,
+            "min": 802.8437090000001,
+            "n": 3,
+            "p95": 1033.8270420000001
+          },
+          "documents": [
+            12
+          ],
+          "peakRssMiB": {
+            "max": 199.828125,
+            "mean": 179.765625,
+            "median": 171.234375,
+            "min": 168.234375,
+            "n": 3,
+            "p95": 199.828125
+          },
+          "publishMs": {
+            "max": 891.0392919999995,
+            "mean": 822.4467643333331,
+            "median": 809.7384169999996,
+            "min": 766.5625840000002,
+            "n": 3,
+            "p95": 891.0392919999995
+          },
+          "sourceMs": {
+            "max": 1409.0835,
+            "mean": 834.2334166666666,
+            "median": 575.7396659999999,
+            "min": 517.877084,
+            "n": 3,
+            "p95": 1409.0835
+          },
+          "stageMs": {
+            "max": 481.8774999999998,
+            "mean": 419.0538473333331,
+            "median": 400.67108399999984,
+            "min": 374.6129579999997,
+            "n": 3,
+            "p95": 481.8774999999998
+          },
+          "targetBytes": [
+            329746
+          ],
+          "targetSequence": [
+            11
+          ],
+          "totalMs": {
+            "max": 6180.1655,
+            "mean": 5295.847902666667,
+            "median": 5053.539125,
+            "min": 4653.839083,
+            "n": 3,
+            "p95": 6180.1655
+          },
+          "verifyMs": {
+            "max": 2164.9762920000003,
+            "mean": 1954.8717913333337,
+            "median": 1962.8084160000003,
+            "min": 1736.8306660000003,
+            "n": 3,
+            "p95": 2164.9762920000003
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 12,
+            "generatedBytes": 809455,
+            "rows": 10000,
+            "rssAfterKiB": 164384,
+            "rssBeforeKiB": 103200,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "acaad4d76b4fe32ac4bbb7805955e18b8a822665",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 72.51795899999979,
+              "sourceMs": 2005.793333,
+              "publishMs": 826.1742499999996,
+              "stageMs": 541.648666,
+              "verifyMs": 368.06158400000004
+            },
+            "totalMs": 4205.132875,
+            "targetBytes": {
+              "files": 17,
+              "total": 2961226,
+              "visibleSnapshot": 2151771,
+              "checkpoint": 808796,
+              "manifest": 659
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 809455,
+            "rows": 10000,
+            "rssAfterKiB": 167216,
+            "rssBeforeKiB": 102144,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "bd6c02c113299bccf26abc977f188235104dd93e",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 83.0391669999999,
+              "sourceMs": 1903.358667,
+              "publishMs": 852.3252090000005,
+              "stageMs": 513.3100420000001,
+              "verifyMs": 360.1434159999999
+            },
+            "totalMs": 4069.9652499999997,
+            "targetBytes": {
+              "files": 17,
+              "total": 2961226,
+              "visibleSnapshot": 2151771,
+              "checkpoint": 808796,
+              "manifest": 659
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 809455,
+            "rows": 10000,
+            "rssAfterKiB": 192048,
+            "rssBeforeKiB": 101024,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "d4a0e64218cf072da8b7dd789ac80dafe1a80499",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 81.03041699999994,
+              "sourceMs": 2049.613625,
+              "publishMs": 822.7549170000002,
+              "stageMs": 508.64537500000006,
+              "verifyMs": 342.91195800000014
+            },
+            "totalMs": 4171.927917,
+            "targetBytes": {
+              "files": 17,
+              "total": 2961226,
+              "visibleSnapshot": 2151771,
+              "checkpoint": 808796,
+              "manifest": 659
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 83.0391669999999,
+            "mean": 78.86251433333321,
+            "median": 81.03041699999994,
+            "min": 72.51795899999979,
+            "n": 3,
+            "p95": 83.0391669999999
+          },
+          "documents": [
+            12
+          ],
+          "peakRssMiB": {
+            "max": 187.546875,
+            "mean": 170.45833333333334,
+            "median": 163.296875,
+            "min": 160.53125,
+            "n": 3,
+            "p95": 187.546875
+          },
+          "publishMs": {
+            "max": 852.3252090000005,
+            "mean": 833.7514586666667,
+            "median": 826.1742499999996,
+            "min": 822.7549170000002,
+            "n": 3,
+            "p95": 852.3252090000005
+          },
+          "sourceMs": {
+            "max": 2049.613625,
+            "mean": 1986.2552083333333,
+            "median": 2005.793333,
+            "min": 1903.358667,
+            "n": 3,
+            "p95": 2049.613625
+          },
+          "stageMs": {
+            "max": 541.648666,
+            "mean": 521.201361,
+            "median": 513.3100420000001,
+            "min": 508.64537500000006,
+            "n": 3,
+            "p95": 541.648666
+          },
+          "targetBytes": [
+            2961226
+          ],
+          "targetSequence": [
+            10
+          ],
+          "totalMs": {
+            "max": 4205.132875,
+            "mean": 4149.008680666667,
+            "median": 4171.927917,
+            "min": 4069.9652499999997,
+            "n": 3,
+            "p95": 4205.132875
+          },
+          "verifyMs": {
+            "max": 368.06158400000004,
+            "mean": 357.038986,
+            "median": 360.1434159999999,
+            "min": 342.91195800000014,
+            "n": 3,
+            "p95": 368.06158400000004
+          }
+        }
+      }
+    },
+    {
+      "rows": 10000,
+      "segments": 100,
+      "source": {
+        "bytes": {
+          "files": 101,
+          "total": 340041,
+          "journal": 337022,
+          "manifest": 3019
+        },
+        "commit": "57084315b77170f66d6f90b9a7a2b02072b72ce0",
+        "sequence": 100
+      },
+      "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 12,
+            "generatedBytes": 328493,
+            "rows": 10000,
+            "rssAfterKiB": 210480,
+            "rssBeforeKiB": 101024,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "1f828d1da4f55005467aa3d8dfdeaf35336fbc28",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 886.4636250000001,
+              "sourceMs": 593.2681249999999,
+              "publishMs": 853.6404159999993,
+              "stageMs": 423.11050000000023,
+              "verifyMs": 1824.2980000000002
+            },
+            "totalMs": 4906.861875,
+            "targetBytes": {
+              "files": 12,
+              "total": 329746,
+              "journal": 329243,
+              "manifest": 503
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 328493,
+            "rows": 10000,
+            "rssAfterKiB": 208256,
+            "rssBeforeKiB": 102336,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "3d3d28d2f6353e7a34bc6d1058952afc55cf5635",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 886.0269159999999,
+              "sourceMs": 579.9790419999999,
+              "publishMs": 804.2549579999995,
+              "stageMs": 421.83966599999985,
+              "verifyMs": 1592.9247920000003
+            },
+            "totalMs": 4662.830375,
+            "targetBytes": {
+              "files": 12,
+              "total": 329746,
+              "journal": 329243,
+              "manifest": 503
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 328493,
+            "rows": 10000,
+            "rssAfterKiB": 209952,
+            "rssBeforeKiB": 101248,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "5e1c4bf12a8c5421ad02873e9dc2520916378a40",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 806.915875,
+              "sourceMs": 488.311208,
+              "publishMs": 794.9821659999998,
+              "stageMs": 402.769417,
+              "verifyMs": 1653.7070000000003
+            },
+            "totalMs": 4479.645167000001,
+            "targetBytes": {
+              "files": 12,
+              "total": 329746,
+              "journal": 329243,
+              "manifest": 503
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 886.4636250000001,
+            "mean": 859.8021386666666,
+            "median": 886.0269159999999,
+            "min": 806.915875,
+            "n": 3,
+            "p95": 886.4636250000001
+          },
+          "documents": [
+            12
+          ],
+          "peakRssMiB": {
+            "max": 205.546875,
+            "mean": 204.65104166666666,
+            "median": 205.03125,
+            "min": 203.375,
+            "n": 3,
+            "p95": 205.546875
+          },
+          "publishMs": {
+            "max": 853.6404159999993,
+            "mean": 817.6258466666662,
+            "median": 804.2549579999995,
+            "min": 794.9821659999998,
+            "n": 3,
+            "p95": 853.6404159999993
+          },
+          "sourceMs": {
+            "max": 593.2681249999999,
+            "mean": 553.8527916666667,
+            "median": 579.9790419999999,
+            "min": 488.311208,
+            "n": 3,
+            "p95": 593.2681249999999
+          },
+          "stageMs": {
+            "max": 423.11050000000023,
+            "mean": 415.9065276666667,
+            "median": 421.83966599999985,
+            "min": 402.769417,
+            "n": 3,
+            "p95": 423.11050000000023
+          },
+          "targetBytes": [
+            329746
+          ],
+          "targetSequence": [
+            11
+          ],
+          "totalMs": {
+            "max": 4906.861875,
+            "mean": 4683.112472333333,
+            "median": 4662.830375,
+            "min": 4479.645167000001,
+            "n": 3,
+            "p95": 4906.861875
+          },
+          "verifyMs": {
+            "max": 1824.2980000000002,
+            "mean": 1690.309930666667,
+            "median": 1653.7070000000003,
+            "min": 1592.9247920000003,
+            "n": 3,
+            "p95": 1824.2980000000002
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 12,
+            "generatedBytes": 809459,
+            "rows": 10000,
+            "rssAfterKiB": 174768,
+            "rssBeforeKiB": 99792,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "e1763ccf5284f1626288cdf0de7149281f92b0bf",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 106.3118330000002,
+              "sourceMs": 1864.90175,
+              "publishMs": 948.1974580000001,
+              "stageMs": 591.3813329999998,
+              "verifyMs": 308.2414590000003
+            },
+            "totalMs": 4222.060208999999,
+            "targetBytes": {
+              "files": 17,
+              "total": 2961231,
+              "visibleSnapshot": 2151772,
+              "checkpoint": 808797,
+              "manifest": 662
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 809459,
+            "rows": 10000,
+            "rssAfterKiB": 197584,
+            "rssBeforeKiB": 102752,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "6b5f40f3714cee953002cc1c06ed3b613691c485",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 82.108792,
+              "sourceMs": 1777.3904579999999,
+              "publishMs": 881.1322089999999,
+              "stageMs": 481.4667079999999,
+              "verifyMs": 287.1867080000002
+            },
+            "totalMs": 3831.169875,
+            "targetBytes": {
+              "files": 17,
+              "total": 2961231,
+              "visibleSnapshot": 2151772,
+              "checkpoint": 808797,
+              "manifest": 662
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 809459,
+            "rows": 10000,
+            "rssAfterKiB": 182800,
+            "rssBeforeKiB": 99296,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetDigest": "sha256:0dc6a905b8a104ae11c9ff7b9784d7587bc7f5eb9560a66ba2c259e3329e1e61",
+            "targetRevision": "f725489d02714f511ecbd344dcd954b73031ac89",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 101.1322909999999,
+              "sourceMs": 1938.3832499999999,
+              "publishMs": 823.1212909999999,
+              "stageMs": 493.80108299999984,
+              "verifyMs": 304.01133400000026
+            },
+            "totalMs": 4021.941584,
+            "targetBytes": {
+              "files": 17,
+              "total": 2961231,
+              "visibleSnapshot": 2151772,
+              "checkpoint": 808797,
+              "manifest": 662
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 106.3118330000002,
+            "mean": 96.5176386666667,
+            "median": 101.1322909999999,
+            "min": 82.108792,
+            "n": 3,
+            "p95": 106.3118330000002
+          },
+          "documents": [
+            12
+          ],
+          "peakRssMiB": {
+            "max": 192.953125,
+            "mean": 180.71354166666666,
+            "median": 178.515625,
+            "min": 170.671875,
+            "n": 3,
+            "p95": 192.953125
+          },
+          "publishMs": {
+            "max": 948.1974580000001,
+            "mean": 884.1503193333333,
+            "median": 881.1322089999999,
+            "min": 823.1212909999999,
+            "n": 3,
+            "p95": 948.1974580000001
+          },
+          "sourceMs": {
+            "max": 1938.3832499999999,
+            "mean": 1860.2251526666666,
+            "median": 1864.90175,
+            "min": 1777.3904579999999,
+            "n": 3,
+            "p95": 1938.3832499999999
+          },
+          "stageMs": {
+            "max": 591.3813329999998,
+            "mean": 522.2163746666665,
+            "median": 493.80108299999984,
+            "min": 481.4667079999999,
+            "n": 3,
+            "p95": 591.3813329999998
+          },
+          "targetBytes": [
+            2961231
+          ],
+          "targetSequence": [
+            100
+          ],
+          "totalMs": {
+            "max": 4222.060208999999,
+            "mean": 4025.0572226666663,
+            "median": 4021.941584,
+            "min": 3831.169875,
+            "n": 3,
+            "p95": 4222.060208999999
+          },
+          "verifyMs": {
+            "max": 308.2414590000003,
+            "mean": 299.81316700000025,
+            "median": 304.01133400000026,
+            "min": 287.1867080000002,
+            "n": 3,
+            "p95": 308.2414590000003
+          }
+        }
+      }
+    },
+    {
+      "rows": 10000,
+      "segments": 1000,
+      "source": {
+        "bytes": {
+          "files": 1001,
+          "total": 451060,
+          "journal": 422840,
+          "manifest": 28220
+        },
+        "commit": "2a515a57c56e3aee523fdd076b4010ccce751cc0",
+        "sequence": 1000
+      },
+      "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 12,
+            "generatedBytes": 328573,
+            "rows": 10000,
+            "rssAfterKiB": 212512,
+            "rssBeforeKiB": 103008,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetRevision": "d38af26487ed57856d12125a76907a827023f0cd",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 867.268333,
+              "sourceMs": 479.06474999999995,
+              "publishMs": 973.6660830000001,
+              "stageMs": 375.4621669999999,
+              "verifyMs": 1506.3376250000001
+            },
+            "totalMs": 4576.061167000001,
+            "targetBytes": {
+              "files": 12,
+              "total": 329826,
+              "journal": 329323,
+              "manifest": 503
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 328573,
+            "rows": 10000,
+            "rssAfterKiB": 206384,
+            "rssBeforeKiB": 102288,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetRevision": "91901f0568d5b0abf706313b3997ceaf150b32d8",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 827.3767909999999,
+              "sourceMs": 570.244459,
+              "publishMs": 817.8699579999998,
+              "stageMs": 376.7909169999998,
+              "verifyMs": 1687.8975420000002
+            },
+            "totalMs": 4686.064334000001,
+            "targetBytes": {
+              "files": 12,
+              "total": 329826,
+              "journal": 329323,
+              "manifest": 503
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 328573,
+            "rows": 10000,
+            "rssAfterKiB": 206000,
+            "rssBeforeKiB": 100352,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetRevision": "d1f5f7702a64f14075c4d7e38bb6eade7d6d8958",
+            "targetSequence": 11,
+            "timings": {
+              "buildMs": 834.3923329999999,
+              "sourceMs": 482.273792,
+              "publishMs": 753.4250000000002,
+              "stageMs": 357.96124999999984,
+              "verifyMs": 1947.4126250000004
+            },
+            "totalMs": 4672.461417,
+            "targetBytes": {
+              "files": 12,
+              "total": 329826,
+              "journal": 329323,
+              "manifest": 503
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 867.268333,
+            "mean": 843.0124856666666,
+            "median": 834.3923329999999,
+            "min": 827.3767909999999,
+            "n": 3,
+            "p95": 867.268333
+          },
+          "documents": [
+            12
+          ],
+          "peakRssMiB": {
+            "max": 207.53125,
+            "mean": 203.41666666666666,
+            "median": 201.546875,
+            "min": 201.171875,
+            "n": 3,
+            "p95": 207.53125
+          },
+          "publishMs": {
+            "max": 973.6660830000001,
+            "mean": 848.320347,
+            "median": 817.8699579999998,
+            "min": 753.4250000000002,
+            "n": 3,
+            "p95": 973.6660830000001
+          },
+          "sourceMs": {
+            "max": 570.244459,
+            "mean": 510.527667,
+            "median": 482.273792,
+            "min": 479.06474999999995,
+            "n": 3,
+            "p95": 570.244459
+          },
+          "stageMs": {
+            "max": 376.7909169999998,
+            "mean": 370.07144466666654,
+            "median": 375.4621669999999,
+            "min": 357.96124999999984,
+            "n": 3,
+            "p95": 376.7909169999998
+          },
+          "targetBytes": [
+            329826
+          ],
+          "targetSequence": [
+            11
+          ],
+          "totalMs": {
+            "max": 4686.064334000001,
+            "mean": 4644.862306000001,
+            "median": 4672.461417,
+            "min": 4576.061167000001,
+            "n": 3,
+            "p95": 4686.064334000001
+          },
+          "verifyMs": {
+            "max": 1947.4126250000004,
+            "mean": 1713.8825973333335,
+            "median": 1687.8975420000002,
+            "min": 1506.3376250000001,
+            "n": 3,
+            "p95": 1947.4126250000004
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 12,
+            "generatedBytes": 809543,
+            "rows": 10000,
+            "rssAfterKiB": 177248,
+            "rssBeforeKiB": 102576,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetRevision": "cda10493c1475c8e521223674c5d42eb0adf40c3",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 154.21166700000003,
+              "sourceMs": 2428.408375,
+              "publishMs": 998.9894590000004,
+              "stageMs": 511.76725000000033,
+              "verifyMs": 391.0343329999996
+            },
+            "totalMs": 4804.106375,
+            "targetBytes": {
+              "files": 17,
+              "total": 2963968,
+              "visibleSnapshot": 2154425,
+              "checkpoint": 808878,
+              "manifest": 665
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 809543,
+            "rows": 10000,
+            "rssAfterKiB": 173440,
+            "rssBeforeKiB": 101728,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetRevision": "84a141761cba40999ccec7e98cd000d4ad9ccce4",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 84.38387499999999,
+              "sourceMs": 2334.8389589999997,
+              "publishMs": 890.158625,
+              "stageMs": 484.340459,
+              "verifyMs": 333.9779999999996
+            },
+            "totalMs": 4452.7015,
+            "targetBytes": {
+              "files": 17,
+              "total": 2963968,
+              "visibleSnapshot": 2154425,
+              "checkpoint": 808878,
+              "manifest": 665
+            }
+          },
+          {
+            "documents": 12,
+            "generatedBytes": 809543,
+            "rows": 10000,
+            "rssAfterKiB": 185008,
+            "rssBeforeKiB": 103136,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetDigest": "sha256:0325877ce34a17a665e3681a70acb1a4202d54456d2dbb84cfc19aab87e4fb88",
+            "targetRevision": "d4fcb0943583c72a07827f1cd5d4c345783ef61a",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 100.91612500000019,
+              "sourceMs": 2234.3886249999996,
+              "publishMs": 1008.5150830000002,
+              "stageMs": 466.06425000000036,
+              "verifyMs": 353.8454999999999
+            },
+            "totalMs": 4473.871042,
+            "targetBytes": {
+              "files": 17,
+              "total": 2963968,
+              "visibleSnapshot": 2154425,
+              "checkpoint": 808878,
+              "manifest": 665
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 154.21166700000003,
+            "mean": 113.17055566666674,
+            "median": 100.91612500000019,
+            "min": 84.38387499999999,
+            "n": 3,
+            "p95": 154.21166700000003
+          },
+          "documents": [
+            12
+          ],
+          "peakRssMiB": {
+            "max": 180.671875,
+            "mean": 174.38020833333334,
+            "median": 173.09375,
+            "min": 169.375,
+            "n": 3,
+            "p95": 180.671875
+          },
+          "publishMs": {
+            "max": 1008.5150830000002,
+            "mean": 965.8877223333335,
+            "median": 998.9894590000004,
+            "min": 890.158625,
+            "n": 3,
+            "p95": 1008.5150830000002
+          },
+          "sourceMs": {
+            "max": 2428.408375,
+            "mean": 2332.5453196666663,
+            "median": 2334.8389589999997,
+            "min": 2234.3886249999996,
+            "n": 3,
+            "p95": 2428.408375
+          },
+          "stageMs": {
+            "max": 511.76725000000033,
+            "mean": 487.3906530000002,
+            "median": 484.340459,
+            "min": 466.06425000000036,
+            "n": 3,
+            "p95": 511.76725000000033
+          },
+          "targetBytes": [
+            2963968
+          ],
+          "targetSequence": [
+            1000
+          ],
+          "totalMs": {
+            "max": 4804.106375,
+            "mean": 4576.892972333334,
+            "median": 4473.871042,
+            "min": 4452.7015,
+            "n": 3,
+            "p95": 4804.106375
+          },
+          "verifyMs": {
+            "max": 391.0343329999996,
+            "mean": 359.6192776666664,
+            "median": 353.8454999999999,
+            "min": 333.9779999999996,
+            "n": 3,
+            "p95": 391.0343329999996
+          }
+        }
+      }
+    },
+    {
+      "rows": 100000,
+      "segments": 10,
+      "source": {
+        "bytes": {
+          "files": 11,
+          "total": 3479239,
+          "journal": 3478741,
+          "manifest": 498
+        },
+        "commit": "90b1bb117ea95ec325a35c1a58743cca3f5a33b6",
+        "sequence": 10
+      },
+      "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 102,
+            "generatedBytes": 3484163,
+            "rows": 100000,
+            "rssAfterKiB": 518352,
+            "rssBeforeKiB": 101920,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "1cb06062f453f30f140cacad52fa236cfeccb483",
+            "targetSequence": 101,
+            "timings": {
+              "buildMs": 9993.390584,
+              "sourceMs": 1339.672583,
+              "publishMs": 1011.2975829999996,
+              "stageMs": 1028.7452080000003,
+              "verifyMs": 17945.372417
+            },
+            "totalMs": 31688.549333,
+            "targetBytes": {
+              "files": 102,
+              "total": 3494149,
+              "journal": 3491125,
+              "manifest": 3024
+            }
+          },
+          {
+            "documents": 102,
+            "generatedBytes": 3484163,
+            "rows": 100000,
+            "rssAfterKiB": 735776,
+            "rssBeforeKiB": 101216,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "0cf0d96fd8abee4aae3331fbf42a83a1e4f9e07e",
+            "targetSequence": 101,
+            "timings": {
+              "buildMs": 7979.085875000001,
+              "sourceMs": 1563.5925419999999,
+              "publishMs": 1030.5369999999966,
+              "stageMs": 1035.5485830000016,
+              "verifyMs": 17329.379
+            },
+            "totalMs": 29261.277166,
+            "targetBytes": {
+              "files": 102,
+              "total": 3494149,
+              "journal": 3491125,
+              "manifest": 3024
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 9993.390584,
+            "mean": 8986.2382295,
+            "median": 8986.2382295,
+            "min": 7979.085875000001,
+            "n": 2,
+            "p95": 9993.390584
+          },
+          "documents": [
+            102
+          ],
+          "peakRssMiB": {
+            "max": 718.53125,
+            "mean": 612.3671875,
+            "median": 612.3671875,
+            "min": 506.203125,
+            "n": 2,
+            "p95": 718.53125
+          },
+          "publishMs": {
+            "max": 1030.5369999999966,
+            "mean": 1020.9172914999981,
+            "median": 1020.9172914999981,
+            "min": 1011.2975829999996,
+            "n": 2,
+            "p95": 1030.5369999999966
+          },
+          "sourceMs": {
+            "max": 1563.5925419999999,
+            "mean": 1451.6325625,
+            "median": 1451.6325625,
+            "min": 1339.672583,
+            "n": 2,
+            "p95": 1563.5925419999999
+          },
+          "stageMs": {
+            "max": 1035.5485830000016,
+            "mean": 1032.146895500001,
+            "median": 1032.146895500001,
+            "min": 1028.7452080000003,
+            "n": 2,
+            "p95": 1035.5485830000016
+          },
+          "targetBytes": [
+            3494149
+          ],
+          "targetSequence": [
+            101
+          ],
+          "totalMs": {
+            "max": 31688.549333,
+            "mean": 30474.9132495,
+            "median": 30474.9132495,
+            "min": 29261.277166,
+            "n": 2,
+            "p95": 31688.549333
+          },
+          "verifyMs": {
+            "max": 17945.372417,
+            "mean": 17637.3757085,
+            "median": 17637.3757085,
+            "min": 17329.379,
+            "n": 2,
+            "p95": 17945.372417
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 102,
+            "generatedBytes": 8383408,
+            "rows": 100000,
+            "rssAfterKiB": 673392,
+            "rssBeforeKiB": 102176,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "b098b07da0be0a084060e1c02a081c8c17a17511",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 702.7667499999989,
+              "sourceMs": 16659.073291,
+              "publishMs": 1600.6397910000014,
+              "stageMs": 2289.7808750000004,
+              "verifyMs": 1882.2362920000014
+            },
+            "totalMs": 23492.911500000002,
+            "targetBytes": {
+              "files": 109,
+              "total": 30695223,
+              "visibleSnapshot": 22311815,
+              "checkpoint": 8382749,
+              "manifest": 659
+            }
+          },
+          {
+            "documents": 102,
+            "generatedBytes": 8383408,
+            "rows": 100000,
+            "rssAfterKiB": 602560,
+            "rssBeforeKiB": 101344,
+            "sourceSequence": 10,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "78b2d4f95f791feb82fb6c3bc1c338ed200bc9cb",
+            "targetSequence": 10,
+            "timings": {
+              "buildMs": 679.6924999999974,
+              "sourceMs": 19924.824584,
+              "publishMs": 2258.134750000001,
+              "stageMs": 2192.7099579999995,
+              "verifyMs": 3196.512084000002
+            },
+            "totalMs": 28627.232834,
+            "targetBytes": {
+              "files": 109,
+              "total": 30695223,
+              "visibleSnapshot": 22311815,
+              "checkpoint": 8382749,
+              "manifest": 659
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 702.7667499999989,
+            "mean": 691.2296249999981,
+            "median": 691.2296249999981,
+            "min": 679.6924999999974,
+            "n": 2,
+            "p95": 702.7667499999989
+          },
+          "documents": [
+            102
+          ],
+          "peakRssMiB": {
+            "max": 657.609375,
+            "mean": 623.0234375,
+            "median": 623.0234375,
+            "min": 588.4375,
+            "n": 2,
+            "p95": 657.609375
+          },
+          "publishMs": {
+            "max": 2258.134750000001,
+            "mean": 1929.3872705000013,
+            "median": 1929.3872705000013,
+            "min": 1600.6397910000014,
+            "n": 2,
+            "p95": 2258.134750000001
+          },
+          "sourceMs": {
+            "max": 19924.824584,
+            "mean": 18291.9489375,
+            "median": 18291.9489375,
+            "min": 16659.073291,
+            "n": 2,
+            "p95": 19924.824584
+          },
+          "stageMs": {
+            "max": 2289.7808750000004,
+            "mean": 2241.2454165,
+            "median": 2241.2454165,
+            "min": 2192.7099579999995,
+            "n": 2,
+            "p95": 2289.7808750000004
+          },
+          "targetBytes": [
+            30695223
+          ],
+          "targetSequence": [
+            10
+          ],
+          "totalMs": {
+            "max": 28627.232834,
+            "mean": 26060.072167,
+            "median": 26060.072167,
+            "min": 23492.911500000002,
+            "n": 2,
+            "p95": 28627.232834
+          },
+          "verifyMs": {
+            "max": 3196.512084000002,
+            "mean": 2539.3741880000016,
+            "median": 2539.3741880000016,
+            "min": 1882.2362920000014,
+            "n": 2,
+            "p95": 3196.512084000002
+          }
+        }
+      }
+    },
+    {
+      "rows": 100000,
+      "segments": 100,
+      "source": {
+        "bytes": {
+          "files": 101,
+          "total": 3490041,
+          "journal": 3487022,
+          "manifest": 3019
+        },
+        "commit": "78c00a5244a2ab3a32177ba05a79afc20eda41be",
+        "sequence": 100
+      },
+      "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 102,
+            "generatedBytes": 3484163,
+            "rows": 100000,
+            "rssAfterKiB": 712848,
+            "rssBeforeKiB": 105088,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "d477926df5db8595e33e73c3e887bcf58326f91d",
+            "targetSequence": 101,
+            "timings": {
+              "buildMs": 11103.171166,
+              "sourceMs": 2264.794667,
+              "publishMs": 1482.0420830000003,
+              "stageMs": 1070.9954580000012,
+              "verifyMs": 32982.074042
+            },
+            "totalMs": 49509.849541,
+            "targetBytes": {
+              "files": 102,
+              "total": 3494149,
+              "journal": 3491125,
+              "manifest": 3024
+            }
+          },
+          {
+            "documents": 102,
+            "generatedBytes": 3484163,
+            "rows": 100000,
+            "rssAfterKiB": 417536,
+            "rssBeforeKiB": 103248,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "78204533092c1d8324bea636fb2c6610994fd446",
+            "targetSequence": 101,
+            "timings": {
+              "buildMs": 22992.910125,
+              "sourceMs": 3257.275333,
+              "publishMs": 1641.2797910000081,
+              "stageMs": 1957.7047910000001,
+              "verifyMs": 39815.577709
+            },
+            "totalMs": 70137.680166,
+            "targetBytes": {
+              "files": 102,
+              "total": 3494149,
+              "journal": 3491125,
+              "manifest": 3024
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 22992.910125,
+            "mean": 17048.040645499997,
+            "median": 17048.040645499997,
+            "min": 11103.171166,
+            "n": 2,
+            "p95": 22992.910125
+          },
+          "documents": [
+            102
+          ],
+          "peakRssMiB": {
+            "max": 696.140625,
+            "mean": 551.9453125,
+            "median": 551.9453125,
+            "min": 407.75,
+            "n": 2,
+            "p95": 696.140625
+          },
+          "publishMs": {
+            "max": 1641.2797910000081,
+            "mean": 1561.6609370000042,
+            "median": 1561.6609370000042,
+            "min": 1482.0420830000003,
+            "n": 2,
+            "p95": 1641.2797910000081
+          },
+          "sourceMs": {
+            "max": 3257.275333,
+            "mean": 2761.035,
+            "median": 2761.035,
+            "min": 2264.794667,
+            "n": 2,
+            "p95": 3257.275333
+          },
+          "stageMs": {
+            "max": 1957.7047910000001,
+            "mean": 1514.3501245000007,
+            "median": 1514.3501245000007,
+            "min": 1070.9954580000012,
+            "n": 2,
+            "p95": 1957.7047910000001
+          },
+          "targetBytes": [
+            3494149
+          ],
+          "targetSequence": [
+            101
+          ],
+          "totalMs": {
+            "max": 70137.680166,
+            "mean": 59823.764853500004,
+            "median": 59823.764853500004,
+            "min": 49509.849541,
+            "n": 2,
+            "p95": 70137.680166
+          },
+          "verifyMs": {
+            "max": 39815.577709,
+            "mean": 36398.8258755,
+            "median": 36398.8258755,
+            "min": 32982.074042,
+            "n": 2,
+            "p95": 39815.577709
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 102,
+            "generatedBytes": 8383412,
+            "rows": 100000,
+            "rssAfterKiB": 667184,
+            "rssBeforeKiB": 102016,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "59430155964a2277d13cfef0262a6c5a6ed4ab16",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 882.2707919999993,
+              "sourceMs": 23666.787207999998,
+              "publishMs": 1790.4527500000004,
+              "stageMs": 1821.002375,
+              "verifyMs": 1720.1746249999997
+            },
+            "totalMs": 30243.866958000002,
+            "targetBytes": {
+              "files": 109,
+              "total": 30695228,
+              "visibleSnapshot": 22311816,
+              "checkpoint": 8382750,
+              "manifest": 662
+            }
+          },
+          {
+            "documents": 102,
+            "generatedBytes": 8383412,
+            "rows": 100000,
+            "rssAfterKiB": 602672,
+            "rssBeforeKiB": 102688,
+            "sourceSequence": 100,
+            "stateDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetDigest": "sha256:0a69f0700d53a910b38cc899e463d4efc6d47b70e4a34a6728bc29b622987ad7",
+            "targetRevision": "4261062fdd80368a3818a097fda8e29c0d26c4cf",
+            "targetSequence": 100,
+            "timings": {
+              "buildMs": 2326.301625,
+              "sourceMs": 42878.985542,
+              "publishMs": 2300.8920419999995,
+              "stageMs": 3087.6772920000003,
+              "verifyMs": 4052.1596659999996
+            },
+            "totalMs": 55251.023667,
+            "targetBytes": {
+              "files": 109,
+              "total": 30695228,
+              "visibleSnapshot": 22311816,
+              "checkpoint": 8382750,
+              "manifest": 662
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 2326.301625,
+            "mean": 1604.2862084999997,
+            "median": 1604.2862084999997,
+            "min": 882.2707919999993,
+            "n": 2,
+            "p95": 2326.301625
+          },
+          "documents": [
+            102
+          ],
+          "peakRssMiB": {
+            "max": 651.546875,
+            "mean": 620.046875,
+            "median": 620.046875,
+            "min": 588.546875,
+            "n": 2,
+            "p95": 651.546875
+          },
+          "publishMs": {
+            "max": 2300.8920419999995,
+            "mean": 2045.672396,
+            "median": 2045.672396,
+            "min": 1790.4527500000004,
+            "n": 2,
+            "p95": 2300.8920419999995
+          },
+          "sourceMs": {
+            "max": 42878.985542,
+            "mean": 33272.886375,
+            "median": 33272.886375,
+            "min": 23666.787207999998,
+            "n": 2,
+            "p95": 42878.985542
+          },
+          "stageMs": {
+            "max": 3087.6772920000003,
+            "mean": 2454.3398335,
+            "median": 2454.3398335,
+            "min": 1821.002375,
+            "n": 2,
+            "p95": 3087.6772920000003
+          },
+          "targetBytes": [
+            30695228
+          ],
+          "targetSequence": [
+            100
+          ],
+          "totalMs": {
+            "max": 55251.023667,
+            "mean": 42747.4453125,
+            "median": 42747.4453125,
+            "min": 30243.866958000002,
+            "n": 2,
+            "p95": 55251.023667
+          },
+          "verifyMs": {
+            "max": 4052.1596659999996,
+            "mean": 2886.1671454999996,
+            "median": 2886.1671454999996,
+            "min": 1720.1746249999997,
+            "n": 2,
+            "p95": 4052.1596659999996
+          }
+        }
+      }
+    },
+    {
+      "rows": 100000,
+      "segments": 1000,
+      "source": {
+        "bytes": {
+          "files": 1001,
+          "total": 3599119,
+          "journal": 3570899,
+          "manifest": 28220
+        },
+        "commit": "4c7c8538f6e32b4e0ba5bd626405686d0d5ae887",
+        "sequence": 1000
+      },
+      "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+      "toSql": {
+        "samples": [
+          {
+            "documents": 102,
+            "generatedBytes": 3484163,
+            "rows": 100000,
+            "rssAfterKiB": 590128,
+            "rssBeforeKiB": 103440,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetRevision": "23f6020e445d04e2cfd89be219a5c3369d85c924",
+            "targetSequence": 101,
+            "timings": {
+              "buildMs": 13879.953333000001,
+              "sourceMs": 2101.42625,
+              "publishMs": 1028.7894579999993,
+              "stageMs": 952.1065830000007,
+              "verifyMs": 23574.291709
+            },
+            "totalMs": 42007.157208,
+            "targetBytes": {
+              "files": 102,
+              "total": 3494149,
+              "journal": 3491125,
+              "manifest": 3024
+            }
+          },
+          {
+            "documents": 102,
+            "generatedBytes": 3484163,
+            "rows": 100000,
+            "rssAfterKiB": 529040,
+            "rssBeforeKiB": 101680,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetRevision": "864d5119eae38ef1ee480bb35a923c6204940a84",
+            "targetSequence": 101,
+            "timings": {
+              "buildMs": 6715.958167000001,
+              "sourceMs": 1073.6894579999998,
+              "publishMs": 642.5324160000018,
+              "stageMs": 869.2158329999993,
+              "verifyMs": 13511.620459
+            },
+            "totalMs": 23049.119083,
+            "targetBytes": {
+              "files": 102,
+              "total": 3494149,
+              "journal": 3491125,
+              "manifest": 3024
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 13879.953333000001,
+            "mean": 10297.955750000001,
+            "median": 10297.955750000001,
+            "min": 6715.958167000001,
+            "n": 2,
+            "p95": 13879.953333000001
+          },
+          "documents": [
+            102
+          ],
+          "peakRssMiB": {
+            "max": 576.296875,
+            "mean": 546.46875,
+            "median": 546.46875,
+            "min": 516.640625,
+            "n": 2,
+            "p95": 576.296875
+          },
+          "publishMs": {
+            "max": 1028.7894579999993,
+            "mean": 835.6609370000006,
+            "median": 835.6609370000006,
+            "min": 642.5324160000018,
+            "n": 2,
+            "p95": 1028.7894579999993
+          },
+          "sourceMs": {
+            "max": 2101.42625,
+            "mean": 1587.557854,
+            "median": 1587.557854,
+            "min": 1073.6894579999998,
+            "n": 2,
+            "p95": 2101.42625
+          },
+          "stageMs": {
+            "max": 952.1065830000007,
+            "mean": 910.661208,
+            "median": 910.661208,
+            "min": 869.2158329999993,
+            "n": 2,
+            "p95": 952.1065830000007
+          },
+          "targetBytes": [
+            3494149
+          ],
+          "targetSequence": [
+            101
+          ],
+          "totalMs": {
+            "max": 42007.157208,
+            "mean": 32528.1381455,
+            "median": 32528.1381455,
+            "min": 23049.119083,
+            "n": 2,
+            "p95": 42007.157208
+          },
+          "verifyMs": {
+            "max": 23574.291709,
+            "mean": 18542.956084,
+            "median": 18542.956084,
+            "min": 13511.620459,
+            "n": 2,
+            "p95": 23574.291709
+          }
+        }
+      },
+      "toStructured": {
+        "samples": [
+          {
+            "documents": 102,
+            "generatedBytes": 8383416,
+            "rows": 100000,
+            "rssAfterKiB": 730960,
+            "rssBeforeKiB": 101712,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetRevision": "6d9c91c16ff4dcd2d74a551ba833f0c58aafc81e",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 856.2911249999997,
+              "sourceMs": 21797.673333,
+              "publishMs": 1876.3719579999997,
+              "stageMs": 1870.383417000001,
+              "verifyMs": 1759.5068749999991
+            },
+            "totalMs": 28553.839583,
+            "targetBytes": {
+              "files": 109,
+              "total": 30695457,
+              "visibleSnapshot": 22312041,
+              "checkpoint": 8382751,
+              "manifest": 665
+            }
+          },
+          {
+            "documents": 102,
+            "generatedBytes": 8383416,
+            "rows": 100000,
+            "rssAfterKiB": 764384,
+            "rssBeforeKiB": 103296,
+            "sourceSequence": 1000,
+            "stateDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetDigest": "sha256:2e306cb455abfc1063de18e2de078c922af9f0cedb08adf8066813ac3f43ec8d",
+            "targetRevision": "205abbd54b6921c77e5b28e105724ea69714d840",
+            "targetSequence": 1000,
+            "timings": {
+              "buildMs": 509.93362499999967,
+              "sourceMs": 12888.725834,
+              "publishMs": 1122.3866669999989,
+              "stageMs": 1345.9121250000007,
+              "verifyMs": 1100.3949580000008
+            },
+            "totalMs": 17229.343957999998,
+            "targetBytes": {
+              "files": 109,
+              "total": 30695457,
+              "visibleSnapshot": 22312041,
+              "checkpoint": 8382751,
+              "manifest": 665
+            }
+          }
+        ],
+        "summary": {
+          "buildMs": {
+            "max": 856.2911249999997,
+            "mean": 683.1123749999997,
+            "median": 683.1123749999997,
+            "min": 509.93362499999967,
+            "n": 2,
+            "p95": 856.2911249999997
+          },
+          "documents": [
+            102
+          ],
+          "peakRssMiB": {
+            "max": 746.46875,
+            "mean": 730.1484375,
+            "median": 730.1484375,
+            "min": 713.828125,
+            "n": 2,
+            "p95": 746.46875
+          },
+          "publishMs": {
+            "max": 1876.3719579999997,
+            "mean": 1499.3793124999993,
+            "median": 1499.3793124999993,
+            "min": 1122.3866669999989,
+            "n": 2,
+            "p95": 1876.3719579999997
+          },
+          "sourceMs": {
+            "max": 21797.673333,
+            "mean": 17343.199583499998,
+            "median": 17343.199583499998,
+            "min": 12888.725834,
+            "n": 2,
+            "p95": 21797.673333
+          },
+          "stageMs": {
+            "max": 1870.383417000001,
+            "mean": 1608.1477710000008,
+            "median": 1608.1477710000008,
+            "min": 1345.9121250000007,
+            "n": 2,
+            "p95": 1870.383417000001
+          },
+          "targetBytes": [
+            30695457
+          ],
+          "targetSequence": [
+            1000
+          ],
+          "totalMs": {
+            "max": 28553.839583,
+            "mean": 22891.5917705,
+            "median": 22891.5917705,
+            "min": 17229.343957999998,
+            "n": 2,
+            "p95": 28553.839583
+          },
+          "verifyMs": {
+            "max": 1759.5068749999991,
+            "mean": 1429.9509165,
+            "median": 1429.9509165,
+            "min": 1100.3949580000008,
+            "n": 2,
+            "p95": 1759.5068749999991
+          }
+        }
+      }
+    }
+  ],
+  "method": {
+    "fixture": "#34 commit plan as a SQL journal (seedSqlJournal), one commit on a file:// bare remote",
+    "sample": "fresh process and caches; toStructured main -> new ref, then toSql that ref -> new ref",
+    "verification": "every published target reopened cold; its digest must equal the plan's"
+  },
+  "revision": "a7982ea"
+}

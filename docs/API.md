@@ -1753,7 +1753,7 @@ const db = await GitDb.open({
   `renameColumn` and `dropIndex`, which the writer refuses, are refused by
   the reader as `unknownOperation`. A SQL database is refused (`sqlJournal`);
   SQL-journal store methods, batched opens and compaction of a structured
-  database are refused (`ConfigError`, `GitDbRevisionWriteUnavailableError`).
+  database are refused (`ConfigError`, `GitDbRevisionWriteUnavailableError`); convert explicitly with the migration functions below.
 - `db.getEngine().structuredReplayDiagnostics()` reports where the last
   structured replay's time went (retrieval, decoding, replay, index build,
   digests); a diagnostics shape, not a stable format.
@@ -1766,6 +1766,53 @@ const db = await GitDb.open({
 
 See [docs/structured-journal/CAPTURE.md](structured-journal/CAPTURE.md) and
 [docs/structured-journal/REPLAY.md](structured-journal/REPLAY.md).
+
+### Migrating between SQL and structured journals (#37)
+
+```ts
+import { migrateSqlToStructured, migrateStructuredToSql } from "@3xhaust/gitdb"
+
+const result = await migrateSqlToStructured({
+  source: new NativeGitPlaintextStore({ cacheDir: ".gitdb/src.git", journal: "sql",
+    publication: "remoteAuthoritative", ref: "refs/heads/main", remote }),
+  target: new NativeGitPlaintextStore({ cacheDir: ".gitdb/dst.git", journal: "structured",
+    publication: "remoteAuthoritative", ref: "refs/gitdb-data/structured", remote }),
+})
+// result.source.revision / .sequence, result.target.revision, result.stateDigest
+```
+
+- **Explicit, never in place.** Both stores must be native Git
+  `remoteAuthoritative` (`capabilities.pinnedRevisions`,
+  `conditionalPublication`, `migrationPublication`) with opposite `journal`
+  settings, on different databases (`sameDatabase` otherwise). The source is
+  pinned and only read.
+- **SQL → structured** writes one checkpoint at the source sequence (no
+  envelope), a version 3 manifest whose `journal.origin` records the source
+  revision, sequence and state digest, and the visible snapshot. Individual
+  SQL transactions stay in the source's history.
+- **Structured → SQL** writes a SQL journal of generated statements (DDL,
+  multi-row inserts, `rowsPerStatement` default 1,000, identity counters,
+  indexes) that reconstructs the state; it is not the original history.
+  The SQL manifest is unchanged in format.
+- **Provenance**: the target commit carries `GitDB-Migration-Source-Format`,
+  `-Source-Revision`, `-Source-Sequence`, `-State-Digest` and `-History`
+  trailers (`GitDbMigrationProvenance`); structured targets also keep it in
+  `journal.origin`.
+- **Verified, then one publication.** The staged candidate is read back and
+  replayed by the cold-open code; its logical-state digest must equal the
+  source's before one create-only (absent ref) or exact-base (ref without a
+  database) push. An existing database at the target is
+  `GitDbDatabaseExistsError`; a concurrent creation `GitDbRevisionConflictError`;
+  unknown outcomes are `GitDbPublicationUncertainError`, pending until
+  `resolvePendingPublication()` (optionally `{ retry: true }`) settles them.
+- **Refusals** (`GitDbMigrationError`, `reason`: `unsupportedStore`,
+  `sameDatabase`, `sourceMissing`, `unsupportedState`, `verificationFailed`)
+  publish nothing; for example schema outside the structured subset, a
+  compacted SQL journal, NULLs (PG-12), `-0`/±∞/NaN or loosely typed numeric
+  columns for a SQL target.
+
+Details, guarantees, tests and benchmark:
+[docs/structured-journal/MIGRATION.md](structured-journal/MIGRATION.md).
 
 ## Compaction
 
