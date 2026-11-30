@@ -2,14 +2,21 @@
  * Explicit migration between SQL-text and structured journals (#37,
  * docs/structured-journal/SPEC.md §18, docs/structured-journal/MIGRATION.md).
  *
- * Both directions read one pinned source revision, build the complete target
- * database off to the side, verify it, and publish it with **one**
- * create-only publication on a revision without a database (an absent ref:
- * create-if-absent; a ref with no file under the prefix: exact-base lease),
+ * Both directions read one freshly verified source revision, build the
+ * complete target database off to the side, verify it, and publish it with
+ * **one** create-if-absent publication of a target ref verified absent,
  * through the target store's ordinary conditional publication and its
- * restart-safe recovery record. The source is only read. A target that
- * already holds a database is a conflict, never overwritten; a partially
- * built target is never published.
+ * restart-safe recovery record. The source is only read. A target ref that
+ * already exists is a conflict, never written, whether or not it holds a
+ * database (it may hold another prefix's database, or the source's own); a
+ * partially built target is never published.
+ *
+ * Both pins are verified (`requireVerified`): while a publication attempt of
+ * the source's or the target's authority has no terminal outcome, the
+ * migration fails with the store's pending error before anything is staged,
+ * rather than reading the last confirmed view, which may lack a write that
+ * already landed. Resolve it (`resolvePendingPublication`) or migrate from a
+ * fresh cache.
  *
  * - SQL → structured (`history: "checkpoint"`): the SQL journal is replayed
  *   through the engine (the source's logical state, SPEC.md §18), its schema
@@ -88,8 +95,9 @@ export type GitDbMigrationOptions = {
   readonly source: GitDbStore
   /**
    * The target: a revision-aware store with conditional and migration
-   * publication (`remoteAuthoritative`), on another database (another ref,
-   * prefix or repository) that holds no database yet.
+   * publication (`remoteAuthoritative`), on a ref that does not exist yet:
+   * another ref than the source's in the same repository (another prefix on
+   * the source's ref is refused), or another repository.
    */
   readonly target: GitDbStore
 }
@@ -112,8 +120,8 @@ export type GitDbMigrationResult = {
   /** The published target revision. */
   readonly target: {
     readonly revision: string
-    /** The revision it was built on: `null` for a ref the migration created. */
-    readonly base: string | null
+    /** The revision it was built on: always `null`, the migration created the ref. */
+    readonly base: null
     readonly sequence: number
   }
   /** The logical-state digest of the source, verified equal for the staged target. */
@@ -202,7 +210,7 @@ export async function migrateSqlToStructured(
         source: { format: "sql", revision, sequence },
         stateDigest: prepared.provenance.stateDigest,
         tables: prepared.tables,
-        target: { base: outcome.base, revision: outcome.revision, sequence },
+        target: { base: null, revision: outcome.revision, sequence },
         timings: { buildMs, sourceMs, ...outcome.timings },
       }
     } finally {
@@ -312,7 +320,7 @@ export async function migrateStructuredToSql(
         source: { format: JOURNAL_FORMAT, revision, sequence },
         stateDigest,
         tables: reconstruction.tables,
-        target: { base: outcome.base, revision: outcome.revision, sequence: manifest.sequence },
+        target: { base: null, revision: outcome.revision, sequence: manifest.sequence },
         timings: { buildMs, sourceMs, ...outcome.timings },
       }
     } finally {
@@ -374,6 +382,19 @@ async function assertDistinct(source: GitDbStore, target: GitDbStore): Promise<v
       "sameDatabase",
     )
   }
+  // A migration creates its target ref, so it never shares the source's ref,
+  // whatever the prefix: publishing there would advance the source ref.
+  if (
+    from !== undefined &&
+    to !== undefined &&
+    from.repository === to.repository &&
+    from.ref === to.ref
+  ) {
+    throw new GitDbMigrationError(
+      `the target ${to.ref} (prefix ${to.prefix}) is the source's own ref (prefix ${from.prefix}); a migration creates a new ref and never writes the source's; nothing was read or published`,
+      "sameDatabase",
+    )
+  }
 }
 
 async function identityOf(store: GitDbStore): Promise<GitDbDatabaseIdentity | undefined> {
@@ -385,6 +406,7 @@ async function identityOf(store: GitDbStore): Promise<GitDbDatabaseIdentity | un
 async function pinSource(store: GitDbStore): Promise<GitDbPinnedRevision> {
   const pinned = await (store.pinRevision as NonNullable<GitDbStore["pinRevision"]>)({
     freshness: "validate",
+    requireVerified: true,
   })
   if (pinned.revision === null || pinned.manifest === null) {
     await pinned.release().catch(() => undefined)
@@ -691,12 +713,14 @@ async function sqlDigestOf(db: AlaSqlDatabase): Promise<string> {
 }
 
 /**
- * Pins the target, requires a revision without a database, stages the
- * candidate, verifies it, and offers it in one conditional publication; the
- * published revision is then confirmed in the target cache. A database at
- * the target (of either format, or files that do not form one) is
- * `GitDbDatabaseExistsError`; a target created concurrently fails the
- * publication with `GitDbRevisionConflictError`; an unknown outcome is
+ * Pins the target (verified: a pending attempt of its authority is its
+ * pending error), requires the ref to be absent, stages the candidate,
+ * verifies it, and offers it in one create-if-absent publication; the
+ * published revision is then confirmed in the target cache. An existing
+ * target ref (a database of either format, files that do not form one, or no
+ * file under the prefix at all) is `GitDbDatabaseExistsError`; a target
+ * created concurrently fails the publication with
+ * `GitDbRevisionConflictError`; an unknown outcome is
  * `GitDbPublicationUncertainError`, recorded as pending by the store.
  */
 async function publishOnTarget(
@@ -705,7 +729,6 @@ async function publishOnTarget(
   verify: (candidate: GitDbStagedRevision) => Promise<void>,
 ): Promise<{
   readonly revision: string
-  readonly base: string | null
   readonly timings: {
     readonly stageMs: number
     readonly verifyMs: number
@@ -717,6 +740,7 @@ async function publishOnTarget(
   try {
     base = await (store.pinRevision as NonNullable<GitDbStore["pinRevision"]>)({
       freshness: "validate",
+      requireVerified: true,
     })
   } catch (error: unknown) {
     if (
@@ -740,13 +764,20 @@ async function publishOnTarget(
         base.revision,
       )
     }
+    if (base.revision !== null) {
+      throw new GitDbDatabaseExistsError(
+        `the migration target ${ref} already exists at ${base.revision} (with no database under its prefix); a migration only creates an absent ref and never writes an existing one; nothing was written`,
+        ref,
+        base.revision,
+      )
+    }
     const clock = timer()
     const candidate = await stage(base)
     try {
       const stageMs = clock.lap()
-      if (candidate.base !== base.revision) {
+      if (candidate.base !== null) {
         throw new GitDbMigrationError(
-          `staged candidate ${candidate.revision} is built on ${candidate.base ?? "(absent)"}, not on ${base.revision ?? "(absent)"}; nothing was published`,
+          `staged candidate ${candidate.revision} is built on ${candidate.base}, not on the absent ref; nothing was published`,
           "verificationFailed",
         )
       }
@@ -757,7 +788,6 @@ async function publishOnTarget(
       // cache is bookkeeping a later validating open repeats if this fails.
       await published.confirm().catch(async () => await published.release().catch(() => undefined))
       return {
-        base: candidate.base,
         revision: candidate.revision,
         timings: { publishMs: clock.lap(), stageMs, verifyMs },
       }

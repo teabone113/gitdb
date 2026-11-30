@@ -19,6 +19,7 @@ import {
   type SnapshotPolicy,
 } from "../src/index.js"
 import { runGit } from "../src/native-git/git-cli.js"
+import { segmentId } from "../src/types.js"
 import { BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { CONSTRAINT_CASES, type Step } from "./sql-constraint-cases.js"
 import { replayStoredDatabase } from "./structured-journal-reference.js"
@@ -62,7 +63,10 @@ class Lab {
     options: {
       readonly cache?: string
       readonly gitBinary?: string
+      readonly prefix?: string
       readonly publication?: "remoteAuthoritative" | "sync"
+      /** Another spelling of the same remote (default: its `file://` URL). */
+      readonly remote?: string
     } = {},
   ): NativeGitPlaintextStore {
     this.#caches += 1
@@ -71,8 +75,9 @@ class Lab {
       journal,
       publication: options.publication ?? "remoteAuthoritative",
       ref,
-      remote: this.remote.url,
+      remote: options.remote ?? this.remote.url,
       ...(options.gitBinary === undefined ? {} : { gitBinary: options.gitBinary }),
+      ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
     })
   }
 
@@ -646,30 +651,197 @@ describe("migration destinations and publication (#37)", { timeout: 600_000 }, (
     expect(await lab.remote.allRefs()).toEqual(before)
   })
 
-  it("creates the database on a ref that holds only unrelated files, keeping them", async () => {
+  /** Every ref, and the files of every ref, of the remote. */
+  async function snapshotRemote(lab: Lab): Promise<Record<string, unknown>> {
+    const refs = await lab.remote.allRefs()
+    const files: Record<string, unknown> = {}
+    for (const [ref, commit] of Object.entries(refs)) {
+      files[ref] = (
+        await runGit(["--git-dir", lab.remote.gitDir, "ls-tree", "-r", commit])
+      ).stdout.toString("utf8")
+    }
+    return { files, refs }
+  }
+
+  it("refuses an existing target ref that holds only unrelated files, in both directions", async () => {
     const lab = await Lab.create()
-    const digest = await sqlSource(lab)
+    await sqlSource(lab)
+    const structuredSource = "refs/gitdb-data/structured-source"
+    const structured = await lab.open(structuredSource, "structured")
+    await structured.execute("CREATE TABLE s (id STRING PRIMARY KEY)")
     const initial = (
       await runGit(["--git-dir", lab.remote.gitDir, "rev-list", "--max-parents=0", lab.remote.ref])
     ).stdout
       .toString("utf8")
       .trim()
+    // Both targets exist and hold only the fixture README: no database file.
     await runGit(["--git-dir", lab.remote.gitDir, "update-ref", STRUCTURED_TARGET, initial])
-    const result = await migrateSqlToStructured({
+    await runGit(["--git-dir", lab.remote.gitDir, "update-ref", SQL_TARGET, initial])
+    const before = await snapshotRemote(lab)
+    for (const [run, ref] of [
+      [
+        () =>
+          migrateSqlToStructured({
+            source: lab.store(lab.remote.ref, "sql"),
+            target: lab.store(STRUCTURED_TARGET, "structured"),
+          }),
+        STRUCTURED_TARGET,
+      ],
+      [
+        () =>
+          migrateStructuredToSql({
+            source: lab.store(structuredSource, "structured"),
+            target: lab.store(SQL_TARGET, "sql"),
+          }),
+        SQL_TARGET,
+      ],
+    ] as const) {
+      const error = await run().catch((caught: unknown) => caught)
+      expect(error, ref).toBeInstanceOf(GitDbDatabaseExistsError)
+      expect((error as GitDbDatabaseExistsError).ref).toBe(ref)
+      expect((error as GitDbDatabaseExistsError).revision).toBe(initial)
+    }
+    expect(await snapshotRemote(lab)).toEqual(before)
+  })
+
+  it("refuses a target on the source's own ref under another prefix, in both directions", async () => {
+    const lab = await Lab.create()
+    await sqlSource(lab)
+    const structuredSource = "refs/gitdb-data/structured-source"
+    const structured = await lab.open(structuredSource, "structured")
+    await structured.execute("CREATE TABLE s (id STRING PRIMARY KEY)")
+    const before = await snapshotRemote(lab)
+    const other = { prefix: "gitdb/other" }
+    const branch = lab.remote.ref.replace(/^refs\/heads\//, "")
+    const runs: readonly (() => Promise<unknown>)[] = [
+      // Separate caches, the same remote spelling.
+      () =>
+        migrateSqlToStructured({
+          source: lab.store(lab.remote.ref, "sql"),
+          target: lab.store(lab.remote.ref, "structured", other),
+        }),
+      () =>
+        migrateStructuredToSql({
+          source: lab.store(structuredSource, "structured"),
+          target: lab.store(structuredSource, "sql", other),
+        }),
+      // A ref alias: the short branch name resolves to the same full ref.
+      () =>
+        migrateSqlToStructured({
+          source: lab.store(lab.remote.ref, "sql"),
+          target: new NativeGitPlaintextStore({
+            branch,
+            cacheDir: join(lab.dir, "branch-alias.git"),
+            journal: "structured",
+            prefix: other.prefix,
+            publication: "remoteAuthoritative",
+            remote: lab.remote.url,
+          }),
+        }),
+    ]
+    for (const [index, run] of runs.entries()) {
+      const error = await run().catch((caught: unknown) => caught)
+      expect(error, `run ${index}: ${String(error)}`).toBeInstanceOf(GitDbMigrationError)
+      expect((error as GitDbMigrationError).reason).toBe("sameDatabase")
+    }
+    // A repository alias (the bare path for the file URL) has another
+    // repository key, so the identities are not known to match; the verified
+    // absence of the target ref still refuses it before anything is written.
+    for (const run of [
+      () =>
+        migrateSqlToStructured({
+          source: lab.store(lab.remote.ref, "sql"),
+          target: lab.store(lab.remote.ref, "structured", { ...other, remote: lab.remote.gitDir }),
+        }),
+      () =>
+        migrateStructuredToSql({
+          source: lab.store(structuredSource, "structured"),
+          target: lab.store(structuredSource, "sql", { ...other, remote: lab.remote.gitDir }),
+        }),
+    ]) {
+      const error = await run().catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GitDbDatabaseExistsError)
+    }
+    expect(await snapshotRemote(lab)).toEqual(before)
+  })
+
+  it("never stages a migration candidate on an existing revision, even through direct use", async () => {
+    const lab = await Lab.create()
+    await sqlSource(lab)
+    const initial = (
+      await runGit(["--git-dir", lab.remote.gitDir, "rev-list", "--max-parents=0", lab.remote.ref])
+    ).stdout
+      .toString("utf8")
+      .trim()
+    await runGit(["--git-dir", lab.remote.gitDir, "update-ref", SQL_TARGET, initial])
+    const before = await snapshotRemote(lab)
+    const migration = {
+      history: "reconstruction",
+      sourceFormat: "gitdb.structured-journal",
+      sourceRevision: initial,
+      sourceSequence: 1,
+      stateDigest: `sha256:${"0".repeat(64)}`,
+    } as const
+    const at = new Date().toISOString()
+    const candidate = {
+      manifest: {
+        createdAt: at,
+        logSegments: [segmentId("00000000000000000001")],
+        metadata: { storageEngine: "gitdb" },
+        sequence: 1,
+        updatedAt: at,
+        version: 2,
+      },
+      migration,
+      mutations: [{ at, sequence: 1, sql: "CREATE TABLE t (id STRING PRIMARY KEY)" }],
+    } as const
+    const existing = await lab.store(SQL_TARGET, "sql").pinRevision({ freshness: "validate" })
+    try {
+      expect(existing.revision).toBe(initial)
+      expect(existing.manifest).toBeNull()
+      await expect(existing.stage?.(candidate)).rejects.toThrow(/migration candidate/)
+    } finally {
+      await existing.release()
+    }
+    // On an absent ref the same candidate stages (and is discarded unpublished).
+    const absent = await lab
+      .store("refs/gitdb-data/absent", "sql")
+      .pinRevision({ freshness: "validate" })
+    try {
+      expect(absent.revision).toBeNull()
+      const staged = await (absent.stage as NonNullable<typeof absent.stage>)(candidate)
+      expect(staged.base).toBeNull()
+      await staged.discard()
+    } finally {
+      await absent.release()
+    }
+    expect(await snapshotRemote(lab)).toEqual(before)
+  })
+
+  it("refuses a migration-tagged publication through the legacy commitStructured path", async () => {
+    const lab = await Lab.create()
+    await sqlSource(lab)
+    const migrated = await migrateSqlToStructured({
       source: lab.store(lab.remote.ref, "sql"),
       target: lab.store(STRUCTURED_TARGET, "structured"),
     })
-    expect(result.target.base).toBe(initial)
-    expect(await lab.parents(STRUCTURED_TARGET)).toEqual([initial])
-    const readme = await runGit([
-      "--git-dir",
-      lab.remote.gitDir,
-      "cat-file",
-      "blob",
-      `${STRUCTURED_TARGET}:README.md`,
-    ])
-    expect(readme.stdout.toString("utf8")).toBe("# GitDB fixture\n")
-    expect(await lab.digest(STRUCTURED_TARGET, "structured")).toBe(digest)
+    const files = await lab.files(STRUCTURED_TARGET)
+    const manifest = files.get("manifest.json") as string
+    const publication = {
+      expectedSequence: null,
+      files: [...files]
+        .filter(([path]) => path.startsWith("log/checkpoint"))
+        .map(([path, content]) => ({ content, path })),
+      manifest,
+      migration: migrated.provenance,
+    }
+    const legacy = "refs/gitdb-data/legacy"
+    const before = await snapshotRemote(lab)
+    const store = lab.store(legacy, "structured", { publication: "sync" })
+    await expect(store.commitStructured(publication)).rejects.toThrow(
+      /migration .*only through a pinned revision/,
+    )
+    expect(await snapshotRemote(lab)).toEqual(before)
   })
 
   it("lets exactly one of two concurrent migrations create the destination", async () => {
@@ -768,6 +940,68 @@ describe("migration destinations and publication (#37)", { timeout: 600_000 }, (
       GitDbDatabaseExistsError,
     )
     expect(await lab.remote.refAt(second)).toBe(landed)
+  })
+
+  it.each([
+    ["sql", "structured"],
+    ["structured", "sql"],
+  ] as const)("refuses a %s source with a pending write that landed, then migrates the landed row", async (from, to) => {
+    const lab = await Lab.create()
+    const control = await gitControl(await scratch("git"), {
+      lostAck: { after: true, pattern: '*" push "*', script: "exit 128" },
+    })
+    const sourceRef = `refs/gitdb-data/${from}-source`
+    const cache = join(lab.dir, "source-cache.git")
+    const sourceStore = () => lab.store(sourceRef, from, { cache, gitBinary: control.binary })
+    const writer = await GitDb.open({
+      initialize: "ifMissing",
+      snapshotPolicy: NEVER,
+      store: sourceStore(),
+    })
+    await writer.execute("CREATE TABLE t (id STRING PRIMARY KEY, n INT)")
+    const confirmed = await lab.remote.refAt(sourceRef)
+    // The remote accepts the insert; its acknowledgement is lost.
+    await control.arm("lostAck")
+    const lost = await writer
+      .execute("INSERT INTO t VALUES ('landed', 1)")
+      .catch((caught: unknown) => caught)
+    await control.disarm("lostAck")
+    expect(lost).toBeInstanceOf(GitDbPublicationUncertainError)
+    const landed = await lab.remote.refAt(sourceRef)
+    expect(landed).not.toBe(confirmed)
+    await expect(sourceStore().readPendingPublication()).resolves.not.toBeNull()
+
+    const migrate = async (source: GitDbStore, target: string) =>
+      from === "sql"
+        ? await migrateSqlToStructured({ source, target: lab.store(target, to) })
+        : await migrateStructuredToSql({ source, target: lab.store(target, to) })
+    const targetRef = (name: string) => `refs/gitdb-data/migrated-${name}`
+    // The pending source is refused before anything is staged or pushed.
+    const before = await lab.remote.allRefs()
+    const pushes = (await control.pushes()).length
+    const refused = await migrate(sourceStore(), targetRef("pending")).catch(
+      (caught: unknown) => caught,
+    )
+    expect(refused).toBeInstanceOf(GitDbPublicationPendingError)
+    expect(await lab.remote.allRefs()).toEqual(before)
+    expect(await control.pushes()).toHaveLength(pushes)
+    await expect(sourceStore().readPendingPublication()).resolves.not.toBeNull()
+
+    const rows = async (ref: string) =>
+      await (await GitDb.open({ store: lab.store(ref, to) })).query("SELECT * FROM t")
+    // A fresh, verified cache reads the landed revision.
+    const fresh = await migrate(lab.store(sourceRef, from), targetRef("fresh"))
+    expect(fresh.source.revision).toBe(landed)
+    expect(fresh.rows).toBe(1)
+    expect(await rows(targetRef("fresh"))).toEqual([{ id: "landed", n: 1 }])
+    // After explicit recovery, the original cache does too.
+    await expect(sourceStore().resolvePendingPublication()).resolves.toMatchObject({
+      status: "committed",
+    })
+    const recovered = await migrate(sourceStore(), targetRef("recovered"))
+    expect(recovered.source.revision).toBe(landed)
+    expect(await rows(targetRef("recovered"))).toEqual([{ id: "landed", n: 1 }])
+    expect(await lab.remote.refAt(sourceRef)).toBe(landed)
   })
 
   it("publishes nothing when the remote refuses, and succeeds on retry", async () => {

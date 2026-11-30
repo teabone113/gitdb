@@ -101,8 +101,10 @@ export type GitDbStoreCapabilities = {
   /**
    * The store's pinned revisions stage migration creations (#37): a
    * `GitDbRevisionCandidate` or `GitDbStructuredPublication` carrying
-   * `migration` is accepted only as the creation of a database on a revision
-   * without one (an absent ref or a ref with no file under the prefix), and
+   * `migration` is accepted only as the creation of a database on a freshly
+   * verified absent ref (published create-if-absent; an existing ref, even one
+   * with no file under the prefix, is refused), never through the legacy
+   * `commitStructured` path, and
    * the candidate commit records the provenance as `GitDB-Migration-*`
    * trailers. Absent means false: `migrateSqlToStructured` and
    * `migrateStructuredToSql` refuse the store.
@@ -171,8 +173,8 @@ export type GitDbStructuredPublication = {
   readonly transaction?: { readonly id: string }
   /**
    * Staged candidates only (`capabilities.migrationPublication`): the
-   * creation of a migrated database (#37). With it, and only on a revision
-   * without a database (`expectedSequence: null`), the publication may hold
+   * creation of a migrated database (#37). With it, and only on an absent ref
+   * (`expectedSequence: null`, pinned revision `null`), the publication may hold
    * no envelope: a checkpoint at the manifest sequence and no listed
    * segment, or nothing at sequence 0, under a migrated manifest origin.
    */
@@ -251,6 +253,16 @@ export type GitDbPinRevisionInput = {
    * `pinRevision` fails with `GitDbRevisionTargetError`.
    */
   readonly target?: string
+  /**
+   * Serve only a freshly verified revision (#37 migrations): while a
+   * publication attempt of this authority (or an unresolved cross-database
+   * group including its ref) has no terminal outcome, the pin fails with its
+   * typed pending error (`GitDbPublicationPendingError`, or the group's)
+   * instead of serving the last confirmed view. Nothing is fetched,
+   * installed or changed. Absent: an open serves the last confirmed view
+   * while an attempt is pending, as before.
+   */
+  readonly requireVerified?: true
 }
 
 /** The database at one immutable revision, read entirely from that revision. */
@@ -332,7 +344,7 @@ export type GitDbRevisionCandidate = {
   readonly transaction?: { readonly id: string }
   /**
    * `capabilities.migrationPublication` only: the candidate creates a
-   * migrated database (#37) on a revision without one; its mutations are
+   * migrated database (#37) on an absent ref (pinned revision `null`); its mutations are
    * numbered from 1. The store records the provenance in the candidate.
    */
   readonly migration?: GitDbMigrationProvenance

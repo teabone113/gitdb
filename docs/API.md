@@ -1784,8 +1784,17 @@ const result = await migrateSqlToStructured({
 - **Explicit, never in place.** Both stores must be native Git
   `remoteAuthoritative` (`capabilities.pinnedRevisions`,
   `conditionalPublication`, `migrationPublication`) with opposite `journal`
-  settings, on different databases (`sameDatabase` otherwise). The source is
-  pinned and only read.
+  settings, on different refs (`sameDatabase` otherwise: the same
+  repository, ref and prefix, or the source's own ref under another prefix).
+  The source is pinned and only read.
+- **Verified pins only.** Source and target are pinned with
+  `pinRevision({ freshness: "validate", requireVerified: true })`: while a
+  publication attempt of either store's authority is pending (for example a
+  write whose acknowledgement was lost, which may already have landed), the
+  migration fails with `GitDbPublicationPendingError` before staging
+  anything, instead of reading the last confirmed view. Settle it with
+  `resolvePendingPublication()` or migrate from a fresh cache. Ordinary opens
+  keep serving the last confirmed view while an attempt is pending.
 - **SQL → structured** writes one checkpoint at the source sequence (no
   envelope), a version 3 manifest whose `journal.origin` records the source
   revision, sequence and state digest, and the visible snapshot. Individual
@@ -1800,9 +1809,10 @@ const result = await migrateSqlToStructured({
   `journal.origin`.
 - **Verified, then one publication.** The staged candidate is read back and
   replayed by the cold-open code; its logical-state digest must equal the
-  source's before one create-only (absent ref) or exact-base (ref without a
-  database) push. An existing database at the target is
-  `GitDbDatabaseExistsError`; a concurrent creation `GitDbRevisionConflictError`;
+  source's before one create-if-absent push of the target ref. The target ref
+  must be absent: an existing ref, with a database of either format or with
+  no file under the prefix at all, is `GitDbDatabaseExistsError` with nothing
+  written; a concurrent creation `GitDbRevisionConflictError`;
   unknown outcomes are `GitDbPublicationUncertainError`, pending until
   `resolvePendingPublication()` (optionally `{ retry: true }`) settles them.
 - **Refusals** (`GitDbMigrationError`, `reason`: `unsupportedStore`,

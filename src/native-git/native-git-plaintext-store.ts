@@ -1564,6 +1564,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (input.installed !== undefined) {
         throw unresolved.refusal("the refresh installed nothing and the handle is unchanged")
       }
+      if (input.requireVerified === true) {
+        // A migration (#37) reads and writes only freshly verified revisions:
+        // the last confirmed view may lack a write that already landed.
+        throw unresolved.refusal(
+          "a verified pin never serves the last confirmed view; nothing was fetched, installed or changed",
+        )
+      }
       const view = await this.#pendingView(unresolved)
       this.#pinnedPending = true
       return view
@@ -2501,8 +2508,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * A structured migration creation (#37, SPEC.md §18): on a revision
-   * without a database, a version 3 manifest with a migrated origin and no
+   * A structured migration creation (#37, SPEC.md §18): on an absent ref,
+   * a version 3 manifest with a migrated origin and no
    * envelope, holding either nothing at sequence 0 or exactly a checkpoint at
    * the manifest sequence (head and pages, no listed segment) and, at that
    * sequence, an optional visible snapshot.
@@ -2514,8 +2521,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     segment: string | null,
     refuse: (reason: string) => Error,
   ): void {
-    if (publication.expectedSequence !== null || base.manifest !== null) {
-      throw refuse("a migration creates a database only where none exists")
+    if (publication.expectedSequence !== null || base.revision !== null) {
+      throw refuse("a migration creates a database only on an absent ref")
     }
     if (manifest.journal.origin.kind !== "migrated") {
       throw refuse("a migration creation carries a migrated manifest origin")
@@ -2550,8 +2557,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * A migration candidate (#37) creates a database: never on a revision that
-   * holds one, never as a cross-database participant, never as the
+   * A migration candidate (#37) creates a database on an absent ref (so its
+   * publication is create-if-absent): never on an existing revision, even one
+   * with no file under the prefix, never as a cross-database participant, never as the
    * recreation of a deleted database, and its provenance must be well formed.
    */
   #assertMigrationCreation(
@@ -2564,7 +2572,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       new GitDbStorageError(
         `native Git cannot stage a migration candidate on ${base.revision ?? "(absent)"} of ${this.#branch}: ${reason}; nothing was staged or published`,
       )
-    if (base.manifest !== null) throw refuse("the revision already holds a database")
+    // Create-if-absent only (SPEC.md §18): an existing ref is a conflict even
+    // with no file under this prefix (it may be another database's ref).
+    if (base.revision !== null) throw refuse("a migration creates its ref, and the ref exists")
     if (transaction !== undefined) throw refuse("a migration is never a cross-database participant")
     if (replacesConfirmed !== undefined)
       throw refuse("a migration never recreates a deleted database")
@@ -2656,6 +2666,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (publication.transaction !== undefined) {
       throw new GitDbStorageError(
         "a cross-database participant is staged on a pinned revision, never committed directly",
+      )
+    }
+    if (publication.migration !== undefined) {
+      throw new GitDbStorageError(
+        `a migration creation (#37) of ${this.#branch} is published only through a pinned revision of a "remoteAuthoritative" store, never committed directly; nothing was written`,
       )
     }
     await this.#publish(async (base) => {
