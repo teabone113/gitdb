@@ -80,15 +80,22 @@ function callSite() {
   return frames.join(" < ") || "(unknown)"
 }
 
+// The revision the measured build came from: GITDB_PERF_REVISION (set per
+// side by run-matched.sh), else this checkout's HEAD marked "+dirty" when its
+// sources differ from it. A --dist checkout without the variable is unknown:
+// an archive has no Git metadata, and a parent repository's HEAD would be wrong.
 function revisionOf(dir) {
   if (process.env.GITDB_PERF_REVISION) return process.env.GITDB_PERF_REVISION
+  if (dir !== undefined) return "(unknown)"
+  const root = new URL("../..", import.meta.url).pathname
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: dir,
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .toString()
-      .trim()
+    const git = (argv) =>
+      execFileSync("git", argv, { cwd: root, stdio: ["ignore", "pipe", "ignore"] })
+        .toString()
+        .trim()
+    const head = git(["rev-parse", "HEAD"])
+    const dirty = git(["status", "--porcelain", "--untracked-files=no", "--", "src", "scripts"])
+    return dirty === "" ? head : `${head}+dirty`
   } catch {
     return "(unknown)"
   }

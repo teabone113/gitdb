@@ -72,6 +72,7 @@ import {
 } from "./revision-materialization.js"
 import { toRows } from "./rows.js"
 import { type SnapshotPolicy, shouldPersistVisibleSnapshot } from "./snapshot-policy.js"
+import { readCandidateFiles } from "./structured/candidate-read.js"
 import { type RowIds, StructuredCapture } from "./structured/capture.js"
 import {
   CHECKPOINT_HEAD_PATH,
@@ -2141,26 +2142,18 @@ async function assertStructuredCandidate(
   ) {
     throw refuse("its journal position differs")
   }
-  const files = prepared.publication.files
-  const removals = prepared.publication.removals ?? []
-  // One batched read of every checked path where the store offers it (#41).
-  // Should it fail, each file is read on its own, so the outcome (the first
-  // differing file, or the read error) is exactly that of the per-file reads.
-  let batched: readonly (string | null)[] | undefined
-  if (view.readFiles !== undefined && files.length + removals.length > 1) {
-    try {
-      batched = await view.readFiles([...files.map((file) => file.path), ...removals])
-    } catch {
-      batched = undefined
-    }
-  }
-  const read = async (index: number, path: string): Promise<string | null> =>
-    batched === undefined ? await view.readFile(path) : (batched[index] ?? null)
-  for (const [index, file] of files.entries()) {
-    if ((await read(index, file.path)) !== file.content) throw refuse(`${file.path} differs`)
-  }
-  for (const [index, path] of removals.entries()) {
-    if ((await read(files.length + index, path)) !== null) throw refuse(`${path} was not removed`)
+  // Bounded batched reads of the checked paths where the store offers them
+  // (#41); each check is compared in order, so the outcome (the first
+  // differing file, or the read error) is exactly that of per-file reads.
+  const checks = [
+    ...prepared.publication.files.map((file) => ({ expected: file.content, path: file.path })),
+    ...(prepared.publication.removals ?? []).map((path) => ({ expected: null, path })),
+  ]
+  for await (const [check, actual] of readCandidateFiles(view, checks)) {
+    if (actual === check.expected) continue
+    throw refuse(
+      check.expected === null ? `${check.path} was not removed` : `${check.path} differs`,
+    )
   }
   const snapshot = prepared.publication.visibleSnapshot
   if (snapshot !== undefined) await assertCandidateSnapshot(candidate, snapshot)

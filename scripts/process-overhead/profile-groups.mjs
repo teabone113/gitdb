@@ -112,6 +112,8 @@ const report = {
     gitBinary: gitBinary ?? "git (PATH)",
     node: process.version,
     os: `${platform()} ${release()}`,
+    // Set by run-matched.sh for each side; never inferred from a directory.
+    revision: process.env.GITDB_PERF_REVISION ?? "(unknown)",
   },
   plan: { refs: refCount, rows, warmup, writes },
   summary: {

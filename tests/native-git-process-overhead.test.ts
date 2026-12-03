@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { GitDbStorageError } from "../src/errors.js"
 import { GitDb, NativeGitLocalStateCorruptError } from "../src/index.js"
+import { GitBlobBatchLimitError } from "../src/native-git/git-blob-batch.js"
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { readCommitRef } from "../src/native-git/native-git-publication.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
@@ -202,6 +203,93 @@ describe("native Git process overhead (#41)", { timeout: 120_000 }, () => {
     expect(String(error)).not.toMatch(/cat-file --batch/)
   })
 
+  it.each([
+    "sql",
+    "structured",
+  ] as const)("publishes a write larger than the read-back budget (%s journal) through per-file reads", async (journal) => {
+    // Given: a validated handle on a small database.
+    const remote = await seeded(journal, 3)
+    const { cache, control, store } = await writer(remote, journal)
+    const db = await GitDb.open({ store: store() })
+    await db.transaction(appendTransaction("w1"))
+
+    // When: one transaction writes about 1.5 MiB (each row 32 KiB), more than
+    // the 1 MiB a candidate's read-back may keep or compare in one batch.
+    const body = "y".repeat(32 * 1024)
+    const before = (await control.calls()).length
+    await db.transaction(async (tx) => {
+      for (let index = 1; index <= 48; index += 1) {
+        await tx.execute(`INSERT INTO logs VALUES ('big${index}', ${100 + index}, '${body}')`)
+      }
+    })
+    const calls = (await control.calls()).slice(before)
+
+    // Then: still one push and no fetch. The read-back batch was refused on
+    // actual sizes and its files read one by one; the structured comparison
+    // reads in groups of at most 1 MiB expected bytes, its 1.5 MiB journal
+    // envelope alone (grouping is covered by structured-candidate-read.test.ts).
+    expect(tally(calls)["push"]).toBe(1)
+    expect(tally(calls)["fetch"] ?? 0).toBe(0)
+    if (journal === "sql") {
+      // The candidate's manifest, the first file of its read-back batch, is
+      // read on its own: the batch (manifest, SQL segments, metadata) was
+      // refused on actual sizes, not kept unbounded.
+      const manifest = (
+        await runGit([
+          "--git-dir",
+          cache,
+          "rev-parse",
+          `${await confirmed(cache)}:gitdb/v1/manifest.json`,
+        ])
+      ).stdout
+        .toString("utf8")
+        .trim()
+      expect(calls.filter((call) => call.endsWith(` cat-file blob ${manifest}`))).toHaveLength(1)
+    }
+
+    // Then: a cold reopen sees every row, byte for byte.
+    const reopened = await GitDb.open({
+      store: lab.native({
+        cacheDir: await lab.cacheDir(),
+        journal,
+        publication: "remoteAuthoritative",
+        remote: remote.url,
+      }),
+    })
+    const rows = await reopened.query("SELECT id, body FROM logs WHERE seq > 100 ORDER BY seq")
+    expect(rows).toHaveLength(48)
+    expect(rows.every((row) => row["body"] === body)).toBe(true)
+  })
+
+  it("refuses a structured batched read above its byte fence and reads it unfenced", async () => {
+    // Given: a pinned structured revision of a database with 20 entries.
+    const remote = await seeded("structured", 20)
+    const { store } = await writer(remote, "structured")
+    const pinned = await store().pinRevision({ freshness: "validate" })
+    try {
+      const view = pinned.structured
+      const manifest = JSON.parse(view?.manifest as string) as { logSegments?: string[] }
+      const paths = [
+        "log/checkpoint.structured.json",
+        ...(manifest.logSegments ?? []).map((segment) => `log/${segment}.structured.json`),
+        "absent/file.json",
+      ]
+      const unfenced = (await view?.readFiles?.(paths)) as readonly (string | null)[]
+      const stored = unfenced
+        .filter((content): content is string => content !== null)
+        .reduce((sum, content) => sum + Buffer.byteLength(content, "utf8"), 0)
+      expect(unfenced.at(-1)).toBeNull()
+
+      // When/Then: a fence one byte short is refused; the exact total is read.
+      await expect(view?.readFiles?.(paths, { maxBytes: stored - 1 })).rejects.toBeInstanceOf(
+        GitBlobBatchLimitError,
+      )
+      await expect(view?.readFiles?.(paths, { maxBytes: stored })).resolves.toEqual(unfenced)
+    } finally {
+      await pinned.release()
+    }
+  })
+
   describe("reading a commit ref", () => {
     async function repository() {
       const gitDir = join(await lab.scratch("refs"), "cache.git")
@@ -295,4 +383,21 @@ async function removeObject(gitDir: string, oid: string): Promise<void> {
     throw new Error(`object ${oid} is not loose in ${gitDir}`)
   }
   await rm(join(directory, oid.slice(2)))
+}
+
+/** The confirmed revision of the only database in native cache `gitDir`. */
+async function confirmed(gitDir: string): Promise<string> {
+  return (
+    await runGit([
+      "--git-dir",
+      gitDir,
+      "for-each-ref",
+      "--format=%(objectname)",
+      "refs/gitdb/revisions/",
+    ])
+  ).stdout
+    .toString("utf8")
+    .trim()
+    .split("\n")
+    .find((line) => line !== "") as string
 }

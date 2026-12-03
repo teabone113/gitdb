@@ -61,6 +61,7 @@ import {
   type GitDbMigrationProvenance,
   type GitDbPinnedRevision,
   type GitDbPinRevisionInput,
+  type GitDbReadFilesOptions,
   type GitDbRevisionCandidate,
   type GitDbStagedRevision,
   type GitDbStore,
@@ -78,7 +79,7 @@ import type {
   SegmentId,
   VisibleDatabaseSnapshot,
 } from "../types.js"
-import { readGitBlobs } from "./git-blob-batch.js"
+import { GitBlobBatchLimitError, readGitBlobs } from "./git-blob-batch.js"
 import { runGit, runGitAllowFailure } from "./git-cli.js"
 import {
   type NativeGitIdentity,
@@ -214,8 +215,13 @@ const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
  * write or open of a long-lived handle only adds a Git process.
  */
 const STAGING_REF_PRUNE_INTERVAL_MS = 10 * 60 * 1000
-/** Bytes of the files a candidate wrote that its read-back fetches in one batch (#41). */
-const PREFETCH_WRITTEN_BYTES = 1024 * 1024
+/**
+ * The most file bytes `#prefetchFiles` keeps for one tree at any time (#41),
+ * counted from the sizes Git declares for the actual blobs and including what
+ * is already kept. A batch that would exceed it is refused before the next
+ * blob is buffered, and those files are read one by one as before.
+ */
+const PREFETCH_RETAINED_BYTES = 1024 * 1024
 /**
  * Git configuration for every command that writes local-first objects or the
  * local committed ref: loose objects and the ref are fsynced before Git reports
@@ -2421,7 +2427,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         manifest: view.structuredManifest ?? null,
         readFile: async (path: string) =>
           (await this.#readStructuredFiles(tree, [path]))[0] ?? null,
-        readFiles: async (paths: readonly string[]) => await this.#readStructuredFiles(tree, paths),
+        readFiles: async (paths: readonly string[], options?: GitDbReadFilesOptions) =>
+          await this.#readStructuredFiles(tree, paths, options),
         fileIdentity: (path: string) => {
           assertDatabaseRelativePath(path)
           return tree?.blobs.get(`${this.#prefix}/${path}`)
@@ -2436,10 +2443,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * read in one `cat-file --batch` pass. Text is strict UTF-8 (SPEC.md §3):
    * invalid bytes are refused and a byte-order mark is kept. In `localFirst`
    * mode a listed object missing from the cache is corrupt local state.
+   * With `options.maxBytes`, files that together hold more stored bytes are
+   * refused with `GitBlobBatchLimitError` before the next one is buffered.
    */
   async #readStructuredFiles(
     tree: PinnedTree | null,
     paths: readonly string[],
+    options: GitDbReadFilesOptions = {},
   ): Promise<readonly (string | null)[]> {
     const blobs: string[] = []
     const slots = paths.map((path) => {
@@ -2457,6 +2467,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         .filter((path) => tree?.blobs.has(path) === true)
       const cached = listed.map((path) => kept.get(path))
       if (cached.every((content) => content !== undefined)) {
+        const bytes = cached.reduce((sum, content) => sum + (content as Buffer).length, 0)
+        if (options.maxBytes !== undefined && bytes > options.maxBytes) {
+          throw new GitBlobBatchLimitError(
+            `the requested files hold ${bytes} bytes, above the read budget of ${options.maxBytes} bytes`,
+          )
+        }
         for (const path of listed) kept.delete(path)
         const decoded = cached.map((content, index) =>
           decodeStoredText(content as Buffer, `object ${blobs[index]}`),
@@ -2470,7 +2486,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       contents = await readGitBlobs(
         blobs,
         (content, id) => decodeStoredText(content, `object ${id}`),
-        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
+        {
+          gitBinary: this.#gitBinary,
+          gitDir: this.#cacheDir,
+          ...(options.maxBytes === undefined ? {} : { maxTotalBytes: options.maxBytes }),
+        },
       )
     } catch (error: unknown) {
       if (this.#mode === "localFirst" && isMissingObject(error)) {
@@ -3124,14 +3144,15 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   /**
    * Reads the listed files that immutable pinned `tree` holds in one bounded
    * `cat-file --batch` pass (by object ID, so no ref is resolved) and keeps
-   * their text for `#readNullable`, which takes each once (#41). It is only
-   * an optimization: if the batch fails for any reason nothing is kept, and
-   * every read goes to Git on its own, reading, failing and classifying
-   * exactly as before (a missing or unreadable object, corrupt local-first
-   * state, an absent path). Callers prefetch only small files: the manifest,
-   * the snapshot checkpoint, table schemas and page indexes, and, for a
-   * candidate's read-back, the journal segments and pages it just wrote
-   * (up to `PREFETCH_WRITTEN_BYTES`), so what is kept stays bounded.
+   * their bytes for the readers of that tree, which take each once (#41).
+   * What one tree keeps never exceeds `PREFETCH_RETAINED_BYTES`: the batch
+   * runs in the reader's bounded mode with the budget left after what is
+   * already kept, so actual blob sizes (not the sizes a caller expects) are
+   * checked before each blob is buffered, and an over-budget batch is
+   * refused. It is only an optimization: if the batch fails or is refused,
+   * nothing is kept, and every read goes to Git on its own, in its own order,
+   * reading, failing and classifying exactly as before (a missing or
+   * unreadable object, corrupt local-first state, an absent path).
    */
   async #prefetchFiles(tree: PinnedTree | null, paths: readonly string[]): Promise<void> {
     if (tree === null) return
@@ -3141,12 +3162,16 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     )
     // A single file is read the same way either way.
     if (wanted.length < 2) return
+    let held = 0
+    for (const content of kept?.values() ?? []) held += content.length
+    const budget = PREFETCH_RETAINED_BYTES - held
+    if (budget <= 0) return
     let contents: Buffer[]
     try {
       contents = await readGitBlobs(
         wanted.map((path) => tree.blobs.get(path) as string),
         (content) => content,
-        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
+        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir, maxTotalBytes: budget },
       )
     } catch {
       return
@@ -4646,8 +4671,9 @@ const SNAPSHOT_PAGE = /^[^/]+\/pages\/[^/]+$/
 
 /**
  * The paths of the `entries` a candidate wrote that `include` selects
- * (relative to the prefix), in order, while their total size stays within
- * `PREFETCH_WRITTEN_BYTES` (#41).
+ * (relative to the prefix), in order, while their intended size stays within
+ * `PREFETCH_RETAINED_BYTES` (#41). This only chooses which written files to
+ * offer the batch; `#prefetchFiles` enforces the budget on actual sizes.
  */
 function budgetedPaths(
   prefix: string,
@@ -4659,7 +4685,7 @@ function budgetedPaths(
   for (const entry of entries) {
     if (!include(entry.path.slice(prefix.length + 1))) continue
     bytes += Buffer.byteLength(entry.content, "utf8")
-    if (bytes > PREFETCH_WRITTEN_BYTES) break
+    if (bytes > PREFETCH_RETAINED_BYTES) break
     paths.push(entry.path)
   }
   return paths
