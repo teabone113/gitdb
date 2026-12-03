@@ -660,6 +660,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #structuredJournal: boolean
   /** Files `#prefetchFiles` read for a tree, each taken once by `#readNullable` (#41). */
   readonly #treeFiles = new WeakMap<PinnedTree, Map<string, Buffer>>()
+  readonly #prefetchingTrees = new WeakSet<PinnedTree>()
   /** When this store last pruned each staging namespace (#41). */
   readonly #stagingPrunedAt = new Map<string, number>()
 
@@ -3155,7 +3156,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * unreadable object, corrupt local-first state, an absent path).
    */
   async #prefetchFiles(tree: PinnedTree | null, paths: readonly string[]): Promise<void> {
-    if (tree === null) return
+    if (tree === null || this.#prefetchingTrees.has(tree)) return
     const kept = this.#treeFiles.get(tree)
     const wanted = [...new Set(paths)].filter(
       (path) => tree.blobs.has(path) && kept?.has(path) !== true,
@@ -3166,6 +3167,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     for (const content of kept?.values() ?? []) held += content.length
     const budget = PREFETCH_RETAINED_BYTES - held
     if (budget <= 0) return
+    // Reserve the remaining budget for one speculative batch at a time.
+    this.#prefetchingTrees.add(tree)
     let contents: Buffer[]
     try {
       contents = await readGitBlobs(
@@ -3175,6 +3178,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       )
     } catch {
       return
+    } finally {
+      this.#prefetchingTrees.delete(tree)
     }
     const files = kept ?? new Map<string, Buffer>()
     wanted.forEach((path, index) => {

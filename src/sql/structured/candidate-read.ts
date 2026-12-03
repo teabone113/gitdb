@@ -68,11 +68,12 @@ export async function* readCandidateFiles(
 }
 
 function isReadResult(result: unknown, length: number): result is readonly (string | null)[] {
-  return (
-    Array.isArray(result) &&
-    result.length === length &&
-    result.every((entry) => entry === null || typeof entry === "string")
-  )
+  if (!Array.isArray(result) || result.length !== length) return false
+  for (let index = 0; index < length; index += 1) {
+    const entry: unknown = result[index]
+    if (entry !== null && typeof entry !== "string") return false
+  }
+  return true
 }
 
 /** UTF-8 length of `text` as `TextEncoder` encodes it (a lone surrogate takes 3 bytes). */

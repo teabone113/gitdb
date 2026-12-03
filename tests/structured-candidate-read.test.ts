@@ -104,6 +104,7 @@ describe("structured candidate read-back (#41)", () => {
       result: (paths: readonly string[]) => paths.slice(1).map(() => null),
     },
     { name: "a long result", result: (paths: readonly string[]) => [...paths, "extra"] },
+    { name: "a sparse result", result: (paths: readonly string[]) => Array<null>(paths.length) },
     { name: "a non-string entry", result: (paths: readonly string[]) => paths.map(() => 7) },
     { name: "a non-array result", result: () => ({ length: 2 }) },
     {
