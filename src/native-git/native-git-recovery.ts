@@ -637,32 +637,34 @@ export class NativeGitRecoveryJournal {
       throw new NativeGitExclusionRefusedError(violation)
     }
     const observation = decided.observation
+    const parents = committed ? [attempt.candidateRevision] : []
+    const record = {
+      ...this.target,
+      attemptId: attempt.attemptId,
+      candidate: attempt.candidateRevision,
+      evidence: decided.evidence,
+      expected: attempt.expectedRevision,
+      kind: "gitdb.remotePublicationOutcome",
+      observation,
+      observed: observation.status === "observed" ? observation.revision : null,
+      record: attempt.recordId,
+      settledAt,
+      status: committed ? "committed" : "notCommitted",
+      version: 2,
+      violation:
+        violation === null
+          ? null
+          : {
+              detail: violation.detail,
+              detectedAt: violation.detectedAt,
+              kind: violation.kind,
+              observed: violation.observedRevision,
+            },
+    } satisfies z.infer<typeof OutcomeRecord>
     const id = await this.#writeRecord(
       OUTCOME_FILE,
-      {
-        ...this.target,
-        attemptId: attempt.attemptId,
-        candidate: attempt.candidateRevision,
-        evidence: decided.evidence,
-        expected: attempt.expectedRevision,
-        kind: "gitdb.remotePublicationOutcome",
-        observation,
-        observed: observation.status === "observed" ? observation.revision : null,
-        record: attempt.recordId,
-        settledAt,
-        status: committed ? "committed" : "notCommitted",
-        version: 2,
-        violation:
-          violation === null
-            ? null
-            : {
-                detail: violation.detail,
-                detectedAt: violation.detectedAt,
-                kind: violation.kind,
-                observed: violation.observedRevision,
-              },
-      } satisfies z.infer<typeof OutcomeRecord>,
-      committed ? [attempt.candidateRevision] : [],
+      record,
+      parents,
       `gitdb remote publication outcome ${attempt.attemptId}`,
     )
     // An exclusion is conditioned, in the same locked ref transaction, on no
@@ -693,7 +695,10 @@ export class NativeGitRecoveryJournal {
       }
       return existing
     }
-    return await this.#readOutcomeRecord(id, attempt.attemptId)
+    // The record this process just wrote and recorded: decoded and checked
+    // from the exact content and parents it was written with (#41), not read
+    // back from the object store.
+    return await this.#outcomeOf(id, attempt.attemptId, JSON.stringify(record), async () => parents)
   }
 
   /**
@@ -713,7 +718,10 @@ export class NativeGitRecoveryJournal {
       const current = await this.#resolve(this.refs.confirmed)
       if (current === candidate) return
       if (current !== null && current !== attempt.replacesConfirmed) {
-        if (await isAncestor(candidate, current)) return
+        // Advance only when the candidate strictly descends from the
+        // confirmed revision. Commit history is acyclic, so a revision that
+        // is a proper ancestor of the candidate never contains it: one
+        // ancestry check decides both cases that leave it as it is (#41).
         if (!(await isAncestor(current, candidate))) return
       }
       const result = await this.#git([...DURABLE_REF_CONFIG, "update-ref", "--stdin"], {
@@ -765,13 +773,24 @@ export class NativeGitRecoveryJournal {
   }
 
   async #readOutcomeRecord(id: string, attemptId: string): Promise<NativeGitPublicationOutcome> {
-    const record = this.#parse(OutcomeRecord, await this.#blob(id, OUTCOME_FILE), id)
+    const payload = await this.#blob(id, OUTCOME_FILE)
+    return await this.#outcomeOf(id, attemptId, payload, async () => await this.#parents(id))
+  }
+
+  /** Decodes and checks outcome record `id`; `parents` is consulted last, as in a read. */
+  async #outcomeOf(
+    id: string,
+    attemptId: string,
+    payload: string,
+    parents: () => Promise<readonly string[]>,
+  ): Promise<NativeGitPublicationOutcome> {
+    const record = this.#parse(OutcomeRecord, payload, id)
     this.#assertTarget(record, id)
     const committed = COMMITTED.has(record.evidence)
     if (
       record.attemptId !== attemptId ||
       committed !== (record.status === "committed") ||
-      (await this.#parents(id)).join(" ") !== (committed ? record.candidate : "")
+      (await parents()).join(" ") !== (committed ? record.candidate : "")
     ) {
       throw corrupt(id, `it is not a consistent outcome of attempt ${attemptId}`)
     }

@@ -428,6 +428,26 @@ export function isRefValueMismatch(stderr: string): boolean {
  * `NativeGitLocalStateCorruptError` instead of being mistaken for an absent ref.
  */
 export async function readCommitRef(git: NativeGitRunner, ref: string): Promise<string | null> {
+  // One process for the two ordinary outcomes (#41): `for-each-ref` lists the
+  // exact ref with the type of the object it names, read from the object
+  // store. A clean listing without the ref means it is absent; the ref naming
+  // a commit is its value. Anything else (a broken ref, which Git reports on
+  // stderr, a missing object, which fails the listing, or a non-commit) is
+  // decided by the two strict reads below, exactly as before.
+  const listed = await git(["for-each-ref", "--format=%(objectname) %(objecttype) %(refname)", ref])
+  if (listed.exitCode === 0 && listed.stderr === "") {
+    const entry = listed.stdout
+      .toString("utf8")
+      .split("\n")
+      .map((line) => line.split(" "))
+      .find((fields) => fields.length === 3 && fields[2] === ref)
+    if (entry === undefined) {
+      return null
+    }
+    if (entry[1] === "commit" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(entry[0] as string)) {
+      return entry[0] as string
+    }
+  }
   const raw = await git(["rev-parse", "--verify", "--quiet", ref])
   if (raw.exitCode !== 0) {
     // With --quiet an absent ref fails silently; anything Git reports (such as

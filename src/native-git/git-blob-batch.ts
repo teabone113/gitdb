@@ -5,6 +5,24 @@ import { GitDbStorageError } from "../errors.js"
 export type GitBlobBatchOptions = {
   readonly gitBinary?: string
   readonly gitDir: string
+  /**
+   * Optional bounded mode (#41): the most content bytes the whole request may
+   * return, summed over the sizes Git declares (repeats count each time).
+   * When the next object's declared size would take the total above it, the
+   * read fails with `GitBlobBatchLimitError` before that object's buffer is
+   * allocated. Without it (the default) only the platform's buffer limit
+   * applies.
+   */
+  readonly maxTotalBytes?: number
+}
+
+/**
+ * A bounded batched read (`maxTotalBytes`) was refused because the objects
+ * requested hold more bytes than its budget. Nothing about the objects is
+ * implied beyond their declared sizes; callers fall back to unbatched reads.
+ */
+export class GitBlobBatchLimitError extends GitDbStorageError {
+  readonly name = "GitBlobBatchLimitError"
 }
 
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
@@ -75,6 +93,8 @@ export async function readGitBlobs<T>(
     let header: Buffer = Buffer.alloc(0)
     let body: Buffer | null = null
     let filled = 0
+    // Declared content bytes of every object framed so far (bounded mode).
+    let declared = 0
 
     const fail = (error: Error): void => {
       if (failure !== undefined) return
@@ -123,6 +143,15 @@ export async function readGitBlobs<T>(
         fail(
           new GitDbStorageError(
             `git cat-file --batch declared size ${match[3]} for ${id}, which cannot be buffered`,
+          ),
+        )
+        return
+      }
+      declared += size
+      if (options.maxTotalBytes !== undefined && declared > options.maxTotalBytes) {
+        fail(
+          new GitBlobBatchLimitError(
+            `git cat-file --batch objects exceed the read budget of ${options.maxTotalBytes} bytes at ${id} (object ${index + 1} of ${ids.length})`,
           ),
         )
         return

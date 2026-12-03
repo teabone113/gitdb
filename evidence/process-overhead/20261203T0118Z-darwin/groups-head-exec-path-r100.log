@@ -1,0 +1,2 @@
+groups refs=2 rows=100: p50 542.4 ms p95 593.2 ms; processes 71 (push 1, fetch 0)
+{"remote":4,"config":6,"rev-parse":2,"for-each-ref":17,"cat-file":6,"hash-object":4,"ls-tree":4,"read-tree":2,"update-index":2,"write-tree":2,"commit-tree":4,"update-ref":14,"mktree":2,"push":1,"rev-list":1}

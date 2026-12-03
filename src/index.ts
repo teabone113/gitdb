@@ -196,6 +196,7 @@ export {
   type GitDbMigrationProvenance,
   type GitDbPinnedRevision,
   type GitDbPinRevisionInput,
+  type GitDbReadFilesOptions,
   type GitDbRevisionCandidate,
   type GitDbRevisionFreshness,
   type GitDbRevisionView,

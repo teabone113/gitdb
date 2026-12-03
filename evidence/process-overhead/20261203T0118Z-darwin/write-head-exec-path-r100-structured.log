@@ -1,0 +1,15 @@
+remoteAuthoritative: write ack p50 355.5 confirm p50 355.5 ms; processes 31 (push 1, fetch 0)
+   update-ref       8  419.4 ms
+   for-each-ref     6  28.9 ms
+   hash-object      3  62.1 ms
+   commit-tree      3  29.6 ms
+   cat-file         2  11.3 ms
+   ls-tree          2  11.4 ms
+   mktree           2  10.3 ms
+   read-tree        1  6.2 ms
+   update-index     1  5.7 ms
+   write-tree       1  37.9 ms
+   push             1  67.1 ms
+   merge-base       1  4.8 ms
+   reopen validate: p50 90.1 ms, processes 13
+   reopen cached: p50 47.8 ms, processes 9

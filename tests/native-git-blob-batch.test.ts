@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { GitDbStorageError } from "../src/errors.js"
-import { readGitBlobs } from "../src/native-git/git-blob-batch.js"
+import { GitBlobBatchLimitError, readGitBlobs } from "../src/native-git/git-blob-batch.js"
 import { runGit } from "../src/native-git/git-cli.js"
 import { hermeticGitEnvironment } from "./native-git-fixtures.js"
 
@@ -370,5 +370,86 @@ describe("batched Git blob reads", { timeout: 60_000 }, () => {
 
     // Then: the hung process was reaped before the promise settled.
     expect(isRunning(await git.pid())).toBe(false)
+  })
+
+  describe("bounded mode (#41)", () => {
+    it("reads a request whose declared sizes sum to exactly the budget, counting repeats", async () => {
+      const repo = await repository()
+      const five = await repo.write("five\n")
+      const three = await repo.write("ab\n")
+
+      await expect(
+        readGitBlobs([five, three, five], text, { gitDir: repo.gitDir, maxTotalBytes: 13 }),
+      ).resolves.toEqual(["five\n", "ab\n", "five\n"])
+      const error = await readGitBlobs([five, three, five], text, {
+        gitDir: repo.gitDir,
+        maxTotalBytes: 12,
+      }).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GitBlobBatchLimitError)
+    })
+
+    it("refuses the object that would exceed the budget before decoding it", async () => {
+      // Given: a small blob, then one larger than what is left of the budget.
+      const repo = await repository()
+      const small = await repo.write("small\n")
+      const large = await repo.write("x".repeat(4096))
+      const decoded: number[] = []
+
+      // When: the batch is read with a 1 KiB budget.
+      const error = await readGitBlobs(
+        [small, large, small],
+        (content, _id, index) => {
+          decoded.push(index)
+          return text(content)
+        },
+        { gitDir: repo.gitDir, maxTotalBytes: 1024 },
+      ).catch((caught: unknown) => caught)
+
+      // Then: a limit error (a storage error) naming the object; only the first was decoded.
+      expect(error).toBeInstanceOf(GitBlobBatchLimitError)
+      expect(error).toBeInstanceOf(GitDbStorageError)
+      expect((error as Error).message).toBe(
+        `git cat-file --batch objects exceed the read budget of 1024 bytes at ${large} (object 2 of 3)`,
+      )
+      expect(decoded).toEqual([0])
+    })
+
+    it("reports a missing object before the budget it would not reach", async () => {
+      const repo = await repository()
+      const absent = "0123456789abcdef0123456789abcdef01234567"
+      await expect(
+        readGitBlobs([absent], text, { gitDir: repo.gitDir, maxTotalBytes: 0 }),
+      ).rejects.toThrow(`Git object ${absent} is missing`)
+    })
+
+    it("refuses a huge declared size without allocating it and reaps Git", async () => {
+      // Given: Git declares a 2 GiB blob (allocatable on this platform) and hangs.
+      const git = await fakeGit(`${A} blob 2147483648\nabc`, "exec sleep 30")
+      const allocated: number[] = []
+      const allocUnsafe = Buffer.allocUnsafe
+      Buffer.allocUnsafe = ((size: number) => {
+        allocated.push(size)
+        return allocUnsafe(size)
+      }) as typeof Buffer.allocUnsafe
+
+      // When: the bounded read parses the header.
+      const started = Date.now()
+      let error: unknown
+      try {
+        error = await readGitBlobs([A], text, {
+          gitBinary: git.binary,
+          gitDir: "/unused",
+          maxTotalBytes: 1024 * 1024,
+        }).catch((caught: unknown) => caught)
+      } finally {
+        Buffer.allocUnsafe = allocUnsafe
+      }
+
+      // Then: refused before any body buffer, and the hung process was killed.
+      expect(error).toBeInstanceOf(GitBlobBatchLimitError)
+      expect(allocated.filter((size) => size >= 1024 * 1024)).toEqual([])
+      expect(Date.now() - started).toBeLessThan(10_000)
+      expect(isRunning(await git.pid())).toBe(false)
+    })
   })
 })

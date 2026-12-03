@@ -193,6 +193,15 @@ export type GitDbStructuredLayout = {
   readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
 }
 
+/** Options of a batched structured read (`GitDbStructuredRevisionView.readFiles`). */
+export type GitDbReadFilesOptions = {
+  /**
+   * The most stored bytes the requested files may hold together. A store
+   * that honours it refuses the read (it rejects) before buffering past it.
+   */
+  readonly maxBytes?: number
+}
+
 /** The structured-journal documents of one revision (structured stores only). */
 export type GitDbStructuredRevisionView = {
   /** Stored manifest bytes; `null` when the revision holds no database. */
@@ -202,8 +211,14 @@ export type GitDbStructuredRevisionView = {
   /**
    * Batched `readFile` (#36): the stored bytes of several files of this
    * revision in request order, read in one pass where the store can.
+   * `options.maxBytes` (#41) asks the store to refuse, rather than buffer,
+   * files that together hold more stored bytes; a store may ignore it, so a
+   * caller still treats the result as unchecked.
    */
-  readFiles?(paths: readonly string[]): Promise<readonly (string | null)[]>
+  readFiles?(
+    paths: readonly string[],
+    options?: GitDbReadFilesOptions,
+  ): Promise<readonly (string | null)[]>
   /**
    * An immutable content identity of a database file of this revision (path
    * relative to the prefix; native Git: its blob id), `undefined` when the

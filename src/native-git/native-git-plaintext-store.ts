@@ -61,6 +61,7 @@ import {
   type GitDbMigrationProvenance,
   type GitDbPinnedRevision,
   type GitDbPinRevisionInput,
+  type GitDbReadFilesOptions,
   type GitDbRevisionCandidate,
   type GitDbStagedRevision,
   type GitDbStore,
@@ -78,7 +79,7 @@ import type {
   SegmentId,
   VisibleDatabaseSnapshot,
 } from "../types.js"
-import { readGitBlobs } from "./git-blob-batch.js"
+import { GitBlobBatchLimitError, readGitBlobs } from "./git-blob-batch.js"
 import { runGit, runGitAllowFailure } from "./git-cli.js"
 import {
   type NativeGitIdentity,
@@ -208,6 +209,19 @@ const CONFIRM_ATTEMPTS = 20
 const CACHE_INIT_WAIT_MS = 2_000
 /** Age after which a bootstrap staging ref is treated as left by an interrupted process. */
 const STAGING_REF_STALE_MS = 24 * 60 * 60 * 1000
+/**
+ * How often one store looks for stale staging refs of one kind (#41). A ref
+ * becomes stale only after `STAGING_REF_STALE_MS`, so looking again on every
+ * write or open of a long-lived handle only adds a Git process.
+ */
+const STAGING_REF_PRUNE_INTERVAL_MS = 10 * 60 * 1000
+/**
+ * The most file bytes `#prefetchFiles` keeps for one tree at any time (#41),
+ * counted from the sizes Git declares for the actual blobs and including what
+ * is already kept. A batch that would exceed it is refused before the next
+ * blob is buffered, and those files are read one by one as before.
+ */
+const PREFETCH_RETAINED_BYTES = 1024 * 1024
 /**
  * Git configuration for every command that writes local-first objects or the
  * local committed ref: loose objects and the ref are fsynced before Git reports
@@ -644,6 +658,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #siblingConfig: NativeGitPlaintextStoreConfig
   /** Opted in to structured journals (`journal: "structured"`, #35). */
   readonly #structuredJournal: boolean
+  /** Files `#prefetchFiles` read for a tree, each taken once by `#readNullable` (#41). */
+  readonly #treeFiles = new WeakMap<PinnedTree, Map<string, Buffer>>()
+  readonly #prefetchingTrees = new WeakSet<PinnedTree>()
+  /** When this store last pruned each staging namespace (#41). */
+  readonly #stagingPrunedAt = new Map<string, number>()
 
   static {
     groupAccess = {
@@ -1880,10 +1899,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     let summary: string
     let entries: readonly NativeGitTreeEntry[]
     let removals: readonly string[] | undefined
+    let segments: readonly SegmentId[] = []
     if (candidate !== null) {
-      const segments = candidate.mutations.map((mutation) =>
-        segmentIdForSequence(mutation.sequence),
-      )
+      segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
       summary =
         candidate.mutations.length === 0
           ? "gitdb remote plaintext initialize"
@@ -1925,7 +1943,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     let view: PinnedHistoryView
     try {
-      view = await this.#historyView(await this.#listTree(commit))
+      const tree = await this.#listTree(commit)
+      // The candidate's read-back in one pass (#41): the manifest now; the
+      // journal (SQL segments, or the structured files the engine compares)
+      // and the snapshot metadata and pages when they are checked. Files the
+      // candidate wrote beyond a small byte budget are read as before.
+      const snapshot = (candidate ?? structured)?.visibleSnapshot !== undefined
+      const compared = new Set(structured?.files.map((file) => file.path) ?? [])
+      const written = budgetedPaths(
+        this.#prefix,
+        entries,
+        (path) => (snapshot && SNAPSHOT_PAGE.test(path)) || compared.has(path),
+      )
+      await this.#prefetchFiles(tree, [
+        `${this.#prefix}/manifest.json`,
+        ...segments.map((segment) => `${this.#prefix}/log/${segment}.json`),
+        ...(snapshot ? this.#snapshotMetadataPaths(tree) : []),
+        ...written,
+      ])
+      view = await this.#historyView(tree)
       // The candidate as written must extend its base like any later revision.
       assertDatabaseHistoryExtends(base, view, "base")
     } catch (error: unknown) {
@@ -2392,7 +2428,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         manifest: view.structuredManifest ?? null,
         readFile: async (path: string) =>
           (await this.#readStructuredFiles(tree, [path]))[0] ?? null,
-        readFiles: async (paths: readonly string[]) => await this.#readStructuredFiles(tree, paths),
+        readFiles: async (paths: readonly string[], options?: GitDbReadFilesOptions) =>
+          await this.#readStructuredFiles(tree, paths, options),
         fileIdentity: (path: string) => {
           assertDatabaseRelativePath(path)
           return tree?.blobs.get(`${this.#prefix}/${path}`)
@@ -2407,10 +2444,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * read in one `cat-file --batch` pass. Text is strict UTF-8 (SPEC.md §3):
    * invalid bytes are refused and a byte-order mark is kept. In `localFirst`
    * mode a listed object missing from the cache is corrupt local state.
+   * With `options.maxBytes`, files that together hold more stored bytes are
+   * refused with `GitBlobBatchLimitError` before the next one is buffered.
    */
   async #readStructuredFiles(
     tree: PinnedTree | null,
     paths: readonly string[],
+    options: GitDbReadFilesOptions = {},
   ): Promise<readonly (string | null)[]> {
     const blobs: string[] = []
     const slots = paths.map((path) => {
@@ -2419,12 +2459,39 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (blob !== undefined) blobs.push(blob)
       return blob
     })
+    // Files a structured candidate's read-back already fetched (#41) are
+    // decoded from those bytes, in order, exactly as below.
+    const kept = tree === null ? undefined : this.#treeFiles.get(tree)
+    if (kept !== undefined && blobs.length > 0) {
+      const listed = paths
+        .map((path) => `${this.#prefix}/${path}`)
+        .filter((path) => tree?.blobs.has(path) === true)
+      const cached = listed.map((path) => kept.get(path))
+      if (cached.every((content) => content !== undefined)) {
+        const bytes = cached.reduce((sum, content) => sum + (content as Buffer).length, 0)
+        if (options.maxBytes !== undefined && bytes > options.maxBytes) {
+          throw new GitBlobBatchLimitError(
+            `the requested files hold ${bytes} bytes, above the read budget of ${options.maxBytes} bytes`,
+          )
+        }
+        for (const path of listed) kept.delete(path)
+        const decoded = cached.map((content, index) =>
+          decodeStoredText(content as Buffer, `object ${blobs[index]}`),
+        )
+        let at = 0
+        return slots.map((blob) => (blob === undefined ? null : (decoded[at++] as string)))
+      }
+    }
     let contents: string[]
     try {
       contents = await readGitBlobs(
         blobs,
         (content, id) => decodeStoredText(content, `object ${id}`),
-        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
+        {
+          gitBinary: this.#gitBinary,
+          gitDir: this.#cacheDir,
+          ...(options.maxBytes === undefined ? {} : { maxTotalBytes: options.maxBytes }),
+        },
       )
     } catch (error: unknown) {
       if (this.#mode === "localFirst" && isMissingObject(error)) {
@@ -2752,9 +2819,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * none was confirmed. A confirmed revision whose ref, commit, tree or
    * manifest cannot be read fails with `GitDbRevisionCacheMissError`
    * (`unreadable`) without any network operation; the ref is left as found.
-   * `known` reuses a view already read for the same commit.
+   * `known` and `also` reuse a view already read for the same commit (trees
+   * are immutable, so the view of a commit never changes).
    */
-  async #confirmedHistory(known: PinnedHistoryView | null): Promise<PinnedHistoryView | null> {
+  async #confirmedHistory(
+    known: PinnedHistoryView | null,
+    also?: PinnedHistoryView,
+  ): Promise<PinnedHistoryView | null> {
     const ref = this.#revisionRefs.confirmed
     const unreadable = (detail: string, cause: unknown) =>
       new GitDbRevisionCacheMissError(
@@ -2774,8 +2845,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (known !== null && known.revision === commit) {
       return known
     }
+    if (also !== undefined && also.revision === commit) {
+      return also
+    }
     try {
-      return await this.#historyView(await this.#listTree(commit))
+      const tree = await this.#listTree(commit)
+      await this.#prefetchOpen(tree)
+      return await this.#historyView(tree)
     } catch (error: unknown) {
       throw unreadable(` ${commit}`, error)
     }
@@ -2845,7 +2921,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const git = this.#gitRunner(DURABLE_WRITE_CONFIG)
     let checkedBase = checked
     for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
-      const known = await this.#confirmedHistory(checkedBase)
+      // A settled publication already advanced the confirmed ref to exactly
+      // the pinned revision: its view is the one just read, not read again.
+      const known = await this.#confirmedHistory(checkedBase, pinned)
       const current = known?.revision ?? null
       if (revision === null) {
         if (current === null) return
@@ -2858,8 +2936,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       if (current === revision) return
       if (current !== null) {
-        if (await this.#isAncestor(revision, current)) return
-        if (!(await this.#isAncestor(current, revision))) {
+        // Commit history is acyclic: a proper ancestor of `revision` never
+        // contains it, so the common advance needs one ancestry check (#41).
+        const advances = await this.#isAncestor(current, revision)
+        if (!advances && (await this.#isAncestor(revision, current))) return
+        if (!advances) {
           throw new GitDbRevisionHistoryError(
             `native Git could not confirm revision ${revision} of ${this.#branch}: it does not descend from confirmed revision ${current}`,
             "rewritten",
@@ -2921,11 +3002,28 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * bootstrapped or initialized only as `bootstrap` requests.
    */
   async readManifest(): Promise<GitDbManifest | null> {
+    let tree: PinnedTree | null
     if (this.#preloaded) {
       this.#preloaded = false
-      return await this.#manifestAt(this.#pinned ?? null)
+      tree = this.#pinned ?? null
+    } else {
+      tree = await this.#load()
     }
-    return await this.#manifestAt(await this.#load())
+    await this.#prefetchOpen(tree)
+    return await this.#manifestAt(tree)
+  }
+
+  /**
+   * An open reads a tree's manifest and then, usually, its visible snapshot:
+   * their metadata is fetched in the manifest's pass (#41). SQL journals only;
+   * structured reads are batched by the engine.
+   */
+  async #prefetchOpen(tree: PinnedTree | null): Promise<void> {
+    if (tree === null || this.#structuredJournal) return
+    await this.#prefetchFiles(tree, [
+      `${this.#prefix}/manifest.json`,
+      ...this.#snapshotMetadataPaths(tree),
+    ])
   }
 
   async #manifestAt(tree: PinnedTree | null): Promise<GitDbManifest | null> {
@@ -2975,30 +3073,43 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       blobs.push(blob)
     }
     const localFirst = this.#mode === "localFirst"
+    const decode = (text: string, id: string): PersistedMutation => {
+      try {
+        return parsePlaintextMutation(text)
+      } catch (error: unknown) {
+        if (localFirst) {
+          throw this.#corrupt(tree, `its journal blob ${id} is malformed`, error)
+        }
+        if (this.#mode === "remoteAuthoritative" && tree !== null) {
+          throw this.#layout(
+            tree.commit,
+            "journalMalformed",
+            `its journal blob ${id} is malformed`,
+            error,
+          )
+        }
+        throw error
+      }
+    }
+    // Segments a candidate's read-back already fetched with its manifest
+    // (#41) are decoded from that text, in order, exactly as below.
+    const kept = tree === null || missing !== undefined ? undefined : this.#treeFiles.get(tree)
+    if (kept !== undefined && blobs.length > 0) {
+      const paths = segments.map((segment) => `${this.#prefix}/log/${segment}.json`)
+      const contents = paths.map((path) => kept.get(path))
+      if (contents.every((content) => content !== undefined)) {
+        for (const path of paths) kept.delete(path)
+        return contents.map((content, index) =>
+          decode((content as Buffer).toString("utf8"), blobs[index] as string),
+        )
+      }
+    }
     let mutations: PersistedMutation[]
     try {
-      mutations = await readGitBlobs(
-        blobs,
-        (content, id) => {
-          try {
-            return parsePlaintextMutation(content.toString("utf8"))
-          } catch (error: unknown) {
-            if (localFirst) {
-              throw this.#corrupt(tree, `its journal blob ${id} is malformed`, error)
-            }
-            if (this.#mode === "remoteAuthoritative" && tree !== null) {
-              throw this.#layout(
-                tree.commit,
-                "journalMalformed",
-                `its journal blob ${id} is malformed`,
-                error,
-              )
-            }
-            throw error
-          }
-        },
-        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir },
-      )
+      mutations = await readGitBlobs(blobs, (content, id) => decode(content.toString("utf8"), id), {
+        gitBinary: this.#gitBinary,
+        gitDir: this.#cacheDir,
+      })
     } catch (error: unknown) {
       if (localFirst && isMissingObject(error)) {
         throw this.#corrupt(tree, "a journal object is missing from the cache", error)
@@ -3024,10 +3135,68 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   ): Promise<VisibleDatabaseSnapshot | null> {
     return await readGitHubVisibleSnapshot({
       ...options,
+      prefetch: async (paths) => await this.#prefetchFiles(tree, paths),
       prefix: this.#prefix,
-      readNullable: (path) => this.#readNullable(tree, path),
+      readNullable: async (path) => await this.#readNullable(tree, path),
       readTableNames: async () => tableNames(tree, this.#prefix),
     })
+  }
+
+  /**
+   * Reads the listed files that immutable pinned `tree` holds in one bounded
+   * `cat-file --batch` pass (by object ID, so no ref is resolved) and keeps
+   * their bytes for the readers of that tree, which take each once (#41).
+   * What one tree keeps never exceeds `PREFETCH_RETAINED_BYTES`: the batch
+   * runs in the reader's bounded mode with the budget left after what is
+   * already kept, so actual blob sizes (not the sizes a caller expects) are
+   * checked before each blob is buffered, and an over-budget batch is
+   * refused. It is only an optimization: if the batch fails or is refused,
+   * nothing is kept, and every read goes to Git on its own, in its own order,
+   * reading, failing and classifying exactly as before (a missing or
+   * unreadable object, corrupt local-first state, an absent path).
+   */
+  async #prefetchFiles(tree: PinnedTree | null, paths: readonly string[]): Promise<void> {
+    if (tree === null || this.#prefetchingTrees.has(tree)) return
+    const kept = this.#treeFiles.get(tree)
+    const wanted = [...new Set(paths)].filter(
+      (path) => tree.blobs.has(path) && kept?.has(path) !== true,
+    )
+    // A single file is read the same way either way.
+    if (wanted.length < 2) return
+    let held = 0
+    for (const content of kept?.values() ?? []) held += content.length
+    const budget = PREFETCH_RETAINED_BYTES - held
+    if (budget <= 0) return
+    // Reserve the remaining budget for one speculative batch at a time.
+    this.#prefetchingTrees.add(tree)
+    let contents: Buffer[]
+    try {
+      contents = await readGitBlobs(
+        wanted.map((path) => tree.blobs.get(path) as string),
+        (content) => content,
+        { gitBinary: this.#gitBinary, gitDir: this.#cacheDir, maxTotalBytes: budget },
+      )
+    } catch {
+      return
+    } finally {
+      this.#prefetchingTrees.delete(tree)
+    }
+    const files = kept ?? new Map<string, Buffer>()
+    wanted.forEach((path, index) => {
+      files.set(path, contents[index] as Buffer)
+    })
+    this.#treeFiles.set(tree, files)
+  }
+
+  /** The visible snapshot's metadata files in `tree` (see `#prefetchFiles`). */
+  #snapshotMetadataPaths(tree: PinnedTree): readonly string[] {
+    return [
+      `${this.#prefix}/snapshot.json`,
+      ...tableNames(tree, this.#prefix).flatMap((name) => [
+        `${this.#prefix}/${name}/schema.json`,
+        `${this.#prefix}/${name}/pages.json`,
+      ]),
+    ]
   }
 
   /**
@@ -3133,6 +3302,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     const written = new Set(entries.map((entry) => entry.path))
     const stale: string[] = []
+    await this.#prefetchFiles(tree, this.#snapshotMetadataPaths(tree))
     for (const name of tableNames(tree, this.#prefix)) {
       for (const path of await this.#snapshotTableArtifacts(tree, name)) {
         if (!written.has(path)) stale.push(path)
@@ -3906,11 +4076,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     root = `${LOCAL_REF_NAMESPACE}/${this.#remoteKey}`,
   ): Promise<string> {
     const namespace = `${root}/${kind}/`
+    const now = Date.now()
+    const name = `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+    const pruned = this.#stagingPrunedAt.get(namespace)
+    if (pruned !== undefined && now - pruned < STAGING_REF_PRUNE_INTERVAL_MS) {
+      return name
+    }
+    this.#stagingPrunedAt.set(namespace, now)
     const listed = await runGitAllowFailure(
       ["--git-dir", this.#cacheDir, "for-each-ref", "--format=%(objectname) %(refname)", namespace],
       { gitBinary: this.#gitBinary },
     )
-    const now = Date.now()
     for (const line of listed.exitCode === 0 ? listed.stdout.toString("utf8").split("\n") : []) {
       const [oid, ref] = line.split(" ")
       const created = Number.parseInt(ref?.slice(namespace.length) ?? "", 10)
@@ -3920,7 +4096,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         }).catch(() => undefined)
       }
     }
-    return `${namespace}${now}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+    return name
   }
 
   #missing(
@@ -4261,8 +4437,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    */
   async #readNullable(tree: PinnedTree | null, path: string): Promise<string | null> {
     const blob = tree?.blobs.get(path)
-    if (blob === undefined) {
+    if (tree === null || blob === undefined) {
       return null
+    }
+    const kept = this.#treeFiles.get(tree)
+    const content = kept?.get(path)
+    if (kept !== undefined && content !== undefined) {
+      kept.delete(path)
+      return content.toString("utf8")
     }
     if (this.#mode !== "localFirst") {
       return (await this.#git(["cat-file", "blob", blob])).stdout.toString("utf8")
@@ -4487,6 +4669,31 @@ function validateJournal(journal: string): "sql" | "structured" {
     throw new ConfigError(`journal must be "sql" or "structured", got ${JSON.stringify(journal)}`)
   }
   return journal
+}
+
+/** A visible snapshot page, relative to the prefix: `<table>/pages/<page>`. */
+const SNAPSHOT_PAGE = /^[^/]+\/pages\/[^/]+$/
+
+/**
+ * The paths of the `entries` a candidate wrote that `include` selects
+ * (relative to the prefix), in order, while their intended size stays within
+ * `PREFETCH_RETAINED_BYTES` (#41). This only chooses which written files to
+ * offer the batch; `#prefetchFiles` enforces the budget on actual sizes.
+ */
+function budgetedPaths(
+  prefix: string,
+  entries: readonly NativeGitTreeEntry[],
+  include: (relative: string) => boolean,
+): string[] {
+  const paths: string[] = []
+  let bytes = 0
+  for (const entry of entries) {
+    if (!include(entry.path.slice(prefix.length + 1))) continue
+    bytes += Buffer.byteLength(entry.content, "utf8")
+    if (bytes > PREFETCH_RETAINED_BYTES) break
+    paths.push(entry.path)
+  }
+  return paths
 }
 
 function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] {

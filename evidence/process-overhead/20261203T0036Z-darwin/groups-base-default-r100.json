@@ -1,0 +1,268 @@
+{
+  "environment": {
+    "cpus": 8,
+    "dist": "base: a94e4b4 (git archive, unchanged build)",
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "gitBinary": "git (PATH)",
+    "node": "v22.12.0",
+    "os": "darwin 27.2.0",
+    "revision": "a94e4b40879a9194736777d932840d5a1e1448d9"
+  },
+  "plan": {
+    "refs": 2,
+    "rows": 100,
+    "warmup": 2,
+    "writes": 10
+  },
+  "summary": {
+    "ms": {
+      "p50": 1378.3945419999982,
+      "p95": 1427.0685410000006
+    },
+    "processes": {
+      "p50": 92
+    }
+  },
+  "samples": [
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4421.289757000006,
+      "fetches": 0,
+      "ms": 1427.0685410000006,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4451.547673000005,
+      "fetches": 0,
+      "ms": 1407.5259170000008,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4285.56775199999,
+      "fetches": 0,
+      "ms": 1366.1930830000001,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4317.633539000002,
+      "fetches": 0,
+      "ms": 1374.5413749999989,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4325.200669999987,
+      "fetches": 0,
+      "ms": 1375.7893749999985,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4238.024876999993,
+      "fetches": 0,
+      "ms": 1362.2940830000007,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4324.67421100002,
+      "fetches": 0,
+      "ms": 1393.9177080000009,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4339.817544000005,
+      "fetches": 0,
+      "ms": 1378.3945419999982,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4367.490078999981,
+      "fetches": 0,
+      "ms": 1402.2335829999975,
+      "processes": 92,
+      "pushes": 1
+    },
+    {
+      "byCommand": {
+        "remote": 4,
+        "config": 6,
+        "rev-parse": 15,
+        "for-each-ref": 9,
+        "cat-file": 20,
+        "hash-object": 4,
+        "ls-tree": 6,
+        "read-tree": 2,
+        "update-index": 2,
+        "write-tree": 2,
+        "commit-tree": 4,
+        "update-ref": 14,
+        "mktree": 2,
+        "push": 1,
+        "rev-list": 1
+      },
+      "childProcessMsSum": 4382.1993709999915,
+      "fetches": 0,
+      "ms": 1399.2784169999977,
+      "processes": 92,
+      "pushes": 1
+    }
+  ]
+}
