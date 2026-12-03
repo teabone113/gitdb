@@ -1,0 +1,43 @@
+sync: write ack p50 289.6 confirm p50 289.6 ms; processes 29 (push 2, fetch 0)
+   rev-parse        6  23.6 ms
+   update-ref       6  302.1 ms
+   ls-tree          4  20.4 ms
+   hash-object      2  13.0 ms
+   read-tree        2  11.1 ms
+   update-index     2  8.8 ms
+   write-tree       2  15.3 ms
+   commit-tree      2  11.4 ms
+   push             2  120.8 ms
+   cat-file         1  5.7 ms
+   reopen default: p50 97.6 ms, processes 12
+localFirst: write ack p50 122.6 confirm p50 343.1 ms; processes 37 (push 1, fetch 0)
+   rev-parse       16  72.2 ms
+   merge-base       5  24.5 ms
+   update-ref       4  108.5 ms
+   hash-object      2  41.7 ms
+   ls-tree          2  12.0 ms
+   commit-tree      2  21.9 ms
+   cat-file         1  5.1 ms
+   read-tree        1  5.9 ms
+   update-index     1  4.6 ms
+   write-tree       1  32.9 ms
+   mktree           1  5.3 ms
+   push             1  68.6 ms
+   reopen default: p50 60.9 ms, processes 9
+remoteAuthoritative: write ack p50 407.5 confirm p50 407.5 ms; processes 45 (push 1, fetch 0)
+   cat-file        10  49.3 ms
+   update-ref       8  464.8 ms
+   rev-parse        8  34.8 ms
+   hash-object      3  52.0 ms
+   ls-tree          3  15.3 ms
+   commit-tree      3  32.1 ms
+   mktree           2  11.4 ms
+   merge-base       2  10.8 ms
+   read-tree        1  5.6 ms
+   update-index     1  4.7 ms
+   write-tree       1  30.0 ms
+   for-each-ref     1  5.3 ms
+   push             1  66.4 ms
+   rev-list         1  4.8 ms
+   reopen validate: p50 116.1 ms, processes 17
+   reopen cached: p50 77.8 ms, processes 13
