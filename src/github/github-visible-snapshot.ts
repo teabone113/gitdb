@@ -20,6 +20,17 @@ type GitHubVisibleSnapshotInput = {
   readonly prefix: string
   readonly readNullable: (path: string) => Promise<string | null>
   readonly readTableNames: () => Promise<readonly string[]>
+  /**
+   * Optional hint (#41): the small metadata files the reader is about to
+   * request through `readNullable` (the checkpoint and each table's
+   * `schema.json` and `pages.json`), announced once before the first of them
+   * is read, so a store can fetch them together. It never decides a result:
+   * the reader still requests every file through `readNullable`, in its own
+   * order, and a store that could not prefetch simply serves those reads one
+   * by one. When it is set, the table names are listed before the checkpoint
+   * is read (and only once).
+   */
+  readonly prefetch?: (paths: readonly string[]) => Promise<void>
 }
 
 type VisibleRowsRead =
@@ -41,9 +52,20 @@ export function githubVisibleSnapshotEntries(
 export async function readGitHubVisibleSnapshot(
   input: GitHubVisibleSnapshotInput,
 ): Promise<VisibleDatabaseSnapshot | null> {
+  let names: readonly string[] | undefined
+  if (input.prefetch !== undefined) {
+    names = await input.readTableNames()
+    await input.prefetch([
+      `${input.prefix}/snapshot.json`,
+      ...names.flatMap((name) => [
+        `${input.prefix}/${name}/schema.json`,
+        `${input.prefix}/${name}/pages.json`,
+      ]),
+    ])
+  }
   const checkpoint = await readSnapshotCheckpoint(input)
   const tables: VisibleTableSnapshot[] = []
-  for (const tableName of await input.readTableNames()) {
+  for (const tableName of names ?? (await input.readTableNames())) {
     const schemaPayload = await input.readNullable(`${input.prefix}/${tableName}/schema.json`)
     if (schemaPayload === null) {
       continue

@@ -2141,11 +2141,26 @@ async function assertStructuredCandidate(
   ) {
     throw refuse("its journal position differs")
   }
-  for (const file of prepared.publication.files) {
-    if ((await view.readFile(file.path)) !== file.content) throw refuse(`${file.path} differs`)
+  const files = prepared.publication.files
+  const removals = prepared.publication.removals ?? []
+  // One batched read of every checked path where the store offers it (#41).
+  // Should it fail, each file is read on its own, so the outcome (the first
+  // differing file, or the read error) is exactly that of the per-file reads.
+  let batched: readonly (string | null)[] | undefined
+  if (view.readFiles !== undefined && files.length + removals.length > 1) {
+    try {
+      batched = await view.readFiles([...files.map((file) => file.path), ...removals])
+    } catch {
+      batched = undefined
+    }
   }
-  for (const path of prepared.publication.removals ?? []) {
-    if ((await view.readFile(path)) !== null) throw refuse(`${path} was not removed`)
+  const read = async (index: number, path: string): Promise<string | null> =>
+    batched === undefined ? await view.readFile(path) : (batched[index] ?? null)
+  for (const [index, file] of files.entries()) {
+    if ((await read(index, file.path)) !== file.content) throw refuse(`${file.path} differs`)
+  }
+  for (const [index, path] of removals.entries()) {
+    if ((await read(files.length + index, path)) !== null) throw refuse(`${path} was not removed`)
   }
   const snapshot = prepared.publication.visibleSnapshot
   if (snapshot !== undefined) await assertCandidateSnapshot(candidate, snapshot)
