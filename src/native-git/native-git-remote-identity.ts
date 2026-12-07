@@ -370,6 +370,46 @@ function pinnedTransportConfig(entries: readonly GitConfigEntry[]): readonly Git
   return [...kept, ["http.followredirects", "false"]]
 }
 
+/**
+ * The `remote.<name>.*` variables a pinned operation may ignore, because it
+ * names its one URL (verified separately) and refspec itself and never prunes,
+ * follows tags or updates tracking refs.
+ */
+const PINNABLE_REMOTE_VARIABLES = new Set([
+  "fetch",
+  "followremotehead",
+  "prune",
+  "prunetags",
+  "push",
+  "pushurl",
+  "skipdefaultupdate",
+  "skipfetchall",
+  "tagopt",
+  "url",
+])
+
+/**
+ * Why the settings of `remote` itself cannot be honored by a pinned operation,
+ * or `null`. Git applies them by remote name, and a pinned operation uses the
+ * bare URL, so anything outside the allowlist (`vcs`, `proxy`, even an empty
+ * one, `receivepack`, or a variable a later Git adds) would be dropped. A URL
+ * or path is also the name of its own `remote.<url>.*` section. The reason
+ * names only the variable: the name or value may hold credentials.
+ */
+function unsupportedRemoteSetting(
+  entries: readonly GitConfigEntry[],
+  remote: string,
+): string | null {
+  for (const [key] of entries) {
+    const dot = key.lastIndexOf(".")
+    const variable = key.slice(dot + 1)
+    if (key.slice(0, dot) === `remote.${remote}` && !PINNABLE_REMOTE_VARIABLES.has(variable)) {
+      return `remote.<name>.${variable} is configured for this remote and cannot apply to a pinned operation; remove it (for a proxy, use http.proxy or http.<url>.proxy)`
+    }
+  }
+  return null
+}
+
 const GIT_FALSE = new Set(["", "0", "false", "no", "off"])
 
 /**
@@ -377,12 +417,14 @@ const GIT_FALSE = new Set(["", "0", "false", "no", "off"])
  * from this cache applies, or `null`. `pre-push` hooks are refused, not run:
  * in the private Git directory of `withPinnedTransport` they would see neither
  * the cache's refs and configuration nor the remote's name, so a policy that
- * depends on them could silently pass. Fails closed when the policy cannot be
- * read. The reason is credential-free.
+ * depends on them could silently pass. Settings of the remote itself are
+ * checked again here, because they may change after the endpoint was pinned.
+ * Fails closed when the policy cannot be read. The reason is credential-free.
  */
 export async function unsupportedPushPolicy(input: {
   readonly cacheDir: string
   readonly gitBinary: string
+  readonly remote: string
 }): Promise<string | null> {
   const entries = await readEffectiveConfig(input)
   // Git's own lookup: core.hooksPath (any scope, `~` expanded) or the cache's hooks directory.
@@ -392,6 +434,10 @@ export async function unsupportedPushPolicy(input: {
   )
   if (entries === null || hookPath.signal !== null || hookPath.exitCode !== 0) {
     return "the client push policy (hooks and push.* settings) of the cache cannot be read"
+  }
+  const setting = unsupportedRemoteSetting(entries, input.remote)
+  if (setting !== null) {
+    return setting
   }
   // Like Git, ignore a hook that is absent or not executable.
   const hook = hookPath.stdout.toString("utf8").replace(/\n$/, "")
@@ -456,8 +502,8 @@ function requirePinnableHttp(endpoint: string, context: string): void {
  * when routing cannot be pinned: an unverifiable remote, fetch and push URLs
  * that are not the same URL (an equal key is not enough), an endpoint that is
  * itself rewritten by `insteadOf` or `pushInsteadOf`, an indirect local path,
- * a nested `.git`, `GIT_NAMESPACE`, HTTP(S) userinfo, or a transport other
- * than local and HTTP(S).
+ * a nested `.git`, `GIT_NAMESPACE`, HTTP(S) userinfo, a transport other than
+ * local and HTTP(S), or a `remote.<name>.*` setting that would be dropped.
  */
 export async function pinRemoteEndpoint(
   input: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
@@ -489,6 +535,10 @@ export async function pinRemoteEndpoint(
     throw new ConfigError(
       `${context}: the effective Git configuration of ${input.cacheDir} could not be snapshotted for pinned transport`,
     )
+  }
+  const setting = unsupportedRemoteSetting(entries, input.remote)
+  if (setting !== null) {
+    throw new ConfigError(`${context}: ${setting}`)
   }
   const bound = {
     objectFormat: entries.some(

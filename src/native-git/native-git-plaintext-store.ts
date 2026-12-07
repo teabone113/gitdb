@@ -1330,7 +1330,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * the same attempt as pending or settled, delegates to the same-cache
    * journal (without retry) so same-cache locks and recorded history
    * violations are respected; otherwise observes the remote privately without
-   * mutating local recovery or confirmation refs.
+   * mutating local recovery or confirmation refs. Every result passes through
+   * `#reconcileExternal` last.
    */
   async #resolveExternalPending(
     rawRecord: NativeGitExternalPendingPublication,
@@ -1339,10 +1340,62 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const identity = await this.resolveDatabaseIdentity()
     // Validate record structure, receipt integrity (candidateCommit hash, parents,
     // attempt trailer), and (repository, ref, prefix) binding before touching the remote.
-    const parsed = parseExternalPendingPublication(rawRecord, identity)
-    // Whatever is returned below, the receipt carries any violation this cache
-    // knows of: the caller may lose the cache next.
-    let record = await this.#withKnownViolation(parsed.record)
+    const { candidateCommitBytes, record } = parseExternalPendingPublication(rawRecord, identity)
+    const result = await this.#observeExternalPending(record, candidateCommitBytes)
+    return await this.#reconcileExternal(record, result)
+  }
+
+  /**
+   * The only exit of external receipt resolution, after all remote work and
+   * private cleanup: `result` with the earliest violation known from the
+   * receipt, the result itself or this cache's journal as it is now (another
+   * process may have recorded one meanwhile, and the caller may lose the cache
+   * next). A known violation turns an exclusion into `historyViolation`; a
+   * commit and a definite refusal of the first push stand and carry it. Reads
+   * only: no ref is written.
+   */
+  async #reconcileExternal(
+    receipt: NativeGitExternalPendingPublication,
+    result: NativeGitExternalPublicationResolution,
+  ): Promise<NativeGitExternalPublicationResolution> {
+    const record = await this.#withKnownViolation(
+      receipt,
+      "record" in result ? result.record.historyViolation : result.historyViolation,
+    )
+    const { historyViolation } = record
+    if (historyViolation === null) {
+      return result
+    }
+    switch (result.status) {
+      case "unknown":
+        return { ...result, record }
+      case "historyViolation":
+        return { ...result, historyViolation, kind: historyViolation.kind, record }
+      case "committed":
+        return { ...result, historyViolation }
+      case "notCommitted": {
+        if (result.evidence !== "excluded") {
+          return { ...result, historyViolation }
+        }
+        const observedRevision = result.observedRevision ?? null
+        return {
+          detail: `the remote held ${observedRevision ?? "(absent)"} without the candidate, but a history violation (${historyViolation.kind}, ${historyViolation.observedRevision ?? "(absent)"}) was recorded for this attempt at ${historyViolation.detectedAt}; it cannot be settled by exclusion`,
+          historyViolation,
+          kind: historyViolation.kind,
+          observedRevision,
+          record,
+          status: "historyViolation",
+        }
+      }
+    }
+  }
+
+  /** What this cache's journal or the remote says about a validated receipt, before `#reconcileExternal`. */
+  async #observeExternalPending(
+    receipt: NativeGitExternalPendingPublication,
+    candidateCommitBytes: Buffer,
+  ): Promise<NativeGitExternalPublicationResolution> {
+    let record = await this.#withKnownViolation(receipt)
     let pinned: NativeGitPinnedRemoteEndpoint
     try {
       pinned = await this.#pinEndpoint(
@@ -1474,7 +1527,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           status: "unknown",
         }
       }
-      return await this.#classifyExternalAttempt(record, parsed.candidateCommitBytes, remote)
+      return await this.#classifyExternalAttempt(record, candidateCommitBytes, remote)
     } finally {
       await this.#dropRef(pin)
     }
@@ -1729,7 +1782,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async #unsupportedPushPolicy(): Promise<string | null> {
-    return await unsupportedPushPolicy({ cacheDir: this.#cacheDir, gitBinary: this.#gitBinary })
+    return await unsupportedPushPolicy({
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+      remote: this.#remote,
+    })
   }
 
   #matchPinnedBinding(

@@ -1619,7 +1619,17 @@ result.revision // the revision actually installed
       names and `url.<base>.insteadOf` aliases are fine when fetch and push
       both resolve to exactly the same such URL. A `pushurl` or
       `pushInsteadOf` that differs only in userinfo or in the spelling of a
-      path is refused too. HTTPS authentication works
+      path is refused too. Settings of the remote itself are allowed only if
+      they cannot matter to a push or fetch of one explicit ref at one URL:
+      `remote.<name>.url`, `pushurl`, `fetch`, `push`, `prune`, `pruneTags`,
+      `tagOpt`, `skipDefaultUpdate`, `skipFetchAll` and `followRemoteHEAD`.
+      Any other `remote.<name>.*` variable is refused, whatever its value:
+      `vcs`, `proxy` (also an empty one, which disables a proxy),
+      `proxyAuthMethod`, `receivepack`, `uploadpack`, `serverOption`,
+      `mirror`, `promisor`, `partialclonefilter`, and variables GitDB does not
+      know. This includes a `remote.<url>.*` section for a remote given as a
+      URL. Configure a proxy with `http.proxy` or `http.<url>.proxy` (empty to
+      disable it) instead; those are kept. HTTPS authentication works
       through Git credential helpers, `GIT_ASKPASS` or `http.extraHeader`.
       Everything else is refused with `ConfigError` before the callback runs.
       That includes all SSH forms: the login user can select the repository,
@@ -1638,11 +1648,16 @@ result.revision // the revision actually installed
       editing the cache, global or system configuration afterwards cannot
       redirect it. HTTP redirects are never followed, whatever
       `http.<url>.followRedirects` says; use a renamed repository's current
-      URL. Other `push.*`, `fetch.*`, `transfer.*` and all `remote.*` settings
-      do not apply to these operations; the remote's own hooks and policies
-      do. A remote that no longer resolves to the recorded repository
-      fails closed. Opens, refreshes and stores without the callback use Git's
-      ordinary configuration.
+      URL. Other `push.*`, `fetch.*`, `transfer.*` settings and the
+      allowed `remote.*` ones do not apply to these operations; the remote's
+      own hooks and policies do. If a refused `remote.<name>.*` setting appears
+      later, it is handled like this: while the callback runs, the push fails
+      with `GitDbStorageError` and nothing is recorded locally or pushed;
+      resolving the cache's own attempt, with or without `retry: true`, returns
+      `unknown` with `reason: "remoteUnavailable"` and sends nothing; resolving
+      a `record` throws `ConfigError`. A remote that no longer resolves to the
+      recorded repository fails closed. Opens, refreshes and stores without the
+      callback use Git's ordinary configuration.
     - **Client push policy:** a `pre-push` hook cannot run faithfully in that
       private directory, so GitDB refuses the push instead of skipping the
       hook. This covers an executable `pre-push` in the cache's hooks
@@ -1754,11 +1769,17 @@ result.revision // the revision actually installed
       call with the updated `record` observes the remote again instead of
       returning that outcome. The cache's own recorded outcome is not
       rewritten, so calls without the record still return it; keep using the
-      updated `record`. An `unknown` result also carries any `historyViolation`
-      this cache has recorded for the attempt, including one that another
-      process recorded during the call: persist its `record` the same way.
-      When the receipt and the cache hold different violations, the one
-      detected first is kept.
+      updated `record`. Just before returning, every `record` resolution reads
+      this cache's recorded violation again, so one that another process
+      recorded during the call counts too. When the receipt, the observation
+      and the cache hold different violations, the one detected first is kept.
+      A known violation is returned on every result: in `record` for `unknown`
+      (persist it the same way) and `historyViolation` (whose `kind` is that of
+      the kept violation; `observedRevision` is what this call relied on), and
+      in the outcome's `historyViolation` for `committed` and for a first push
+      that was refused (`conflict` or `rejected`), which both stand. It is never
+      returned with `excluded`: that becomes `historyViolation`. A violation
+      recorded after that last read is seen by the next call.
     - **Append-only prerequisite and undetectable rewrites:** Definite exclusion
       (`notCommitted` / `excluded`) assumes the remote ref is append-only (for
       example enforced by remote ref/branch protection preventing force-pushes
