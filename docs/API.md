@@ -1462,9 +1462,10 @@ result.revision // the revision actually installed
     commits on that cache are refused while a push runs.
   - **Compaction.** `compact()` on a SQL-journal remote-authoritative
     `NativeGitPlaintextStore` publishes one ordinary descendant commit on the
-    exact installed base: it writes a faithful SQL checkpoint (rows plus schema
-    statements, database counter and identity states in `snapshot.json`) at the
-    current manifest sequence, transitions `manifest.json` to `version: 4` with
+    exact installed base. It writes a faithful SQL checkpoint at the current
+    manifest sequence, with rows in table pages and schema statements, the
+    database counter and identity states in `snapshot.json`. It transitions
+    `manifest.json` to `version: 4` with
     `logSegments: []`, and removes the obsolete `log/*.json` segment files from
     the active tree while preserving older commits and unrelated tree entries.
     A candidate carrying a checkpoint (a compaction, or a later due snapshot
