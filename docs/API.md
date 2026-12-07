@@ -1551,7 +1551,7 @@ result.revision // the revision actually installed
     `remoteAtExpected` (the ref still holds the expected base, which does
     not prove non-commit: an earlier push may still land),
     `remoteUnavailable`, `historyIncomplete` (a shallow cache, missing
-    objects), `retryRejected` or `retryUncertain`; or `historyViolation`
+    objects, an interrupted ancestry check), `retryRejected` or `retryUncertain`; or `historyViolation`
     (`kind`: `deleted` or `rewritten`, `observedRevision`) when the ref was
     deleted or no longer extends the expected base or confirmed revision.
   - History violations are durable per attempt: the first one observed is
@@ -1616,8 +1616,10 @@ result.revision // the revision actually installed
     - **Supported remotes:** local paths and `file://` URLs, and `https://`
       URLs without embedded userinfo (`http://` also works, but only on a
       network you trust: nothing authenticates the server). `origin`-style
-      names and `url.<base>.insteadOf` aliases are fine when they resolve to
-      one such endpoint for both fetch and push. HTTPS authentication works
+      names and `url.<base>.insteadOf` aliases are fine when fetch and push
+      both resolve to exactly the same such URL. A `pushurl` or
+      `pushInsteadOf` that differs only in userinfo or in the spelling of a
+      path is refused too. HTTPS authentication works
       through Git credential helpers, `GIT_ASKPASS` or `http.extraHeader`.
       Everything else is refused with `ConfigError` before the callback runs.
       That includes all SSH forms: the login user can select the repository,
@@ -1628,16 +1630,42 @@ result.revision // the revision actually installed
       of an opt-in attempt or external record resolves the remote once and
       then runs Git against exactly that URL, in a private temporary Git
       directory that shares only the cache's object store. Its whole
-      configuration is a snapshot of the `credential.*`, `http.*` and
-      `protocol.*` settings, `core.askPass` and `core.sharedRepository`, so
+      configuration is a snapshot of the `credential.*`, `http.*`,
+      `protocol.*`, `fsck.*` and `fetch.fsck.*` settings,
+      `fetch.fsckObjects`, `transfer.fsckObjects`, `push.pushOption`,
+      `core.askPass`, `core.sharedRepository`, `core.fsync`,
+      `core.fsyncMethod` and `core.fsyncObjectFiles`, so
       editing the cache, global or system configuration afterwards cannot
       redirect it. HTTP redirects are never followed, whatever
       `http.<url>.followRedirects` says; use a renamed repository's current
-      URL. Client-side hooks (`pre-push`), `push.*`, `fetch.*` and `remote.*`
-      settings do not apply to these operations; the remote's own hooks and
-      policies do. A remote that no longer resolves to the recorded repository
+      URL. Other `push.*`, `fetch.*`, `transfer.*` and all `remote.*` settings
+      do not apply to these operations; the remote's own hooks and policies
+      do. A remote that no longer resolves to the recorded repository
       fails closed. Opens, refreshes and stores without the callback use Git's
       ordinary configuration.
+    - **Client push policy:** a `pre-push` hook cannot run faithfully in that
+      private directory, so GitDB refuses the push instead of skipping the
+      hook. This covers an executable `pre-push` in the cache's hooks
+      directory or in `core.hooksPath` (any configuration scope) and enabled
+      `hook.<name>` entries for the `pre-push` event. `push.gpgSign` (unless
+      false) and `push.recurseSubmodules=only` are refused as well. A first
+      push fails with `ConfigError` before the callback runs; if the policy
+      appears while the callback runs, it fails with `GitDbStorageError` and
+      nothing is recorded locally or pushed (the externally stored record then
+      describes an attempt that was never sent). `retry: true` returns
+      `unknown` with `reason: "retryRejected"` and `retried: false`. The check
+      runs just before the push; a hook installed after it does not apply to
+      that push. Observation is not affected. If a hook is not meant for
+      database caches, set `core.hooksPath` to `/dev/null` in the cache's own
+      configuration. Stores without the callback run hooks as Git normally
+      does.
+    - **Remote stability (precondition):** from the initial publication until
+      the attempt is settled, including every retry and every resolution from
+      a fresh cache, the same URL must keep serving the same repository, and a
+      local remote must stay the same directory (not moved, replaced, or
+      restored from a copy). GitDB checks what it can, described next, but
+      cannot detect every violation, and an outcome reached after one is not
+      reliable.
     - **What the binding trusts:** the process environment and Git binary, DNS,
       TLS and any configured proxy or `http.curloptResolve` (the recorded
       identity is the URL, so a host that serves another repository at the
@@ -1645,10 +1673,16 @@ result.revision // the revision actually installed
       is identified by real path, device and inode, checked before and after
       each operation: replacing the directory meanwhile makes the result
       unknown, but a push may already have reached the replacement, and
-      swapping it back in between is not detected. Do not move or replace a
-      local remote while it is in use. A killed process can leave a
-      `gitdb-pinned-*` directory in the system temporary directory; it holds no
-      credentials and can be deleted.
+      swapping it back in between is not detected.
+    - **Cleanup after a hard kill:** the private directory and the temporary
+      `.../external-observe/...` ref are removed when an operation ends,
+      including when it fails, but not when the process is killed (`SIGKILL`,
+      power loss) or the removal itself fails. A leftover `gitdb-pinned-*`
+      directory in the system temporary directory holds no credentials.
+      Delete it only once no GitDB process, and no Git process it started, is
+      still using it: a push can outlive the process that was killed. A
+      leftover ref only keeps its fetched commit reachable in that cache. GitDB
+      removes neither kind of leftover later.
     - **Hook failure semantics:** If `persistPendingPublication` throws or
       rejects, the push is refused with `GitDbStorageError` (preserving the
       thrown error as `cause`). Nothing is recorded locally as pending or
@@ -1720,8 +1754,11 @@ result.revision // the revision actually installed
       call with the updated `record` observes the remote again instead of
       returning that outcome. The cache's own recorded outcome is not
       rewritten, so calls without the record still return it; keep using the
-      updated `record`. An `unknown` result can also carry a newly learned
-      `historyViolation` on its `record`: persist it the same way.
+      updated `record`. An `unknown` result also carries any `historyViolation`
+      this cache has recorded for the attempt, including one that another
+      process recorded during the call: persist its `record` the same way.
+      When the receipt and the cache hold different violations, the one
+      detected first is kept.
     - **Append-only prerequisite and undetectable rewrites:** Definite exclusion
       (`notCommitted` / `excluded`) assumes the remote ref is append-only (for
       example enforced by remote ref/branch protection preventing force-pushes

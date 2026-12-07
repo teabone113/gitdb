@@ -130,6 +130,7 @@ import {
   writeCandidateCommit,
 } from "./native-git-publication.js"
 import {
+  earliestViolation,
   type NativeGitCommittedEvidence,
   NativeGitExclusionRefusedError,
   type NativeGitExternalPendingPublication,
@@ -159,6 +160,7 @@ import {
   pinRemoteEndpoint,
   reachesRepositoryAt,
   requireRemoteRepository,
+  unsupportedPushPolicy,
   verifyPinnedLocalRepository,
   verifyPinnedRemoteEndpoint,
   withPinnedTransport,
@@ -1338,7 +1340,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     // Validate record structure, receipt integrity (candidateCommit hash, parents,
     // attempt trailer), and (repository, ref, prefix) binding before touching the remote.
     const parsed = parseExternalPendingPublication(rawRecord, identity)
-    let record = parsed.record
+    // Whatever is returned below, the receipt carries any violation this cache
+    // knows of: the caller may lose the cache next.
+    let record = await this.#withKnownViolation(parsed.record)
     let pinned: NativeGitPinnedRemoteEndpoint
     try {
       pinned = await this.#pinEndpoint(
@@ -1385,13 +1389,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           `native Git external pending-publication record ${record.attemptId} does not match the pending attempt recorded in this cache`,
         )
       }
-      if (record.historyViolation === null && pending.historyViolation !== null) {
-        record = Object.freeze({ ...record, historyViolation: pending.historyViolation })
-      }
+      record = await this.#withKnownViolation(record, pending.historyViolation)
       if (pending.outcome === null || stands(pending.outcome)) {
         if (record.historyViolation !== null && pending.historyViolation === null) {
           await this.#recovery.recordViolation(pending, {
             detail: record.historyViolation.detail,
+            detectedAt: record.historyViolation.detectedAt,
             kind: record.historyViolation.kind,
             observed: record.historyViolation.observedRevision,
           })
@@ -1400,6 +1403,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           attemptId: record.attemptId,
           retry: false,
         })
+        record = await this.#withKnownViolation(
+          record,
+          "attempt" in settled ? settled.attempt.historyViolation : null,
+        )
         switch (settled.status) {
           case "unknown":
             return {
@@ -1416,7 +1423,6 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           case "historyViolation": {
             const historyViolation: NativeGitRecordedHistoryViolation =
               record.historyViolation ??
-              settled.attempt.historyViolation ??
               Object.freeze({
                 detail: settled.detail,
                 detectedAt: new Date().toISOString(),
@@ -1472,6 +1478,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     } finally {
       await this.#dropRef(pin)
     }
+  }
+
+  /**
+   * `record` carrying the earliest violation known for its attempt: its own,
+   * `observed`, or the one in this cache's journal, read again now because
+   * another process may have recorded it during this resolution.
+   */
+  async #withKnownViolation(
+    record: NativeGitExternalPendingPublication,
+    observed: NativeGitRecordedHistoryViolation | null = null,
+  ): Promise<NativeGitExternalPendingPublication> {
+    const historyViolation = earliestViolation(
+      record.historyViolation,
+      observed,
+      await this.#recovery.readViolation(record.attemptId),
+    )
+    return historyViolation === record.historyViolation
+      ? record
+      : Object.freeze({ ...record, historyViolation })
   }
 
   /**
@@ -1701,6 +1726,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
       context,
     )
+  }
+
+  async #unsupportedPushPolicy(): Promise<string | null> {
+    return await unsupportedPushPolicy({ cacheDir: this.#cacheDir, gitBinary: this.#gitBinary })
   }
 
   #matchPinnedBinding(
@@ -2080,6 +2109,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             detail: `the remote endpoint no longer matches the recorded publication target before retrying ${current.candidateRevision}: ${mismatch}`,
             observed: { reason: mismatch, status: "unknown" },
             reason: "remoteUnavailable",
+            retried: false,
+            status: "unknown",
+          }
+        }
+        const policy = await this.#unsupportedPushPolicy()
+        if (policy !== null) {
+          return {
+            attempt: current,
+            detail: `the retry of ${current.candidateRevision} was refused before anything was sent: ${policy}; an earlier push may still land, so the attempt stays pending`,
+            observed: { reason: policy, status: "unknown" },
+            reason: "retryRejected",
             retried: false,
             status: "unknown",
           }
@@ -2821,6 +2861,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           pinned = await this.#pinEndpoint(
             `native Git database ${this.#branch} (prefix ${this.#prefix})`,
           )
+          const refused = await this.#unsupportedPushPolicy()
+          if (refused !== null) {
+            throw new ConfigError(
+              `native Git persistPendingPublication cannot publish ${ref} (prefix ${this.#prefix}): ${refused}; nothing was recorded or pushed`,
+            )
+          }
           const candidateCommit = await this.#checkedHistoryGit(["cat-file", "commit", commit])
           verifyCandidateCommitPayload(candidateCommit, {
             attemptId,
@@ -2863,6 +2909,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           if (drift !== null) {
             throw new GitDbStorageError(
               `native Git pinned remote endpoint changed during external pending-publication persistence for attempt ${attemptId}: ${drift}; nothing was recorded locally or pushed`,
+            )
+          }
+          const policy = await this.#unsupportedPushPolicy()
+          if (policy !== null) {
+            throw new GitDbStorageError(
+              `native Git client push policy changed during external pending-publication persistence for attempt ${attemptId}: ${policy}; nothing was recorded locally or pushed`,
             )
           }
         }
@@ -4859,9 +4911,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       ["--git-dir", this.#cacheDir, "merge-base", "--is-ancestor", commit, descendant],
       { gitBinary: this.#gitBinary },
     )
-    if (result.exitCode > 1) {
+    // Only exit codes 0 and 1 are answers; an interrupted Git reports code 1 with its signal.
+    if (result.signal !== null || result.exitCode > 1) {
       throw new GitDbStorageError(
-        `native Git could not compare ${commit} with ${descendant}: ${result.stderr.trim()}`,
+        `native Git could not compare ${commit} with ${descendant}${result.signal === null ? "" : ` (${result.signal})`}: ${result.stderr.trim()}`,
       )
     }
     return result.exitCode === 0

@@ -1,4 +1,14 @@
-import { lstat, mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises"
+import {
+  access,
+  constants,
+  lstat,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -21,6 +31,13 @@ export type NativeGitRemoteRepository =
        * (#31) uses it only once it is certified as a local path.
        */
       readonly endpoint: string
+      /**
+       * The push URL as resolved. Its key equals that of `endpoint`, but it
+       * may be spelled differently (other credentials, another spelling of a
+       * local path), so the two are interchangeable only when identical. It
+       * may contain credentials: never report it.
+       */
+      readonly pushEndpoint: string
     }
   | {
       readonly status: "unverifiable"
@@ -127,7 +144,7 @@ export async function resolveRemoteRepository(input: {
         `the remote fetches from and pushes to different repositories in ${input.cacheDir} (pushurl or pushInsteadOf)`,
       )
     }
-    return { endpoint: fetchUrl, key: fetchKey, status: "verified" }
+    return { endpoint: fetchUrl, key: fetchKey, pushEndpoint: pushUrl, status: "verified" }
   } catch (error: unknown) {
     return unverifiable(error instanceof Error ? error.message : String(error))
   }
@@ -272,8 +289,8 @@ export type NativeGitPinnedRemoteEndpoint = {
   readonly repository: string
   readonly objectFormat: "sha1" | "sha256"
   /**
-   * Transport settings (authentication, TLS, proxy) as read when the endpoint
-   * was pinned. May contain credentials: never report or store it.
+   * Transport settings (authentication, TLS, proxy, push options, object
+   * checks) as read when the endpoint was pinned. May contain credentials: never report or store it.
    */
   readonly transportConfig: readonly GitConfigEntry[]
 } & (
@@ -301,8 +318,35 @@ function parseConfigList(output: string): readonly GitConfigEntry[] {
     })
 }
 
-/** Non-routing `core` settings a transport needs: authentication and object-store permissions. */
-const TRANSPORT_CORE_KEYS = new Set(["core.askpass", "core.sharedrepository"])
+/** The cache's effective Git configuration, or `null` when Git could not report it. */
+async function readEffectiveConfig(input: {
+  readonly cacheDir: string
+  readonly gitBinary: string
+}): Promise<readonly GitConfigEntry[] | null> {
+  const listed = await runGitAllowFailure(
+    ["--git-dir", input.cacheDir, "config", "--list", "--null"],
+    { env: { GIT_CONFIG: undefined }, gitBinary: input.gitBinary },
+  )
+  return listed.signal !== null || listed.exitCode !== 0
+    ? null
+    : parseConfigList(listed.stdout.toString("utf8"))
+}
+
+/**
+ * Individual non-routing settings a pinned operation keeps: authentication,
+ * object-store permissions and durability, the caller's push options, and
+ * verification of fetched objects (with `fsck.*` and `fetch.fsck.*`).
+ */
+const PINNED_KEYS = new Set([
+  "core.askpass",
+  "core.fsync",
+  "core.fsyncmethod",
+  "core.fsyncobjectfiles",
+  "core.sharedrepository",
+  "fetch.fsckobjects",
+  "push.pushoption",
+  "transfer.fsckobjects",
+])
 
 /**
  * The settings a pinned invocation keeps. Everything else is dropped, notably
@@ -318,10 +362,73 @@ function pinnedTransportConfig(entries: readonly GitConfigEntry[]): readonly Git
       section === "credential" ||
       section === "protocol" ||
       (section === "http" && variable !== "followredirects") ||
-      TRANSPORT_CORE_KEYS.has(key)
+      section === "fsck" ||
+      key.startsWith("fetch.fsck.") ||
+      PINNED_KEYS.has(key)
     )
   })
   return [...kept, ["http.followredirects", "false"]]
+}
+
+const GIT_FALSE = new Set(["", "0", "false", "no", "off"])
+
+/**
+ * Why a pinned push would bypass client push policy that an ordinary push
+ * from this cache applies, or `null`. `pre-push` hooks are refused, not run:
+ * in the private Git directory of `withPinnedTransport` they would see neither
+ * the cache's refs and configuration nor the remote's name, so a policy that
+ * depends on them could silently pass. Fails closed when the policy cannot be
+ * read. The reason is credential-free.
+ */
+export async function unsupportedPushPolicy(input: {
+  readonly cacheDir: string
+  readonly gitBinary: string
+}): Promise<string | null> {
+  const entries = await readEffectiveConfig(input)
+  // Git's own lookup: core.hooksPath (any scope, `~` expanded) or the cache's hooks directory.
+  const hookPath = await runGitAllowFailure(
+    ["--git-dir", input.cacheDir, "rev-parse", "--git-path", "hooks/pre-push"],
+    { gitBinary: input.gitBinary },
+  )
+  if (entries === null || hookPath.signal !== null || hookPath.exitCode !== 0) {
+    return "the client push policy (hooks and push.* settings) of the cache cannot be read"
+  }
+  // Like Git, ignore a hook that is absent or not executable.
+  const hook = hookPath.stdout.toString("utf8").replace(/\n$/, "")
+  const executable = await access(hook, constants.X_OK).then(
+    () => true,
+    () => false,
+  )
+  if (executable) {
+    return `the pre-push hook ${hook} applies to this cache and cannot run for a pinned push`
+  }
+  // Hooks defined in configuration (Git 2.54): an empty event clears the earlier ones.
+  const configured = new Set<string>()
+  const disabled = new Set<string>()
+  const last = new Map<string, string>()
+  for (const [key, value] of entries) {
+    last.set(key, value.toLowerCase())
+    const name = /^hook\.(.*)\.(event|enabled)$/s.exec(key)
+    if (name === null) continue
+    const [, hookName = "", variable] = name
+    if (variable === "enabled") {
+      if (GIT_FALSE.has(value.toLowerCase())) disabled.add(hookName)
+      else disabled.delete(hookName)
+    } else if (value === "pre-push") configured.add(hookName)
+    else if (value === "") configured.delete(hookName)
+  }
+  for (const name of configured) {
+    if (!disabled.has(name)) {
+      return `the configured pre-push hook hook.${name} applies to this cache and cannot run for a pinned push`
+    }
+  }
+  if (!GIT_FALSE.has(last.get("push.gpgsign") ?? "false")) {
+    return "push.gpgSign is set, and a pinned push cannot be signed"
+  }
+  if (last.get("push.recursesubmodules") === "only") {
+    return "push.recurseSubmodules=only forbids pushing the database ref itself"
+  }
+  return null
 }
 
 /**
@@ -346,7 +453,8 @@ function requirePinnableHttp(endpoint: string, context: string): void {
 /**
  * Resolves `remote` in `cacheDir` to the one endpoint and transport
  * configuration `withPinnedTransport` uses. Fails closed with `ConfigError`
- * when routing cannot be pinned: an unverifiable remote, an endpoint that is
+ * when routing cannot be pinned: an unverifiable remote, fetch and push URLs
+ * that are not the same URL (an equal key is not enough), an endpoint that is
  * itself rewritten by `insteadOf` or `pushInsteadOf`, an indirect local path,
  * a nested `.git`, `GIT_NAMESPACE`, HTTP(S) userinfo, or a transport other
  * than local and HTTP(S).
@@ -366,16 +474,22 @@ export async function pinRemoteEndpoint(
       `${context}: the repository of this native Git remote cannot be verified: ${resolved.reason}`,
     )
   }
-  const configList = await runGitAllowFailure(
-    ["--git-dir", input.cacheDir, "config", "--list", "--null"],
-    { env: { GIT_CONFIG: undefined }, gitBinary: input.gitBinary },
-  )
-  if (configList.signal !== null || configList.exitCode !== 0) {
+  const localPath = localTransportPath(resolved.endpoint)
+  if (localPath === null) {
+    requirePinnableHttp(resolved.endpoint, context)
+    requirePinnableHttp(resolved.pushEndpoint, context)
+  }
+  if (resolved.pushEndpoint !== resolved.endpoint) {
+    throw new ConfigError(
+      `${context}: the remote's fetch and push URLs differ and cannot be pinned to one endpoint; configure exactly the same URL for both`,
+    )
+  }
+  const entries = await readEffectiveConfig(input)
+  if (entries === null) {
     throw new ConfigError(
       `${context}: the effective Git configuration of ${input.cacheDir} could not be snapshotted for pinned transport`,
     )
   }
-  const entries = parseConfigList(configList.stdout.toString("utf8"))
   const bound = {
     objectFormat: entries.some(
       ([key, value]) => key === "extensions.objectformat" && value.toLowerCase() === "sha256",
@@ -385,7 +499,6 @@ export async function pinRemoteEndpoint(
     repository: resolved.key,
     transportConfig: pinnedTransportConfig(entries),
   }
-  const localPath = localTransportPath(resolved.endpoint)
   if (localPath !== null) {
     if (!isDirectLocalEndpoint(resolved.endpoint, localPath)) {
       throw new ConfigError(
@@ -416,8 +529,7 @@ export async function pinRemoteEndpoint(
       )
     }
     const canonicalUrl = pathToFileURL(realPath).href
-    const again = await resolveRemoteRepository({ ...input, remote: canonicalUrl })
-    if (again.status !== "verified" || again.endpoint !== canonicalUrl) {
+    if (!(await resolvesToItself(input, canonicalUrl))) {
       throw new ConfigError(
         `${context}: the pinned local endpoint is rewritten by url.<base>.insteadOf or pushInsteadOf and cannot be pinned`,
       )
@@ -433,18 +545,24 @@ export async function pinRemoteEndpoint(
       },
     }
   }
-  requirePinnableHttp(resolved.endpoint, context)
-  const again = await resolveRemoteRepository({ ...input, remote: resolved.endpoint })
-  if (
-    again.status !== "verified" ||
-    again.endpoint !== resolved.endpoint ||
-    again.key !== resolved.key
-  ) {
+  if (!(await resolvesToItself(input, resolved.endpoint))) {
     throw new ConfigError(
       `${context}: the resolved remote endpoint is rewritten by url.<base>.insteadOf or pushInsteadOf and cannot be pinned`,
     )
   }
   return { ...bound, endpoint: resolved.endpoint, kind: "http" }
+}
+
+/** Whether the cache's Git fetches from and pushes to exactly `endpoint` when given it as the URL. */
+async function resolvesToItself(
+  input: { readonly cacheDir: string; readonly gitBinary: string },
+  endpoint: string,
+): Promise<boolean> {
+  const { cacheDir, gitBinary } = input
+  const again = await resolveRemoteRepository({ cacheDir, gitBinary, remote: endpoint })
+  return (
+    again.status === "verified" && again.endpoint === endpoint && again.pushEndpoint === endpoint
+  )
 }
 
 /**
@@ -457,7 +575,8 @@ export async function pinRemoteEndpoint(
  * written to disk: it may hold credentials, and a crash leaves the directory.
  *
  * `known`, a commit whose history the cache holds, lets a fetch negotiate
- * from it. Client hooks and `push.*`/`fetch.*` settings do not apply.
+ * from it. Client hooks and settings outside the snapshot do not apply; a
+ * push must first pass `unsupportedPushPolicy`.
  */
 export async function withPinnedTransport<T>(
   input: {
@@ -560,12 +679,7 @@ export async function verifyPinnedRemoteEndpoint(
   if (process.env["GIT_NAMESPACE"]) {
     return "GIT_NAMESPACE is set in the environment"
   }
-  const again = await resolveRemoteRepository({
-    cacheDir: input.cacheDir,
-    gitBinary: input.gitBinary,
-    remote: pinned.endpoint,
-  })
-  if (again.status !== "verified" || again.endpoint !== pinned.endpoint) {
+  if (!(await resolvesToItself(input, pinned.endpoint))) {
     return "the pinned endpoint is now rewritten by Git configuration or unverifiable"
   }
   return await verifyPinnedLocalRepository(pinned)

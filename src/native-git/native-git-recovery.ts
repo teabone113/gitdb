@@ -322,7 +322,11 @@ export type NativeGitUnknownOutcomeReason =
   | "remoteUnavailable"
   /** The fetched history could not be verified completely (for example a shallow cache, missing objects). */
   | "historyIncomplete"
-  /** An explicit retry was refused by the remote (for example a hook) while an earlier push may still land. */
+  /**
+   * An explicit retry was refused while an earlier push may still land: by the
+   * remote (for example a hook), or, with `retried: false`, before anything was
+   * sent because client push policy cannot apply to an opt-in push (#62).
+   */
   | "retryRejected"
   /** An explicit retry reported no definite outcome. */
   | "retryUncertain"
@@ -598,6 +602,8 @@ export class NativeGitRecoveryJournal {
       readonly kind: "deleted" | "rewritten"
       readonly observed: string | null
       readonly detail: string
+      /** When an external receipt (#62) first recorded it; default: now. */
+      readonly detectedAt?: string
     },
   ): Promise<NativeGitRecordedHistoryViolation | null> {
     const existing = await this.readViolation(attempt.attemptId)
@@ -610,7 +616,7 @@ export class NativeGitRecoveryJournal {
         ...this.target,
         attemptId: attempt.attemptId,
         detail: found.detail,
-        detectedAt: new Date().toISOString(),
+        detectedAt: found.detectedAt ?? new Date().toISOString(),
         kind: found.kind,
         observed: found.observed,
         record: attempt.recordId,
@@ -1146,6 +1152,22 @@ export function pendingError(
     attempt.candidateRevision,
     attempt.attemptId,
   )
+}
+
+/** The violation detected first; the earlier argument on a tie or an unreadable time. */
+export function earliestViolation(
+  ...violations: readonly (NativeGitRecordedHistoryViolation | null)[]
+): NativeGitRecordedHistoryViolation | null {
+  let earliest: NativeGitRecordedHistoryViolation | null = null
+  for (const violation of violations) {
+    if (
+      violation !== null &&
+      (earliest === null || Date.parse(violation.detectedAt) < Date.parse(earliest.detectedAt))
+    ) {
+      earliest = violation
+    }
+  }
+  return earliest
 }
 
 function violationOf(record: z.infer<typeof Violation>): NativeGitRecordedHistoryViolation {
