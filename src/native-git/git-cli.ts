@@ -8,6 +8,13 @@ export type GitRunOptions = {
   readonly input?: string | Buffer
 }
 
+export type GitRunAllowFailureResult = GitRunResult & {
+  /** Git's exit code; `1` when a signal ended the process (see `signal`). */
+  readonly exitCode: number
+  /** The signal that ended the process: its exit code is then no answer from Git. */
+  readonly signal: NodeJS.Signals | null
+}
+
 export type GitRunResult = {
   readonly stderr: string
   readonly stdout: Buffer
@@ -29,7 +36,7 @@ export async function runGit(
 export async function runGitAllowFailure(
   args: readonly string[],
   options: GitRunOptions = {},
-): Promise<GitRunResult & { readonly exitCode: number }> {
+): Promise<GitRunAllowFailureResult> {
   return await new Promise((resolve, reject) => {
     const hasInput = options.input !== undefined
     // Without input, give Git no stdin pipe at all: an early-exiting command can
@@ -44,6 +51,7 @@ export async function runGitAllowFailure(
     let spawnError: Error | undefined
     let stdinError: NodeJS.ErrnoException | undefined
     let exitCode: number | null | undefined
+    let exitSignal: NodeJS.Signals | null = null
     let stdinSettled = !hasInput
 
     const settle = (): void => {
@@ -65,7 +73,12 @@ export async function runGitAllowFailure(
         )
         return
       }
-      resolve({ exitCode: code, stderr: stderrText, stdout: Buffer.concat(stdout) })
+      resolve({
+        exitCode: code,
+        signal: exitSignal,
+        stderr: stderrText,
+        stdout: Buffer.concat(stdout),
+      })
     }
 
     child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk))
@@ -79,8 +92,9 @@ export async function runGitAllowFailure(
         settle()
       }
     })
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       exitCode = code
+      exitSignal = signal
       settle()
     })
     if (child.stdin !== null) {

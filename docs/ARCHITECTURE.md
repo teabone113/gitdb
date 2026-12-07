@@ -106,7 +106,7 @@ same candidate and leases where allowed.
 | GitHub storage | Manifest and log files are committed into a repository through Git history. | Low-latency server database behavior |
 | Transactions | A successful transaction advances the committed manifest. Supported native group publication advances an explicit ref set atomically. | Atomic commit across separate repositories or arbitrary Git transports |
 | Concurrency | Per-handle serialization. Remote-authoritative writes detect stale revisions and let the caller refresh and re-evaluate. | Automatic reconciliation of competing edits |
-| Durability | Manifest-listed journal replay, verified checkpoints, and persistent cache records for interrupted publication. | Recovery of unpublished work after its cache is lost |
+| Durability | Manifest-listed journal replay, verified checkpoints, persistent cache records for interrupted publication, and opt-in external attempt records for fresh-cache observation of single-ref remote-authoritative writes. | Recovery or retry of unpushed work whose candidate objects were lost with its cache |
 | Indexes | Equality indexes rebuild from committed rows and accelerate safe equality lookups. | Full SQL optimizer or range indexes |
 | Compaction | Local plaintext compaction writes checkpoint first, manifest second, deletes old logs last. | Browser or encrypted compaction |
 

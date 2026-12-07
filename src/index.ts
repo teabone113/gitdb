@@ -119,6 +119,8 @@ export {
 } from "./native-git/native-git-multi-ref.js"
 export {
   type NativeGitCommittedEvidence,
+  type NativeGitExternalPendingPublication,
+  type NativeGitExternalPublicationResolution,
   type NativeGitFetchEvidence,
   type NativeGitFlushResult,
   type NativeGitIdentity,
@@ -148,6 +150,7 @@ export {
   NativeGitRefConflictError,
   NativeGitRemoteStateInvalidError,
   NativeGitReopenRequiredError,
+  type NativeGitResolveExternalPendingInput,
   type NativeGitResolvePendingInput,
   type NativeGitRevisions,
   type NativeGitSyncCycleEvent,
