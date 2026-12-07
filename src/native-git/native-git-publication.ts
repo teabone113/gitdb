@@ -164,7 +164,12 @@ export type NativeGitTreeEntry = {
 export type NativeGitRunner = (
   args: readonly string[],
   options?: { readonly env?: NodeJS.ProcessEnv; readonly input?: string },
-) => Promise<{ readonly exitCode: number; readonly stderr: string; readonly stdout: Buffer }>
+) => Promise<{
+  readonly exitCode: number
+  readonly signal?: NodeJS.Signals | null
+  readonly stderr: string
+  readonly stdout: Buffer
+}>
 
 /**
  * Writes a commit whose tree is `base`'s tree with `entries` added or replaced
@@ -451,9 +456,15 @@ export async function readCommitRef(git: NativeGitRunner, ref: string): Promise<
   const raw = await git(["rev-parse", "--verify", "--quiet", ref])
   if (raw.exitCode !== 0) {
     // With --quiet an absent ref fails silently; anything Git reports (such as
-    // "ignoring broken ref") means the ref exists but cannot be parsed.
+    // "ignoring broken ref") means the ref exists but cannot be parsed. A
+    // process that a signal ended, or any other exit code, answered nothing.
     if (raw.stderr.trim() === "") {
-      return null
+      if (raw.exitCode === 1 && (raw.signal ?? null) === null) {
+        return null
+      }
+      throw new GitDbStorageError(
+        `native Git ref ${ref} could not be read: git rev-parse ended with ${raw.signal ?? `exit code ${raw.exitCode}`}`,
+      )
     }
     throw new NativeGitLocalStateCorruptError(
       `native Git ref ${ref} is broken: ${raw.stderr.trim()}`,

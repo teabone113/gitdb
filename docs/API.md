@@ -1613,14 +1613,42 @@ result.revision // the revision actually installed
       `historyViolation: null`). The caller must durably store this record (for
       example via `JSON.stringify(record)` in external durable storage) before
       resolving the callback promise.
-    - **Endpoint pinning and fail-closed routing:** Opt-in pushes, external
-      observations, and same-cache retries of opt-in attempts pin directly to
-      the verified endpoint (canonical `file://` real path for local transports,
-      unrewritten URL with redirects disabled for HTTP(S)), never re-resolving
-      named remotes or symlinks mid-flight. If `origin`, `url.<base>.insteadOf`
-      / `pushInsteadOf` rewrites, or local symlinks/directories change across
-      the callback or across restart, or routing cannot be pinned, GitDB fails
-      closed without pushing to or trusting evidence from another repository.
+    - **Supported remotes:** local paths and `file://` URLs, and `https://`
+      URLs without embedded userinfo (`http://` also works, but only on a
+      network you trust: nothing authenticates the server). `origin`-style
+      names and `url.<base>.insteadOf` aliases are fine when they resolve to
+      one such endpoint for both fetch and push. HTTPS authentication works
+      through Git credential helpers, `GIT_ASKPASS` or `http.extraHeader`.
+      Everything else is refused with `ConfigError` before the callback runs.
+      That includes all SSH forms: the login user can select the repository,
+      and `ssh` resolves hosts, users and proxies from its own live
+      configuration, which GitDB cannot verify or hold still. Requires Git
+      2.32 or later (checked on each operation).
+    - **Endpoint binding:** Each opt-in push, its retry, and each observation
+      of an opt-in attempt or external record resolves the remote once and
+      then runs Git against exactly that URL, in a private temporary Git
+      directory that shares only the cache's object store. Its whole
+      configuration is a snapshot of the `credential.*`, `http.*` and
+      `protocol.*` settings, `core.askPass` and `core.sharedRepository`, so
+      editing the cache, global or system configuration afterwards cannot
+      redirect it. HTTP redirects are never followed, whatever
+      `http.<url>.followRedirects` says; use a renamed repository's current
+      URL. Client-side hooks (`pre-push`), `push.*`, `fetch.*` and `remote.*`
+      settings do not apply to these operations; the remote's own hooks and
+      policies do. A remote that no longer resolves to the recorded repository
+      fails closed. Opens, refreshes and stores without the callback use Git's
+      ordinary configuration.
+    - **What the binding trusts:** the process environment and Git binary, DNS,
+      TLS and any configured proxy or `http.curloptResolve` (the recorded
+      identity is the URL, so a host that serves another repository at the
+      same URL is not detected), and the credential helper. A local repository
+      is identified by real path, device and inode, checked before and after
+      each operation: replacing the directory meanwhile makes the result
+      unknown, but a push may already have reached the replacement, and
+      swapping it back in between is not detected. Do not move or replace a
+      local remote while it is in use. A killed process can leave a
+      `gitdb-pinned-*` directory in the system temporary directory; it holds no
+      credentials and can be deleted.
     - **Hook failure semantics:** If `persistPendingPublication` throws or
       rejects, the push is refused with `GitDbStorageError` (preserving the
       thrown error as `cause`). Nothing is recorded locally as pending or
@@ -1669,7 +1697,9 @@ result.revision // the revision actually installed
       - `unknown` (`remoteAtExpected`, `remoteUnavailable`, or
         `historyIncomplete`) when the ref still holds `expectedRevision`, cannot
         be fetched or fails post-fetch endpoint stability verification, or has
-        incomplete/shallow history;
+        incomplete/shallow history (presence and absence are decided only by
+        one complete walk of the remote's history; a Git lookup that fails or
+        is killed is `historyIncomplete`, never absence);
       - `historyViolation` (`deleted` or `rewritten`) when the ref was deleted
         or no longer descends from `expectedRevision` (or the cache's confirmed
         revision) and does not contain `candidateRevision`, or when a prior
@@ -1685,7 +1715,13 @@ result.revision // the revision actually installed
       compatible-looking sibling tip descending from `expectedRevision` can
       never authorize `notCommitted` (`excluded`) or replay. Only positive
       evidence of the exact candidate commit on the remote can settle an attempt
-      after a history violation.
+      after a history violation. This also holds on the originating cache: if
+      it settled the attempt as `excluded` before it knew of the violation, a
+      call with the updated `record` observes the remote again instead of
+      returning that outcome. The cache's own recorded outcome is not
+      rewritten, so calls without the record still return it; keep using the
+      updated `record`. An `unknown` result can also carry a newly learned
+      `historyViolation` on its `record`: persist it the same way.
     - **Append-only prerequisite and undetectable rewrites:** Definite exclusion
       (`notCommitted` / `excluded`) assumes the remote ref is append-only (for
       example enforced by remote ref/branch protection preventing force-pushes
@@ -1697,7 +1733,10 @@ result.revision // the revision actually installed
       cannot manufacture an exclusion.
     - **Retry limits after cache loss:** External record resolution is
       **observation-only** (`retry: true` and combining `record` with
-      `attemptId` are refused with `ConfigError`). When the original cache is
+      `attemptId` are refused with `ConfigError`). The presence of the `record`
+      property selects it: `{ record: undefined }` fails with
+      `NativeGitRecoveryRecordError` and never acts on the cache's own pending
+      attempt. When the original cache is
       lost and the candidate commit object never reached the remote, the
       candidate object is gone with the cache: GitDB cannot retry pushing the
       original candidate SHA and never re-stages or replays SQL. If

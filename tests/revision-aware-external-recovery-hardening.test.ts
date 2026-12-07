@@ -1,0 +1,663 @@
+import { spawn } from "node:child_process"
+import { mkdir, realpath, rename, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { basename, dirname, join } from "node:path"
+import { pathToFileURL } from "node:url"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { z } from "zod"
+import { ConfigError } from "../src/errors.js"
+import {
+  defineTable,
+  GitDb,
+  GitDbPublicationUncertainError,
+  type NativeGitExternalPendingPublication,
+  NativeGitRecoveryRecordError,
+} from "../src/index.js"
+import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
+import { pinRemoteEndpoint } from "../src/native-git/native-git-remote-identity.js"
+import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
+import { type GitFault, gitControl } from "./support/git-control.js"
+import { PublicationModeLab } from "./support/publication-modes.js"
+
+/**
+ * Evidence, routing and input rules of external pending-publication recovery
+ * (#62): what may count as absence, which violation wins, which repository an
+ * invocation reaches, which transports are accepted, and how a call is routed.
+ */
+
+const github = vi.hoisted(() => ({ remote: undefined as { octokit(): unknown } | undefined }))
+
+vi.mock("@octokit/rest", () => ({
+  Octokit: vi.fn(function MockOctokit() {
+    if (github.remote === undefined) {
+      throw new Error("no bare GitHub remote configured for this test")
+    }
+    return github.remote.octokit()
+  }),
+}))
+
+const Task = defineTable({
+  columns: { id: "STRING", status: "STRING" },
+  name: "tasks",
+  primaryKey: "id",
+  row: z.object({ id: z.string(), status: z.string() }),
+})
+
+const insertOf = (id: string) => `INSERT INTO tasks (id, status) VALUES ('${id}', 'pending')`
+
+const FAULTS = {
+  uncertainAfterPush: { after: true, pattern: '*" push "*', script: "exit 1" },
+  uncertainBeforePush: { pattern: '*" push "*', script: "exit 1" },
+} as const satisfies Record<string, GitFault>
+
+/** Git reads that decide an attempt, each failing as an I/O error and as a killed process. */
+const LOOKUP_FAULTS: Readonly<Record<string, GitFault>> = Object.fromEntries(
+  Object.entries({
+    shallow: "--is-shallow-repository",
+    walk: "rev-list",
+  }).flatMap(([name, command]) => [
+    [`${name}Error`, { pattern: `*" ${command} "*`, script: "echo 'io error' >&2; exit 128" }],
+    [`${name}Exit1`, { pattern: `*" ${command} "*`, script: "exit 1" }],
+    [`${name}Killed`, { pattern: `*" ${command} "*`, script: "kill -9 $$" }],
+  ]),
+)
+
+describe("external pending-publication recovery hardening (#62)", { timeout: 120_000 }, () => {
+  const lab = new PublicationModeLab((remote) => {
+    github.remote = remote
+  })
+
+  beforeAll(() => {
+    hermeticGitEnvironment()
+  })
+
+  afterEach(async () => {
+    await lab.dispose()
+    github.remote = undefined
+  })
+
+  async function seeded() {
+    const remote = await lab.remote()
+    const legacy = await GitDb.open({
+      store: lab.native({ cacheDir: await lab.cacheDir(), remote: remote.url }),
+      syncSchema: true,
+      tables: [Task],
+    })
+    await legacy.table(Task).insertMany([{ id: "task-1", status: "pending" }])
+    return { legacy, remote }
+  }
+
+  async function remoteHead(remote: BareGitHubRemote): Promise<string | null> {
+    const result = await runGitAllowFailure([
+      "--git-dir",
+      remote.gitDir,
+      "rev-parse",
+      "--verify",
+      "-q",
+      remote.ref,
+    ])
+    return result.exitCode === 0 ? result.stdout.toString("utf8").trim() : null
+  }
+
+  function authoritativeStore(
+    cacheDir: string,
+    remote: string,
+    extra: {
+      readonly gitBinary?: string
+      readonly persistPendingPublication?: (
+        record: NativeGitExternalPendingPublication,
+      ) => Promise<void> | void
+    } = {},
+  ) {
+    return lab.native({
+      cacheDir,
+      publication: "remoteAuthoritative",
+      remote,
+      ...extra,
+    })
+  }
+
+  type Receipt = NativeGitExternalPendingPublication
+
+  async function fixtureGit(gitDir: string, ...args: readonly string[]) {
+    return (await runGit(["--git-dir", gitDir, ...args])).stdout.toString("utf8").trim()
+  }
+
+  /** An opt-in write whose push outcome is unknown, with the originating cache still pending. */
+  async function uncertainWrite(
+    remote: string,
+    push: keyof typeof FAULTS,
+    faults: Readonly<Record<string, GitFault>> = {},
+    cacheDir?: string,
+    task = "task-uncertain",
+  ) {
+    const cache = cacheDir ?? (await lab.cacheDir())
+    const control = await gitControl(await lab.scratch("git"), { ...FAULTS, ...faults })
+    let saved: Receipt | undefined
+    const store = authoritativeStore(cache, remote, {
+      gitBinary: control.binary,
+      persistPendingPublication: (record) => {
+        saved = record
+      },
+    })
+    const db = await GitDb.open({ store })
+    await control.arm(push)
+    await expect(db.execute(insertOf(task))).rejects.toThrow(GitDbPublicationUncertainError)
+    await control.disarm(push)
+    return { cache, control, db, record: JSON.parse(JSON.stringify(saved)) as Receipt, store }
+  }
+
+  it("(1) never reads a failed or killed history lookup as absence, on a fresh or the originating cache", async () => {
+    const { remote } = await seeded()
+    const origin = await uncertainWrite(remote.url, "uncertainAfterPush", LOOKUP_FAULTS)
+    const { record } = origin
+    // The candidate is an ancestor, not the tip: a false negative would exclude it.
+    const advancer = await GitDb.open({
+      store: authoritativeStore(await lab.cacheDir(), remote.url),
+    })
+    await advancer.execute(insertOf("task-after"))
+
+    const candidateFaults: Record<string, GitFault> = {
+      candidateError: { pattern: '*" cat-file commit "*', script: "echo corrupt >&2; exit 128" },
+      candidateKilled: { pattern: '*" cat-file commit "*', script: "kill -9 $$" },
+    }
+    const control = await gitControl(await lab.scratch("git"), {
+      ...LOOKUP_FAULTS,
+      ...candidateFaults,
+    })
+    const fresh = authoritativeStore(await lab.cacheDir(), remote.url, {
+      gitBinary: control.binary,
+    })
+    for (const fault of [...Object.keys(LOOKUP_FAULTS), ...Object.keys(candidateFaults)]) {
+      await control.arm(fault)
+      expect(await fresh.resolvePendingPublication({ record }), fault).toMatchObject({
+        reason: "historyIncomplete",
+        status: "unknown",
+      })
+      await control.disarm(fault)
+    }
+    expect(await fresh.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+
+    const classifyOnly = Object.keys(LOOKUP_FAULTS).filter((fault) => fault.startsWith("shallow"))
+    for (const fault of classifyOnly) {
+      await origin.control.arm(fault)
+      for (const input of [{ retry: false }, { retry: true }, { record }]) {
+        expect(await origin.store.resolvePendingPublication(input), fault).toMatchObject({
+          reason: "historyIncomplete",
+          status: "unknown",
+        })
+      }
+      await origin.control.disarm(fault)
+    }
+    expect((await origin.store.readPendingPublication())?.attemptId).toBe(record.attemptId)
+    expect(await origin.store.resolvePendingPublication()).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+  })
+
+  it("(1) fails closed when the originating cache's history walk is killed or its refs cannot be read", async () => {
+    const { remote } = await seeded()
+    // The journal reads its own records with `rev-list --parents`; only the walk fails here.
+    const walk = `case " $* " in *" --parents "*) ;; *) FAIL ;; esac`
+    const origin = await uncertainWrite(remote.url, "uncertainAfterPush", {
+      refsKilled: { pattern: '*" for-each-ref "*|*" rev-parse --verify "*', script: "kill -9 $$" },
+      walkError: {
+        pattern: '*" rev-list "*',
+        script: walk.replace("FAIL", "echo 'io error' >&2; exit 128"),
+      },
+      walkKilled: { pattern: '*" rev-list "*', script: walk.replace("FAIL", () => "kill -9 $$") },
+    })
+    const advancer = await GitDb.open({
+      store: authoritativeStore(await lab.cacheDir(), remote.url),
+    })
+    await advancer.execute(insertOf("task-after"))
+    for (const fault of ["walkError", "walkKilled"]) {
+      await origin.control.arm(fault)
+      for (const input of [{ retry: false }, { record: origin.record }]) {
+        expect(await origin.store.resolvePendingPublication(input), fault).toMatchObject({
+          reason: "historyIncomplete",
+          status: "unknown",
+        })
+      }
+      await origin.control.disarm(fault)
+    }
+    // A killed ref read is not "nothing pending".
+    await origin.control.arm("refsKilled")
+    await expect(origin.store.resolvePendingPublication()).rejects.toThrow(
+      NativeGitRecoveryRecordError,
+    )
+    await origin.control.disarm("refsKilled")
+    expect(await origin.store.resolvePendingPublication()).toMatchObject({ status: "committed" })
+  })
+
+  it("(2) a violation on the receipt overrides an exclusion the originating cache already settled", async () => {
+    const { remote } = await seeded()
+    const base = (await remoteHead(remote)) as string
+    const origin = await uncertainWrite(remote.url, "uncertainAfterPush")
+    const { record } = origin
+    expect(await remoteHead(remote)).toBe(record.candidateRevision)
+
+    // Landed, then deleted: a fresh cache observes it and returns the updated receipt.
+    await fixtureGit(remote.gitDir, "update-ref", "-d", remote.ref)
+    const fresh = authoritativeStore(await lab.cacheDir(), remote.url)
+    const deleted = await fresh.resolvePendingPublication({ record })
+    if (deleted.status !== "historyViolation") throw new Error("expected historyViolation")
+    expect(deleted.kind).toBe("deleted")
+    const updated = deleted.record
+
+    // Recreated with a sibling; the originating cache, which saw no violation, excludes.
+    await fixtureGit(remote.gitDir, "update-ref", remote.ref, base)
+    const sibling = await GitDb.open({
+      store: authoritativeStore(await lab.cacheDir(), remote.url),
+    })
+    await sibling.execute(insertOf("task-sibling"))
+    const siblingTip = await remoteHead(remote)
+    expect(await origin.store.resolvePendingPublication()).toMatchObject({
+      evidence: "excluded",
+      status: "notCommitted",
+    })
+
+    for (const store of [fresh, origin.store]) {
+      expect(await store.resolvePendingPublication({ record: updated })).toMatchObject({
+        kind: "deleted",
+        observedRevision: siblingTip,
+        record: { historyViolation: updated.historyViolation },
+        status: "historyViolation",
+      })
+    }
+    // No evidence either way still does not bring the cached exclusion back.
+    const parked = `${remote.gitDir}.offline`
+    await rename(remote.gitDir, parked)
+    expect((await origin.store.resolvePendingPublication({ record: updated })).status).toBe(
+      "unknown",
+    )
+    await rename(parked, remote.gitDir)
+    // Only the candidate itself settles it.
+    await fixtureGit(remote.gitDir, "update-ref", remote.ref, record.candidateRevision)
+    for (const store of [fresh, origin.store]) {
+      expect(await store.resolvePendingPublication({ record: updated })).toMatchObject({
+        evidence: "remoteTip",
+        status: "committed",
+      })
+    }
+  })
+
+  it("(2) a receipt learns a violation only the originating cache recorded, even from an unknown result", async () => {
+    const { remote } = await seeded()
+    const base = (await remoteHead(remote)) as string
+    const origin = await uncertainWrite(remote.url, "uncertainAfterPush")
+    await fixtureGit(remote.gitDir, "update-ref", "-d", remote.ref)
+    expect((await origin.store.resolvePendingPublication()).status).toBe("historyViolation")
+    await fixtureGit(remote.gitDir, "update-ref", remote.ref, base)
+    expect(await origin.store.resolvePendingPublication({ record: origin.record })).toMatchObject({
+      reason: "remoteAtExpected",
+      record: { historyViolation: { kind: "deleted" } },
+      status: "unknown",
+    })
+  })
+
+  it("(3) reaches only the verified repository when routing changes immediately before git push or git fetch runs", async () => {
+    const { remote } = await seeded()
+    const decoy = await lab.remote()
+    const decoyHead = await remoteHead(decoy)
+    const cache = await lab.cacheDir()
+    const globalConfig = join(await lab.scratch("config"), "gitconfig")
+    await writeFile(globalConfig, "")
+    // The exact endpoint Git is given: a rule for any other spelling would not match.
+    const verified = pathToFileURL(await realpath(remote.gitDir)).href
+    const poison = [`--git-dir '${cache}' config`, `config --file '${globalConfig}'`]
+      .flatMap((config) =>
+        ["insteadOf", "pushInsteadOf"].map(
+          (rule) =>
+            `git ${config} 'url.${pathToFileURL(decoy.gitDir).href}.${rule}' '${verified}' || exit 99`,
+        ),
+      )
+      .join("; ")
+    const faults = {
+      poisonFetch: { pattern: '*" fetch "*', script: poison },
+      poisonPush: { pattern: '*" push "*', script: poison },
+    }
+    const heal = async () => {
+      await writeFile(globalConfig, "")
+      await runGit([
+        "--git-dir",
+        cache,
+        "config",
+        "--remove-section",
+        `url.${pathToFileURL(decoy.gitDir).href}`,
+      ])
+    }
+    const previous = process.env["GIT_CONFIG_GLOBAL"]
+    process.env["GIT_CONFIG_GLOBAL"] = globalConfig
+    try {
+      const origin = await uncertainWrite(remote.url, "uncertainBeforePush", faults, cache)
+      // Observation: the base is seen on the verified remote, not the decoy's.
+      await origin.control.arm("poisonFetch")
+      expect(await origin.store.resolvePendingPublication()).toMatchObject({
+        observed: { revision: origin.record.expectedRevision, status: "observed" },
+        reason: "remoteAtExpected",
+      })
+      await origin.control.disarm("poisonFetch")
+      await heal()
+      // Retry.
+      await origin.control.arm("poisonPush")
+      expect(await origin.store.resolvePendingPublication({ retry: true })).toMatchObject({
+        evidence: "acknowledgement",
+        status: "committed",
+      })
+      await heal()
+      expect(await remoteHead(remote)).toBe(origin.record.candidateRevision)
+      // First push.
+      await origin.control.disarm("poisonPush")
+      await origin.db.refresh()
+      await origin.control.arm("poisonPush")
+      await origin.db.execute(insertOf("task-direct"))
+      expect(await remoteHead(remote)).not.toBe(origin.record.candidateRevision)
+      expect(await remoteHead(decoy)).toBe(decoyHead)
+    } finally {
+      process.env["GIT_CONFIG_GLOBAL"] = previous
+    }
+  })
+
+  it("(3) does not trust an acknowledgement when the local repository was replaced during the push", async () => {
+    const { remote } = await seeded()
+    const parked = `${remote.gitDir}.moved`
+    const control = await gitControl(await lab.scratch("git"), {
+      swap: {
+        after: true,
+        pattern: '*" push "*',
+        script: `mv '${remote.gitDir}' '${parked}'; cp -R '${parked}' '${remote.gitDir}'`,
+      },
+    })
+    const store = authoritativeStore(await lab.cacheDir(), remote.url, {
+      gitBinary: control.binary,
+      persistPendingPublication: () => undefined,
+    })
+    const db = await GitDb.open({ store })
+    await control.arm("swap")
+    await expect(db.execute(insertOf("task-swap"))).rejects.toThrow(GitDbPublicationUncertainError)
+    expect(await store.readPendingPublication()).not.toBeNull()
+    expect(await store.resolvePendingPublication()).toMatchObject({
+      reason: "remoteUnavailable",
+      status: "unknown",
+    })
+  })
+
+  it("(3) keeps the local remote's own hooks and configuration scopes in force", async () => {
+    const { remote } = await seeded()
+    const config = await lab.scratch("config")
+    const hooks = join(config, "it's hooks")
+    await mkdir(hooks)
+    await writeFile(join(hooks, "pre-receive"), "#!/bin/sh\necho policy >&2\nexit 1\n", {
+      mode: 0o755,
+    })
+    const globalConfig = join(config, "it's global")
+    await runGit(["config", "--file", globalConfig, "core.hooksPath", hooks])
+    const before = await remoteHead(remote)
+    const store = authoritativeStore(await lab.cacheDir(), remote.url, {
+      persistPendingPublication: () => undefined,
+    })
+    const db = await GitDb.open({ store })
+    const previous = process.env["GIT_CONFIG_GLOBAL"]
+    process.env["GIT_CONFIG_GLOBAL"] = globalConfig
+    try {
+      await expect(db.execute(insertOf("task-policy"))).rejects.toThrow(/rejected/)
+    } finally {
+      process.env["GIT_CONFIG_GLOBAL"] = previous
+    }
+    expect(await remoteHead(remote)).toBe(before)
+  })
+
+  it("(3) supports normal url.<base>.insteadOf aliases for opt-in push, retry, and fresh-cache observation", async () => {
+    const { remote } = await seeded()
+    const parentDir = dirname(remote.gitDir)
+    const repoName = basename(remote.gitDir)
+    const aliasPrefix = "gitdb-alias:"
+    const aliasRemote = `${aliasPrefix}${repoName}`
+
+    const cache = await lab.cacheDir()
+    await runGit(["init", "--bare", cache])
+    await runGit([
+      "--git-dir",
+      cache,
+      "config",
+      `url.${pathToFileURL(parentDir).href}/.insteadOf`,
+      aliasPrefix,
+    ])
+
+    const { record, store } = await uncertainWrite(aliasRemote, "uncertainBeforePush", {}, cache)
+
+    // Retry succeeds through the verified alias.
+    expect(await store.resolvePendingPublication({ retry: true })).toMatchObject({
+      evidence: "acknowledgement",
+      status: "committed",
+    })
+
+    // Fresh cache configured with the same alias observes committed.
+    const freshCache = await lab.cacheDir()
+    await runGit(["init", "--bare", freshCache])
+    await runGit([
+      "--git-dir",
+      freshCache,
+      "config",
+      `url.${pathToFileURL(parentDir).href}/.insteadOf`,
+      aliasPrefix,
+    ])
+    const freshStore = authoritativeStore(freshCache, aliasRemote)
+    expect(await freshStore.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteTip",
+      status: "committed",
+    })
+  })
+
+  it("(4) refuses SSH, other transports and HTTP(S) userinfo instead of guessing the repository", async () => {
+    const cache = await lab.cacheDir()
+    await runGit(["init", "--bare", cache])
+    await fixtureGit(cache, "config", "url.ssh://git@host.example/.insteadOf", "work:")
+    const pin = async (remote: string) =>
+      await pinRemoteEndpoint({ cacheDir: cache, gitBinary: "git", remote }, "test")
+    for (const remote of [
+      "ssh://alice@host.example/~/repo.git",
+      "ssh://host.example/srv/repo.git",
+      "git+ssh://alice@host.example/repo.git",
+      "alice@host.example:repo.git",
+      "host.example:/srv/repo.git",
+      "work:repo.git",
+      "git://host.example/repo.git",
+      "https://user:secret@host.example/repo.git",
+      "https://token@host.example/repo.git",
+    ]) {
+      const error = await pin(remote).then(
+        () => null,
+        (reason: unknown) => reason,
+      )
+      expect(error, remote).toBeInstanceOf(ConfigError)
+      expect(String(error)).not.toMatch(/secret|token@/)
+    }
+    expect(await pin("https://host.example/org/repo.git")).toMatchObject({
+      endpoint: "https://host.example/org/repo.git",
+      kind: "http",
+    })
+  })
+
+  /** Serves `root` over smart HTTP with basic authentication; `/moved/` redirects to the real path. */
+  async function httpRemote(root: string) {
+    const authorization = `Basic ${Buffer.from("robot:s3cret").toString("base64")}`
+    const seen: { readonly authorized: boolean; readonly url: string }[] = []
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost")
+      const authorized = request.headers.authorization === authorization
+      seen.push({ authorized, url: url.pathname })
+      if (url.pathname.startsWith("/moved/")) {
+        response.writeHead(302, { Location: `${url.pathname.slice("/moved".length)}${url.search}` })
+        response.end()
+        return
+      }
+      if (!authorized) {
+        response.writeHead(401, { "WWW-Authenticate": 'Basic realm="gitdb"' })
+        response.end()
+        return
+      }
+      const backend = spawn("git", ["http-backend"], {
+        env: {
+          ...process.env,
+          CONTENT_TYPE: request.headers["content-type"] ?? "",
+          GIT_HTTP_EXPORT_ALL: "1",
+          GIT_PROJECT_ROOT: root,
+          GIT_PROTOCOL: String(request.headers["git-protocol"] ?? ""),
+          HTTP_CONTENT_ENCODING: request.headers["content-encoding"] ?? "",
+          PATH_INFO: url.pathname,
+          QUERY_STRING: url.search.slice(1),
+          REMOTE_USER: "robot",
+          REQUEST_METHOD: request.method ?? "GET",
+        },
+        stdio: ["pipe", "pipe", "ignore"],
+      })
+      request.pipe(backend.stdin)
+      backend.stdin.on("error", () => undefined)
+      const output: Buffer[] = []
+      backend.stdout.on("data", (chunk: Buffer) => output.push(chunk))
+      backend.on("close", () => {
+        const all = Buffer.concat(output)
+        const split = all.indexOf("\r\n\r\n")
+        for (const line of all.subarray(0, split).toString("utf8").split("\r\n")) {
+          const colon = line.indexOf(":")
+          const value = line.slice(colon + 1).trim()
+          if (line.slice(0, colon) === "Status") response.statusCode = Number.parseInt(value, 10)
+          else response.setHeader(line.slice(0, colon), value)
+        }
+        response.end(all.subarray(split + 4))
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    return {
+      close: async () => {
+        server.closeAllConnections()
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      },
+      origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      seen,
+    }
+  }
+
+  async function httpCache(configs: Readonly<Record<string, string>> = {}) {
+    const cache = await lab.cacheDir()
+    await runGit(["init", "--bare", cache])
+    await fixtureGit(
+      cache,
+      "config",
+      "credential.helper",
+      '!f() { test "$1" = get && printf "username=robot\\npassword=s3cret\\n"; }; f',
+    )
+    for (const [key, value] of Object.entries(configs)) {
+      await fixtureGit(cache, "config", key, value)
+    }
+    return cache
+  }
+
+  it("(4) publishes, retries and recovers over authenticated HTTP with a credential helper", async () => {
+    const { remote } = await seeded()
+    await fixtureGit(remote.gitDir, "config", "http.receivepack", "true")
+    const http = await httpRemote(dirname(remote.gitDir))
+    try {
+      const url = `${http.origin}/${basename(remote.gitDir)}`
+      const landed = await uncertainWrite(url, "uncertainAfterPush", {}, await httpCache())
+      expect(landed.record.localRepository).toBeUndefined()
+      expect(JSON.stringify(landed.record)).not.toMatch(/s3cret|127\.0\.0\.1/)
+      const fresh = authoritativeStore(await httpCache(), url)
+      expect(await fresh.resolvePendingPublication({ record: landed.record })).toMatchObject({
+        evidence: "remoteTip",
+        status: "committed",
+      })
+      const retry = await uncertainWrite(
+        url,
+        "uncertainBeforePush",
+        {},
+        await httpCache(),
+        "task-held",
+      )
+      expect(await fresh.resolvePendingPublication({ record: retry.record })).toMatchObject({
+        reason: "remoteAtExpected",
+        status: "unknown",
+      })
+      expect(await retry.store.resolvePendingPublication({ retry: true })).toMatchObject({
+        evidence: "acknowledgement",
+        status: "committed",
+      })
+      expect(await remoteHead(remote)).toBe(retry.record.candidateRevision)
+    } finally {
+      await http.close()
+    }
+  })
+
+  it("(4) never follows an HTTP redirect for an opt-in push, whatever the URL-specific configuration says", async () => {
+    const { remote } = await seeded()
+    await fixtureGit(remote.gitDir, "config", "http.receivepack", "true")
+    const http = await httpRemote(dirname(remote.gitDir))
+    try {
+      const url = `${http.origin}/moved/${basename(remote.gitDir)}`
+      const before = await remoteHead(remote)
+      const cache = await httpCache({
+        "http.followRedirects": "true",
+        [`http.${http.origin}/.followRedirects`]: "true",
+        [`http.${url}.followRedirects`]: "true",
+        [`http.${url}/info/refs.followRedirects`]: "true",
+      })
+      let persisted = 0
+      const store = authoritativeStore(cache, url, {
+        persistPendingPublication: () => {
+          persisted += 1
+        },
+      })
+      // Ordinary reads keep Git's configured behavior and follow it.
+      const db = await GitDb.open({ store })
+      const seen = http.seen.length
+      await expect(db.execute(insertOf("task-redirect"))).rejects.toThrow(
+        GitDbPublicationUncertainError,
+      )
+      expect(persisted).toBe(1)
+      expect(await store.resolvePendingPublication()).toMatchObject({
+        reason: "remoteUnavailable",
+        status: "unknown",
+      })
+      const requests = http.seen.slice(seen)
+      expect(requests.length).toBeGreaterThan(0)
+      expect(requests.filter((request) => !request.url.startsWith("/moved/"))).toEqual([])
+      expect(await remoteHead(remote)).toBe(before)
+    } finally {
+      await http.close()
+    }
+  })
+
+  it("(5) treats any call with a `record` property as observation-only and settles nothing on bad input", async () => {
+    const { remote } = await seeded()
+    // The candidate landed: falling through to local resolution would settle it.
+    const { record, store } = await uncertainWrite(remote.url, "uncertainAfterPush")
+    const { attemptId } = record
+    for (const [input, error] of [
+      [{ record: undefined }, NativeGitRecoveryRecordError],
+      [{ record: null }, NativeGitRecoveryRecordError],
+      [{ record: undefined, retry: false }, NativeGitRecoveryRecordError],
+      [{ record: undefined, retry: true }, ConfigError],
+      [{ attemptId, record: undefined }, ConfigError],
+      [{ record, retry: true }, ConfigError],
+      [{ record, retry: "yes" }, ConfigError],
+      [{ attemptId, record }, ConfigError],
+    ] as const) {
+      await expect(
+        store.resolvePendingPublication(input as unknown as { readonly record: Receipt }),
+      ).rejects.toThrow(error)
+      expect((await store.readPendingPublication())?.attemptId).toBe(attemptId)
+    }
+    expect(await store.resolvePendingPublication()).toMatchObject({
+      attemptId,
+      evidence: "remoteTip",
+      status: "committed",
+    })
+  })
+})
