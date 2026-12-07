@@ -224,17 +224,19 @@ corepack pnpm build
 node scripts/bench-remote-compaction.mjs --counts 1000,10000 --samples 5
 ```
 
-- **Environment:** Apple M1 Pro (`darwin`/`arm64`), Node `v22.12.0`, `git version 2.54.0 (Apple Git-157)`, run standalone without concurrent test load.
+- **Environment:** Apple M1 Pro (`darwin`/`arm64`), Node `v22.12.0`, `git version 2.54.0 (Apple Git-157)`, Git revision `9d8783680bc73bcdb5d85d1ee417c90a6753e53e`, five samples per cell (one compaction each). No other work ran from the benchmarked checkout, but another checkout's test processes were present on the machine (1-minute load average 5–6), so small differences between cells are noise.
 - **Fixture & limits:** Local temporary bare Git remote, `gitdb/v1` prefix, `items (id INT PRIMARY KEY, bucket STRING, score INT, note STRING DEFAULT 'init')` + `CREATE INDEX ix_bucket ON items (bucket)`, 200 active rows updated to reach 1,000 and 10,000 total SQL journal segments (`snapshotPolicy: { mode: "interval", mutations: 1_000_000 }`). The live tree, manifest, and segment blobs are seeded directly into the bare remote in one commit outside timed windows; commit-graph depth is shallow, so timings reflect live tree/manifest/journal size rather than multi-thousand-commit graph traversal. All runs are local (no live GitHub network RTT).
 
 | History | State | Manifest bytes | Live tree entries | Log segments | Compact ms | Cold open median / p95 (ms) | Validating refresh median / p95 (ms) | Write median / p95 (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 writes | Before | 28,197 | 1,001 | 1,000 | — | 657.42 / 710.72 | 341.22 / 351.67 | 722.36 / 770.91 |
-| 1,000 writes | After | 195 | 6 | 0 | 1,175.47 | 334.60 / 375.47 | 321.53 / 338.46 | 700.52 / 710.06 |
-| 10,000 writes | Before | 280,198 | 10,001 | 10,000 | — | 3,564.35 / 3,589.58 | 437.63 / 541.73 | 854.72 / 1,023.41 |
-| 10,000 writes | After | 196 | 6 | 0 | 794.73 | 384.17 / 1,376.17 | 317.24 / 323.77 | 693.08 / 710.62 |
+| 1,000 writes | Before | 28,197 | 1,001 | 1,000 | — | 654.92 / 690.56 | 320.50 / 331.60 | 688.37 / 712.99 |
+| 1,000 writes | After | 195 | 6 | 0 | 735.97 | 306.62 / 315.89 | 310.47 / 360.71 | 697.35 / 727.01 |
+| 10,000 writes | Before | 280,198 | 10,001 | 10,000 | — | 3,670.40 / 3,986.62 | 367.18 / 442.39 | 756.04 / 888.72 |
+| 10,000 writes | After | 196 | 6 | 0 | 762.96 | 409.10 / 1,490.84 | 308.33 / 331.63 | 653.51 / 772.87 |
 
 Notes:
-- Cold open uses a fresh empty bare cache per sample (`freshness: "validate"`). Because history stays append-only, a fresh cache still fetches the retained parent history once, while AlaSQL skips replaying 1k/10k SQL statements (9.3× faster median cold open at 10k; the single 1,376.17 ms p95 sample at 10k reflects pack transfer variance in one fresh-cache fetch).
+- Cold open uses a fresh empty bare cache per sample (`freshness: "validate"`). Because history stays append-only, a fresh cache still fetches the retained parent history once, while AlaSQL skips replaying 1k/10k SQL statements (9.0× faster median cold open at 10k). With five samples p95 is the maximum; the 1,490.84 ms one at 10k is a single outlier whose cause was not measured.
 - Validating refresh measures `refresh({ freshness: "validate" })` on an already-open handle after 1 new remote write.
 - Write measures 1 exact-base `UPDATE` publication on a warmed handle.
+- Compact is one `compact()` on an open handle, including the proof of its checkpoint. The handle already holds the base state, so the journal is not replayed again. A direct `stage()` caller pays for that replay; it is not measured here.
+- Snapshots are disabled for the writes, so they carry no checkpoint. Writes that rewrite the checkpoint of a compacted database (the default policy) are not measured here.
