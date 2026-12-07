@@ -28,7 +28,7 @@ import {
   segmentId,
   type VisibleDatabaseSnapshot,
 } from "../types.js"
-import { compactEngineState } from "./compaction.js"
+import { compactEngineState, compactedManifest } from "./compaction.js"
 import {
   type AlaSqlDatabase,
   createDatabase,
@@ -61,6 +61,7 @@ import {
   materializeIncremental,
   type PreparedWrites,
   prepareWrites,
+  publishCompaction,
   publishWrites,
   type RevisionAwareStore,
   rebuildWriteBasis,
@@ -1646,9 +1647,7 @@ export class GitDbEngine {
       )
     }
     if (this.#installed !== null) {
-      throw new GitDbRevisionWriteUnavailableError(
-        "compaction of a revision-aware database is not available: it is not an exact-base write yet; nothing was staged or published",
-      )
+      return await this.#compactPinned()
     }
     return await this.#enqueueMutation(async () => {
       const result = await compactEngineState({
@@ -1659,6 +1658,52 @@ export class GitDbEngine {
       this.#manifest = result.manifest
       this.#rebuildIndexes()
       return result
+    })
+  }
+
+  async #compactPinned(): Promise<GitDbCompactionResult> {
+    if (
+      this.#installed?.pinned.stage === undefined ||
+      this.#store.capabilities?.compaction !== true ||
+      !this.#publishesVisibleSnapshots
+    ) {
+      throw new GitDbRevisionWriteUnavailableError(
+        `compaction through this revision-aware database is not available: its store cannot publish an exact-base compaction on revision ${this.#installed?.revision ?? "(absent)"}; nothing was staged or published`,
+      )
+    }
+    return await this.#enqueueMutation(async () => {
+      const installed = this.#installed as InstalledRevision
+      if (!installed.manifestPresent || this.#manifest.logSegments.length === 0) {
+        return { deletedSegments: [], manifest: this.#manifest }
+      }
+      const basis = await this.#writeBasis()
+      const state = stageDatabase(basis, refuseQualifiedSql("staging compaction"))
+      const obsoleteSegments = this.#manifest.logSegments
+      const manifest = compactedManifest(this.#manifest)
+      let published: GitDbPinnedRevision
+      let staged: StagedRevision
+      try {
+        ;({ published, staged } = await publishCompaction({
+          installed,
+          installedManifest: this.#manifest,
+          manifest,
+          state,
+        }))
+      } catch (error: unknown) {
+        disposeDatabase(state)
+        throw error
+      }
+      let payload: InstallPayload
+      try {
+        payload = this.#installPayload(published, staged)
+      } catch (error: unknown) {
+        disposeDatabase(staged.db)
+        await published.release().catch(() => undefined)
+        throw error
+      }
+      await published.confirm().catch(async () => await published.release().catch(() => undefined))
+      this.#commitInstall(payload)
+      return { deletedSegments: obsoleteSegments, manifest }
     })
   }
 

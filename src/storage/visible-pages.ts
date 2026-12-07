@@ -22,7 +22,16 @@ export function visibleSnapshotFiles(
   if (snapshot.sequence === undefined) {
     return files
   }
-  return [...files, { path: "snapshot.json", value: { sequence: snapshot.sequence } }]
+  return [
+    ...files,
+    {
+      path: "snapshot.json",
+      value:
+        snapshot.checkpoint === undefined
+          ? { sequence: snapshot.sequence }
+          : { checkpoint: snapshot.checkpoint, sequence: snapshot.sequence },
+    },
+  ]
 }
 
 export function visibleTableFiles(

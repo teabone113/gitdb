@@ -6,6 +6,7 @@ import {
   type SegmentId,
   segmentId,
   type VisibleDatabaseSnapshot,
+  type VisibleSnapshotSqlCheckpoint,
   type VisibleTableSchema,
   type VisibleTableSnapshot,
 } from "../types.js"
@@ -45,7 +46,20 @@ const VisibleTablePageIndexSchema = z.object({
   version: z.literal(1).optional(),
 })
 
+const VisibleSnapshotIdentitySchema = z.object({
+  step: z.number(),
+  value: z.number(),
+})
+
+const VisibleSnapshotSqlCheckpointSchema = z.object({
+  counter: z.number().int().nonnegative(),
+  identities: z.record(z.string(), z.record(z.string(), VisibleSnapshotIdentitySchema)),
+  schemaStatements: z.array(z.string()),
+  version: z.literal(1),
+})
+
 const VisibleSnapshotCheckpointSchema = z.object({
+  checkpoint: VisibleSnapshotSqlCheckpointSchema.optional(),
   sequence: z.number().int().nonnegative().optional(),
 })
 
@@ -96,6 +110,17 @@ export function parseVisibleTablePageIndex(payload: string): {
 
 export function parseVisibleSnapshotCheckpoint(payload: string): number | undefined {
   return VisibleSnapshotCheckpointSchema.parse(JSON.parse(payload)).sequence
+}
+
+export function parseVisibleSnapshotMetadata(payload: string): {
+  readonly sequence?: number
+  readonly checkpoint?: VisibleSnapshotSqlCheckpoint
+} {
+  const parsed = VisibleSnapshotCheckpointSchema.parse(JSON.parse(payload))
+  return {
+    ...(parsed.sequence === undefined ? {} : { sequence: parsed.sequence }),
+    ...(parsed.checkpoint === undefined ? {} : { checkpoint: parsed.checkpoint }),
+  }
 }
 
 export function parseVisibleDatabaseSnapshot(payload: string): VisibleDatabaseSnapshot {

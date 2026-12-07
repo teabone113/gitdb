@@ -28,7 +28,7 @@ export async function compactEngineState(
   return { deletedSegments: result.deletedSegments, manifest }
 }
 
-function compactedManifest(manifest: GitDbManifest): GitDbManifest {
+export function compactedManifest(manifest: GitDbManifest): GitDbManifest {
   return {
     ...manifest,
     logSegments: [],

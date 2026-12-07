@@ -1,12 +1,17 @@
 import {
-  parseVisibleSnapshotCheckpoint,
+  parseVisibleSnapshotMetadata,
   parseVisibleTablePageIndex,
   parseVisibleTableRows,
   parseVisibleTableSchema,
   stringifyPlaintext,
 } from "../storage/plaintext-codec.js"
 import { visibleSnapshotFiles } from "../storage/visible-pages.js"
-import type { SqlRow, VisibleDatabaseSnapshot, VisibleTableSnapshot } from "../types.js"
+import type {
+  SqlRow,
+  VisibleDatabaseSnapshot,
+  VisibleSnapshotSqlCheckpoint,
+  VisibleTableSnapshot,
+} from "../types.js"
 import type { GitHubTreeEntry } from "./git-database-client.js"
 
 type GitHubVisibleSnapshotInput = {
@@ -63,7 +68,7 @@ export async function readGitHubVisibleSnapshot(
       ]),
     ])
   }
-  const checkpoint = await readSnapshotCheckpoint(input)
+  const metadata = await readSnapshotMetadata(input)
   const tables: VisibleTableSnapshot[] = []
   for (const tableName of names ?? (await input.readTableNames())) {
     const schemaPayload = await input.readNullable(`${input.prefix}/${tableName}/schema.json`)
@@ -83,12 +88,17 @@ export async function readGitHubVisibleSnapshot(
         return assertNever(rows)
     }
   }
+  const checkpointField =
+    metadata.checkpoint === undefined ? {} : { checkpoint: metadata.checkpoint }
   if (tables.length === 0) {
-    return input.emptyCheckpoint === true && checkpoint !== undefined
-      ? { sequence: checkpoint, tables }
+    return metadata.sequence !== undefined &&
+      (input.emptyCheckpoint === true || metadata.checkpoint !== undefined)
+      ? { ...checkpointField, sequence: metadata.sequence, tables }
       : null
   }
-  return checkpoint === undefined ? { tables } : { sequence: checkpoint, tables }
+  return metadata.sequence === undefined
+    ? { ...checkpointField, tables }
+    : { ...checkpointField, sequence: metadata.sequence, tables }
 }
 
 async function readVisibleRows(
@@ -125,14 +135,15 @@ async function readPagedRows(
   return { kind: "rows", rows: rows.slice(0, pageIndex.rowCount) }
 }
 
-async function readSnapshotCheckpoint(
-  input: GitHubVisibleSnapshotInput,
-): Promise<number | undefined> {
+async function readSnapshotMetadata(input: GitHubVisibleSnapshotInput): Promise<{
+  readonly sequence?: number
+  readonly checkpoint?: VisibleSnapshotSqlCheckpoint
+}> {
   const payload = await input.readNullable(`${input.prefix}/snapshot.json`)
   if (payload === null) {
-    return undefined
+    return {}
   }
-  return parseVisibleSnapshotCheckpoint(payload)
+  return parseVisibleSnapshotMetadata(payload)
 }
 
 function assertNever(value: never): never {

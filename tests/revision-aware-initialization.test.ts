@@ -781,7 +781,7 @@ describe.each(DATABASE_REFS)("conditional initialization (remoteAuthoritative) (
     const db = await GitDb.open({ initialize: "ifMissing", store: initializer })
     const head = await remote.head()
 
-    await expect(db.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    await expect(db.compact()).resolves.toMatchObject({ deletedSegments: [] })
     await expect(
       initializer.writeManifest({
         createdAt: "t",

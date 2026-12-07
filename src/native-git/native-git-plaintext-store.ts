@@ -818,6 +818,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           ? storeCapabilities({
               ...structured,
               atomicVisibleSnapshots: true,
+              compaction: !this.#structuredJournal,
               conditionalPublication: true,
               migrationPublication: true,
               pinnedRevisions: true,
@@ -1881,9 +1882,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const attemptId = randomBytes(16).toString("hex")
     const operation =
       candidate !== null
-        ? candidate.mutations.length === 0
-          ? "initialize"
-          : "write"
+        ? candidate.compaction !== undefined
+          ? "write"
+          : candidate.mutations.length === 0
+            ? "initialize"
+            : "write"
         : (structured as GitDbStructuredPublication).files.length === 0
           ? "initialize"
           : "write"
@@ -1903,14 +1906,24 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     if (candidate !== null) {
       segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
       summary =
-        candidate.mutations.length === 0
-          ? "gitdb remote plaintext initialize"
-          : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
+        candidate.compaction !== undefined
+          ? `gitdb remote plaintext compact ${candidate.manifest.sequence}`
+          : candidate.mutations.length === 0
+            ? "gitdb remote plaintext initialize"
+            : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
       entries = this.#batchEntries({ ...candidate }, segments)
-      removals =
+      const staleSnapshot =
         candidate.visibleSnapshot === undefined
-          ? undefined
+          ? []
           : await this.#staleSnapshotPaths(base.tree, entries)
+      const obsoleteLogSegments =
+        candidate.compaction === undefined || base.tree === null
+          ? []
+          : candidate.compaction.obsoleteSegments
+              .map((segment) => `${this.#prefix}/log/${segment}.json`)
+              .filter((path) => base.tree?.blobs.has(path) === true)
+      const combined = [...new Set([...staleSnapshot, ...obsoleteLogSegments])]
+      removals = combined.length === 0 ? undefined : combined
     } else {
       const publication = structured as GitDbStructuredPublication
       summary =
@@ -2059,6 +2072,44 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       )
     const manifest = candidate.manifest
     const snapshot = candidate.visibleSnapshot
+    if (candidate.compaction !== undefined) {
+      if (base.manifest === null) {
+        throw refuse("cannot compact an uninitialized database")
+      }
+      if (candidate.transaction !== undefined || candidate.migration !== undefined) {
+        throw refuse("compaction cannot be combined with a group transaction or migration")
+      }
+      if (candidate.mutations.length !== 0) {
+        throw refuse("a compaction candidate cannot add journal segments")
+      }
+      if (snapshot === undefined || snapshot.sequence !== base.manifest.sequence) {
+        throw refuse(
+          `a compaction candidate must carry a visible snapshot at base sequence ${base.manifest.sequence}`,
+        )
+      }
+      if (snapshot.checkpoint === undefined) {
+        throw refuse("a compaction candidate must carry a faithful SQL checkpoint")
+      }
+      if (manifest.sequence !== base.manifest.sequence) {
+        throw refuse(
+          `a compaction candidate must keep base sequence ${base.manifest.sequence}, got ${manifest.sequence}`,
+        )
+      }
+      if (manifest.logSegments.length !== 0) {
+        throw refuse("a compaction candidate must empty manifest.logSegments")
+      }
+      const obsolete = candidate.compaction.obsoleteSegments
+      if (
+        base.manifest.logSegments.length === 0 ||
+        obsolete.length !== base.manifest.logSegments.length ||
+        obsolete.some((segment, index) => segment !== base.manifest?.logSegments[index])
+      ) {
+        throw refuse(
+          "a compaction candidate must retire exactly the base manifest's listed segments",
+        )
+      }
+      return
+    }
     if (snapshot !== undefined) {
       if (candidate.mutations.length === 0) {
         throw refuse("an initialization holds no visible snapshot")

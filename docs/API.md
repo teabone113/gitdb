@@ -1246,12 +1246,16 @@ result.revision // the revision actually installed
     it is ignored (`reason`) and the journal is the state;
   - `ignored`: it records no sequence (while the manifest is past 0) or a
     sequence past the manifest; the journal is the state.
-  A journal replay needs the contiguous journal from sequence 1. A compacted
-  journal prefix (the manifest lists fewer segments than its sequence) with
-  no snapshot at the manifest sequence cannot be rebuilt faithfully: the open
-  or refresh fails with `GitDbDatabaseLayoutError` (`problem:
-  "journalCompacted"`) instead of replaying the tail on an older checkpoint
-  or an empty database, and installs nothing.
+  A journal replay needs either the contiguous journal from sequence 1 or a
+  faithful SQL checkpoint (`snapshot.json` carrying `checkpoint` metadata, as
+  written by remote-authoritative `compact()` and subsequent due snapshots on a
+  compacted SQL database) followed by the contiguous tail segments after it. A
+  compacted journal prefix (the manifest lists fewer segments than its
+  sequence) without a faithful checkpoint at or before the manifest sequence
+  cannot be rebuilt faithfully: the open or refresh fails with
+  `GitDbDatabaseLayoutError` (`problem: "journalCompacted"`) instead of
+  replaying the tail on a schema-lossy checkpoint or an empty database, and
+  installs nothing.
 - **History checks.** A deleted ref (`kind: "deleted"`), a commit that does
   not descend from the installed or confirmed revision, a removed manifest,
   a manifest sequence that went back, or a rewritten committed journal
@@ -1456,11 +1460,23 @@ result.revision // the revision actually installed
     attempt for this remote and branch in the same cache refuse them with
     `NativeGitModeConflictError` before anything is pushed, and local-first
     commits on that cache are refused while a push runs.
-  - Not yet included: `compact()` fails with
-    `GitDbRevisionWriteUnavailableError`. A revision-aware store without
-    `atomicVisibleSnapshots` publishes the journal alone (reopened by
-    replay); a snapshot is never published by a second ref update. A store with `pinnedRevisions` but
-    without `conditionalPublication` refuses every write with
+  - **Compaction.** `compact()` on a SQL-journal remote-authoritative
+    `NativeGitPlaintextStore` publishes one ordinary descendant commit on the
+    exact installed base: it writes a faithful SQL checkpoint (rows plus schema
+    statements, database counter and identity states in `snapshot.json`) at the
+    current manifest sequence, moves `manifest.json` to `logSegments: []`, and
+    removes the obsolete `log/*.json` segment files from the active tree while
+    preserving older commits and unrelated tree entries. It uses the same
+    exact-base lease, durable pending-publication record and typed outcomes
+    (`GitDbRevisionConflictError`, `GitDbPublicationRejectedError`,
+    `GitDbPublicationUncertainError` + `resolvePendingPublication()`) as writes;
+    when `logSegments` is already empty it is a no-op and pushes nothing.
+    Structured-journal compaction still fails with
+    `GitDbRevisionWriteUnavailableError`.
+  - A revision-aware store without `atomicVisibleSnapshots` publishes the
+    journal alone (reopened by replay); a snapshot is never published by a
+    second ref update. A store with `pinnedRevisions` but without
+    `conditionalPublication` refuses every write and compaction with
     `GitDbRevisionWriteUnavailableError` before it runs. The store's legacy
     `readManifest`-style reads and writes are refused; use `GitDb.open`.
 - **Cache sharing.** Supported:
@@ -1842,9 +1858,27 @@ Details, guarantees, tests and benchmark:
 const result = await db.compact()
 ```
 
-Compaction is currently enabled for local plaintext stores. It writes a matching
-page snapshot, advances the manifest to an empty `logSegments` list, then
-deletes obsolete mutation segments.
+Compaction is enabled for local plaintext stores and SQL-journal
+remote-authoritative `NativeGitPlaintextStore` handles (structured-journal
+compaction remains deferred).
+
+- **Local plaintext stores:** writes a matching page snapshot, advances the
+  manifest to an empty `logSegments` list, then deletes obsolete mutation
+  segments.
+- **Remote-authoritative native Git stores (SQL journal):** publishes one
+  ordinary exact-base descendant commit on the same ref that writes a faithful
+  SQL checkpoint at the manifest sequence, updates `manifest.json` to
+  `logSegments: []`, and removes obsolete segment files from the active tree.
+  History stays append-only (older commits keep the old segments; no force-push
+  or rewrite). Subsequent due visible snapshots on a compacted SQL database
+  also carry faithful checkpoint metadata so cold opens, writes and tail replay
+  preserve column types, keys, constraints, defaults, identities and indexes.
+  Older readers that ignore `snapshot.json`'s optional `checkpoint` field still
+  read visible snapshot rows, while faithful reopen and post-compaction tail
+  replay require a reader that understands `checkpoint` metadata. Standard JSON
+  encoding applies to SQL snapshot rows (`undefined` NULLs are stored as
+  `null`; non-JSON numbers such as `-0`, `±Infinity` and `NaN` are not
+  preserved by JSON snapshots).
 
 ## Migration
 

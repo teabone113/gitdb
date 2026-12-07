@@ -363,6 +363,15 @@ export type GitDbRevisionCandidate = {
    * numbered from 1. The store records the provenance in the candidate.
    */
   readonly migration?: GitDbMigrationProvenance
+  /**
+   * Exact-base compaction of a SQL-journal database (#61): the candidate keeps
+   * the base manifest sequence, empties `logSegments`, writes a faithful
+   * checkpoint (`visibleSnapshot`) at that sequence, and removes the listed
+   * obsolete journal segments from the tree in the same commit.
+   */
+  readonly compaction?: {
+    readonly obsoleteSegments: readonly SegmentId[]
+  }
 }
 
 /**

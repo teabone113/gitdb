@@ -1,7 +1,11 @@
 import alasql from "alasql"
 import { z } from "zod"
 import { SqlExecutionError } from "../errors.js"
-import type { VisibleDatabaseSnapshot } from "../types.js"
+import type {
+  VisibleDatabaseSnapshot,
+  VisibleSnapshotIdentityState,
+  VisibleSnapshotSqlCheckpoint,
+} from "../types.js"
 
 export type AlaSqlDatabase = InstanceType<typeof alasql.Database>
 
@@ -39,6 +43,16 @@ const schemaLogs = new WeakMap<AlaSqlDatabase, string[]>()
 /** A schema statement, after any leading `--` or block comments. */
 const SCHEMA_STATEMENT = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(create|alter|drop)\b/i
 
+type AlaSqlUniqueKey = {
+  readonly hh: string | number
+  readonly onrightfn: (row: Record<string, unknown>) => unknown
+}
+
+type AlaSqlIndexDefinition = {
+  readonly hh: string | number
+  readonly rightfns: string
+}
+
 /** The parts of an alasql table whose state a staged copy must carry over. */
 type AlaSqlTableState = {
   columns: { readonly columnid: string }[]
@@ -51,8 +65,11 @@ type AlaSqlTableState = {
    */
   dirty?: boolean
   identities: Record<string, object>
+  inddefs?: Record<string, AlaSqlIndexDefinition>
   indexColumns(): void
   indices: Record<string, Record<string, unknown[]>>
+  pk?: AlaSqlUniqueKey
+  uk?: readonly AlaSqlUniqueKey[]
   uniqs: Record<string, Record<string, unknown>>
   readonly view?: boolean
 }
@@ -256,6 +273,152 @@ export function structuredVisibleSnapshot(
         }),
       }
     }),
+  }
+}
+
+/**
+ * Captures a faithful SQL checkpoint of `db` at `sequence`: the visible table
+ * rows (with `undefined` NULLs normalized to `null` for JSON persistence) plus
+ * the recorded schema statements, database counter and per-table identity
+ * states needed to rebuild types, keys, constraints, defaults, identities and
+ * indexes without replaying a compacted journal prefix (#61).
+ */
+export function faithfulSnapshotFromDatabase(
+  db: AlaSqlDatabase,
+  sequence: number,
+): VisibleDatabaseSnapshot & { readonly checkpoint: VisibleSnapshotSqlCheckpoint } {
+  const visible = structuredVisibleSnapshot(db, sequence)
+  const state = db as unknown as AlaSqlDatabaseState
+  const identities: Record<string, Record<string, VisibleSnapshotIdentityState>> = {}
+  for (const [name, table] of Object.entries(state.tables)) {
+    const entries = Object.entries(table.identities ?? {})
+    if (entries.length === 0) continue
+    const tableIdentities: Record<string, VisibleSnapshotIdentityState> = {}
+    for (const [column, identity] of entries) {
+      const value = (identity as { value?: unknown }).value
+      const step = (identity as { step?: unknown }).step
+      if (typeof value === "number" && typeof step === "number") {
+        tableIdentities[column] = { step, value }
+      }
+    }
+    if (Object.keys(tableIdentities).length > 0) {
+      identities[name] = tableIdentities
+    }
+  }
+  return {
+    ...visible,
+    checkpoint: {
+      counter: state.counter,
+      identities,
+      schemaStatements: [...schemaStatements(db)],
+      version: 1,
+    },
+  }
+}
+
+/**
+ * Restores a faithful SQL checkpoint into an empty `db`: replays its schema
+ * statements through AlaSQL (rebuilding column types, keys, unique/check/FK
+ * constraints, defaults, identities, indexes, views and triggers), hydrates
+ * rows directly into `table.data` while populating `uniqs`, `indices` and
+ * `identities`, and verifies table and column consistency.
+ */
+export function restoreFaithfulSnapshot(
+  db: AlaSqlDatabase,
+  snapshot: VisibleDatabaseSnapshot & { readonly checkpoint: VisibleSnapshotSqlCheckpoint },
+  check?: (sql: string) => void,
+): void {
+  const { checkpoint } = snapshot
+  for (const statement of checkpoint.schemaStatements) {
+    if (!SCHEMA_STATEMENT.test(statement)) {
+      throw new SqlExecutionError(
+        statement,
+        "faithful checkpoint contains a non-schema statement; nothing was restored",
+      )
+    }
+    check?.(statement)
+  }
+  for (const statement of checkpoint.schemaStatements) {
+    execOn(db, statement, "restore checkpoint schema")
+  }
+  const targetDb = db as unknown as AlaSqlDatabaseState
+  targetDb.counter = checkpoint.counter
+  const snapshotTables = new Set(snapshot.tables.map((table) => table.name))
+  for (const [name, table] of Object.entries(targetDb.tables)) {
+    if (table.view === true) continue
+    if (!snapshotTables.has(name)) {
+      throw new SqlExecutionError(
+        `restore checkpoint ${name}`,
+        `faithful checkpoint schema defines table ${name}, which is missing from its snapshot tables`,
+      )
+    }
+  }
+  for (const table of snapshot.tables) {
+    const target = targetDb.tables[table.name]
+    if (target === undefined) {
+      throw new SqlExecutionError(
+        `restore checkpoint ${table.name}`,
+        `faithful checkpoint snapshot holds table ${table.name}, which is absent from its schema`,
+      )
+    }
+    if (target.view === true) continue
+    const sameColumns =
+      target.columns.length === table.columns.length &&
+      target.columns.every((column, index) => column.columnid === table.columns[index])
+    if (!sameColumns) {
+      throw new SqlExecutionError(
+        `restore checkpoint ${table.name}`,
+        `faithful checkpoint columns for ${table.name} do not match its schema`,
+      )
+    }
+    const uniqueKeys =
+      target.pk === undefined ? (target.uk ?? []) : [target.pk, ...(target.uk ?? [])]
+    for (const rawRow of table.rows) {
+      const row: Record<string, unknown> = {}
+      for (const column of table.columns) {
+        const value = rawRow[column]
+        if (value !== null && value !== undefined) {
+          row[column] = value
+        }
+      }
+      for (const key of uniqueKeys) {
+        const slot = target.uniqs[key.hh]
+        if (slot === undefined) continue
+        const address = String(key.onrightfn(row))
+        if (slot[address] !== undefined) {
+          throw new SqlExecutionError(
+            `restore checkpoint ${table.name}`,
+            `faithful checkpoint for ${table.name} contains a duplicate key in its unique index`,
+          )
+        }
+        slot[address] = row
+      }
+      target.data.push(row)
+    }
+    for (const definition of Object.values(target.inddefs ?? {})) {
+      const address = new Function("r,params,alasql", `return ${definition.rightfns}`) as (
+        row: Record<string, unknown>,
+        params: unknown,
+        engine: unknown,
+      ) => unknown
+      const index: Record<string, unknown[]> = {}
+      for (const row of target.data) {
+        const key = String(address(row as Record<string, unknown>, {}, alasql))
+        const bucket = index[key]
+        if (bucket === undefined) index[key] = [row]
+        else bucket.push(row)
+      }
+      target.indices[definition.hh] = index
+    }
+    if (target.data.length > 0) {
+      target.dirty = true
+    }
+    const savedIdentities = checkpoint.identities[table.name]
+    if (savedIdentities !== undefined) {
+      for (const [column, identity] of Object.entries(savedIdentities)) {
+        target.identities[column] = { step: identity.step, value: identity.value }
+      }
+    }
   }
 }
 

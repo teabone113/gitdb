@@ -214,3 +214,27 @@ commit a logical batch as one transaction.
 
 Both gates validate positive finite numeric fields, conservative latency
 thresholds, and repeat metadata when a JSON evidence envelope is provided.
+
+## Remote-Authoritative Native Git Compaction (#61)
+
+Repeatable local bare-remote benchmark (`scripts/bench-remote-compaction.mjs`):
+
+```bash
+corepack pnpm build
+node scripts/bench-remote-compaction.mjs --counts 1000,10000 --samples 5
+```
+
+- **Environment:** Apple M1 Pro (`darwin`/`arm64`), Node `v22.12.0`, `git version 2.54.0 (Apple Git-157)`, run standalone without concurrent test load.
+- **Fixture & limits:** Local temporary bare Git remote, `gitdb/v1` prefix, `items (id INT PRIMARY KEY, bucket STRING, score INT, note STRING DEFAULT 'init')` + `CREATE INDEX ix_bucket ON items (bucket)`, 200 active rows updated to reach 1,000 and 10,000 total SQL journal segments (`snapshotPolicy: { mode: "interval", mutations: 1_000_000 }`). The live tree, manifest, and segment blobs are seeded directly into the bare remote in one commit outside timed windows; commit-graph depth is shallow, so timings reflect live tree/manifest/journal size rather than multi-thousand-commit graph traversal. All runs are local (no live GitHub network RTT).
+
+| History | State | Manifest bytes | Live tree entries | Log segments | Compact ms | Cold open median / p95 (ms) | Validating refresh median / p95 (ms) | Write median / p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 writes | Before | 28,197 | 1,001 | 1,000 | — | 627.81 / 683.08 | 321.55 / 327.75 | 677.44 / 718.77 |
+| 1,000 writes | After | 195 | 6 | 0 | 825.04 | 300.88 / 318.90 | 303.68 / 316.28 | 670.85 / 688.87 |
+| 10,000 writes | Before | 280,198 | 10,001 | 10,000 | — | 3,522.58 / 3,853.31 | 371.38 / 470.05 | 800.81 / 862.19 |
+| 10,000 writes | After | 196 | 6 | 0 | 782.31 | 409.81 / 1,638.83 | 314.18 / 342.13 | 670.35 / 707.98 |
+
+Notes:
+- Cold open uses a fresh empty bare cache per sample (`freshness: "validate"`). Because history stays append-only, a fresh cache still fetches the retained parent history once, while AlaSQL skips replaying 1k/10k SQL statements (8.6× faster median cold open at 10k; the single 1,638.83 ms p95 sample at 10k reflects pack transfer variance in one fresh-cache fetch, with 4 of 5 samples between 363 ms and 425 ms).
+- Validating refresh measures `refresh({ freshness: "validate" })` on an already-open handle after 1 new remote write.
+- Write measures 1 exact-base `UPDATE` publication on a warmed handle.
