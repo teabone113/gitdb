@@ -1,7 +1,7 @@
 import { lstat, realpath, stat } from "node:fs/promises"
 import { isAbsolute, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { ConfigError } from "../errors.js"
+import { ConfigError, GitDbStorageError } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
 import { redactCredentials, remoteIdentityKey, validateRemote } from "./native-git-config.js"
 
@@ -244,5 +244,179 @@ export async function reachesRepositoryAt(
     )
   } catch {
     return false
+  }
+}
+
+export type NativeGitLocalRepositoryIdentity = {
+  readonly device: string
+  readonly inode: string
+  readonly path: string
+}
+
+export type NativeGitPinnedRemoteEndpoint =
+  | {
+      readonly kind: "local"
+      /** Verified credential-free repository key (`resolveRemoteRepository().key`). */
+      readonly repository: string
+      /** Canonical `file://` URL of `local.path`, verified unrewritten by `insteadOf`/`pushInsteadOf`. */
+      readonly endpoint: string
+      readonly local: NativeGitLocalRepositoryIdentity
+      readonly gitConfig: readonly string[]
+    }
+  | {
+      readonly kind: "network"
+      /** Verified credential-free repository key (`resolveRemoteRepository().key`). */
+      readonly repository: string
+      /** Exact resolved network URL/scp address, verified unrewritten by `insteadOf`/`pushInsteadOf`. */
+      readonly endpoint: string
+      /** Per-invocation Git `-c` flags (for example disabling HTTP redirects). */
+      readonly gitConfig: readonly string[]
+    }
+
+const HTTP_USERINFO = /^https?:\/\/[^/@]*@/i
+
+/**
+ * Resolves `remote` in `cacheDir` to a concrete, unrewritten endpoint that can
+ * be passed directly to `git push` or `git fetch` without re-reading named
+ * remote config or traversing symlinks. Fails closed with `ConfigError` when
+ * routing cannot be pinned (unverifiable remote, chained `insteadOf` or
+ * `pushInsteadOf` rewrite, non-direct local path, nested `.git`, or
+ * `GIT_NAMESPACE`).
+ */
+export async function pinRemoteEndpoint(
+  input: { readonly cacheDir: string; readonly remote: string; readonly gitBinary: string },
+  context: string,
+): Promise<NativeGitPinnedRemoteEndpoint> {
+  if (process.env["GIT_NAMESPACE"]) {
+    throw new ConfigError(
+      `${context}: remote routing cannot be pinned while GIT_NAMESPACE is set in the environment`,
+    )
+  }
+  const resolved = await resolveRemoteRepository(input)
+  if (resolved.status !== "verified") {
+    throw new ConfigError(
+      `${context}: the repository of this native Git remote cannot be verified: ${resolved.reason}`,
+    )
+  }
+  const localPath = localTransportPath(resolved.endpoint)
+  if (localPath !== null) {
+    if (!isDirectLocalEndpoint(resolved.endpoint, localPath)) {
+      throw new ConfigError(
+        `${context}: local remote endpoint cannot be pinned; use a direct local path or canonical file:// URL without parent components`,
+      )
+    }
+    let realPath: string
+    let info: { readonly dev: bigint; readonly ino: bigint }
+    try {
+      if (!(await stat(localPath)).isDirectory()) {
+        throw new Error("not a directory")
+      }
+      realPath = await realpath(localPath)
+      info = await stat(realPath, { bigint: true })
+    } catch (error: unknown) {
+      throw new GitDbStorageError(
+        `${context}: local remote endpoint is not an accessible directory and cannot be pinned`,
+        { cause: error },
+      )
+    }
+    const hasNestedGit = await lstat(join(realPath, ".git")).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => error.code !== "ENOENT",
+    )
+    if (hasNestedGit) {
+      throw new ConfigError(
+        `${context}: local remote endpoint ${realPath} contains a nested .git entry and cannot be pinned`,
+      )
+    }
+    const canonicalUrl = pathToFileURL(realPath).href
+    const again = await resolveRemoteRepository({ ...input, remote: canonicalUrl })
+    if (again.status !== "verified" || again.endpoint !== canonicalUrl) {
+      throw new ConfigError(
+        `${context}: the pinned local endpoint is rewritten by url.<base>.insteadOf or pushInsteadOf and cannot be pinned`,
+      )
+    }
+    return {
+      endpoint: canonicalUrl,
+      gitConfig: [],
+      kind: "local",
+      local: {
+        device: info.dev.toString(),
+        inode: info.ino.toString(),
+        path: realPath,
+      },
+      repository: resolved.key,
+    }
+  }
+  const again = await resolveRemoteRepository({ ...input, remote: resolved.endpoint })
+  if (
+    again.status !== "verified" ||
+    again.endpoint !== resolved.endpoint ||
+    again.key !== resolved.key
+  ) {
+    throw new ConfigError(
+      `${context}: the resolved remote endpoint is rewritten by url.<base>.insteadOf or pushInsteadOf and cannot be pinned`,
+    )
+  }
+  const gitConfig: string[] = []
+  if (/^https?:\/\//i.test(resolved.endpoint)) {
+    gitConfig.push("-c", "http.followRedirects=false")
+    if (!HTTP_USERINFO.test(resolved.endpoint)) {
+      gitConfig.push("-c", `http.${resolved.endpoint}.followRedirects=false`)
+    }
+  }
+  return {
+    endpoint: resolved.endpoint,
+    gitConfig,
+    kind: "network",
+    repository: resolved.key,
+  }
+}
+
+/**
+ * Verifies that a previously pinned endpoint is still unrewritten in the
+ * cache's Git configuration and (for local transport) still reaches the exact
+ * same physical repository (`path`, `device`, `inode`) with no nested `.git`.
+ * Returns `null` when valid, or a credential-free reason string when invalid.
+ */
+export async function verifyPinnedRemoteEndpoint(
+  input: { readonly cacheDir: string; readonly gitBinary: string },
+  pinned: NativeGitPinnedRemoteEndpoint,
+): Promise<string | null> {
+  if (process.env["GIT_NAMESPACE"]) {
+    return "GIT_NAMESPACE is set in the environment"
+  }
+  const again = await resolveRemoteRepository({
+    cacheDir: input.cacheDir,
+    gitBinary: input.gitBinary,
+    remote: pinned.endpoint,
+  })
+  if (again.status !== "verified" || again.endpoint !== pinned.endpoint) {
+    return "the pinned endpoint is now rewritten by Git configuration or unverifiable"
+  }
+  if (pinned.kind === "network") {
+    return again.key === pinned.repository
+      ? null
+      : "the pinned network endpoint no longer resolves to the verified repository"
+  }
+  try {
+    const currentReal = await realpath(pinned.local.path)
+    const info = await stat(currentReal, { bigint: true })
+    if (
+      currentReal !== pinned.local.path ||
+      info.dev.toString() !== pinned.local.device ||
+      info.ino.toString() !== pinned.local.inode
+    ) {
+      return "the pinned local repository changed physical identity (path, device, or inode)"
+    }
+    const hasNestedGit = await lstat(join(currentReal, ".git")).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => error.code !== "ENOENT",
+    )
+    if (hasNestedGit) {
+      return "the pinned local repository now contains a nested .git entry"
+    }
+    return null
+  } catch {
+    return "the pinned local repository is no longer accessible"
   }
 }

@@ -1602,15 +1602,25 @@ result.revision // the revision actually installed
     - **What to persist and when:** GitDB calls
       `persistPendingPublication(record)` under the same-cache publication lock,
       after verifying no local pending attempt or cross-database group block
-      exists and resolving the verified repository identity, and **before**
-      recording the local pending ref or pushing. The callback receives a
-      versioned, JSON-serializable `NativeGitExternalPendingPublication`
+      exists and pinning the verified remote endpoint, and **before** recording
+      the local pending ref or pushing. The callback receives a versioned,
+      JSON-serializable `NativeGitExternalPendingPublication`
       (`kind: "gitdb.externalRemotePublicationAttempt"`, `version: 1`,
-      `attemptId`, `operation`, verified credential-free `repository`, full
-      `ref`, `prefix`, `expectedRevision`, `candidateRevision`, `recordedAt`).
-      The caller must durably store this record (for example via
-      `JSON.stringify(record)` in external durable storage) before resolving the
-      callback promise.
+      `attemptId`, `operation`, verified credential-free `repository`, optional
+      physical `localRepository` binding `{ path, device, inode }` for local
+      transports, full `ref`, `prefix`, `expectedRevision`, `candidateRevision`,
+      base64-encoded canonical `candidateCommit` bytes, `recordedAt`, and
+      `historyViolation: null`). The caller must durably store this record (for
+      example via `JSON.stringify(record)` in external durable storage) before
+      resolving the callback promise.
+    - **Endpoint pinning and fail-closed routing:** Opt-in pushes, external
+      observations, and same-cache retries of opt-in attempts pin directly to
+      the verified endpoint (canonical `file://` real path for local transports,
+      unrewritten URL with redirects disabled for HTTP(S)), never re-resolving
+      named remotes or symlinks mid-flight. If `origin`, `url.<base>.insteadOf`
+      / `pushInsteadOf` rewrites, or local symlinks/directories change across
+      the callback or across restart, or routing cannot be pinned, GitDB fails
+      closed without pushing to or trusting evidence from another repository.
     - **Hook failure semantics:** If `persistPendingPublication` throws or
       rejects, the push is refused with `GitDbStorageError` (preserving the
       thrown error as `cause`). Nothing is recorded locally as pending or
@@ -1618,30 +1628,73 @@ result.revision // the revision actually installed
       subsequent writes on the cache are not blocked. When the hook succeeds,
       same-cache persistence, leasing, settlement, and recovery behave
       identically to default mode.
+    - **Receipt integrity and caller trust:** Before trusting either positive
+      or negative remote evidence, `resolvePendingPublication({ record })`
+      verifies that `candidateCommit` decodes cleanly, hashes under Git's
+      canonical commit object format (`commit <len>\0<bytes>`) to
+      `candidateRevision`, has exact parent(s) matching `expectedRevision`, and
+      carries the exact `GitDB-Attempt: <attemptId>` trailer. Partial tampering
+      (such as mutating `candidateRevision` to an absent SHA) fails closed with
+      `NativeGitRecoveryRecordError`. Note that a self-contained receipt cannot
+      by itself authenticate against complete record replacement by an
+      adversary who can forge an entire new commit and record; correctness
+      requires that the caller passes back an authentic, unmodified original
+      receipt from its own durable storage.
     - **Observation-only resolution from a fresh cache:** After cache loss, open
       a `remoteAuthoritative` store on a fresh cache for the same repository,
       ref, and prefix, and call `store.resolvePendingPublication({ record })`.
-      GitDB validates the record schema and binds `repository`, `ref`, and
-      `prefix` to the store's verified `resolveDatabaseIdentity()` (malformed or
-      mismatched records throw `NativeGitRecoveryRecordError`). It observes the
-      remote using the same evidence rules without mutating local recovery or
-      confirmation refs (unless this cache already owns that exact `attemptId`
-      as pending or settled, in which case same-cache locks and recorded history
-      violations are respected):
+      GitDB validates the record schema, receipt integrity, and binding to the
+      store's pinned endpoint (`repository`, `localRepository` for local
+      transports, `ref`, and `prefix`; malformed, tampered, or mismatched
+      records throw `NativeGitRecoveryRecordError`). Observation fetches are
+      strictly isolated (`--refmap=`, `--no-prune`, `--no-prune-tags`,
+      `--no-tags`, `--no-write-fetch-head`, `--no-auto-maintenance`, explicit
+      single staging refspec cleaned up strictly for its own pin), and history
+      walks, ancestry, and candidate checks run with Git replacements and grafts
+      disabled (`--no-replace-objects`, `GIT_NO_REPLACE_OBJECTS=1`,
+      `GIT_GRAFT_FILE` disabled). Fresh-cache resolution never promotes local
+      authority or mutates other local refs (unless this cache already owns that
+      exact `attemptId` as pending or settled, in which case same-cache locks
+      and recorded history violations are respected):
       - `committed` (`remoteTip` or `remoteAncestry`) only when the exact
         `candidateRevision` SHA is the remote tip or in its complete verified
-        history **and** that fetched commit has exact parent(s) matching
-        `expectedRevision` and the exact `GitDB-Attempt: <attemptId>` trailer
-        (a trailer on a different commit SHA is never accepted as proof);
+        history **and** the fetched commit object matches the verified
+        `candidateCommit` bytes (with exact parent(s) matching
+        `expectedRevision` and exact `GitDB-Attempt: <attemptId>` trailer; a
+        trailer on a different commit SHA is never accepted as proof);
       - `notCommitted` (`excluded`) only when a complete non-shallow commit walk
         shows an append-only advance past `expectedRevision` (or ref creation
-        for `expectedRevision: null`) that excludes `candidateRevision`;
+        for `expectedRevision: null`) that excludes `candidateRevision`, **and**
+        no history violation has been recorded on `record`;
       - `unknown` (`remoteAtExpected`, `remoteUnavailable`, or
         `historyIncomplete`) when the ref still holds `expectedRevision`, cannot
-        be fetched, or has incomplete/shallow history;
+        be fetched or fails post-fetch endpoint stability verification, or has
+        incomplete/shallow history;
       - `historyViolation` (`deleted` or `rewritten`) when the ref was deleted
         or no longer descends from `expectedRevision` (or the cache's confirmed
-        revision) and does not contain `candidateRevision`.
+        revision) and does not contain `candidateRevision`, or when a prior
+        history violation was recorded on `record` and the remote lacks the
+        candidate.
+    - **Durable external history violations (caller contract):** Because
+      fresh-cache resolution is strictly observation-only and writes no local
+      state, whenever `resolvePendingPublication({ record })` returns
+      `status: "historyViolation"`, its returned `record` carries the recorded
+      `historyViolation`. The caller **must** durably persist that updated
+      `record` (replacing the stored receipt) before any subsequent resolution
+      call; passing back the updated `record` guarantees that a later
+      compatible-looking sibling tip descending from `expectedRevision` can
+      never authorize `notCommitted` (`excluded`) or replay. Only positive
+      evidence of the exact candidate commit on the remote can settle an attempt
+      after a history violation.
+    - **Append-only prerequisite and undetectable rewrites:** Definite exclusion
+      (`notCommitted` / `excluded`) assumes the remote ref is append-only (for
+      example enforced by remote ref/branch protection preventing force-pushes
+      and deletions). If an out-of-band rewrite (such as deleting and recreating
+      the ref with a sibling commit descending from `expectedRevision`) happens
+      entirely between the push and the first observation, no observation can
+      detect that the candidate had briefly landed and been overwritten. Once a
+      violation is observed and persisted on `record`, subsequent sibling tips
+      cannot manufacture an exclusion.
     - **Retry limits after cache loss:** External record resolution is
       **observation-only** (`retry: true` and combining `record` with
       `attemptId` are refused with `ConfigError`). When the original cache is

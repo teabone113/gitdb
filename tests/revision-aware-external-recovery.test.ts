@@ -1,4 +1,4 @@
-import { rm, writeFile } from "node:fs/promises"
+import { access, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
@@ -16,7 +16,7 @@ import {
 import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { DATABASE_REFS } from "./support/database-refs.js"
-import { disconnect, gitControl } from "./support/git-control.js"
+import { disconnect, gitControl, supportProcess, waitUntil } from "./support/git-control.js"
 import { PublicationModeLab, publishedJournal } from "./support/publication-modes.js"
 
 /**
@@ -466,20 +466,42 @@ describe.each(DATABASE_REFS)("external pending-publication recovery ($name)", {
     await runGit(["--git-dir", remote.gitDir, "update-ref", remote.ref, orphan, base])
 
     const rewriteResolver = freshStore(await lab.cacheDir(), remote.url)
-    expect(await rewriteResolver.resolvePendingPublication({ record })).toMatchObject({
+    const rewriteResult = await rewriteResolver.resolvePendingPublication({ record })
+    expect(rewriteResult).toMatchObject({
+      historyViolation: {
+        kind: "rewritten",
+        observedRevision: orphan,
+      },
       kind: "rewritten",
       observedRevision: orphan,
-      record,
+      record: {
+        ...record,
+        historyViolation: {
+          kind: "rewritten",
+          observedRevision: orphan,
+        },
+      },
       status: "historyViolation",
     })
 
     // 4. Deleted remote ref -> historyViolation (deleted).
     await runGit(["--git-dir", remote.gitDir, "update-ref", "-d", remote.ref, orphan])
     const deleteResolver = freshStore(await lab.cacheDir(), remote.url)
-    expect(await deleteResolver.resolvePendingPublication({ record })).toMatchObject({
+    const deleteResult = await deleteResolver.resolvePendingPublication({ record })
+    expect(deleteResult).toMatchObject({
+      historyViolation: {
+        kind: "deleted",
+        observedRevision: null,
+      },
       kind: "deleted",
       observedRevision: null,
-      record,
+      record: {
+        ...record,
+        historyViolation: {
+          kind: "deleted",
+          observedRevision: null,
+        },
+      },
       status: "historyViolation",
     })
   })
@@ -720,4 +742,550 @@ describe.each(DATABASE_REFS)("external pending-publication recovery ($name)", {
       }),
     ).toThrow(ConfigError)
   })
+
+  async function showAllRefs(cacheDir: string): Promise<string> {
+    const listed = await runGitAllowFailure(["--git-dir", cacheDir, "show-ref"])
+    return listed.exitCode === 0 ? listed.stdout.toString("utf8") : ""
+  }
+
+  async function configAt(cacheDir: string, key: string, value: string): Promise<void> {
+    await runGit(["--git-dir", cacheDir, "config", key, value])
+  }
+
+  async function oidOf(gitDir: string, rev: string): Promise<string> {
+    return (await runGit(["--git-dir", gitDir, "rev-parse", rev])).stdout.toString("utf8").trim()
+  }
+
+  it("pins opt-in push to the verified endpoint when origin or symlink changes inside persistPendingPublication, and fails closed on insteadOf injection", async () => {
+    const { remote: a } = await seeded()
+    const b = await lab.remote()
+    const base = await a.head()
+    await runGit(["--git-dir", b.gitDir, "fetch", "--no-tags", a.url, `+${a.ref}:${b.ref}`])
+    expect(await b.head()).toBe(base)
+
+    // 1. Named remote `origin` switched A -> B inside persistPendingPublication:
+    //    push still goes to pinned A, B is untouched, and record resolves as committed on A.
+    const cache1 = await lab.cacheDir()
+    await freshStore(cache1, a.url).resolveDatabaseIdentity()
+    await configAt(cache1, "remote.origin.url", a.url)
+    const records1: NativeGitExternalPendingPublication[] = []
+    const store1 = freshStore(cache1, "origin", {
+      async persistPendingPublication(record) {
+        records1.push(record)
+        await configAt(cache1, "remote.origin.url", b.url)
+      },
+    })
+    const db1 = await GitDb.open({ store: store1 })
+    await db1.execute(insertOf("task-pin-origin"))
+    const rec1 = records1[0] as NativeGitExternalPendingPublication
+    expect(await a.head()).toBe(rec1.candidateRevision)
+    expect(await b.head()).toBe(base)
+    expect(
+      await freshStore(await lab.cacheDir(), a.url).resolvePendingPublication({ record: rec1 }),
+    ).toMatchObject({
+      evidence: "remoteTip",
+      status: "committed",
+    })
+    // Resolving rec1 through `origin` (now pointing to B) fails closed.
+    await expect(store1.resolvePendingPublication({ record: rec1 })).rejects.toThrow(
+      NativeGitRecoveryRecordError,
+    )
+
+    // 2. Symlink repointed A -> B inside persistPendingPublication:
+    //    push still goes to pinned A, B is untouched; after restart, resolving through the
+    //    repointed symlink fails closed with NativeGitRecoveryRecordError.
+    const linkDir = await lab.scratch("symlink-remote")
+    const linkPath = join(linkDir, "repo-link")
+    await symlink(a.gitDir, linkPath)
+    const cache2 = await lab.cacheDir()
+    const records2: NativeGitExternalPendingPublication[] = []
+    const store2 = freshStore(cache2, linkPath, {
+      async persistPendingPublication(record) {
+        records2.push(record)
+        await unlink(linkPath)
+        await symlink(b.gitDir, linkPath)
+      },
+    })
+    const db2 = await GitDb.open({ store: store2 })
+    await db2.execute(insertOf("task-pin-symlink"))
+    const rec2 = records2[0] as NativeGitExternalPendingPublication
+    expect(await a.head()).toBe(rec2.candidateRevision)
+    expect(await b.head()).toBe(base)
+    await expect(
+      freshStore(await lab.cacheDir(), linkPath).resolvePendingPublication({ record: rec2 }),
+    ).rejects.toThrow(NativeGitRecoveryRecordError)
+
+    // 3. `url.<B>.insteadOf` injected inside persistPendingPublication rewriting the pinned
+    //    endpoint: fails closed with GitDbStorageError before recording locally or pushing.
+    const headBeforeInsteadOf = await a.head()
+    const cache3 = await lab.cacheDir()
+    const store3 = freshStore(cache3, a.url, {
+      async persistPendingPublication(record) {
+        const pinnedPrefix = `file://${record.localRepository?.path}`
+        await configAt(cache3, `url.${b.url}.insteadOf`, pinnedPrefix)
+      },
+    })
+    const db3 = await GitDb.open({ store: store3 })
+    await expect(db3.execute(insertOf("task-instead-of-injected"))).rejects.toThrow(
+      GitDbStorageError,
+    )
+    expect(await a.head()).toBe(headBeforeInsteadOf)
+    expect(await b.head()).toBe(base)
+    expect(await store3.readPendingPublication()).toBeNull()
+  })
+
+  it("pins external observation and same-cache retry against origin retargeting and symlink swaps", async () => {
+    const { remote: a } = await seeded()
+    const b = await lab.remote()
+    const base = await a.head()
+    const cache = await lab.cacheDir()
+    const control = await gitControl(await lab.scratch("git"), FAULTS)
+    const records: NativeGitExternalPendingPublication[] = []
+
+    const store = freshStore(cache, a.url, {
+      gitBinary: control.binary,
+      persistPendingPublication: (record) => {
+        records.push(record)
+      },
+    })
+    const db = await GitDb.open({ store })
+    await control.arm("uncertainAfterPush")
+    await expect(db.execute(insertOf("task-pin-obs"))).rejects.toThrow(
+      GitDbPublicationUncertainError,
+    )
+    await control.disarm("uncertainAfterPush")
+    const record = records[0] as NativeGitExternalPendingPublication
+    expect(await a.head()).toBe(record.candidateRevision)
+
+    // Prepare B with a disjoint commit descending from `base`.
+    await runGit(["--git-dir", b.gitDir, "fetch", "--no-tags", a.url, base])
+    const tree = await oidOf(b.gitDir, `${base}^{tree}`)
+    const disjointB = (
+      await runGit([
+        "--git-dir",
+        b.gitDir,
+        "commit-tree",
+        tree,
+        "-p",
+        base,
+        "-m",
+        "disjoint commit on B",
+      ])
+    ).stdout
+      .toString("utf8")
+      .trim()
+    await runGit(["--git-dir", b.gitDir, "update-ref", b.ref, disjointB])
+
+    // 1. External observation through `origin` when a concurrent process switches
+    //    `remote.origin.url` from A -> B right as `git fetch` runs: because the fetch is
+    //    pinned to A's canonical endpoint, it still observes A and returns committed (not false excluded).
+    const obsCache = await lab.cacheDir()
+    await freshStore(obsCache, a.url).resolveDatabaseIdentity()
+    await configAt(obsCache, "remote.origin.url", a.url)
+    const retargetControl = await gitControl(await lab.scratch("git"), {
+      retarget: {
+        pattern: '*" fetch "*',
+        script: `git --git-dir '${obsCache}' config remote.origin.url '${b.url}'`,
+      },
+    })
+    const obsResolver = freshStore(obsCache, "origin", { gitBinary: retargetControl.binary })
+    await retargetControl.arm("retarget")
+    expect(await obsResolver.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteTip",
+      observedRevision: record.candidateRevision,
+      status: "committed",
+    })
+    await retargetControl.disarm("retarget")
+
+    // 2. Same-cache retry on an opt-in pending attempt when `origin` is retargeted A -> B:
+    //    fails closed as unknown/remoteUnavailable without pushing to B.
+    const retryCache = await lab.cacheDir()
+    await freshStore(retryCache, a.url).resolveDatabaseIdentity()
+    await configAt(retryCache, "remote.origin.url", a.url)
+    const retryControl = await gitControl(await lab.scratch("git"), FAULTS)
+    const retryStore = freshStore(retryCache, "origin", {
+      gitBinary: retryControl.binary,
+      persistPendingPublication: () => undefined,
+    })
+    const retryDb = await GitDb.open({ store: retryStore })
+    await retryControl.arm("uncertainBeforePush")
+    await expect(retryDb.execute(insertOf("task-pin-retry"))).rejects.toThrow(
+      GitDbPublicationUncertainError,
+    )
+    await retryControl.disarm("uncertainBeforePush")
+    // Retarget origin A -> B before retry.
+    await configAt(retryCache, "remote.origin.url", b.url)
+    const retried = await retryStore.resolvePendingPublication({ retry: true })
+    expect(retried).toMatchObject({
+      reason: "remoteUnavailable",
+      retried: false,
+      status: "unknown",
+    })
+    expect(await b.head()).toBe(disjointB)
+  })
+
+  it("ignores Git replacements and grafts during fresh-cache and same-cache opt-in recovery", async () => {
+    const { remote } = await seeded()
+    const cache = await lab.cacheDir()
+    const control = await gitControl(await lab.scratch("git"), FAULTS)
+    const records: NativeGitExternalPendingPublication[] = []
+    const store = freshStore(cache, remote.url, {
+      gitBinary: control.binary,
+      persistPendingPublication: (record) => {
+        records.push(record)
+      },
+    })
+    const db = await GitDb.open({ store })
+    await control.arm("uncertainAfterPush")
+    await expect(db.execute(insertOf("task-guard-landed"))).rejects.toThrow(
+      GitDbPublicationUncertainError,
+    )
+    await control.disarm("uncertainAfterPush")
+    const record = records[0] as NativeGitExternalPendingPublication
+
+    // Advance remote with a descendant commit on top of the landed candidate.
+    const otherDb = await GitDb.open({ store: freshStore(await lab.cacheDir(), remote.url) })
+    await otherDb.execute(insertOf("task-guard-descendant"))
+    const tip = await remote.head()
+
+    // 1. Fresh cache with a `git replace` ref hiding the candidate's ancestry.
+    const replaceCache = await lab.cacheDir()
+    const replaceResolver = freshStore(replaceCache, remote.url)
+    expect(await replaceResolver.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+    const tipTree = await oidOf(replaceCache, `${tip}^{tree}`)
+    const replacement = (
+      await runGit([
+        "--git-dir",
+        replaceCache,
+        "commit-tree",
+        tipTree,
+        "-p",
+        record.expectedRevision as string,
+        "-m",
+        "fake replacement hiding candidate",
+      ])
+    ).stdout
+      .toString("utf8")
+      .trim()
+    await runGit(["--git-dir", replaceCache, "replace", tip, replacement])
+    expect(await replaceResolver.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+
+    // 2. Fresh cache with `info/grafts` hiding the candidate's ancestry.
+    const graftCache = await lab.cacheDir()
+    const graftResolver = freshStore(graftCache, remote.url)
+    expect(await graftResolver.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+    await writeFile(
+      join(graftCache, "info", "grafts"),
+      `${tip} ${record.expectedRevision as string}\n`,
+      "utf8",
+    )
+    expect(await graftResolver.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+
+    // 3. Same-cache resolution on the original cache with both a graft and a replace ref.
+    await runGit([
+      "--git-dir",
+      cache,
+      "fetch",
+      "--no-tags",
+      remote.url,
+      `+${remote.ref}:refs/gitdb/tmp/tip`,
+    ])
+    await runGit(["--git-dir", cache, "update-ref", "-d", "refs/gitdb/tmp/tip"])
+    await writeFile(
+      join(cache, "info", "grafts"),
+      `${tip} ${record.expectedRevision as string}\n`,
+      "utf8",
+    )
+    expect(await store.resolvePendingPublication()).toMatchObject({
+      evidence: "remoteAncestry",
+      status: "committed",
+    })
+  })
+
+  it("isolates external observation fetch so all local refs remain identical before and after", async () => {
+    const { remote } = await seeded()
+    const records: NativeGitExternalPendingPublication[] = []
+    const pubStore = freshStore(await lab.cacheDir(), remote.url, {
+      persistPendingPublication: (record) => {
+        records.push(record)
+      },
+    })
+    const db = await GitDb.open({ store: pubStore })
+    await db.execute(insertOf("task-isolated-fetch"))
+    const record = records[0] as NativeGitExternalPendingPublication
+
+    const cache = await lab.cacheDir()
+    await freshStore(cache, remote.url).resolveDatabaseIdentity()
+    const resolver = freshStore(cache, "origin")
+    // Configure remote.origin.fetch to target both confirmedRevisionRef and another local ref,
+    // and enable pruning, to verify observation fetch ignores refmaps and pruning completely.
+    await configAt(cache, "remote.origin.url", remote.url)
+    await configAt(cache, "remote.origin.fetch", `+${remote.ref}:${resolver.confirmedRevisionRef}`)
+    await runGit([
+      "--git-dir",
+      cache,
+      "config",
+      "--add",
+      "remote.origin.fetch",
+      `+${remote.ref}:refs/gitdb/probe/other`,
+    ])
+    await configAt(cache, "fetch.prune", "true")
+    await configAt(cache, "remote.origin.prune", "true")
+
+    const refsBefore = await showAllRefs(cache)
+    expect(await resolver.resolvePendingPublication({ record })).toMatchObject({
+      evidence: "remoteTip",
+      status: "committed",
+    })
+    const refsAfter = await showAllRefs(cache)
+    expect(refsAfter).toBe(refsBefore)
+    expect(
+      (
+        await runGitAllowFailure([
+          "--git-dir",
+          cache,
+          "show-ref",
+          "--verify",
+          resolver.confirmedRevisionRef,
+        ])
+      ).exitCode,
+    ).not.toBe(0)
+    expect(
+      (
+        await runGitAllowFailure([
+          "--git-dir",
+          cache,
+          "show-ref",
+          "--verify",
+          "refs/gitdb/probe/other",
+        ])
+      ).exitCode,
+    ).not.toBe(0)
+  })
+
+  it("fails closed when candidateRevision or candidateCommit is mutated on a landed attempt", async () => {
+    const { remote } = await seeded()
+    const records: NativeGitExternalPendingPublication[] = []
+    const db = await GitDb.open({
+      store: freshStore(await lab.cacheDir(), remote.url, {
+        persistPendingPublication: (record) => {
+          records.push(record)
+        },
+      }),
+    })
+    await db.execute(insertOf("task-receipt-integrity"))
+    const record = records[0] as NativeGitExternalPendingPublication
+    const fresh = freshStore(await lab.cacheDir(), remote.url)
+
+    // Mutated candidateRevision to a valid-looking absent 40-hex SHA must fail closed,
+    // NEVER return notCommitted/excluded.
+    await expect(
+      fresh.resolvePendingPublication({
+        record: { ...record, candidateRevision: "a".repeat(40) },
+      }),
+    ).rejects.toThrow(NativeGitRecoveryRecordError)
+
+    // Corrupted or missing candidateCommit bytes must fail closed.
+    await expect(
+      fresh.resolvePendingPublication({
+        record: { ...record, candidateCommit: Buffer.from("not a commit").toString("base64") },
+      }),
+    ).rejects.toThrow(NativeGitRecoveryRecordError)
+    const withoutCommit = { ...record } as Record<string, unknown>
+    delete withoutCommit["candidateCommit"]
+    await expect(
+      fresh.resolvePendingPublication({
+        record: withoutCommit as NativeGitExternalPendingPublication,
+      }),
+    ).rejects.toThrow(NativeGitRecoveryRecordError)
+  })
+
+  it("keeps externally observed history violations durable so a later sibling tip cannot authorize exclusion", async () => {
+    const { remote } = await seeded()
+    const cache = await lab.cacheDir()
+    const records: NativeGitExternalPendingPublication[] = []
+    const db = await GitDb.open({
+      store: freshStore(cache, remote.url, {
+        persistPendingPublication: (record) => {
+          records.push(record)
+        },
+      }),
+    })
+    await db.execute(insertOf("task-violation-durable"))
+    const record = records[0] as NativeGitExternalPendingPublication
+    await rm(cache, { force: true, recursive: true })
+
+    // Remote ref is deleted after the candidate landed.
+    await runGit([
+      "--git-dir",
+      remote.gitDir,
+      "update-ref",
+      "-d",
+      remote.ref,
+      record.candidateRevision,
+    ])
+    const resolverCache = await lab.cacheDir()
+    const resolver = freshStore(resolverCache, remote.url)
+    await resolver.resolveDatabaseIdentity()
+    const refsBefore = await showAllRefs(resolverCache)
+
+    const first = await resolver.resolvePendingPublication({ record })
+    expect(first.status).toBe("historyViolation")
+    if (first.status !== "historyViolation") throw new Error("expected historyViolation")
+    expect(first.kind).toBe("deleted")
+    expect(first.historyViolation).toMatchObject({
+      kind: "deleted",
+      observedRevision: null,
+    })
+    expect(first.record.historyViolation).toEqual(first.historyViolation)
+    // Fresh cache resolution stays strictly observation-only (no local refs written).
+    expect(await showAllRefs(resolverCache)).toBe(refsBefore)
+
+    // Caller durably persists the updated record carrying `historyViolation`.
+    const persistedAfterViolation = JSON.parse(
+      JSON.stringify(first.record),
+    ) as NativeGitExternalPendingPublication
+
+    // Remote ref is recreated with a sibling commit descending from `expectedRevision`
+    // (carrying the applied tree, but a different commit SHA).
+    const tree = await oidOf(remote.gitDir, `${record.candidateRevision}^{tree}`)
+    const recreated = (
+      await runGit([
+        "--git-dir",
+        remote.gitDir,
+        "commit-tree",
+        tree,
+        "-p",
+        record.expectedRevision as string,
+        "-m",
+        "recreated sibling commit with applied changes",
+      ])
+    ).stdout
+      .toString("utf8")
+      .trim()
+    await runGit(["--git-dir", remote.gitDir, "update-ref", remote.ref, recreated])
+
+    // Subsequent resolution with the caller-persisted violation record MUST NOT exclude.
+    const second = await resolver.resolvePendingPublication({ record: persistedAfterViolation })
+    expect(second).toMatchObject({
+      historyViolation: first.historyViolation,
+      kind: "deleted",
+      observedRevision: recreated,
+      record: persistedAfterViolation,
+      status: "historyViolation",
+    })
+    expect(await showAllRefs(resolverCache)).toBe(refsBefore)
+    expect(inserts(await journal(remote), "task-violation-durable")).toBe(1)
+  })
+
+  for (const landing of [true, false]) {
+    it(`recovers after SIGKILL mid-push and cache loss when remote ${landing ? "lands" : "rejects"} the held push`, async () => {
+      const { remote } = await seeded()
+      const base = await remote.head()
+      const cache = await lab.cacheDir()
+      const control = await gitControl(await lab.scratch("git"))
+      const externalDir = await lab.scratch("external-crash")
+      const recordFile = join(externalDir, "record.json")
+      const seenFile = join(externalDir, "seen")
+      const releaseFile = join(externalDir, "release")
+      const finishedFile = join(externalDir, "finished")
+      const hook = join(remote.gitDir, "hooks", "pre-receive")
+
+      await writeFile(
+        hook,
+        [
+          "#!/bin/sh",
+          "read old next ref",
+          `test -s '${recordFile}' || exit 1`,
+          `touch '${seenFile}'`,
+          "for i in $(seq 1 200); do",
+          `  if [ -f '${releaseFile}' ]; then`,
+          `    touch '${finishedFile}'`,
+          `    exit ${landing ? "0" : "1"}`,
+          "  fi",
+          "  sleep 0.1",
+          "done",
+          "exit 1",
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      )
+
+      const exists = async (path: string) =>
+        await access(path).then(
+          () => true,
+          () => false,
+        )
+      const worker = supportProcess(
+        "external-recovery-crash-worker.ts",
+        [cache, remote.url, control.binary, recordFile, "task-crashed"],
+        ref === undefined ? {} : { GITDB_TEST_DATABASE_REF: ref },
+      )
+      try {
+        await waitUntil(() => exists(seenFile), 15_000)
+        expect(await remote.head()).toBe(base)
+        worker.child.kill("SIGKILL")
+        await waitUntil(async () => worker.child.signalCode === "SIGKILL", 5_000)
+
+        // Delete the original cache completely while the remote still holds the push.
+        await rm(cache, { force: true, recursive: true })
+        const record = JSON.parse(
+          await readFile(recordFile, "utf8"),
+        ) as NativeGitExternalPendingPublication
+
+        const resolver = freshStore(await lab.cacheDir(), remote.url)
+        expect(await resolver.resolvePendingPublication({ record })).toMatchObject({
+          reason: "remoteAtExpected",
+          retried: false,
+          status: "unknown",
+        })
+
+        // Release the bare remote's pre-receive hook.
+        await writeFile(releaseFile, "")
+        await waitUntil(() => exists(finishedFile), 5_000)
+
+        if (landing) {
+          await waitUntil(async () => (await remote.head()) === record.candidateRevision, 5_000)
+          expect(await resolver.resolvePendingPublication({ record })).toMatchObject({
+            evidence: "remoteTip",
+            status: "committed",
+          })
+        } else {
+          expect(await resolver.resolvePendingPublication({ record })).toMatchObject({
+            reason: "remoteAtExpected",
+            retried: false,
+            status: "unknown",
+          })
+          await rm(hook, { force: true })
+          const otherDb = await GitDb.open({
+            store: freshStore(await lab.cacheDir(), remote.url),
+          })
+          await otherDb.execute(insertOf("task-crashed-disjoint"))
+          expect(await resolver.resolvePendingPublication({ record })).toMatchObject({
+            evidence: "excluded",
+            status: "notCommitted",
+          })
+          const reopened = await GitDb.open({ store: resolver })
+          await reopened.execute(insertOf("task-crashed"))
+        }
+        expect(inserts(await journal(remote), "task-crashed")).toBe(1)
+      } finally {
+        if (!worker.child.killed) worker.child.kill("SIGKILL")
+        await writeFile(releaseFile, "").catch(() => undefined)
+      }
+      await worker.exited
+    })
+  }
 })

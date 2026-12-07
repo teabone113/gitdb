@@ -8,6 +8,7 @@ import {
 import { runGitAllowFailure } from "./git-cli.js"
 import { readCommitRef } from "./native-git-publication.js"
 import type { NativeGitDatabaseRef } from "./native-git-ref.js"
+import type { NativeGitLocalRepositoryIdentity } from "./native-git-remote-identity.js"
 
 /**
  * Durable recovery journal of remote-authoritative publication (#12), for one
@@ -157,6 +158,16 @@ export type NativeGitPublicationOutcome = {
   | { readonly status: "notCommitted"; readonly evidence: NativeGitNotCommittedEvidence }
 )
 
+/**
+ * Credential-free pinned endpoint identity stored on opt-in publication
+ * attempts (#62) so same-cache observation and retry fail closed if `origin`,
+ * URL rewrites, or local symlinks change across callback or restart.
+ */
+export type NativeGitPinnedEndpointBinding = {
+  readonly repository: string
+  readonly local?: NativeGitLocalRepositoryIdentity
+}
+
 /** A durably recorded publication attempt without a terminal outcome yet. */
 export type NativeGitPendingPublication = {
   /** Stable identity of the attempt, also carried by the candidate commit (`GitDB-Attempt:`). */
@@ -172,6 +183,11 @@ export type NativeGitPendingPublication = {
   /** The exact candidate offered to the remote. */
   readonly candidateRevision: string
   readonly recordedAt: string
+  /**
+   * Verified endpoint identity pinned for opt-in external-persistence attempts
+   * (#62); omitted for default/legacy records.
+   */
+  readonly pinnedEndpoint?: NativeGitPinnedEndpointBinding
   /**
    * The first history violation observed for this attempt (see
    * `NativeGitRecordedHistoryViolation`), or `null`. It survives restarts
@@ -206,7 +222,9 @@ export type NativeGitResolvePendingInput = {
  * Versioned, JSON-serializable record of a single-ref remote-authoritative
  * publication attempt persisted outside the local Git cache (#62). Bound to
  * the verified credential-free repository identity (`resolveDatabaseIdentity`),
- * full ref, prefix, and exact expected and candidate SHAs.
+ * physical local repository identity when local transport is used, full ref,
+ * prefix, exact expected and candidate SHAs, canonical candidate commit bytes
+ * for receipt self-integrity, and any caller-persisted history violation.
  */
 export type NativeGitExternalPendingPublication = {
   readonly kind: "gitdb.externalRemotePublicationAttempt"
@@ -215,13 +233,34 @@ export type NativeGitExternalPendingPublication = {
   readonly operation: "initialize" | "write"
   /** Verified, credential-free repository key (`resolveDatabaseIdentity().repository`). */
   readonly repository: string
+  /**
+   * Physical local repository identity (`path`, `device`, `inode`) when the
+   * pinned endpoint uses Git's local transport, so symlink or directory swaps
+   * across callback or restart fail closed. Omitted for network transports.
+   */
+  readonly localRepository?: NativeGitLocalRepositoryIdentity
   readonly ref: string
   readonly prefix: string
   /** Exact revision the push is conditioned on (`null`: create-only). */
   readonly expectedRevision: string | null
   /** Exact candidate commit SHA offered to the remote. */
   readonly candidateRevision: string
+  /**
+   * Base64-encoded canonical Git commit object bytes of `candidateRevision`.
+   * Verified against `candidateRevision` (canonical Git object hash), exact
+   * parent(s) (`expectedRevision`), and exact `GitDB-Attempt: <attemptId>`
+   * trailer before trusting positive or negative remote evidence.
+   */
+  readonly candidateCommit: string
   readonly recordedAt: string
+  /**
+   * First history violation observed for this attempt, or `null`. When
+   * `resolvePendingPublication({ record })` returns `status: "historyViolation"`,
+   * its `record` carries this recorded violation; callers must durably persist
+   * that updated `record` before any subsequent resolution so a later sibling
+   * tip can never authorize exclusion or replay.
+   */
+  readonly historyViolation: NativeGitRecordedHistoryViolation | null
 }
 
 /**
@@ -256,11 +295,15 @@ export type NativeGitExternalPublicationResolution =
     }
   /**
    * The remote ref was deleted, or its history no longer extends the expected
-   * base (or confirmed revision) and does not contain the candidate.
+   * base (or confirmed revision) and does not contain the candidate; or a
+   * history violation was previously recorded on `record` and the remote now
+   * lacks the candidate. Callers MUST durably persist `record` (which carries
+   * `historyViolation`) before any subsequent resolution.
    */
   | {
       readonly status: "historyViolation"
       readonly record: NativeGitExternalPendingPublication
+      readonly historyViolation: NativeGitRecordedHistoryViolation
       readonly kind: "deleted" | "rewritten"
       /** What the remote holds now (`null`: absent). */
       readonly observedRevision: string | null
@@ -323,12 +366,36 @@ export type NativeGitPublicationResolution =
 const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const ATTEMPT_ID = z.string().regex(/^[0-9a-f]{32}$/)
 const REPOSITORY_KEY = z.string().regex(/^[0-9a-f]{32}$/)
+const LocalRepositorySchema = z
+  .object({
+    device: z.string().min(1),
+    inode: z.string().min(1),
+    path: z.string().min(1),
+  })
+  .strict()
+const PinnedEndpointSchema = z
+  .object({
+    local: LocalRepositorySchema.optional(),
+    repository: REPOSITORY_KEY,
+  })
+  .strict()
+const ExternalViolationSchema = z
+  .object({
+    detail: z.string().min(1),
+    detectedAt: z.string().min(1),
+    kind: z.enum(["deleted", "rewritten"]),
+    observedRevision: OID.nullable(),
+  })
+  .strict()
 const ExternalAttemptRecord = z
   .object({
     attemptId: ATTEMPT_ID,
+    candidateCommit: z.string().min(1),
     candidateRevision: OID,
     expectedRevision: OID.nullable(),
+    historyViolation: ExternalViolationSchema.nullable(),
     kind: z.literal("gitdb.externalRemotePublicationAttempt"),
+    localRepository: LocalRepositorySchema.optional(),
     operation: z.enum(["initialize", "write"]),
     prefix: z.string().min(1),
     recordedAt: z.string().min(1),
@@ -350,6 +417,7 @@ const AttemptRecord = z.object({
   expected: OID.nullable(),
   kind: z.literal("gitdb.remotePublicationAttempt"),
   operation: z.enum(["initialize", "write"]),
+  pinnedEndpoint: PinnedEndpointSchema.optional(),
   recordedAt: z.string(),
   replacesConfirmed: OID.optional(),
   version: z.literal(1),
@@ -626,6 +694,7 @@ export class NativeGitRecoveryJournal {
     readonly candidate: string
     readonly expected: string | null
     readonly operation: "initialize" | "write"
+    readonly pinnedEndpoint?: NativeGitPinnedEndpointBinding
     readonly recordedAt?: string
     readonly replacesConfirmed?: string
   }): Promise<NativeGitPendingPublication> {
@@ -640,6 +709,7 @@ export class NativeGitRecoveryJournal {
         expected: input.expected,
         kind: "gitdb.remotePublicationAttempt",
         operation: input.operation,
+        ...(input.pinnedEndpoint === undefined ? {} : { pinnedEndpoint: input.pinnedEndpoint }),
         recordedAt,
         ...(input.replacesConfirmed === undefined
           ? {}
@@ -684,6 +754,7 @@ export class NativeGitRecoveryJournal {
       historyViolation: null,
       operation: input.operation,
       outcome: null,
+      ...(input.pinnedEndpoint === undefined ? {} : { pinnedEndpoint: input.pinnedEndpoint }),
       recordId,
       recordedAt,
       ...(input.replacesConfirmed === undefined
@@ -877,6 +948,16 @@ export class NativeGitRecoveryJournal {
       candidateRevision: record.candidate,
       expectedRevision: record.expected,
       operation: record.operation,
+      ...(record.pinnedEndpoint === undefined
+        ? {}
+        : {
+            pinnedEndpoint: {
+              ...(record.pinnedEndpoint.local === undefined
+                ? {}
+                : { local: record.pinnedEndpoint.local }),
+              repository: record.pinnedEndpoint.repository,
+            },
+          }),
       recordId: id,
       recordedAt: record.recordedAt,
       ...(record.replacesConfirmed === undefined
@@ -1086,19 +1167,120 @@ function corrupt(id: string, reason: string): NativeGitRecoveryRecordError {
   )
 }
 
+const CANONICAL_BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+
 /**
- * Validates an externally supplied publication attempt record (#62) and binds
- * it to the store's verified repository identity, full ref, and prefix. Throws
- * `NativeGitRecoveryRecordError` on any malformed or mismatched record.
+ * Verifies raw Git commit object bytes against the canonical Git object hash
+ * (`sha1` for 40-hex OIDs, `sha256` for 64-hex OIDs), exact parent list
+ * (`expectedRevision`), and exact `GitDB-Attempt: <attemptId>` trailer.
+ * Throws `NativeGitRecoveryRecordError` on any mismatch or malformed payload.
+ */
+export function verifyCandidateCommitPayload(
+  rawBytes: Buffer,
+  expected: {
+    readonly attemptId: string
+    readonly candidateRevision: string
+    readonly expectedRevision: string | null
+  },
+): void {
+  const hashAlgo = expected.candidateRevision.length === 40 ? "sha1" : "sha256"
+  const computed = createHash(hashAlgo)
+    .update(`commit ${rawBytes.length}\0`, "utf8")
+    .update(rawBytes)
+    .digest("hex")
+  if (computed !== expected.candidateRevision) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${expected.attemptId} candidateCommit bytes hash to ${computed}, not candidateRevision ${expected.candidateRevision}`,
+    )
+  }
+  const separator = rawBytes.indexOf("\n\n")
+  if (separator < 0) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${expected.attemptId} carries a malformed candidateCommit object`,
+    )
+  }
+  const header = rawBytes.subarray(0, separator).toString("utf8")
+  const message = rawBytes.subarray(separator + 2).toString("utf8")
+  const oidLen = expected.candidateRevision.length
+  const oidPattern = new RegExp(`^[0-9a-f]{${oidLen}}$`)
+  const headerLines = header.split("\n")
+  if (
+    headerLines[0] === undefined ||
+    !headerLines[0].startsWith("tree ") ||
+    !oidPattern.test(headerLines[0].slice("tree ".length))
+  ) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${expected.attemptId} candidateCommit is missing a valid tree header`,
+    )
+  }
+  const parents: string[] = []
+  let hasAuthor = false
+  let hasCommitter = false
+  for (const line of headerLines.slice(1)) {
+    if (line.startsWith("parent ")) {
+      const parent = line.slice("parent ".length)
+      if (!oidPattern.test(parent)) {
+        throw new NativeGitRecoveryRecordError(
+          `native Git external pending-publication record ${expected.attemptId} candidateCommit has a malformed parent header`,
+        )
+      }
+      parents.push(parent)
+    } else if (line.startsWith("author ")) {
+      hasAuthor = true
+    } else if (line.startsWith("committer ")) {
+      hasCommitter = true
+    }
+  }
+  if (!hasAuthor || !hasCommitter) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${expected.attemptId} candidateCommit is missing author or committer headers`,
+    )
+  }
+  const expectedParents = expected.expectedRevision === null ? [] : [expected.expectedRevision]
+  if (
+    parents.length !== expectedParents.length ||
+    parents.some((parent, index) => parent !== expectedParents[index])
+  ) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${expected.attemptId} claims expectedRevision ${expected.expectedRevision ?? "(absent)"}, but candidateCommit ${expected.candidateRevision} has parents [${parents.join(", ")}]`,
+    )
+  }
+  const paragraphs = message
+    .trimEnd()
+    .split(/\n\n+/)
+    .filter((paragraph) => paragraph.length > 0)
+  const trailers = (paragraphs.at(-1) ?? "").split("\n")
+  const attemptTrailers = trailers.filter((line) => line.startsWith("GitDB-Attempt:"))
+  if (
+    attemptTrailers.length !== 1 ||
+    attemptTrailers[0] !== `GitDB-Attempt: ${expected.attemptId}`
+  ) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${expected.attemptId} does not match the GitDB-Attempt trailer of candidateCommit ${expected.candidateRevision}`,
+    )
+  }
+}
+
+/**
+ * Validates an externally supplied publication attempt record (#62), verifies
+ * its canonical `candidateCommit` bytes against `candidateRevision`,
+ * `expectedRevision`, and `attemptId`, and binds it to the store's verified
+ * repository identity (including physical local repository identity when
+ * present), full ref, and prefix. Throws `NativeGitRecoveryRecordError` on any
+ * malformed, tampered, or mismatched record.
  */
 export function parseExternalPendingPublication(
   value: unknown,
   expected: {
+    readonly local?: NativeGitLocalRepositoryIdentity
     readonly prefix: string
     readonly ref: string
     readonly repository: string
   },
-): NativeGitExternalPendingPublication {
+): {
+  readonly candidateCommitBytes: Buffer
+  readonly record: NativeGitExternalPendingPublication
+} {
   const parsed = ExternalAttemptRecord.safeParse(value)
   if (!parsed.success) {
     throw new NativeGitRecoveryRecordError(
@@ -1124,7 +1306,49 @@ export function parseExternalPendingPublication(
       `native Git external pending-publication record ${record.attemptId} belongs to repository ${record.repository} ref ${record.ref} prefix ${record.prefix}, not repository ${expected.repository} ref ${expected.ref} prefix ${expected.prefix}`,
     )
   }
-  return Object.freeze({ ...record })
+  if (expected.local !== undefined) {
+    if (
+      record.localRepository === undefined ||
+      record.localRepository.path !== expected.local.path ||
+      record.localRepository.device !== expected.local.device ||
+      record.localRepository.inode !== expected.local.inode
+    ) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git external pending-publication record ${record.attemptId} does not match the physical local repository of this store`,
+      )
+    }
+  }
+  if (
+    record.historyViolation !== null &&
+    record.historyViolation.observedRevision !== null &&
+    record.historyViolation.observedRevision.length !== record.candidateRevision.length
+  ) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${record.attemptId} has an invalid historyViolation observedRevision length`,
+    )
+  }
+  if (record.candidateCommit.length % 4 !== 0 || !CANONICAL_BASE64.test(record.candidateCommit)) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${record.attemptId} has invalid base64 candidateCommit bytes`,
+    )
+  }
+  const candidateCommitBytes = Buffer.from(record.candidateCommit, "base64")
+  if (candidateCommitBytes.toString("base64") !== record.candidateCommit) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${record.attemptId} has non-canonical base64 candidateCommit bytes`,
+    )
+  }
+  verifyCandidateCommitPayload(candidateCommitBytes, record)
+  const { localRepository, ...rest } = record
+  const frozen: NativeGitExternalPendingPublication = Object.freeze({
+    ...rest,
+    ...(localRepository === undefined
+      ? {}
+      : { localRepository: Object.freeze({ ...localRepository }) }),
+    historyViolation:
+      record.historyViolation === null ? null : Object.freeze({ ...record.historyViolation }),
+  })
+  return { candidateCommitBytes, record: frozen }
 }
 
 /**

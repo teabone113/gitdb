@@ -137,7 +137,9 @@ import {
   type NativeGitNotCommittedEvidence,
   type NativeGitOutcomeObservation,
   type NativeGitPendingPublication,
+  type NativeGitPinnedEndpointBinding,
   type NativeGitPublicationResolution,
+  type NativeGitRecordedHistoryViolation,
   NativeGitRecoveryJournal,
   NativeGitRecoveryRecordError,
   type NativeGitResolveExternalPendingInput,
@@ -148,9 +150,16 @@ import {
   nativeGitRevisionRefs,
   parseExternalPendingPublication,
   pendingError,
+  verifyCandidateCommitPayload,
 } from "./native-git-recovery.js"
 import { type NativeGitDatabaseRef, resolveDatabaseRef } from "./native-git-ref.js"
-import { reachesRepositoryAt, requireRemoteRepository } from "./native-git-remote-identity.js"
+import {
+  type NativeGitPinnedRemoteEndpoint,
+  pinRemoteEndpoint,
+  reachesRepositoryAt,
+  requireRemoteRepository,
+  verifyPinnedRemoteEndpoint,
+} from "./native-git-remote-identity.js"
 import {
   type NativeGitSyncRefs,
   NativeGitSyncState,
@@ -1317,8 +1326,44 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   async #resolveExternalPending(
     rawRecord: NativeGitExternalPendingPublication,
   ): Promise<NativeGitExternalPublicationResolution> {
+    await this.#ensureCache()
     const identity = await this.resolveDatabaseIdentity()
-    const record = parseExternalPendingPublication(rawRecord, identity)
+    // Validate record structure, receipt integrity (candidateCommit hash, parents,
+    // attempt trailer), and (repository, ref, prefix) binding before touching the remote.
+    const { candidateCommitBytes, record } = parseExternalPendingPublication(rawRecord, identity)
+    let pinned: NativeGitPinnedRemoteEndpoint
+    try {
+      pinned = await this.#pinEndpoint(
+        `native Git database ${this.#branch} (prefix ${this.#prefix})`,
+      )
+    } catch (error: unknown) {
+      if (error instanceof ConfigError) {
+        throw error
+      }
+      const reason = error instanceof Error ? error.message : String(error)
+      return {
+        detail: `the remote could not be reached: ${reason}`,
+        observed: { reason, status: "unknown" },
+        reason: "remoteUnavailable",
+        record,
+        retried: false,
+        status: "unknown",
+      }
+    }
+    if (
+      pinned.repository !== record.repository ||
+      (record.localRepository !== undefined || pinned.kind === "local"
+        ? record.localRepository === undefined ||
+          pinned.kind !== "local" ||
+          record.localRepository.path !== pinned.local.path ||
+          record.localRepository.device !== pinned.local.device ||
+          record.localRepository.inode !== pinned.local.inode
+        : false)
+    ) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git external pending-publication record ${record.attemptId} does not match the pinned repository endpoint of this store`,
+      )
+    }
     const pending = await this.#recovery.readPending()
     if (pending !== null && pending.attemptId === record.attemptId) {
       if (
@@ -1329,6 +1374,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         throw new NativeGitRecoveryRecordError(
           `native Git external pending-publication record ${record.attemptId} does not match the pending attempt recorded in this cache`,
         )
+      }
+      if (record.historyViolation !== null && pending.historyViolation === null) {
+        await this.#recovery.recordViolation(pending, {
+          detail: record.historyViolation.detail,
+          kind: record.historyViolation.kind,
+          observed: record.historyViolation.observedRevision,
+        })
       }
       const settled = await this.resolvePendingPublication({
         attemptId: record.attemptId,
@@ -1351,11 +1403,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         }
       }
       if (settled.status === "historyViolation") {
+        const recordedViolation: NativeGitRecordedHistoryViolation =
+          record.historyViolation ??
+          settled.attempt.historyViolation ??
+          Object.freeze({
+            detail: settled.detail,
+            detectedAt: new Date().toISOString(),
+            kind: settled.kind,
+            observedRevision: settled.observedRevision,
+          })
+        const updatedRecord: NativeGitExternalPendingPublication =
+          record.historyViolation !== null
+            ? record
+            : Object.freeze({ ...record, historyViolation: recordedViolation })
         return {
           detail: settled.detail,
+          historyViolation: recordedViolation,
           kind: settled.kind,
           observedRevision: settled.observedRevision,
-          record,
+          record: updatedRecord,
           status: "historyViolation",
         }
       }
@@ -1377,11 +1443,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       return existingOutcome
     }
-    const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
+    // Use an isolated per-call pin without scanning or pruning other refs in the cache.
+    const pin = `${this.#revisionRefs.root}/external-observe/${Date.now()}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
     try {
       let remote: string | null
       try {
-        remote = await this.#fetch(staging)
+        remote = await this.#fetchPinnedForObservation(pinned, pin)
       } catch (error: unknown) {
         const reason = error instanceof Error ? error.message : String(error)
         return {
@@ -1393,20 +1460,24 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           status: "unknown",
         }
       }
-      return await this.#classifyExternalAttempt(record, remote)
+      return await this.#classifyExternalAttempt(record, candidateCommitBytes, remote)
     } finally {
-      await this.#dropRef(staging)
+      await this.#dropRef(pin)
     }
   }
 
   /**
    * Classifies a verified remote revision against an externally supplied
-   * attempt record (#62). Uses the same evidence rules as `#classifyAttempt`,
-   * handling the case where `candidateRevision` or `expectedRevision` is
-   * absent from a fresh cache's object store after cache loss.
+   * attempt record (#62). Uses the same evidence rules as `#classifyAttempt`
+   * with replacements and grafts disabled, handling the case where
+   * `candidateRevision` or `expectedRevision` is absent from a fresh cache's
+   * object store after cache loss. Once a history violation is recorded on
+   * `record`, a later sibling tip without the candidate never authorizes
+   * exclusion.
    */
   async #classifyExternalAttempt(
     record: NativeGitExternalPendingPublication,
+    candidateCommitBytes: Buffer,
     remote: string | null,
   ): Promise<NativeGitExternalPublicationResolution> {
     const candidate = record.candidateRevision
@@ -1420,27 +1491,62 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       retried: false,
       status: "unknown",
     })
+    const violation = (
+      kind: "deleted" | "rewritten",
+      observedRevision: string | null,
+      detail: string,
+    ): NativeGitExternalPublicationResolution => {
+      if (record.historyViolation !== null) {
+        const recorded = record.historyViolation
+        return {
+          detail,
+          historyViolation: recorded,
+          kind: recorded.kind,
+          observedRevision,
+          record,
+          status: "historyViolation",
+        }
+      }
+      const recorded: NativeGitRecordedHistoryViolation = Object.freeze({
+        detail,
+        detectedAt: new Date().toISOString(),
+        kind,
+        observedRevision,
+      })
+      const updatedRecord: NativeGitExternalPendingPublication = Object.freeze({
+        ...record,
+        historyViolation: recorded,
+      })
+      return {
+        detail,
+        historyViolation: recorded,
+        kind,
+        observedRevision,
+        record: updatedRecord,
+        status: "historyViolation",
+      }
+    }
     try {
-      const shallow = await this.#git(["rev-parse", "--is-shallow-repository"])
-      if (shallow.stdout.toString("utf8").trim() !== "false") {
+      const shallow = await this.#rawHistoryGit(["rev-parse", "--is-shallow-repository"])
+      if (shallow.exitCode !== 0 || shallow.stdout.toString("utf8").trim() !== "false") {
         return incomplete("the cache holds shallow (truncated) history")
       }
       if (remote !== null) {
-        const fullWalk = await this.#gitRunner()(["rev-list", "--count", remote, "--"])
+        const fullWalk = await this.#rawHistoryGit(["rev-list", "--count", remote, "--"])
         if (fullWalk.exitCode !== 0) {
           return incomplete(`the history of ${remote} cannot be walked: ${fullWalk.stderr.trim()}`)
         }
         const candidatePresent =
           remote === candidate ||
-          ((await this.#hasCommit(candidate)) && (await this.#isAncestor(candidate, remote)))
+          ((await this.#hasCommitRaw(candidate)) && (await this.#isAncestorRaw(candidate, remote)))
         if (candidatePresent) {
-          await this.#assertExternalCandidateCommit(record)
+          await this.#assertExternalCandidateCommit(record, candidateCommitBytes)
           return {
             attemptId: record.attemptId,
             candidateRevision: candidate,
             evidence: remote === candidate ? "remoteTip" : "remoteAncestry",
             expectedRevision: expected,
-            historyViolation: null,
+            historyViolation: record.historyViolation,
             observation: { revision: remote, status: "observed" },
             observedRevision: remote,
             settledAt: new Date().toISOString(),
@@ -1461,27 +1567,23 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             status: "unknown",
           }
         }
-        return {
-          detail: `the ref was deleted after ${expected ?? confirmed ?? "the attempt"} was verified`,
-          kind: "deleted",
-          observedRevision: null,
-          record,
-          status: "historyViolation",
-        }
+        return violation(
+          "deleted",
+          null,
+          `the ref was deleted after ${expected ?? confirmed ?? "the attempt"} was verified`,
+        )
       }
       for (const base of [expected, confirmed]) {
         if (
           base !== null &&
           base !== remote &&
-          (!(await this.#hasCommit(base)) || !(await this.#isAncestor(base, remote)))
+          (!(await this.#hasCommitRaw(base)) || !(await this.#isAncestorRaw(base, remote)))
         ) {
-          return {
-            detail: `the remote holds ${remote}, which does not descend from verified revision ${base} and does not contain the candidate`,
-            kind: "rewritten",
-            observedRevision: remote,
-            record,
-            status: "historyViolation",
-          }
+          return violation(
+            "rewritten",
+            remote,
+            `the remote holds ${remote}, which does not descend from verified revision ${base} and does not contain the candidate`,
+          )
         }
       }
       if (remote === expected) {
@@ -1494,7 +1596,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           status: "unknown",
         }
       }
-      const walk = await this.#gitRunner()([
+      const walk = await this.#rawHistoryGit([
         "rev-list",
         "--count",
         remote,
@@ -1503,6 +1605,14 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       ])
       if (walk.exitCode !== 0) {
         return incomplete(`the history of ${remote} cannot be walked: ${walk.stderr.trim()}`)
+      }
+      if (record.historyViolation !== null) {
+        const recorded = record.historyViolation
+        return violation(
+          recorded.kind,
+          remote,
+          `the remote holds ${remote} without the candidate, but a history violation (${recorded.kind}, ${recorded.observedRevision ?? "(absent)"}) was previously recorded for this attempt at ${recorded.detectedAt}; it cannot be settled by exclusion`,
+        )
       }
       return {
         attemptId: record.attemptId,
@@ -1525,67 +1635,136 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * Verifies that a fetched commit matching `record.candidateRevision` has
-   * exactly `record.expectedRevision` as its parent (none when `null`) and
-   * carries the exact `GitDB-Attempt: <attemptId>` trailer. Prevents a
-   * tampered external record from claiming an unrelated commit as committed.
+   * Verifies that the fetched commit object in the cache matches the verified
+   * `candidateCommitBytes` from the receipt byte-for-byte (with replacements
+   * and grafts disabled).
    */
-  async #assertExternalCandidateCommit(record: NativeGitExternalPendingPublication): Promise<void> {
-    const raw = await this.#gitRunner()(["cat-file", "commit", record.candidateRevision])
-    if (raw.exitCode !== 0) {
+  async #assertExternalCandidateCommit(
+    record: NativeGitExternalPendingPublication,
+    candidateCommitBytes: Buffer,
+  ): Promise<void> {
+    const raw = await this.#rawHistoryGit(["cat-file", "commit", record.candidateRevision])
+    if (raw.exitCode !== 0 || !raw.stdout.equals(candidateCommitBytes)) {
       throw new NativeGitRecoveryRecordError(
-        `native Git external pending-publication record ${record.attemptId} names candidate ${record.candidateRevision}, which cannot be read as a commit`,
-      )
-    }
-    const text = raw.stdout.toString("utf8")
-    const separator = text.indexOf("\n\n")
-    if (separator < 0) {
-      throw new NativeGitRecoveryRecordError(
-        `native Git external pending-publication record ${record.attemptId} names candidate ${record.candidateRevision}, whose commit object is malformed`,
-      )
-    }
-    const header = text.slice(0, separator)
-    const message = text.slice(separator + 2)
-    const parents: string[] = []
-    for (const line of header.split("\n")) {
-      const match = /^parent ([0-9a-f]{40}(?:[0-9a-f]{24})?)$/.exec(line)
-      if (match?.[1] !== undefined) {
-        parents.push(match[1])
-      }
-    }
-    const expectedParents = record.expectedRevision === null ? [] : [record.expectedRevision]
-    if (
-      parents.length !== expectedParents.length ||
-      parents.some((parent, index) => parent !== expectedParents[index])
-    ) {
-      throw new NativeGitRecoveryRecordError(
-        `native Git external pending-publication record ${record.attemptId} claims expectedRevision ${record.expectedRevision ?? "(absent)"}, but candidate ${record.candidateRevision} has parents [${parents.join(", ")}]`,
-      )
-    }
-    const paragraphs = message
-      .trimEnd()
-      .split(/\n\n+/)
-      .filter((paragraph) => paragraph.length > 0)
-    const trailers = (paragraphs.at(-1) ?? "").split("\n")
-    const attemptTrailers = trailers.filter((line) => line.startsWith("GitDB-Attempt:"))
-    if (
-      attemptTrailers.length !== 1 ||
-      attemptTrailers[0] !== `GitDB-Attempt: ${record.attemptId}`
-    ) {
-      throw new NativeGitRecoveryRecordError(
-        `native Git external pending-publication record ${record.attemptId} does not match the GitDB-Attempt trailer of candidate ${record.candidateRevision}`,
+        `native Git external pending-publication record ${record.attemptId} candidate ${record.candidateRevision} does not match the fetched commit object in the cache`,
       )
     }
   }
 
-  /** Whether `oid` exists as a commit object in this cache. */
-  async #hasCommit(oid: string): Promise<boolean> {
-    const result = await this.#gitRunner()(["cat-file", "-t", oid])
+  /**
+   * Runs a local Git history/object inspection with replacements and grafts
+   * disabled, matching the group recovery guards (#32).
+   */
+  async #rawHistoryGit(args: readonly string[]) {
+    return await runGitAllowFailure(
+      ["--no-replace-objects", "--git-dir", this.#cacheDir, ...args],
+      {
+        env: {
+          GIT_GRAFT_FILE: join(this.#cacheDir, "gitdb-no-grafts"),
+          GIT_NO_REPLACE_OBJECTS: "1",
+          GIT_REPLACE_REF_BASE: undefined,
+        },
+        gitBinary: this.#gitBinary,
+      },
+    )
+  }
+
+  /** Whether `oid` exists as a raw commit object in this cache (no replacements/grafts). */
+  async #hasCommitRaw(oid: string): Promise<boolean> {
+    const result = await this.#rawHistoryGit(["cat-file", "-t", oid])
     return result.exitCode === 0 && result.stdout.toString("utf8").trim() === "commit"
   }
 
+  /** Raw ancestry check with replacements and grafts disabled. */
+  async #isAncestorRaw(commit: string, descendant: string): Promise<boolean> {
+    const result = await this.#rawHistoryGit(["merge-base", "--is-ancestor", commit, descendant])
+    if (result.exitCode > 1) {
+      throw new GitDbStorageError(
+        `native Git could not compare ${commit} with ${descendant}: ${result.stderr.trim()}`,
+      )
+    }
+    return result.exitCode === 0
+  }
+
+  async #pinEndpoint(context: string): Promise<NativeGitPinnedRemoteEndpoint> {
+    return await pinRemoteEndpoint(
+      { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
+      context,
+    )
+  }
+
+  #matchPinnedBinding(
+    pinned: NativeGitPinnedRemoteEndpoint,
+    binding: NativeGitPinnedEndpointBinding,
+  ): string | null {
+    if (pinned.repository !== binding.repository) {
+      return `the remote now resolves to repository ${pinned.repository}, not the recorded repository ${binding.repository}`
+    }
+    if (binding.local !== undefined || pinned.kind === "local") {
+      if (
+        binding.local === undefined ||
+        pinned.kind !== "local" ||
+        pinned.local.path !== binding.local.path ||
+        pinned.local.device !== binding.local.device ||
+        pinned.local.inode !== binding.local.inode
+      ) {
+        return "the remote no longer reaches the recorded physical local repository"
+      }
+    }
+    return null
+  }
+
+  /**
+   * Isolated observation fetch to a pinned endpoint: passes `--refmap=`,
+   * `--no-prune`, `--no-prune-tags`, `--no-tags`, `--no-write-fetch-head`,
+   * `--no-auto-maintenance`, and an explicit single staging refspec, then
+   * re-verifies the pinned endpoint after fetch returns.
+   */
+  async #fetchPinnedForObservation(
+    pinned: NativeGitPinnedRemoteEndpoint,
+    destination: string,
+  ): Promise<string | null> {
+    const result = await runGitAllowFailure(
+      [
+        ...pinned.gitConfig,
+        "--git-dir",
+        this.#cacheDir,
+        "fetch",
+        "--refmap=",
+        "--no-prune",
+        "--no-prune-tags",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--no-auto-maintenance",
+        "--quiet",
+        "--",
+        pinned.endpoint,
+        `+${this.#databaseRef.ref}:${destination}`,
+      ],
+      { gitBinary: this.#gitBinary },
+    )
+    const drift = await verifyPinnedRemoteEndpoint(
+      { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary },
+      pinned,
+    )
+    if (drift !== null) {
+      throw new GitDbStorageError(
+        `native Git observation fetch of ${this.#branch} failed endpoint stability verification: ${drift}`,
+      )
+    }
+    if (result.exitCode !== 0) {
+      if (result.stderr.split("\n").includes(`fatal: couldn't find remote ref ${this.ref}`)) {
+        return null
+      }
+      throw new GitDbStorageError(
+        `native Git fetch of ${this.#branch} failed: ${redactCredentials(result.stderr.trim())}`,
+      )
+    }
+    return await this.#resolveFetched(destination)
+  }
+
   readonly #ancestry = async (commit: string, descendant: string) =>
-    await this.#isAncestor(commit, descendant)
+    await this.#isAncestorRaw(commit, descendant)
 
   #requireAuthoritative(operation: string): void {
     if (this.#mode !== "remoteAuthoritative") {
@@ -1616,6 +1795,49 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   /** Fetches the remote ref privately and classifies it against the attempt, while it is pinned. */
   async #observeAttempt(pending: NativeGitPendingPublication): Promise<AttemptEvidence> {
+    if (pending.pinnedEndpoint !== undefined) {
+      let pinned: NativeGitPinnedRemoteEndpoint
+      try {
+        pinned = await this.#pinEndpoint(
+          `native Git database ${this.#branch} (prefix ${this.#prefix})`,
+        )
+      } catch (error: unknown) {
+        const reason = error instanceof Error ? error.message : String(error)
+        return {
+          detail: `the remote endpoint could not be pinned: ${reason}`,
+          kind: "unknown",
+          observed: { reason, status: "unknown" },
+          reason: "remoteUnavailable",
+        }
+      }
+      const mismatch = this.#matchPinnedBinding(pinned, pending.pinnedEndpoint)
+      if (mismatch !== null) {
+        return {
+          detail: `the remote endpoint no longer matches the recorded publication target: ${mismatch}`,
+          kind: "unknown",
+          observed: { reason: mismatch, status: "unknown" },
+          reason: "remoteUnavailable",
+        }
+      }
+      const pin = `${this.#revisionRefs.root}/external-observe/${Date.now()}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+      try {
+        let remote: string | null
+        try {
+          remote = await this.#fetchPinnedForObservation(pinned, pin)
+        } catch (error: unknown) {
+          const reason = error instanceof Error ? error.message : String(error)
+          return {
+            detail: `the remote could not be fetched: ${reason}`,
+            kind: "unknown",
+            observed: { reason, status: "unknown" },
+            reason: "remoteUnavailable",
+          }
+        }
+        return await this.#classifyAttempt(pending, remote)
+      } finally {
+        await this.#dropRef(pin)
+      }
+    }
     const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
     try {
       let remote: string | null
@@ -1656,13 +1878,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       reason: "historyIncomplete",
     })
     try {
-      const shallow = await this.#git(["rev-parse", "--is-shallow-repository"])
-      if (shallow.stdout.toString("utf8").trim() !== "false") {
+      const shallow = await this.#rawHistoryGit(["rev-parse", "--is-shallow-repository"])
+      if (shallow.exitCode !== 0 || shallow.stdout.toString("utf8").trim() !== "false") {
         return incomplete("the cache holds shallow (truncated) history")
       }
       if (
         remote !== null &&
-        (remote === candidate || (await this.#isAncestor(candidate, remote)))
+        (remote === candidate || (await this.#isAncestorRaw(candidate, remote)))
       ) {
         return {
           evidence: remote === candidate ? "remoteTip" : "remoteAncestry",
@@ -1689,7 +1911,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         }
       }
       for (const base of [expected, confirmed]) {
-        if (base !== null && base !== remote && !(await this.#isAncestor(base, remote))) {
+        if (base !== null && base !== remote && !(await this.#isAncestorRaw(base, remote))) {
           return {
             detail: `the remote holds ${remote}, which does not descend from verified revision ${base} and does not contain the candidate`,
             kind: "violation",
@@ -1708,7 +1930,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       // Append-only past the lease's value without the candidate: the commit
       // walk down to the expected base must be complete in the cache.
-      const walk = await this.#gitRunner()([
+      const walk = await this.#rawHistoryGit([
         "rev-list",
         "--count",
         remote,
@@ -1741,12 +1963,45 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     pending: NativeGitPendingPublication,
   ): Promise<NativeGitPublicationResolution> {
     return await this.#underPublicationLock(pending, async (current) => {
+      let pushRemote = this.#remote
+      let pushConfig: readonly string[] = []
+      if (current.pinnedEndpoint !== undefined) {
+        let pinned: NativeGitPinnedRemoteEndpoint
+        try {
+          pinned = await this.#pinEndpoint(
+            `native Git database ${this.#branch} (prefix ${this.#prefix})`,
+          )
+        } catch (error: unknown) {
+          const reason = error instanceof Error ? error.message : String(error)
+          return {
+            attempt: current,
+            detail: `the remote endpoint could not be pinned before retrying ${current.candidateRevision}: ${reason}`,
+            observed: { reason, status: "unknown" },
+            reason: "remoteUnavailable",
+            retried: false,
+            status: "unknown",
+          }
+        }
+        const mismatch = this.#matchPinnedBinding(pinned, current.pinnedEndpoint)
+        if (mismatch !== null) {
+          return {
+            attempt: current,
+            detail: `the remote endpoint no longer matches the recorded publication target before retrying ${current.candidateRevision}: ${mismatch}`,
+            observed: { reason: mismatch, status: "unknown" },
+            reason: "remoteUnavailable",
+            retried: false,
+            status: "unknown",
+          }
+        }
+        pushRemote = pinned.endpoint
+        pushConfig = pinned.gitConfig
+      }
       try {
-        await pushWithLease(this.#gitRunner(), {
+        await pushWithLease(this.#gitRunner(pushConfig), {
           ...this.#pushTarget(),
           commit: current.candidateRevision,
           expected: current.expectedRevision,
-          remote: this.#remote,
+          remote: pushRemote,
           requireUpdate: true,
         })
       } catch (error: unknown) {
@@ -2473,25 +2728,46 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     try {
       await this.#whileLocalRefPublished(expected, async () => {
         const recordedAt = new Date().toISOString()
+        let pinned: NativeGitPinnedRemoteEndpoint | undefined
+        let pinnedBinding: NativeGitPinnedEndpointBinding | undefined
         if (this.#persistPendingPublication !== null) {
           await this.#recovery.assertCanRecord({
             attemptId,
             ...(replacesConfirmed === undefined ? {} : { replacesConfirmed }),
           })
-          const repository = await requireRemoteRepository(
-            { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
+          pinned = await this.#pinEndpoint(
             `native Git database ${this.#branch} (prefix ${this.#prefix})`,
           )
-          const externalRecord: NativeGitExternalPendingPublication = Object.freeze({
+          const rawCommit = await this.#rawHistoryGit(["cat-file", "commit", commit])
+          if (rawCommit.exitCode !== 0) {
+            throw new GitDbStorageError(
+              `native Git could not read candidate commit ${commit} for external persistence: ${rawCommit.stderr.trim()}`,
+            )
+          }
+          verifyCandidateCommitPayload(rawCommit.stdout, {
             attemptId,
             candidateRevision: commit,
             expectedRevision: expected,
+          })
+          pinnedBinding = {
+            ...(pinned.kind === "local" ? { local: pinned.local } : {}),
+            repository: pinned.repository,
+          }
+          const externalRecord: NativeGitExternalPendingPublication = Object.freeze({
+            attemptId,
+            candidateCommit: rawCommit.stdout.toString("base64"),
+            candidateRevision: commit,
+            expectedRevision: expected,
+            historyViolation: null,
             kind: "gitdb.externalRemotePublicationAttempt",
+            ...(pinned.kind === "local"
+              ? { localRepository: Object.freeze({ ...pinned.local }) }
+              : {}),
             operation,
             prefix: this.#prefix,
             recordedAt,
             ref,
-            repository,
+            repository: pinned.repository,
             version: 1,
           })
           try {
@@ -2502,21 +2778,31 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
               { cause: error },
             )
           }
+          const drift = await verifyPinnedRemoteEndpoint(
+            { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary },
+            pinned,
+          )
+          if (drift !== null) {
+            throw new GitDbStorageError(
+              `native Git pinned remote endpoint changed during external pending-publication persistence for attempt ${attemptId}: ${drift}; nothing was recorded locally or pushed`,
+            )
+          }
         }
         const attempt = await this.#recovery.record({
           attemptId,
           candidate: commit,
           expected,
           operation,
+          ...(pinnedBinding === undefined ? {} : { pinnedEndpoint: pinnedBinding }),
           recordedAt,
           ...(replacesConfirmed === undefined ? {} : { replacesConfirmed }),
         })
         try {
-          await pushWithLease(this.#gitRunner(), {
+          await pushWithLease(this.#gitRunner(pinned?.gitConfig ?? []), {
             ...this.#pushTarget(),
             commit,
             expected,
-            remote: this.#remote,
+            remote: pinned?.endpoint ?? this.#remote,
             requireUpdate: true,
           })
         } catch (error: unknown) {
@@ -2536,7 +2822,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             // failure to record that leaves the attempt pending for
             // resolution, never cleared.
             if (evidence === "conflict") {
-              afterRejection = await this.#observeAfterRejection()
+              afterRejection = await this.#observeAfterRejection(pinned)
             }
             await this.#settleQuietly(attempt, evidence, outcomeObservation(afterRejection))
           }
@@ -2590,13 +2876,28 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   ): Promise<void> {
     await this.#recovery
       .settle(attempt, { evidence, observation }, (commit, descendant) =>
-        this.#isAncestor(commit, descendant),
+        this.#isAncestorRaw(commit, descendant),
       )
       .catch(() => undefined)
   }
 
   /** Fetches the ref once after a rejection, into a private staging ref, to report what it holds. */
-  async #observeAfterRejection(): Promise<GitDbObservedRevision> {
+  async #observeAfterRejection(
+    pinned?: NativeGitPinnedRemoteEndpoint,
+  ): Promise<GitDbObservedRevision> {
+    if (pinned !== undefined) {
+      const pin = `${this.#revisionRefs.root}/external-observe/${Date.now()}-${randomBytes(8).toString("hex")}/${this.#databaseRef.stagingSuffix}`
+      try {
+        return { revision: await this.#fetchPinnedForObservation(pinned, pin), status: "observed" }
+      } catch (error: unknown) {
+        return {
+          reason: error instanceof Error ? error.message : String(error),
+          status: "unknown",
+        }
+      } finally {
+        await this.#dropRef(pin)
+      }
+    }
     const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
     try {
       return { revision: await this.#fetch(staging), status: "observed" }
