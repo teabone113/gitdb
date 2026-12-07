@@ -45,6 +45,7 @@ import {
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
+  parseRevisionManifest,
   parseVisibleTablePageIndex,
   parseVisibleTableRows,
   parseVisibleTableSchema,
@@ -73,11 +74,12 @@ import {
   storeCapabilities,
 } from "../storage/store.js"
 import { DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES } from "../storage/visible-pages.js"
-import type {
-  GitDbManifest,
-  PersistedMutation,
-  SegmentId,
-  VisibleDatabaseSnapshot,
+import {
+  COMPACTED_SQL_MANIFEST_VERSION,
+  type GitDbManifest,
+  type PersistedMutation,
+  type SegmentId,
+  type VisibleDatabaseSnapshot,
 } from "../types.js"
 import { GitBlobBatchLimitError, readGitBlobs } from "./git-blob-batch.js"
 import { runGit, runGitAllowFailure } from "./git-cli.js"
@@ -1683,6 +1685,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         release,
         revision: view.revision,
         segmentIdentity: view.segmentIdentity,
+        visibleSnapshotIdentity: () => visibleSnapshotIdentity(tree, this.#prefix),
         stage: async (candidate) => await this.#stage(view, base, candidate, replacesConfirmed),
         ...this.#structuredReads(view),
         ...(this.#structuredJournal
@@ -1739,6 +1742,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       release: async () => undefined,
       revision: view.revision,
       segmentIdentity: view.segmentIdentity,
+      visibleSnapshotIdentity: () => visibleSnapshotIdentity(tree, this.#prefix),
       stage: async (candidate) => {
         const current = await this.#unresolvedHere()
         if (current !== null) {
@@ -1989,6 +1993,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#mutationsAt(view.tree, segments),
       readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
       segmentIdentity: view.segmentIdentity,
+      visibleSnapshotIdentity: () => visibleSnapshotIdentity(view.tree, this.#prefix),
       ...this.#structuredReads(view),
     }
     const offer = () => {
@@ -2090,6 +2095,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (snapshot.checkpoint === undefined) {
         throw refuse("a compaction candidate must carry a faithful SQL checkpoint")
       }
+      if (manifest.version !== COMPACTED_SQL_MANIFEST_VERSION) {
+        throw refuse(
+          `a compaction candidate must write manifest version ${COMPACTED_SQL_MANIFEST_VERSION}, got ${manifest.version}`,
+        )
+      }
       if (manifest.sequence !== base.manifest.sequence) {
         throw refuse(
           `a compaction candidate must keep base sequence ${base.manifest.sequence}, got ${manifest.sequence}`,
@@ -2109,6 +2119,22 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         )
       }
       return
+    }
+    if (base.manifest?.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      if (manifest.version !== COMPACTED_SQL_MANIFEST_VERSION) {
+        throw refuse(
+          `writes on a compacted SQL database must keep manifest version ${COMPACTED_SQL_MANIFEST_VERSION}, got ${manifest.version}`,
+        )
+      }
+      if (snapshot !== undefined && snapshot.checkpoint === undefined) {
+        throw refuse(
+          "a visible snapshot written to a compacted SQL database must carry a faithful SQL checkpoint",
+        )
+      }
+    } else if (manifest.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw refuse(
+        `manifest version ${COMPACTED_SQL_MANIFEST_VERSION} is reserved for compacted SQL databases`,
+      )
     }
     if (snapshot !== undefined) {
       if (candidate.mutations.length === 0) {
@@ -2835,7 +2861,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     let manifest: GitDbManifest
     try {
-      manifest = parsePlaintextManifest(payload)
+      manifest = parseRevisionManifest(payload)
     } catch (error: unknown) {
       throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
     }
@@ -4759,6 +4785,42 @@ function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] 
     }
   }
   return [...names].sort()
+}
+
+function visibleSnapshotIdentity(tree: PinnedTree | null, prefix: string): string | undefined {
+  if (tree === null) {
+    return undefined
+  }
+  const snapshotPath = `${prefix}/snapshot.json`
+  if (!tree.blobs.has(snapshotPath)) {
+    return undefined
+  }
+  const prefixSlash = `${prefix}/`
+  const entries: string[] = []
+  for (const [path, blob] of tree.blobs) {
+    if (!path.startsWith(prefixSlash)) continue
+    const relative = path.slice(prefixSlash.length)
+    if (isVisibleSnapshotPath(relative)) {
+      entries.push(`${relative}\0${blob}`)
+    }
+  }
+  entries.sort()
+  return entries.join("\n")
+}
+
+function isVisibleSnapshotPath(relative: string): boolean {
+  if (relative === "snapshot.json") {
+    return true
+  }
+  const parts = relative.split("/")
+  const table = parts[0]
+  if (table === undefined || table === "log" || parts.length < 2) {
+    return false
+  }
+  if (parts.length === 2) {
+    return parts[1] === "schema.json" || parts[1] === "pages.json" || parts[1] === "data.json"
+  }
+  return parts[1] === "pages"
 }
 
 async function isMissingOrEmptyDirectory(path: string): Promise<boolean> {

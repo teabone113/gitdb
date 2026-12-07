@@ -1,15 +1,27 @@
 import { dirname } from "node:path"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { GitDbStorageError } from "../src/errors.js"
 import {
   GitDb,
+  GitDbDatabaseLayoutError,
+  GitDbJournalFormatError,
   GitDbPublicationPendingError,
   GitDbPublicationUncertainError,
   GitDbRevisionConflictError,
   GitDbRevisionWriteUnavailableError,
 } from "../src/index.js"
-import { runGit } from "../src/native-git/git-cli.js"
+import { runGit, runGitAllowFailure } from "../src/native-git/git-cli.js"
+import { writeCandidateCommit } from "../src/native-git/native-git-publication.js"
+import {
+  assertFaithfulDatabaseEquivalence,
+  createDatabase,
+  disposeDatabase,
+  execOn,
+  faithfulSnapshotFromDatabase,
+} from "../src/sql/database.js"
 import type { SnapshotPolicy } from "../src/sql/snapshot-policy.js"
-import type { GitDbManifest } from "../src/types.js"
+import { parsePlaintextManifest } from "../src/storage/plaintext-codec.js"
+import { COMPACTED_SQL_MANIFEST_VERSION, type GitDbManifest } from "../src/types.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { CONSTRAINT_CASES } from "./sql-constraint-cases.js"
 import { gitControl } from "./support/git-control.js"
@@ -46,6 +58,37 @@ async function manifestAt(remote: BareGitHubRemote): Promise<GitDbManifest> {
   const raw = await remote.fileAt(`${PREFIX}/manifest.json`)
   expect(raw).not.toBeNull()
   return JSON.parse(raw as string) as GitDbManifest
+}
+
+async function commitTreeMutation(
+  remote: BareGitHubRemote,
+  options: {
+    readonly entries?: readonly { readonly path: string; readonly content: string }[]
+    readonly removals?: readonly string[]
+    readonly message: string
+  },
+): Promise<string> {
+  const base = await remote.head()
+  const git = (
+    args: readonly string[],
+    options?: { readonly env?: NodeJS.ProcessEnv; readonly input?: string },
+  ) => runGitAllowFailure(["--git-dir", remote.gitDir, ...args], options)
+  const commit = await writeCandidateCommit(git, {
+    base,
+    entries: options.entries ?? [],
+    env: {
+      GIT_AUTHOR_DATE: "2026-12-07T00:00:00Z",
+      GIT_AUTHOR_EMAIL: "test@gitdb.local",
+      GIT_AUTHOR_NAME: "GitDB Test",
+      GIT_COMMITTER_DATE: "2026-12-07T00:00:00Z",
+      GIT_COMMITTER_EMAIL: "test@gitdb.local",
+      GIT_COMMITTER_NAME: "GitDB Test",
+    },
+    message: options.message,
+    ...(options.removals === undefined ? {} : { removals: options.removals }),
+  })
+  await runGit(["--git-dir", remote.gitDir, "update-ref", remote.ref, commit, base])
+  return commit
 }
 
 describe("remote-authoritative native Git compaction (#61)", { timeout: 180_000 }, () => {
@@ -141,8 +184,9 @@ describe("remote-authoritative native Git compaction (#61)", { timeout: 180_000 
       replayedMutations: 0,
     })
 
-    // Active tree has checkpoint + empty logSegments + no obsolete segments.
+    // Active tree has checkpoint + version 4 manifest + empty logSegments + no obsolete segments.
     const afterManifest = await manifestAt(remote)
+    expect(afterManifest.version).toBe(COMPACTED_SQL_MANIFEST_VERSION)
     expect(afterManifest.sequence).toBe(3)
     expect(afterManifest.logSegments).toEqual([])
     const paths = await treePaths(remote, afterHead)
@@ -529,5 +573,415 @@ describe("remote-authoritative native Git compaction (#61)", { timeout: 180_000 
     const beforeHead = await remote.head()
     await expect(handle.db.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     expect(await remote.head()).toBe(beforeHead)
+  })
+
+  it("verifies compacted checkpoint identity on refresh: accepts valid no-tail, tail and updated-checkpoint commits, and fails closed on missing or corrupted checkpoints while keeping state and cache intact (#61 finding 1)", async () => {
+    // 1. Valid no-tail commit (unrelated file) and valid tail commit keep incremental refresh;
+    //    a legitimate updated checkpoint from a later write falls back to full materialization matching cold open.
+    {
+      const remote = await lab.remote()
+      const writer = await openRemote(remote, { initialize: "ifMissing" })
+      await writer.db.execute("CREATE TABLE items (id STRING PRIMARY KEY, v INT DEFAULT 10)")
+      await writer.db.execute("INSERT INTO items (id) VALUES ('a')")
+      await writer.db.compact()
+
+      const readerCache = await lab.cacheDir()
+      const reader = await openRemote(remote, { cacheDir: readerCache })
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 10 }])
+
+      // Valid no-tail commit: unrelated file changed, checkpoint files untouched.
+      const unrelatedHead = await remote.commitFiles({ "README.md": "hello\n" }, "unrelated note")
+      const noTailRefresh = await reader.db.refresh()
+      expect(noTailRefresh.revision).toBe(unrelatedHead)
+      expect(noTailRefresh.materialization).toMatchObject({
+        kind: "incremental",
+        replayedMutations: 0,
+      })
+
+      // Valid tail commit without snapshot update: incremental replay of 1 mutation.
+      await writer.db.refresh()
+      await writer.db.execute("INSERT INTO items (id, v) VALUES ('b', 20)")
+      const tailRefresh = await reader.db.refresh()
+      expect(tailRefresh.materialization).toMatchObject({
+        kind: "incremental",
+        replayedMutations: 1,
+      })
+      expect(await reader.db.query("SELECT id, v FROM items ORDER BY id")).toEqual([
+        { id: "a", v: 10 },
+        { id: "b", v: 20 },
+      ])
+
+      // Legitimate updated checkpoint produced by a later write (everyMutation):
+      // refresh detects changed checkpoint identity and materializes in full, matching cold open.
+      const snapWriter = await openRemote(remote, { snapshotPolicy: { mode: "everyMutation" } })
+      await snapWriter.db.execute("INSERT INTO items (id) VALUES ('c')")
+      const updatedHead = await remote.head()
+
+      const updatedRefresh = await reader.db.refresh()
+      expect(updatedRefresh.revision).toBe(updatedHead)
+      expect(updatedRefresh.materialization.kind).toBe("full")
+      expect(updatedRefresh.materialization.source).toBe("visibleSnapshot")
+      expect(updatedRefresh.materialization.checkpoint).toEqual({
+        sequence: 4,
+        trust: "restored",
+      })
+      const coldOpen = await openRemote(remote)
+      expect(await reader.db.query("SELECT id, v FROM items ORDER BY id")).toEqual(
+        await coldOpen.db.query("SELECT id, v FROM items ORDER BY id"),
+      )
+      expect(await reader.db.query("SELECT id, v FROM items ORDER BY id")).toEqual([
+        { id: "a", v: 10 },
+        { id: "b", v: 20 },
+        { id: "c", v: 10 },
+      ])
+      // Constraints still hold after accepting the updated checkpoint.
+      await expect(reader.db.execute("INSERT INTO items (id) VALUES ('c')")).rejects.toThrow(
+        /primary key/i,
+      )
+    }
+
+    // 2. Missing snapshot.json on a compacted revision fails refresh and leaves installed revision,
+    //    rows and confirmed cache intact.
+    {
+      const remote = await lab.remote()
+      const writer = await openRemote(remote, { initialize: "ifMissing" })
+      await writer.db.execute("CREATE TABLE items (id STRING PRIMARY KEY, v INT)")
+      await writer.db.execute("INSERT INTO items VALUES ('a', 1)")
+      await writer.db.compact()
+      const goodHead = await remote.head()
+
+      const readerCache = await lab.cacheDir()
+      const reader = await openRemote(remote, { cacheDir: readerCache })
+      expect(reader.db.getRevision()?.revision).toBe(goodHead)
+
+      await commitTreeMutation(remote, {
+        message: "delete snapshot.json on compacted db",
+        removals: [`${PREFIX}/snapshot.json`],
+      })
+
+      await expect(reader.db.refresh()).rejects.toMatchObject({
+        name: "GitDbDatabaseLayoutError",
+        problem: "journalCompacted",
+      })
+      // Installed revision, served rows and confirmed cache remain intact at goodHead.
+      expect(reader.db.getRevision()?.revision).toBe(goodHead)
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 1 }])
+      const cached = await openRemote(remote, { cacheDir: readerCache, freshness: "cached" })
+      expect(cached.db.getRevision()?.revision).toBe(goodHead)
+      expect(await cached.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 1 }])
+    }
+
+    // 3. Missing table page file on a compacted revision fails refresh and keeps state/cache intact.
+    {
+      const remote = await lab.remote()
+      const writer = await openRemote(remote, { initialize: "ifMissing" })
+      await writer.db.execute("CREATE TABLE items (id STRING PRIMARY KEY, v INT)")
+      await writer.db.execute("INSERT INTO items VALUES ('a', 1)")
+      await writer.db.compact()
+      const goodHead = await remote.head()
+
+      const readerCache = await lab.cacheDir()
+      const reader = await openRemote(remote, { cacheDir: readerCache })
+
+      await commitTreeMutation(remote, {
+        message: "delete table page file on compacted db",
+        removals: [`${PREFIX}/items/pages/000000.json`],
+      })
+
+      await expect(reader.db.refresh()).rejects.toBeInstanceOf(GitDbDatabaseLayoutError)
+      expect(reader.db.getRevision()?.revision).toBe(goodHead)
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 1 }])
+      const cached = await openRemote(remote, { cacheDir: readerCache, freshness: "cached" })
+      expect(cached.db.getRevision()?.revision).toBe(goodHead)
+    }
+
+    // 4. Schema-lossy snapshot.json (checkpoint metadata stripped) on a version 4 manifest fails refresh
+    //    instead of silently keeping old rows or falling back to schema-lossy restore.
+    {
+      const remote = await lab.remote()
+      const writer = await openRemote(remote, { initialize: "ifMissing" })
+      await writer.db.execute("CREATE TABLE items (id STRING PRIMARY KEY, v INT)")
+      await writer.db.execute("INSERT INTO items VALUES ('a', 1)")
+      await writer.db.compact()
+      const goodHead = await remote.head()
+
+      const readerCache = await lab.cacheDir()
+      const reader = await openRemote(remote, { cacheDir: readerCache })
+
+      await commitTreeMutation(remote, {
+        entries: [
+          {
+            content: JSON.stringify({ sequence: 2 }, null, 2),
+            path: `${PREFIX}/snapshot.json`,
+          },
+        ],
+        message: "strip checkpoint metadata from snapshot.json",
+      })
+
+      await expect(reader.db.refresh()).rejects.toMatchObject({
+        name: "GitDbDatabaseLayoutError",
+        problem: "journalCompacted",
+      })
+      expect(reader.db.getRevision()?.revision).toBe(goodHead)
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 1 }])
+      const cached = await openRemote(remote, { cacheDir: readerCache, freshness: "cached" })
+      expect(cached.db.getRevision()?.revision).toBe(goodHead)
+    }
+
+    // 5. Changed checkpoint row content on a valid faithful checkpoint is never masked by stale cache:
+    //    refresh falls back to full materialization and matches cold-open rows.
+    {
+      const remote = await lab.remote()
+      const writer = await openRemote(remote, { initialize: "ifMissing" })
+      await writer.db.execute("CREATE TABLE items (id STRING PRIMARY KEY, v INT)")
+      await writer.db.execute("INSERT INTO items VALUES ('a', 1)")
+      await writer.db.compact()
+
+      const reader = await openRemote(remote)
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 1 }])
+
+      const alteredHead = await commitTreeMutation(remote, {
+        entries: [
+          {
+            content: JSON.stringify([{ id: "a", v: 99 }], null, 2),
+            path: `${PREFIX}/items/pages/000000.json`,
+          },
+        ],
+        message: "alter checkpoint page row",
+      })
+
+      const refreshed = await reader.db.refresh()
+      expect(refreshed.revision).toBe(alteredHead)
+      expect(refreshed.materialization.kind).toBe("full")
+      const cold = await openRemote(remote)
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual(
+        await cold.db.query("SELECT id, v FROM items"),
+      )
+      expect(await reader.db.query("SELECT id, v FROM items")).toEqual([{ id: "a", v: 99 }])
+    }
+  })
+
+  it("enforces manifest version 4 compatibility boundary: keeps uncompacted formats on v1/v2, preserves v4 across writes, and fails closed on unsupported modes leaving refs untouched (#61 finding 2)", async () => {
+    const remote = await lab.remote()
+    const writer = await openRemote(remote, { initialize: "ifMissing" })
+    expect((await manifestAt(remote)).version).toBe(1)
+
+    await writer.db.execute("CREATE TABLE items (id STRING PRIMARY KEY, v INT)")
+    await writer.db.execute("INSERT INTO items VALUES ('a', 1)")
+    expect((await manifestAt(remote)).version).toBe(2)
+
+    // Compaction upgrades manifest to version 4.
+    const compacted = await writer.db.compact()
+    expect(compacted.manifest.version).toBe(COMPACTED_SQL_MANIFEST_VERSION)
+    expect((await manifestAt(remote)).version).toBe(COMPACTED_SQL_MANIFEST_VERSION)
+
+    // Subsequent writes keep version 4 (never downgrade to 2).
+    await writer.db.execute("INSERT INTO items VALUES ('b', 2)")
+    expect((await manifestAt(remote)).version).toBe(COMPACTED_SQL_MANIFEST_VERSION)
+    const compactedHead = await remote.head()
+    const compactedCount = await revCount(remote)
+
+    // Legacy manifest parser (used by LocalPlaintextStore, GitHubPlaintextStore, browser stores
+    // and older GitDB versions) refuses version 4 fail-closed.
+    const rawManifest = (await remote.fileAt(`${PREFIX}/manifest.json`)) as string
+    expect(() => parsePlaintextManifest(rawManifest)).toThrow()
+
+    // NativeGitPlaintextStore in sync mode refuses version 4 and leaves remote ref untouched.
+    const syncStore = lab.native({
+      cacheDir: await lab.cacheDir(),
+      publication: "sync",
+      remote: remote.url,
+    })
+    await expect(GitDb.open({ store: syncStore })).rejects.toThrow()
+    expect(await remote.head()).toBe(compactedHead)
+    expect(await revCount(remote)).toBe(compactedCount)
+
+    // NativeGitPlaintextStore in localFirst mode (bootstrapping from remote) refuses version 4 and leaves remote ref untouched.
+    const localFirstStore = lab.native({
+      bootstrap: "remote",
+      cacheDir: await lab.cacheDir(),
+      publication: "localFirst",
+      remote: remote.url,
+    })
+    await expect(GitDb.open({ store: localFirstStore })).rejects.toThrow()
+    expect(await remote.head()).toBe(compactedHead)
+    expect(await revCount(remote)).toBe(compactedCount)
+
+    // Structured-journal store pointing at compacted SQL v4 refuses with sqlJournal and leaves refs untouched.
+    for (const publication of ["remoteAuthoritative", "sync", "localFirst"] as const) {
+      const structuredStore = lab.native({
+        ...(publication === "localFirst" ? { bootstrap: "remote" as const } : {}),
+        cacheDir: await lab.cacheDir(),
+        journal: "structured",
+        publication,
+        remote: remote.url,
+      })
+      await expect(GitDb.open({ store: structuredStore })).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof GitDbJournalFormatError && error.reason === "sqlJournal",
+      )
+      expect(await remote.head()).toBe(compactedHead)
+      expect(await revCount(remote)).toBe(compactedCount)
+    }
+  })
+
+  it("refuses unencodable values (-0, Infinity, NaN) before publishing on both compaction and later snapshot rewrites, and verifies full value/schema round-trip including keyless order, NULL, defaults, identity and historical schema ops (#61 finding 3)", async () => {
+    // 1. Refuse stored -0 on compact() before publishing.
+    {
+      const remote = await lab.remote()
+      const handle = await openRemote(remote, { initialize: "ifMissing" })
+      await handle.db.execute("CREATE TABLE nums (id INT PRIMARY KEY, v NUMBER)")
+      await handle.db.execute("INSERT INTO nums VALUES (1, 0 * -1)")
+      const beforeHead = await remote.head()
+      const beforeCount = await revCount(remote)
+
+      await expect(handle.db.compact()).rejects.toThrow(/negative zero|-0/i)
+      expect(await remote.head()).toBe(beforeHead)
+      expect(await revCount(remote)).toBe(beforeCount)
+      expect(handle.db.getRevision()?.revision).toBe(beforeHead)
+    }
+
+    // 2. Refuse stored -0 on a later due snapshot rewrite on a compacted v4 database.
+    {
+      const remote = await lab.remote()
+      const handle = await openRemote(remote, { initialize: "ifMissing" })
+      await handle.db.execute("CREATE TABLE nums (id INT PRIMARY KEY, v NUMBER)")
+      await handle.db.execute("INSERT INTO nums VALUES (1, 5)")
+      await handle.db.compact()
+      const compactedHead = await remote.head()
+
+      const snapWriter = await openRemote(remote, { snapshotPolicy: { mode: "everyMutation" } })
+      await expect(snapWriter.db.execute("INSERT INTO nums VALUES (2, 0 * -1)")).rejects.toThrow(
+        /negative zero|-0/i,
+      )
+      expect(await remote.head()).toBe(compactedHead)
+      expect(snapWriter.db.getRevision()?.revision).toBe(compactedHead)
+
+      // Even if -0 is written to a tail segment without a snapshot, a later compaction or snapshot rewrite refuses before publishing.
+      await handle.db.execute("INSERT INTO nums VALUES (2, 0 * -1)")
+      const tailHead = await remote.head()
+      await expect(handle.db.compact()).rejects.toThrow(/negative zero|-0/i)
+      expect(await remote.head()).toBe(tailHead)
+    }
+
+    // 3. Refuse non-finite numbers (Infinity, -Infinity, NaN), -0, and non-primitive values in faithfulSnapshotFromDatabase
+    //    and verify assertFaithfulDatabaseEquivalence catches -0 vs +0 and row-order drift directly.
+    {
+      for (const bad of [
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        Number.NaN,
+        -0,
+        new Date(0),
+      ]) {
+        const db = createDatabase()
+        try {
+          execOn(db, "CREATE TABLE nums (id INT PRIMARY KEY, v NUMBER)", "create")
+          ;(db.tables["nums"] as { data: unknown[] }).data.push({ id: 1, v: bad })
+          expect(() => faithfulSnapshotFromDatabase(db, 1)).toThrow(GitDbStorageError)
+        } finally {
+          disposeDatabase(db)
+        }
+      }
+      const a = createDatabase()
+      const b = createDatabase()
+      try {
+        execOn(a, "CREATE TABLE k (a STRING, b INT)", "create")
+        execOn(b, "CREATE TABLE k (a STRING, b INT)", "create")
+        execOn(a, "INSERT INTO k VALUES ('first', 1)", "ins")
+        execOn(a, "INSERT INTO k VALUES ('second', 2)", "ins")
+        execOn(b, "INSERT INTO k VALUES ('second', 2)", "ins")
+        execOn(b, "INSERT INTO k VALUES ('first', 1)", "ins")
+        expect(() => assertFaithfulDatabaseEquivalence(a, b)).toThrow(GitDbStorageError)
+      } finally {
+        disposeDatabase(a)
+        disposeDatabase(b)
+      }
+    }
+
+    // 4. Full round-trip + future write behavior: keys/index equality, defaults, identity,
+    //    keyless row order, NULL, and historical schema operations (DROP TABLE, ALTER TABLE).
+    {
+      const remote = await lab.remote()
+      const handle = await openRemote(remote, { initialize: "ifMissing" })
+
+      // Historical schema operations: create + drop table, alter table rename/add/drop column.
+      await handle.db.execute("CREATE TABLE obsolete (id INT PRIMARY KEY)")
+      await handle.db.execute("DROP TABLE obsolete")
+      await handle.db.execute(
+        "CREATE TABLE products (id INT PRIMARY KEY, old_name STRING, tag STRING, status STRING DEFAULT 'active')",
+      )
+      await handle.db.execute("ALTER TABLE products RENAME COLUMN old_name TO name")
+      await handle.db.execute("ALTER TABLE products ADD COLUMN scratch_col STRING")
+      await handle.db.execute("ALTER TABLE products DROP COLUMN scratch_col")
+      await handle.db.execute("CREATE INDEX ix_tag ON products (tag)")
+      await handle.db.execute("INSERT INTO products (id, name, tag) VALUES (1, 'alpha', 't1')")
+      await handle.db.execute("INSERT INTO products (id, name) VALUES (2, 'beta')")
+
+      // Identity column.
+      await handle.db.execute("CREATE TABLE seq_log (id INT IDENTITY(10, 5), msg STRING)")
+      await handle.db.execute("INSERT INTO seq_log (msg) VALUES ('first')")
+      await handle.db.execute("INSERT INTO seq_log (msg) VALUES ('second')")
+
+      // Keyless table with duplicate rows in specific insertion order.
+      await handle.db.execute("CREATE TABLE events (kind STRING, seq INT)")
+      await handle.db.execute("INSERT INTO events VALUES ('b', 2)")
+      await handle.db.execute("INSERT INTO events VALUES ('a', 1)")
+      await handle.db.execute("INSERT INTO events VALUES ('b', 2)")
+
+      await handle.db.compact()
+
+      // Cold reopen in fresh cache and verify exact state + future write behavior.
+      const reopened = await openRemote(remote, { snapshotPolicy: { mode: "everyMutation" } })
+
+      // Keyless row order preserved verbatim.
+      expect(await reopened.db.query("SELECT kind, seq FROM events")).toEqual([
+        { kind: "b", seq: 2 },
+        { kind: "a", seq: 1 },
+        { kind: "b", seq: 2 },
+      ])
+
+      // NULL behavior preserved.
+      expect(await reopened.db.query("SELECT id, name FROM products WHERE tag IS NULL")).toEqual([
+        { id: 2, name: "beta" },
+      ])
+      expect(await reopened.db.query("SELECT id, name FROM products WHERE tag = 't1'")).toEqual([
+        { id: 1, name: "alpha" },
+      ])
+
+      // Identity continues from 20 (10, 15, -> 20) and default 'active' applies on future writes.
+      await reopened.db.execute("INSERT INTO seq_log (msg) VALUES ('third')")
+      expect(await reopened.db.query("SELECT id, msg FROM seq_log ORDER BY id")).toEqual([
+        { id: 10, msg: "first" },
+        { id: 15, msg: "second" },
+        { id: 20, msg: "third" },
+      ])
+      await reopened.db.execute("INSERT INTO products (id, name, tag) VALUES (3, 'gamma', 't1')")
+      expect(
+        await reopened.db.query(
+          "SELECT id, name, status FROM products WHERE tag = 't1' ORDER BY id",
+        ),
+      ).toEqual([
+        { id: 1, name: "alpha", status: "active" },
+        { id: 3, name: "gamma", status: "active" },
+      ])
+      // Primary key rejects duplicate after reopen.
+      await expect(
+        reopened.db.execute("INSERT INTO products (id, name, tag) VALUES (1, 'dup', 't1')"),
+      ).rejects.toThrow(/primary key/i)
+
+      // Second cold reopen after due snapshot rewrites verifies everything still round-trips.
+      const finalCheck = await openRemote(remote)
+      expect(await finalCheck.db.query("SELECT id, msg FROM seq_log ORDER BY id")).toEqual([
+        { id: 10, msg: "first" },
+        { id: 15, msg: "second" },
+        { id: 20, msg: "third" },
+      ])
+      expect(await finalCheck.db.query("SELECT kind, seq FROM events")).toEqual([
+        { kind: "b", seq: 2 },
+        { kind: "a", seq: 1 },
+        { kind: "b", seq: 2 },
+      ])
+    }
   })
 })

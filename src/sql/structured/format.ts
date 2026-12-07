@@ -9,6 +9,7 @@
  */
 
 import type { GitDbStructuredJournalErrorCategory } from "../../errors.js"
+import { COMPACTED_SQL_MANIFEST_VERSION } from "../../types.js"
 
 export const JOURNAL_FORMAT = "gitdb.structured-journal"
 export const LOGICAL_STATE_FORMAT = "gitdb.logical-state"
@@ -438,7 +439,9 @@ export function classifyManifest(bytes: string): ManifestClassification {
   }
   if (!isObject(parsed)) throw new StructuredFormatError("the manifest is not a JSON object")
   const version = parsed["version"]
-  if (version === 1 || version === 2) return { kind: "sql", version }
+  if (version === 1 || version === 2 || version === COMPACTED_SQL_MANIFEST_VERSION) {
+    return { kind: "sql", version }
+  }
   if (version !== STRUCTURED_MANIFEST_VERSION) {
     throw new StructuredFormatError(
       `unsupported manifest version ${JSON.stringify(version)}`,

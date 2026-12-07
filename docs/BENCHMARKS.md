@@ -229,12 +229,12 @@ node scripts/bench-remote-compaction.mjs --counts 1000,10000 --samples 5
 
 | History | State | Manifest bytes | Live tree entries | Log segments | Compact ms | Cold open median / p95 (ms) | Validating refresh median / p95 (ms) | Write median / p95 (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 writes | Before | 28,197 | 1,001 | 1,000 | — | 627.81 / 683.08 | 321.55 / 327.75 | 677.44 / 718.77 |
-| 1,000 writes | After | 195 | 6 | 0 | 825.04 | 300.88 / 318.90 | 303.68 / 316.28 | 670.85 / 688.87 |
-| 10,000 writes | Before | 280,198 | 10,001 | 10,000 | — | 3,522.58 / 3,853.31 | 371.38 / 470.05 | 800.81 / 862.19 |
-| 10,000 writes | After | 196 | 6 | 0 | 782.31 | 409.81 / 1,638.83 | 314.18 / 342.13 | 670.35 / 707.98 |
+| 1,000 writes | Before | 28,197 | 1,001 | 1,000 | — | 657.42 / 710.72 | 341.22 / 351.67 | 722.36 / 770.91 |
+| 1,000 writes | After | 195 | 6 | 0 | 1,175.47 | 334.60 / 375.47 | 321.53 / 338.46 | 700.52 / 710.06 |
+| 10,000 writes | Before | 280,198 | 10,001 | 10,000 | — | 3,564.35 / 3,589.58 | 437.63 / 541.73 | 854.72 / 1,023.41 |
+| 10,000 writes | After | 196 | 6 | 0 | 794.73 | 384.17 / 1,376.17 | 317.24 / 323.77 | 693.08 / 710.62 |
 
 Notes:
-- Cold open uses a fresh empty bare cache per sample (`freshness: "validate"`). Because history stays append-only, a fresh cache still fetches the retained parent history once, while AlaSQL skips replaying 1k/10k SQL statements (8.6× faster median cold open at 10k; the single 1,638.83 ms p95 sample at 10k reflects pack transfer variance in one fresh-cache fetch, with 4 of 5 samples between 363 ms and 425 ms).
+- Cold open uses a fresh empty bare cache per sample (`freshness: "validate"`). Because history stays append-only, a fresh cache still fetches the retained parent history once, while AlaSQL skips replaying 1k/10k SQL statements (9.3× faster median cold open at 10k; the single 1,376.17 ms p95 sample at 10k reflects pack transfer variance in one fresh-cache fetch).
 - Validating refresh measures `refresh({ freshness: "validate" })` on an already-open handle after 1 new remote write.
 - Write measures 1 exact-base `UPDATE` publication on a warmed handle.

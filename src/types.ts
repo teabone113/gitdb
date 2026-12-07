@@ -61,7 +61,9 @@ export type PersistedMutation = {
   readonly at: string
 }
 
-export type GitDbManifestVersion = 1 | 2
+export const COMPACTED_SQL_MANIFEST_VERSION = 4 as const
+
+export type GitDbManifestVersion = 1 | 2 | typeof COMPACTED_SQL_MANIFEST_VERSION
 
 export type GitDbManifestMetadata = {
   readonly migratedFrom?: 1

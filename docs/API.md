@@ -1464,15 +1464,19 @@ result.revision // the revision actually installed
     `NativeGitPlaintextStore` publishes one ordinary descendant commit on the
     exact installed base: it writes a faithful SQL checkpoint (rows plus schema
     statements, database counter and identity states in `snapshot.json`) at the
-    current manifest sequence, moves `manifest.json` to `logSegments: []`, and
-    removes the obsolete `log/*.json` segment files from the active tree while
-    preserving older commits and unrelated tree entries. It uses the same
-    exact-base lease, durable pending-publication record and typed outcomes
-    (`GitDbRevisionConflictError`, `GitDbPublicationRejectedError`,
-    `GitDbPublicationUncertainError` + `resolvePendingPublication()`) as writes;
-    when `logSegments` is already empty it is a no-op and pushes nothing.
-    Structured-journal compaction still fails with
-    `GitDbRevisionWriteUnavailableError`.
+    current manifest sequence, transitions `manifest.json` to `version: 4` with
+    `logSegments: []`, and removes the obsolete `log/*.json` segment files from
+    the active tree while preserving older commits and unrelated tree entries.
+    Before publishing (both on compaction and on later due snapshot rewrites),
+    the staged candidate is materialized and verified for value and schema
+    round-trip fidelity; states that cannot be faithfully encoded or restored
+    (such as `-0`, `NaN`, `±Infinity`, or non-reproducible schema) are refused
+    before any push. It uses the same exact-base lease, durable
+    pending-publication record and typed outcomes (`GitDbRevisionConflictError`,
+    `GitDbPublicationRejectedError`, `GitDbPublicationUncertainError` +
+    `resolvePendingPublication()`) as writes; when `logSegments` is already
+    empty it is a no-op and pushes nothing. Structured-journal compaction still
+    fails with `GitDbRevisionWriteUnavailableError`.
   - A revision-aware store without `atomicVisibleSnapshots` publishes the
     journal alone (reopened by replay); a snapshot is never published by a
     second ref update. A store with `pinnedRevisions` but without
@@ -1867,18 +1871,37 @@ compaction remains deferred).
   segments.
 - **Remote-authoritative native Git stores (SQL journal):** publishes one
   ordinary exact-base descendant commit on the same ref that writes a faithful
-  SQL checkpoint at the manifest sequence, updates `manifest.json` to
-  `logSegments: []`, and removes obsolete segment files from the active tree.
-  History stays append-only (older commits keep the old segments; no force-push
-  or rewrite). Subsequent due visible snapshots on a compacted SQL database
-  also carry faithful checkpoint metadata so cold opens, writes and tail replay
-  preserve column types, keys, constraints, defaults, identities and indexes.
-  Older readers that ignore `snapshot.json`'s optional `checkpoint` field still
-  read visible snapshot rows, while faithful reopen and post-compaction tail
-  replay require a reader that understands `checkpoint` metadata. Standard JSON
-  encoding applies to SQL snapshot rows (`undefined` NULLs are stored as
-  `null`; non-JSON numbers such as `-0`, `±Infinity` and `NaN` are not
-  preserved by JSON snapshots).
+  SQL checkpoint at the manifest sequence, transitions `manifest.json` to
+  `version: 4` with `logSegments: []`, and removes obsolete segment files from
+  the active tree. History stays append-only (older commits keep the old
+  segments; no force-push or rewrite). Subsequent writes keep `version: 4`,
+  and any due visible snapshot on a version 4 database carries faithful
+  checkpoint metadata and passes restored-candidate round-trip verification
+  before publishing. Incremental `refresh()` reuses a compacted checkpoint only
+  when the immutable content identity of `snapshot.json` and every table
+  snapshot file is unchanged; otherwise it falls back to full materialization
+  (matching cold-open behavior, or failing closed while leaving the installed
+  revision, state and confirmed cache intact).
+- **Format compatibility boundary (manifest version 4):** existing uncompacted
+  SQL databases remain on manifest versions `1`/`2` (and local plaintext
+  compaction remains on version `2`). Once a remote-authoritative SQL database
+  is compacted to version `4`:
+  - **Supported:** current revision-aware `remoteAuthoritative` SQL
+    `NativeGitPlaintextStore` handles (open, read, refresh, write, compact).
+  - **Refused fail-closed (refs untouched):** older GitDB releases (which accept
+    only manifest versions `1`/`2` for SQL and `3` for structured), current
+    legacy/non-revision SQL stores (`LocalPlaintextStore`,
+    `GitHubPlaintextStore`, `GitHubFetchPlaintextStore`,
+    `GitHubFetchEncryptedStore`), current `NativeGitPlaintextStore` in `sync`
+    or `localFirst` publication modes, and current/older structured-journal
+    stores (`journal: "structured"`, which refuse version `4` with
+    `GitDbJournalFormatError`, `reason: "sqlJournal"`).
+- **Value & schema fidelity:** before publishing a faithful checkpoint (during
+  `compact()` or a later due snapshot rewrite), the staged candidate is
+  materialized and compared against the live database state. Values that JSON
+  snapshots cannot faithfully preserve (`-0`, `NaN`, `±Infinity`, non-primitive
+  objects) and states whose schema cannot be faithfully restored are refused
+  before any push.
 
 ## Migration
 

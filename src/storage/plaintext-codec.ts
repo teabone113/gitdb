@@ -1,5 +1,6 @@
 import { z } from "zod"
 import {
+  COMPACTED_SQL_MANIFEST_VERSION,
   type GitDbManifest,
   type GitDbManifestMetadata,
   type PersistedMutation,
@@ -11,18 +12,24 @@ import {
   type VisibleTableSnapshot,
 } from "../types.js"
 
+const ManifestMetadataSchema = z
+  .object({
+    migratedFrom: z.literal(1).optional(),
+    storageEngine: z.literal("gitdb"),
+  })
+  .optional()
+
 const ManifestSchema = z.object({
   version: z.union([z.literal(1), z.literal(2)]),
   sequence: z.number().int().nonnegative(),
   createdAt: z.string(),
   updatedAt: z.string(),
   logSegments: z.array(z.string()),
-  metadata: z
-    .object({
-      migratedFrom: z.literal(1).optional(),
-      storageEngine: z.literal("gitdb"),
-    })
-    .optional(),
+  metadata: ManifestMetadataSchema,
+})
+
+const RevisionManifestSchema = ManifestSchema.extend({
+  version: z.union([z.literal(1), z.literal(2), z.literal(COMPACTED_SQL_MANIFEST_VERSION)]),
 })
 
 const MutationSchema = z.object({
@@ -74,6 +81,21 @@ const VisibleDatabaseSnapshotSchema = z.object({
 
 export function parsePlaintextManifest(payload: string): GitDbManifest {
   const parsed = ManifestSchema.parse(JSON.parse(payload))
+  return toManifest(parsed)
+}
+
+/**
+ * Parses a SQL-journal manifest for revision-aware remote-authoritative stores
+ * (#61): accepts legacy versions 1 and 2 as well as version 4 (compacted SQL
+ * databases with a required faithful checkpoint). Legacy and non-revision
+ * stores keep calling `parsePlaintextManifest` so they fail closed on version 4.
+ */
+export function parseRevisionManifest(payload: string): GitDbManifest {
+  const parsed = RevisionManifestSchema.parse(JSON.parse(payload))
+  return toManifest(parsed)
+}
+
+function toManifest(parsed: z.infer<typeof RevisionManifestSchema>): GitDbManifest {
   const manifest = {
     createdAt: parsed.createdAt,
     logSegments: parsed.logSegments.map(segmentId),

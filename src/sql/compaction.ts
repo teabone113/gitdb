@@ -1,6 +1,10 @@
 import { SqlExecutionError } from "../errors.js"
 import type { GitDbCompactionResult, GitDbStore } from "../storage/store.js"
-import type { GitDbManifest, VisibleDatabaseSnapshot } from "../types.js"
+import type {
+  COMPACTED_SQL_MANIFEST_VERSION,
+  GitDbManifest,
+  VisibleDatabaseSnapshot,
+} from "../types.js"
 import { nextManifestMetadata } from "./manifest-metadata.js"
 
 type EngineCompactionInput = {
@@ -28,13 +32,16 @@ export async function compactEngineState(
   return { deletedSegments: result.deletedSegments, manifest }
 }
 
-export function compactedManifest(manifest: GitDbManifest): GitDbManifest {
+export function compactedManifest(
+  manifest: GitDbManifest,
+  version: 2 | typeof COMPACTED_SQL_MANIFEST_VERSION = 2,
+): GitDbManifest {
   return {
     ...manifest,
     logSegments: [],
     metadata: nextManifestMetadata(manifest),
     updatedAt: new Date().toISOString(),
-    version: 2 as const,
+    version,
   }
 }
 

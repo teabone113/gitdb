@@ -21,6 +21,7 @@ import {
   type GitDbStructuredRevisionView,
 } from "../storage/store.js"
 import {
+  COMPACTED_SQL_MANIFEST_VERSION,
   type GitDbDurabilityMode,
   type GitDbManifest,
   type PersistedMutation,
@@ -230,6 +231,12 @@ export class GitDbEngine {
         updatedAt: now,
         logSegments: [],
       } satisfies GitDbManifest)
+    if (manifest.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw new GitDbJournalFormatError(
+        `this database uses compacted SQL manifest version ${COMPACTED_SQL_MANIFEST_VERSION}, which requires a revision-aware remote-authoritative SQL store; nothing was installed or written`,
+        "malformed",
+      )
+    }
     const engine = new GitDbEngine(
       options.store,
       manifest,
@@ -764,6 +771,7 @@ export class GitDbEngine {
         staged.manifest.logSegments.map((segment) => [segment, pinned.segmentIdentity(segment)]),
       ),
       state,
+      visibleSnapshotIdentity: pinned.visibleSnapshotIdentity?.(),
     }
     return { installed, staged }
   }
@@ -1679,7 +1687,7 @@ export class GitDbEngine {
       const basis = await this.#writeBasis()
       const state = stageDatabase(basis, refuseQualifiedSql("staging compaction"))
       const obsoleteSegments = this.#manifest.logSegments
-      const manifest = compactedManifest(this.#manifest)
+      const manifest = compactedManifest(this.#manifest, COMPACTED_SQL_MANIFEST_VERSION)
       let published: GitDbPinnedRevision
       let staged: StagedRevision
       try {
@@ -1900,7 +1908,10 @@ function nextBatch(
       metadata: nextManifestMetadata(manifest),
       sequence,
       updatedAt,
-      version: 2 as const,
+      version:
+        manifest.version === COMPACTED_SQL_MANIFEST_VERSION
+          ? COMPACTED_SQL_MANIFEST_VERSION
+          : (2 as const),
     } satisfies GitDbManifest,
     mutations,
   }
