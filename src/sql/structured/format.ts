@@ -9,6 +9,7 @@
  */
 
 import type { GitDbStructuredJournalErrorCategory } from "../../errors.js"
+import { isCompactedSqlManifestShape } from "../../storage/plaintext-codec.js"
 import { COMPACTED_SQL_MANIFEST_VERSION } from "../../types.js"
 
 export const JOURNAL_FORMAT = "gitdb.structured-journal"
@@ -427,7 +428,9 @@ export type ManifestClassification =
 /**
  * Classifies stored manifest bytes: a version 3 manifest is parsed strictly
  * (canonical bytes, known format and version, exact members, M1 and M3);
- * a version 1 or 2 manifest is a SQL-journal database. Anything else throws
+ * a version 1 or 2 manifest is a SQL-journal database, and so is a version 4
+ * manifest of the compacted SQL shape (#61). Anything else, including a
+ * version 4 manifest that declares a `journal`, throws
  * `StructuredFormatError`. The journal itself is not read here.
  */
 export function classifyManifest(bytes: string): ManifestClassification {
@@ -439,7 +442,8 @@ export function classifyManifest(bytes: string): ManifestClassification {
   }
   if (!isObject(parsed)) throw new StructuredFormatError("the manifest is not a JSON object")
   const version = parsed["version"]
-  if (version === 1 || version === 2 || version === COMPACTED_SQL_MANIFEST_VERSION) {
+  if (version === 1 || version === 2) return { kind: "sql", version }
+  if (version === COMPACTED_SQL_MANIFEST_VERSION && isCompactedSqlManifestShape(parsed)) {
     return { kind: "sql", version }
   }
   if (version !== STRUCTURED_MANIFEST_VERSION) {

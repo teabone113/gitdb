@@ -664,11 +664,12 @@ describe("cross-database transaction staging (#30)", { timeout: 300_000 }, () =>
             .insert({ id: "direct", owner: "o", qty: 1 })
             .catch((caught: unknown) => caught)
           const refresh = await a.refresh().catch((caught: unknown) => caught)
+          const compact = await a.compact().catch((caught: unknown) => caught)
           const nested = await stageCrossDatabaseTransaction({ a }, async () => undefined, {
             publisher: f.publisher,
           }).catch((caught: unknown) => caught)
           return {
-            errors: [write, crud, refresh, nested].map(
+            errors: [write, crud, refresh, compact, nested].map(
               (error) => error instanceof GitDbParticipantBusyError,
             ),
             read: await a.query("SELECT * FROM items ORDER BY id"),
@@ -676,7 +677,7 @@ describe("cross-database transaction staging (#30)", { timeout: 300_000 }, () =>
         },
         { publisher: f.publisher },
       )
-      expect(result.value.errors).toEqual([true, true, true, true])
+      expect(result.value.errors).toEqual([true, true, true, true, true])
       expect(result.value.read).toEqual(committed)
       expect(f.publisher.pushes).toBe(1)
     })
@@ -815,6 +816,7 @@ describe("cross-database transaction staging (#30)", { timeout: 300_000 }, () =>
       await expect(
         db.execute("INSERT INTO items (id, owner, qty) VALUES ('w', 'o', 1)"),
       ).rejects.toBeInstanceOf(GitDbHandleInvalidatedError)
+      await expect(db.compact()).rejects.toBeInstanceOf(GitDbHandleInvalidatedError)
     }
     // A cached refresh would serve the pre-transaction base from the cache
     // (no acknowledged pin was confirmed): it is refused and changes nothing.

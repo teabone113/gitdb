@@ -1467,11 +1467,17 @@ result.revision // the revision actually installed
     current manifest sequence, transitions `manifest.json` to `version: 4` with
     `logSegments: []`, and removes the obsolete `log/*.json` segment files from
     the active tree while preserving older commits and unrelated tree entries.
-    Before publishing (both on compaction and on later due snapshot rewrites),
-    the staged candidate is materialized and verified for value and schema
-    round-trip fidelity; states that cannot be faithfully encoded or restored
-    (such as `-0`, `NaN`, `±Infinity`, or non-reproducible schema) are refused
-    before any push. It uses the same exact-base lease, durable
+    A candidate carrying a checkpoint (a compaction, or a later due snapshot
+    rewrite) is proven while it is staged, whoever built it, including a direct
+    `pinRevision()` → `stage()` caller: the stored candidate is restored as a
+    cold open would and must equal its exact base plus its own mutations
+    (schema statements, column definitions, row order and values, keys,
+    secondary indexes rebuilt from the rows, database counter and current
+    identity states). Any difference, and any state that cannot be encoded or
+    restored (such as `-0`, `NaN`, `±Infinity`), is a `GitDbStorageError` before
+    anything can be pushed. Writes without a checkpoint do none of this. On a
+    handle held by `transactAcross`, `compact()` is refused at once with
+    `GitDbParticipantBusyError`, like a write. It uses the same exact-base lease, durable
     pending-publication record and typed outcomes (`GitDbRevisionConflictError`,
     `GitDbPublicationRejectedError`, `GitDbPublicationUncertainError` +
     `resolvePendingPublication()`) as writes; when `logSegments` is already
@@ -1888,20 +1894,41 @@ compaction remains deferred).
   is compacted to version `4`:
   - **Supported:** current revision-aware `remoteAuthoritative` SQL
     `NativeGitPlaintextStore` handles (open, read, refresh, write, compact).
-  - **Refused fail-closed (refs untouched):** older GitDB releases (which accept
-    only manifest versions `1`/`2` for SQL and `3` for structured), current
-    legacy/non-revision SQL stores (`LocalPlaintextStore`,
-    `GitHubPlaintextStore`, `GitHubFetchPlaintextStore`,
-    `GitHubFetchEncryptedStore`), current `NativeGitPlaintextStore` in `sync`
-    or `localFirst` publication modes, and current/older structured-journal
-    stores (`journal: "structured"`, which refuse version `4` with
-    `GitDbJournalFormatError`, `reason: "sqlJournal"`).
-- **Value & schema fidelity:** before publishing a faithful checkpoint (during
-  `compact()` or a later due snapshot rewrite), the staged candidate is
-  materialized and compared against the live database state. Values that JSON
-  snapshots cannot faithfully preserve (`-0`, `NaN`, `±Infinity`, non-primitive
-  objects) and states whose schema cannot be faithfully restored are refused
-  before any push.
+  - **Refused, remote refs never changed:** current legacy/non-revision SQL
+    stores (`LocalPlaintextStore`, `GitHubPlaintextStore`,
+    `GitHubFetchPlaintextStore`, `GitHubFetchEncryptedStore`), current
+    `NativeGitPlaintextStore` in `sync` or `localFirst` publication modes,
+    structured-journal stores (`GitDbJournalFormatError`, `reason:
+    "sqlJournal"`), SQL → structured migration (`GitDbMigrationError`, `reason:
+    "unsupportedState"`, before the target is touched), and older GitDB
+    releases, which accept only manifest versions `1`/`2` for SQL and `3` for
+    structured.
+  - **What a refused open leaves in the local cache:**
+    - `localFirst`, `bootstrap: "remote"`: the fetched manifest is checked
+      before any ref is installed. The open fails with
+      `NativeGitRemoteStateInvalidError`, and neither the local committed ref
+      nor the recorded upstream is created. `sync()` on an existing local-first
+      database reports `invalidRemote` and adopts nothing; the local database
+      stays usable offline, but its commits can no longer be published to this
+      ref.
+    - `sync`: the open fetches first and reads the manifest afterwards. It
+      therefore moves the cache's remote-scoped tracking ref to the compacted
+      revision (and retires a local-first ref whose commits that revision
+      already contains) before it fails. The tracking ref is bookkeeping only.
+    - Older releases behave like `sync` above, and their `localFirst` bootstrap
+      has no such check: it can install the local committed and upstream refs
+      at the compacted revision and then fail every open of that cache. Nothing
+      is pushed; use a fresh cache, or a current release with
+      `remoteAuthoritative`.
+  - A version `4` manifest is a compacted SQL database only when it has the SQL
+    manifest shape and declares no `journal`. Any other version `4` manifest is
+    an unknown format: structured stores refuse it as `unsupportedVersion`, SQL
+    stores as malformed.
+- **Value & schema fidelity:** see *Compaction* under revision-aware writes for
+  what a checkpoint must reproduce. One AlaSQL behavior makes a database
+  impossible to compact: `TRUNCATE TABLE` empties a table but keeps its primary
+  and unique keys occupied, which a checkpoint of the rows cannot represent, so
+  `compact()` is refused. An unconditional `DELETE FROM` releases the keys.
 
 ## Migration
 

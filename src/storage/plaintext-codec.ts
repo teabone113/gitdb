@@ -28,9 +28,21 @@ const ManifestSchema = z.object({
   metadata: ManifestMetadataSchema,
 })
 
-const RevisionManifestSchema = ManifestSchema.extend({
-  version: z.union([z.literal(1), z.literal(2), z.literal(COMPACTED_SQL_MANIFEST_VERSION)]),
+/**
+ * A compacted SQL manifest (#61). It never declares a `journal`: that member
+ * belongs to structured manifests, whose later versions may reuse the number.
+ */
+const CompactedSqlManifestSchema = ManifestSchema.extend({
+  journal: z.undefined().optional(),
+  version: z.literal(COMPACTED_SQL_MANIFEST_VERSION),
 })
+
+const RevisionManifestSchema = z.union([ManifestSchema, CompactedSqlManifestSchema])
+
+/** Whether parsed manifest JSON is a version 4 compacted SQL manifest, not an unknown format. */
+export function isCompactedSqlManifestShape(manifest: unknown): boolean {
+  return CompactedSqlManifestSchema.safeParse(manifest).success
+}
 
 const MutationSchema = z.object({
   sequence: z.number().int().positive(),

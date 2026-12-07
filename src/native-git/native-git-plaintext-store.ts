@@ -26,6 +26,10 @@ import {
 } from "../github/github-visible-snapshot.js"
 import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import { GitDbEngine } from "../sql/engine.js"
+import {
+  assertCheckpointEquivalence,
+  markCheckpointProven,
+} from "../sql/revision-materialization.js"
 import { decodeStoredText } from "../sql/structured/documents.js"
 import {
   CHECKPOINT_HEAD_PATH,
@@ -64,6 +68,7 @@ import {
   type GitDbPinRevisionInput,
   type GitDbReadFilesOptions,
   type GitDbRevisionCandidate,
+  type GitDbRevisionView,
   type GitDbStagedRevision,
   type GitDbStore,
   type GitDbStoreCapabilities,
@@ -1958,6 +1963,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#dropRef(ref)
       }
     }
+    const checkpointed = candidate?.visibleSnapshot?.checkpoint === undefined ? null : candidate
     let view: PinnedHistoryView
     try {
       const tree = await this.#listTree(commit)
@@ -1981,6 +1987,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       view = await this.#historyView(tree)
       // The candidate as written must extend its base like any later revision.
       assertDatabaseHistoryExtends(base, view, "base")
+      // Every way to publish goes through a staged candidate, so a checkpoint
+      // is proven here, whoever built it (#61). Ordinary candidates skip this.
+      if (checkpointed !== null) {
+        await assertCheckpointEquivalence(checkpointed, this.#sqlView(base), this.#sqlView(view))
+      }
     } catch (error: unknown) {
       await drop()
       throw error
@@ -2049,6 +2060,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       },
       revision: commit,
     }
+    if (checkpointed !== null) {
+      markCheckpointProven(staged)
+    }
     if (transaction !== undefined) {
       // Only the group publisher (#31) reaches this, through
       // `nativeGitGroupAccess().candidate`, for exactly this store.
@@ -2062,6 +2076,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       })
     }
     return staged
+  }
+
+  /** The SQL reads of a verified history view, for materializing it. */
+  #sqlView(view: PinnedHistoryView): GitDbRevisionView {
+    return {
+      manifest: view.manifest,
+      readMutations: async (segments) => await this.#mutationsAt(view.tree, segments),
+      readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
+      revision: view.revision,
+      segmentIdentity: view.segmentIdentity,
+    }
   }
 
   /**
@@ -4103,11 +4128,41 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           )
         }
       }
+      if (!this.#structuredJournal) {
+        await this.#refuseCompactedBootstrap(fetched)
+      }
       return await this.#installBootstrap(fetched)
     } finally {
       await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", staging], {
         gitBinary: this.#gitBinary,
       }).catch(() => undefined)
+    }
+  }
+
+  /**
+   * A compacted SQL database (manifest version 4, #61) cannot be opened in
+   * this mode, so it is refused while only the private staging ref holds it:
+   * no upstream or local committed ref is created that a later open would find
+   * unreadable. Any other manifest is installed and checked as before.
+   */
+  async #refuseCompactedBootstrap(fetched: string): Promise<void> {
+    const manifest = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "cat-file", "blob", `${fetched}:${this.#prefix}/manifest.json`],
+      { gitBinary: this.#gitBinary },
+    )
+    if (manifest.exitCode !== 0) return
+    let version: unknown
+    try {
+      const parsed: unknown = JSON.parse(manifest.stdout.toString("utf8"))
+      version = (parsed as { readonly version?: unknown } | null)?.version
+    } catch {
+      return
+    }
+    if (version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw this.#invalidRemote(
+        fetched,
+        `its manifest version ${COMPACTED_SQL_MANIFEST_VERSION} (a compacted SQL database) is readable only with publication "remoteAuthoritative"; no local state was created`,
+      )
     }
   }
 

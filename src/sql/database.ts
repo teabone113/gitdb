@@ -416,8 +416,15 @@ function encodeFaithfulCellValue(
  * statements, database counter, tables, column metadata (types, nullability,
  * defaults, identity definitions), row order and exact cell values (via
  * `Object.is`, with `undefined` and `null` matched as SQL NULL), unique keys,
- * secondary indexes, and identity counter states. Throws `GitDbStorageError`
- * on any divergence so unfaithful states are refused before publishing.
+ * secondary index definitions, and identity counter states. Throws
+ * `GitDbStorageError` on any divergence so unfaithful states are refused
+ * before publishing.
+ *
+ * The restored secondary indexes must hold exactly the buckets `source`'s rows
+ * address. They are not compared with `source`'s own buckets: AlaSQL appends to
+ * a `CREATE INDEX` bucket on INSERT but never maintains it on UPDATE or DELETE
+ * (nor reads it in queries), so the live buckets of an ordinary database are
+ * stale.
  */
 export function assertFaithfulDatabaseEquivalence(
   source: AlaSqlDatabase,
@@ -535,23 +542,12 @@ export function assertFaithfulDatabaseEquivalence(
     ) {
       throw refuse(`table ${name} secondary index definitions differ after restore`)
     }
-    for (const [, def] of srcIndDefs) {
-      const sBuckets = src.indices[def.hh] ?? {}
-      const dBuckets = dst.indices[def.hh] ?? {}
-      const sKeys = Object.keys(sBuckets)
-        .filter((key) => (sBuckets[key]?.length ?? 0) > 0)
-        .sort()
-      const dKeys = Object.keys(dBuckets)
-        .filter((key) => (dBuckets[key]?.length ?? 0) > 0)
-        .sort()
-      if (
-        sKeys.length !== dKeys.length ||
-        sKeys.some(
-          (key, index) =>
-            key !== dKeys[index] || (sBuckets[key]?.length ?? 0) !== (dBuckets[key]?.length ?? 0),
-        )
-      ) {
-        throw refuse(`table ${name} secondary index buckets differ after restore`)
+    if (srcIndDefs.length > 0) {
+      const rows = src.data.map((row) => hydratedRow(row as Record<string, unknown>, columns))
+      for (const [indName, def] of srcIndDefs) {
+        if (!sameIndexBuckets(indexBuckets(def, rows), rows, dst.indices[def.hh], dst.data)) {
+          throw refuse(`table ${name} secondary index ${indName} does not address its rows`)
+        }
       }
     }
     const srcIdCols = Object.keys(src.identities ?? {}).sort()
@@ -570,6 +566,68 @@ export function assertFaithfulDatabaseEquivalence(
       }
     }
   }
+}
+
+/** A row as a checkpoint restores it: declared columns only, SQL NULL as an absent property. */
+function hydratedRow(
+  source: Readonly<Record<string, unknown>>,
+  columns: readonly string[],
+): Record<string, unknown> {
+  const row: Record<string, unknown> = {}
+  for (const column of columns) {
+    const value = source[column]
+    if (value !== null && value !== undefined) {
+      row[column] = value
+    }
+  }
+  return row
+}
+
+/** The buckets of a secondary index built from `rows`, as AlaSQL's `CREATE INDEX` builds them. */
+function indexBuckets(
+  definition: AlaSqlIndexDefinition,
+  rows: readonly unknown[],
+): Record<string, unknown[]> {
+  const address = new Function("r,params,alasql", `return ${definition.rightfns}`) as (
+    row: unknown,
+    params: unknown,
+    engine: unknown,
+  ) => unknown
+  // No prototype: a key such as "constructor" or "__proto__" is an ordinary value.
+  const buckets: Record<string, unknown[]> = Object.create(null)
+  for (const row of rows) {
+    const key = String(address(row, {}, alasql))
+    const bucket = buckets[key]
+    if (bucket === undefined) buckets[key] = [row]
+    else bucket.push(row)
+  }
+  return buckets
+}
+
+/** Whether two indexes hold, under the same keys and in the same order, the rows at the same positions. */
+function sameIndexBuckets(
+  expected: Readonly<Record<string, readonly unknown[]>>,
+  expectedRows: readonly unknown[],
+  actual: Readonly<Record<string, readonly unknown[]>> | undefined,
+  actualRows: readonly unknown[],
+): boolean {
+  if (actual === undefined) return false
+  const positions = new Map(actualRows.map((row, index) => [row, index]))
+  const keys = Object.keys(expected)
+  return (
+    keys.length === Object.keys(actual).length &&
+    keys.every((key) => {
+      const from = expected[key] ?? []
+      const to = Object.hasOwn(actual, key) ? (actual[key] ?? []) : []
+      return (
+        from.length === to.length &&
+        from.every((row, index) => {
+          const position = positions.get(to[index])
+          return position !== undefined && expectedRows[position] === row
+        })
+      )
+    })
+  )
 }
 
 function sameFaithfulCell(source: unknown, restored: unknown): boolean {
@@ -593,7 +651,9 @@ function definedKeys(record: Readonly<Record<string, unknown>>): string[] {
  * statements through AlaSQL (rebuilding column types, keys, unique/check/FK
  * constraints, defaults, identities, indexes, views and triggers), hydrates
  * rows directly into `table.data` while populating `uniqs`, `indices` and
- * `identities`, and verifies table and column consistency.
+ * `identities`, and verifies table and column consistency. The checkpoint must
+ * hold the state of exactly the identity columns its schema defines, so a
+ * missing counter is refused instead of restarting at its seed.
  */
 export function restoreFaithfulSnapshot(
   db: AlaSqlDatabase,
@@ -625,6 +685,14 @@ export function restoreFaithfulSnapshot(
       )
     }
   }
+  for (const name of Object.keys(checkpoint.identities)) {
+    if (!snapshotTables.has(name)) {
+      throw new SqlExecutionError(
+        `restore checkpoint ${name}`,
+        `faithful checkpoint holds identity state for ${name}, which is not one of its tables`,
+      )
+    }
+  }
   for (const table of snapshot.tables) {
     const target = targetDb.tables[table.name]
     if (target === undefined) {
@@ -646,18 +714,13 @@ export function restoreFaithfulSnapshot(
     const uniqueKeys =
       target.pk === undefined ? (target.uk ?? []) : [target.pk, ...(target.uk ?? [])]
     for (const rawRow of table.rows) {
-      const row: Record<string, unknown> = {}
-      for (const column of table.columns) {
-        const value = rawRow[column]
-        if (value !== null && value !== undefined) {
-          row[column] = value
-        }
-      }
+      const row = hydratedRow(rawRow, table.columns)
       for (const key of uniqueKeys) {
         const slot = target.uniqs[key.hh]
         if (slot === undefined) continue
         const address = String(key.onrightfn(row))
-        if (slot[address] !== undefined) {
+        // Two constraints on the same columns share one slot, which then holds this row already.
+        if (slot[address] !== undefined && slot[address] !== row) {
           throw new SqlExecutionError(
             `restore checkpoint ${table.name}`,
             `faithful checkpoint for ${table.name} contains a duplicate key in its unique index`,
@@ -668,28 +731,30 @@ export function restoreFaithfulSnapshot(
       target.data.push(row)
     }
     for (const definition of Object.values(target.inddefs ?? {})) {
-      const address = new Function("r,params,alasql", `return ${definition.rightfns}`) as (
-        row: Record<string, unknown>,
-        params: unknown,
-        engine: unknown,
-      ) => unknown
-      const index: Record<string, unknown[]> = {}
-      for (const row of target.data) {
-        const key = String(address(row as Record<string, unknown>, {}, alasql))
-        const bucket = index[key]
-        if (bucket === undefined) index[key] = [row]
-        else bucket.push(row)
-      }
-      target.indices[definition.hh] = index
+      target.indices[definition.hh] = indexBuckets(definition, target.data)
     }
     if (target.data.length > 0) {
       target.dirty = true
     }
-    const savedIdentities = checkpoint.identities[table.name]
-    if (savedIdentities !== undefined) {
-      for (const [column, identity] of Object.entries(savedIdentities)) {
-        target.identities[column] = { step: identity.step, value: identity.value }
-      }
+    const savedIdentities = Object.hasOwn(checkpoint.identities, table.name)
+      ? (checkpoint.identities[table.name] ?? {})
+      : {}
+    const defined = Object.entries(target.identities ?? {})
+    if (
+      defined.length !== Object.keys(savedIdentities).length ||
+      defined.some(
+        ([column, identity]) =>
+          !Object.hasOwn(savedIdentities, column) ||
+          savedIdentities[column]?.step !== (identity as { step?: unknown }).step,
+      )
+    ) {
+      throw new SqlExecutionError(
+        `restore checkpoint ${table.name}`,
+        `faithful checkpoint identity state for ${table.name} does not match the identity columns of its schema`,
+      )
+    }
+    for (const [column, identity] of Object.entries(savedIdentities)) {
+      target.identities[column] = { step: identity.step, value: identity.value }
     }
   }
 }

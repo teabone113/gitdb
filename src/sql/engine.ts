@@ -1655,6 +1655,9 @@ export class GitDbEngine {
       )
     }
     if (this.#installed !== null) {
+      // As for writes: refused here, never queued behind the group that holds this handle (#30).
+      this.#assertUsable()
+      this.#assertNotHeld("compaction")
       return await this.#compactPinned()
     }
     return await this.#enqueueMutation(async () => {
