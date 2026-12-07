@@ -1,5 +1,5 @@
 import { GitDbRevisionHistoryError } from "../errors.js"
-import type { GitDbManifest, SegmentId } from "../types.js"
+import { COMPACTED_SQL_MANIFEST_VERSION, type GitDbManifest, type SegmentId } from "../types.js"
 
 /**
  * The database-level facts of one verified revision that a later revision
@@ -43,6 +43,14 @@ export function assertDatabaseHistoryExtends(
   const manifest = next.manifest
   if (manifest === null) {
     throw rewritten("its database manifest was removed")
+  }
+  if (
+    baseManifest.version === COMPACTED_SQL_MANIFEST_VERSION &&
+    manifest.version !== COMPACTED_SQL_MANIFEST_VERSION
+  ) {
+    throw rewritten(
+      `its manifest version ${manifest.version} downgraded the ${label} compacted SQL format (version ${COMPACTED_SQL_MANIFEST_VERSION})`,
+    )
   }
   if (manifest.sequence < baseManifest.sequence) {
     throw rewritten(

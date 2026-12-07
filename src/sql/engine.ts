@@ -21,6 +21,7 @@ import {
   type GitDbStructuredRevisionView,
 } from "../storage/store.js"
 import {
+  COMPACTED_SQL_MANIFEST_VERSION,
   type GitDbDurabilityMode,
   type GitDbManifest,
   type PersistedMutation,
@@ -28,7 +29,7 @@ import {
   segmentId,
   type VisibleDatabaseSnapshot,
 } from "../types.js"
-import { compactEngineState } from "./compaction.js"
+import { compactEngineState, compactedManifest } from "./compaction.js"
 import {
   type AlaSqlDatabase,
   createDatabase,
@@ -61,6 +62,7 @@ import {
   materializeIncremental,
   type PreparedWrites,
   prepareWrites,
+  publishCompaction,
   publishWrites,
   type RevisionAwareStore,
   rebuildWriteBasis,
@@ -229,6 +231,12 @@ export class GitDbEngine {
         updatedAt: now,
         logSegments: [],
       } satisfies GitDbManifest)
+    if (manifest.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw new GitDbJournalFormatError(
+        `this database uses compacted SQL manifest version ${COMPACTED_SQL_MANIFEST_VERSION}, which requires a revision-aware remote-authoritative SQL store; nothing was installed or written`,
+        "malformed",
+      )
+    }
     const engine = new GitDbEngine(
       options.store,
       manifest,
@@ -763,6 +771,7 @@ export class GitDbEngine {
         staged.manifest.logSegments.map((segment) => [segment, pinned.segmentIdentity(segment)]),
       ),
       state,
+      visibleSnapshotIdentity: pinned.visibleSnapshotIdentity?.(),
     }
     return { installed, staged }
   }
@@ -1646,9 +1655,10 @@ export class GitDbEngine {
       )
     }
     if (this.#installed !== null) {
-      throw new GitDbRevisionWriteUnavailableError(
-        "compaction of a revision-aware database is not available: it is not an exact-base write yet; nothing was staged or published",
-      )
+      // As for writes: refused here, never queued behind the group that holds this handle (#30).
+      this.#assertUsable()
+      this.#assertNotHeld("compaction")
+      return await this.#compactPinned()
     }
     return await this.#enqueueMutation(async () => {
       const result = await compactEngineState({
@@ -1659,6 +1669,52 @@ export class GitDbEngine {
       this.#manifest = result.manifest
       this.#rebuildIndexes()
       return result
+    })
+  }
+
+  async #compactPinned(): Promise<GitDbCompactionResult> {
+    if (
+      this.#installed?.pinned.stage === undefined ||
+      this.#store.capabilities?.compaction !== true ||
+      !this.#publishesVisibleSnapshots
+    ) {
+      throw new GitDbRevisionWriteUnavailableError(
+        `compaction through this revision-aware database is not available: its store cannot publish an exact-base compaction on revision ${this.#installed?.revision ?? "(absent)"}; nothing was staged or published`,
+      )
+    }
+    return await this.#enqueueMutation(async () => {
+      const installed = this.#installed as InstalledRevision
+      if (!installed.manifestPresent || this.#manifest.logSegments.length === 0) {
+        return { deletedSegments: [], manifest: this.#manifest }
+      }
+      const basis = await this.#writeBasis()
+      const state = stageDatabase(basis, refuseQualifiedSql("staging compaction"))
+      const obsoleteSegments = this.#manifest.logSegments
+      const manifest = compactedManifest(this.#manifest, COMPACTED_SQL_MANIFEST_VERSION)
+      let published: GitDbPinnedRevision
+      let staged: StagedRevision
+      try {
+        ;({ published, staged } = await publishCompaction({
+          installed,
+          installedManifest: this.#manifest,
+          manifest,
+          state,
+        }))
+      } catch (error: unknown) {
+        disposeDatabase(state)
+        throw error
+      }
+      let payload: InstallPayload
+      try {
+        payload = this.#installPayload(published, staged)
+      } catch (error: unknown) {
+        disposeDatabase(staged.db)
+        await published.release().catch(() => undefined)
+        throw error
+      }
+      await published.confirm().catch(async () => await published.release().catch(() => undefined))
+      this.#commitInstall(payload)
+      return { deletedSegments: obsoleteSegments, manifest }
     })
   }
 
@@ -1855,7 +1911,10 @@ function nextBatch(
       metadata: nextManifestMetadata(manifest),
       sequence,
       updatedAt,
-      version: 2 as const,
+      version:
+        manifest.version === COMPACTED_SQL_MANIFEST_VERSION
+          ? COMPACTED_SQL_MANIFEST_VERSION
+          : (2 as const),
     } satisfies GitDbManifest,
     mutations,
   }

@@ -1,14 +1,23 @@
 import { z } from "zod"
 import {
+  COMPACTED_SQL_MANIFEST_VERSION,
   type GitDbManifest,
   type GitDbManifestMetadata,
   type PersistedMutation,
   type SegmentId,
   segmentId,
   type VisibleDatabaseSnapshot,
+  type VisibleSnapshotSqlCheckpoint,
   type VisibleTableSchema,
   type VisibleTableSnapshot,
 } from "../types.js"
+
+const ManifestMetadataSchema = z
+  .object({
+    migratedFrom: z.literal(1).optional(),
+    storageEngine: z.literal("gitdb"),
+  })
+  .optional()
 
 const ManifestSchema = z.object({
   version: z.union([z.literal(1), z.literal(2)]),
@@ -16,13 +25,24 @@ const ManifestSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   logSegments: z.array(z.string()),
-  metadata: z
-    .object({
-      migratedFrom: z.literal(1).optional(),
-      storageEngine: z.literal("gitdb"),
-    })
-    .optional(),
+  metadata: ManifestMetadataSchema,
 })
+
+/**
+ * A compacted SQL manifest (#61). It never declares a `journal`: that member
+ * belongs to structured manifests, whose later versions may reuse the number.
+ */
+const CompactedSqlManifestSchema = ManifestSchema.extend({
+  journal: z.undefined().optional(),
+  version: z.literal(COMPACTED_SQL_MANIFEST_VERSION),
+})
+
+const RevisionManifestSchema = z.union([ManifestSchema, CompactedSqlManifestSchema])
+
+/** Whether parsed manifest JSON is a version 4 compacted SQL manifest, not an unknown format. */
+export function isCompactedSqlManifestShape(manifest: unknown): boolean {
+  return CompactedSqlManifestSchema.safeParse(manifest).success
+}
 
 const MutationSchema = z.object({
   sequence: z.number().int().positive(),
@@ -45,7 +65,20 @@ const VisibleTablePageIndexSchema = z.object({
   version: z.literal(1).optional(),
 })
 
+const VisibleSnapshotIdentitySchema = z.object({
+  step: z.number(),
+  value: z.number(),
+})
+
+const VisibleSnapshotSqlCheckpointSchema = z.object({
+  counter: z.number().int().nonnegative(),
+  identities: z.record(z.string(), z.record(z.string(), VisibleSnapshotIdentitySchema)),
+  schemaStatements: z.array(z.string()),
+  version: z.literal(1),
+})
+
 const VisibleSnapshotCheckpointSchema = z.object({
+  checkpoint: VisibleSnapshotSqlCheckpointSchema.optional(),
   sequence: z.number().int().nonnegative().optional(),
 })
 
@@ -60,6 +93,21 @@ const VisibleDatabaseSnapshotSchema = z.object({
 
 export function parsePlaintextManifest(payload: string): GitDbManifest {
   const parsed = ManifestSchema.parse(JSON.parse(payload))
+  return toManifest(parsed)
+}
+
+/**
+ * Parses a SQL-journal manifest for revision-aware remote-authoritative stores
+ * (#61): accepts legacy versions 1 and 2 as well as version 4 (compacted SQL
+ * databases with a required faithful checkpoint). Legacy and non-revision
+ * stores keep calling `parsePlaintextManifest` so they fail closed on version 4.
+ */
+export function parseRevisionManifest(payload: string): GitDbManifest {
+  const parsed = RevisionManifestSchema.parse(JSON.parse(payload))
+  return toManifest(parsed)
+}
+
+function toManifest(parsed: z.infer<typeof RevisionManifestSchema>): GitDbManifest {
   const manifest = {
     createdAt: parsed.createdAt,
     logSegments: parsed.logSegments.map(segmentId),
@@ -96,6 +144,17 @@ export function parseVisibleTablePageIndex(payload: string): {
 
 export function parseVisibleSnapshotCheckpoint(payload: string): number | undefined {
   return VisibleSnapshotCheckpointSchema.parse(JSON.parse(payload)).sequence
+}
+
+export function parseVisibleSnapshotMetadata(payload: string): {
+  readonly sequence?: number
+  readonly checkpoint?: VisibleSnapshotSqlCheckpoint
+} {
+  const parsed = VisibleSnapshotCheckpointSchema.parse(JSON.parse(payload))
+  return {
+    ...(parsed.sequence === undefined ? {} : { sequence: parsed.sequence }),
+    ...(parsed.checkpoint === undefined ? {} : { checkpoint: parsed.checkpoint }),
+  }
 }
 
 export function parseVisibleDatabaseSnapshot(payload: string): VisibleDatabaseSnapshot {

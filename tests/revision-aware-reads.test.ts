@@ -634,9 +634,9 @@ describe("revision-aware reads (remoteAuthoritative)", { timeout: 300_000 }, () 
         tables: TABLES,
       }),
     ).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
-    // Compaction is not an exact-base write yet, even with conditional publication.
+    // Compaction requires conditional publication; a read-only revision-aware handle refuses it.
     const publishing = await GitDb.open({ store })
-    await expect(publishing.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
+    await expect(db.compact()).rejects.toBeInstanceOf(GitDbRevisionWriteUnavailableError)
     // The legacy store methods are not a way around the pinned revision.
     await expect(store.readManifest()).rejects.toBeInstanceOf(ConfigError)
     await expect(

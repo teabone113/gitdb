@@ -9,22 +9,27 @@ import { assertDatabaseHistoryExtends } from "../storage/revision-history.js"
 import type {
   GitDbInitialization,
   GitDbPinnedRevision,
+  GitDbRevisionCandidate,
   GitDbRevisionFreshness,
   GitDbRevisionView,
   GitDbStagedRevision,
   GitDbStore,
 } from "../storage/store.js"
-import type {
-  GitDbManifest,
-  PersistedMutation,
-  SegmentId,
-  VisibleDatabaseSnapshot,
+import {
+  COMPACTED_SQL_MANIFEST_VERSION,
+  type GitDbManifest,
+  type PersistedMutation,
+  type SegmentId,
+  type VisibleDatabaseSnapshot,
 } from "../types.js"
 import {
   type AlaSqlDatabase,
+  assertFaithfulDatabaseEquivalence,
   createDatabase,
   disposeDatabase,
   execOn,
+  faithfulSnapshotFromDatabase,
+  restoreFaithfulSnapshot,
   restoreSnapshot,
   snapshotFromDatabase,
   stageDatabase,
@@ -159,9 +164,18 @@ export type InstalledRevision = {
   readonly manifestPresent: boolean
   readonly revision: string | null
   readonly segmentIdentities: ReadonlyMap<SegmentId, string | undefined>
+  /** Immutable content identity of the installed revision's visible snapshot, when available. */
+  readonly visibleSnapshotIdentity: string | undefined
   readonly state: GitDbRevisionState
   /** See `StagedRevision.faithful`. */
   readonly faithful: boolean
+}
+
+export function isCompactedSqlManifest(manifest: GitDbManifest): boolean {
+  return (
+    manifest.version === COMPACTED_SQL_MANIFEST_VERSION ||
+    manifest.logSegments.length < manifest.sequence
+  )
 }
 
 export type RevisionAwareStore = GitDbStore & {
@@ -231,19 +245,32 @@ export async function materializeFull(
   const manifest = pinned.manifest ?? emptyManifest()
   const db = createDatabase()
   try {
-    const snapshot = await pinned.readVisibleSnapshot()
+    const loadedSnapshot = await pinned.readVisibleSnapshot()
+    const snapshot = loadedSnapshot
     const fallback = fallbackReason === undefined ? {} : { fallbackReason }
     if (snapshotMatches(snapshot, manifest.sequence)) {
-      restoreSnapshot(
-        db,
-        snapshot,
-        refuseQualifiedSql(
-          `materializing revision ${pinned.revision ?? "(absent)"} from its visible snapshot`,
-        ),
+      if (
+        manifest.version === COMPACTED_SQL_MANIFEST_VERSION &&
+        snapshot.checkpoint === undefined
+      ) {
+        throw new GitDbDatabaseLayoutError(
+          `revision ${pinned.revision ?? "(absent)"} cannot be materialized faithfully: its manifest version ${COMPACTED_SQL_MANIFEST_VERSION} requires a faithful SQL checkpoint at or before sequence ${manifest.sequence}, but snapshot.json carries no checkpoint metadata; nothing was installed`,
+          "journalCompacted",
+          pinned.revision ?? "(absent)",
+        )
+      }
+      const check = refuseQualifiedSql(
+        `materializing revision ${pinned.revision ?? "(absent)"} from its visible snapshot`,
       )
+      const faithful = snapshot.checkpoint !== undefined
+      if (snapshot.checkpoint !== undefined) {
+        restoreFaithfulSnapshot(db, { ...snapshot, checkpoint: snapshot.checkpoint }, check)
+      } else {
+        restoreSnapshot(db, snapshot, check)
+      }
       return {
         db,
-        faithful: false,
+        faithful,
         indexes: prepareEqualityIndex(snapshotFromDatabase(db, manifest.sequence)),
         manifest,
         materialization: {
@@ -255,7 +282,70 @@ export async function materializeFull(
         },
       }
     }
-    const mutations = await readWholeJournal(pinned, manifest, snapshot)
+    if (
+      isCompactedSqlManifest(manifest) &&
+      loadedSnapshot !== null &&
+      loadedSnapshot.checkpoint !== undefined &&
+      loadedSnapshot.sequence !== undefined &&
+      loadedSnapshot.sequence <= manifest.sequence &&
+      manifest.logSegments.length >= manifest.sequence - loadedSnapshot.sequence
+    ) {
+      const checkpointSequence = loadedSnapshot.sequence
+      const tailLength = manifest.sequence - checkpointSequence
+      const tailSegments = manifest.logSegments.slice(manifest.logSegments.length - tailLength)
+      const tailMutations = await pinned.readMutations(tailSegments)
+      const discontinuous = tailMutations.findIndex(
+        (mutation, index) => mutation.sequence !== checkpointSequence + index + 1,
+      )
+      if (tailMutations.length !== tailLength || discontinuous !== -1) {
+        throw new GitDbDatabaseLayoutError(
+          `revision ${pinned.revision ?? "(absent)"} cannot be materialized: its journal tail after checkpoint sequence ${checkpointSequence} does not hold the contiguous mutations ${checkpointSequence + 1} to ${manifest.sequence}${discontinuous === -1 ? "" : ` (segment ${tailSegments[discontinuous]} holds sequence ${tailMutations[discontinuous]?.sequence})`}; nothing was installed`,
+          "journalMalformed",
+          pinned.revision ?? "(absent)",
+        )
+      }
+      const qualified = qualifiedMutation(tailMutations)
+      if (qualified !== null) {
+        throw new SqlExecutionError(
+          qualified.sql,
+          `revision ${pinned.revision ?? "(absent)"} cannot be materialized: ${qualified.reason}; nothing was replayed or installed`,
+        )
+      }
+      restoreFaithfulSnapshot(
+        db,
+        { ...loadedSnapshot, checkpoint: loadedSnapshot.checkpoint },
+        refuseQualifiedSql(
+          `materializing revision ${pinned.revision ?? "(absent)"} from its faithful checkpoint`,
+        ),
+      )
+      for (const mutation of tailMutations) {
+        execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
+      }
+      return {
+        db,
+        faithful: true,
+        indexes: prepareEqualityIndex(snapshotFromDatabase(db, manifest.sequence)),
+        manifest,
+        materialization: {
+          checkpoint: { sequence: checkpointSequence, trust: "restored" },
+          kind: "full",
+          replayedMutations: tailMutations.length,
+          source: "visibleSnapshot",
+          ...(tailMutations.length === 0
+            ? {}
+            : { replayed: { from: checkpointSequence + 1, through: manifest.sequence } }),
+          ...fallback,
+        },
+      }
+    }
+    if (manifest.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw new GitDbDatabaseLayoutError(
+        `revision ${pinned.revision ?? "(absent)"} cannot be materialized faithfully: its manifest version ${COMPACTED_SQL_MANIFEST_VERSION} requires a faithful SQL checkpoint at or before sequence ${manifest.sequence} with a contiguous journal tail; nothing was installed`,
+        "journalCompacted",
+        pinned.revision ?? "(absent)",
+      )
+    }
+    const mutations = await readWholeJournal(pinned, manifest, loadedSnapshot)
     const qualified = qualifiedMutation(mutations)
     if (qualified !== null) {
       throw new SqlExecutionError(
@@ -263,7 +353,7 @@ export async function materializeFull(
         `revision ${pinned.revision ?? "(absent)"} cannot be materialized: ${qualified.reason}; nothing was replayed or installed`,
       )
     }
-    const placed = placeCheckpoint(snapshot, manifest.sequence)
+    const placed = placeCheckpoint(loadedSnapshot, manifest.sequence)
     let checkpoint = placed?.kind === "ignored" ? placed.diagnostics : undefined
     const verifyAt = placed?.kind === "verify" ? placed.sequence : null
     const verify = (checkpointRows: VisibleDatabaseSnapshot, at: number) => {
@@ -277,10 +367,12 @@ export async function materializeFull(
               trust: "mismatch",
             }
     }
-    if (verifyAt === 0 && snapshot !== null) verify(snapshot, 0)
+    if (verifyAt === 0 && loadedSnapshot !== null) verify(loadedSnapshot, 0)
     for (const mutation of mutations) {
       execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
-      if (mutation.sequence === verifyAt && snapshot !== null) verify(snapshot, verifyAt)
+      if (mutation.sequence === verifyAt && loadedSnapshot !== null) {
+        verify(loadedSnapshot, verifyAt)
+      }
     }
     return {
       db,
@@ -310,10 +402,19 @@ export async function materializeFull(
  * constraints, defaults, identities and indexes. Migration (#37) reads a SQL
  * database's logical state from it (SPEC.md §18: the source's logical state
  * is what SQL replay produces). A compacted, discontinuous or qualified
- * journal is refused as by `materializeFull`.
+ * journal is refused as by `materializeFull`. So is every version 4 manifest
+ * (#61), whatever it lists: its state is defined by its checkpoint and the
+ * journal after it, never by a journal replayed without that checkpoint.
  */
 export async function materializeJournal(pinned: GitDbRevisionView): Promise<AlaSqlDatabase> {
   const manifest = pinned.manifest ?? emptyManifest()
+  if (manifest.version === COMPACTED_SQL_MANIFEST_VERSION) {
+    throw new GitDbDatabaseLayoutError(
+      `revision ${pinned.revision ?? "(absent)"} cannot be rebuilt from its SQL journal alone: it is a compacted SQL database (manifest version ${COMPACTED_SQL_MANIFEST_VERSION}), whose state starts at its checkpoint; nothing was replayed`,
+      "journalCompacted",
+      pinned.revision ?? "(absent)",
+    )
+  }
   const mutations = await readWholeJournal(pinned, manifest, await pinned.readVisibleSnapshot())
   const qualified = qualifiedMutation(mutations)
   if (qualified !== null) {
@@ -501,6 +602,13 @@ export async function materializeIncremental(
     const identity = installed.segmentIdentities.get(segment)
     if (identity === undefined || identity !== pinned.segmentIdentity(segment)) {
       return `the identity of installed journal segment ${segment} cannot be verified`
+    }
+  }
+  if (isCompactedSqlManifest(installedManifest) || isCompactedSqlManifest(next)) {
+    const before = installed.visibleSnapshotIdentity
+    const after = pinned.visibleSnapshotIdentity?.()
+    if (before === undefined || after === undefined || before !== after) {
+      return "the identity of the installed compacted checkpoint cannot be verified"
     }
   }
   const added = next.logSegments.slice(previous.length)
@@ -732,18 +840,33 @@ export async function prepareWrites(input: PrepareWritesInput): Promise<Prepared
     )
   }
   // One snapshot of the staged state serves the indexes and, when due, the candidate.
-  const snapshot = snapshotFromDatabase(state, manifest.sequence)
+  // On a compacted SQL database, a due visible snapshot must carry the faithful
+  // checkpoint metadata so replacing snapshot.json never loses schema fidelity.
+  const snapshot =
+    snapshotDue && isCompactedSqlManifest(manifest)
+      ? faithfulSnapshotFromDatabase(state, manifest.sequence)
+      : snapshotFromDatabase(state, manifest.sequence)
   const visibleSnapshot = snapshotDue ? snapshot : undefined
-  const candidate = await stage({
+  const request: GitDbRevisionCandidate = {
     manifest,
     mutations,
     ...(visibleSnapshot === undefined ? {} : { visibleSnapshot }),
     ...(input.transaction === undefined ? {} : { transaction: input.transaction }),
-  })
+  }
+  if (visibleSnapshot?.checkpoint !== undefined) {
+    expectedStates.set(request, { base: installed.revision, state })
+  }
+  const candidate = await stage(request)
   try {
     await assertCandidateJournal(installed, installedManifest, candidate, manifest, mutations)
     if (visibleSnapshot !== undefined) {
-      await assertCandidateSnapshot(candidate, visibleSnapshot)
+      if (visibleSnapshot.checkpoint !== undefined) {
+        if (!provenCandidates.has(candidate)) {
+          await assertFaithfulCandidate(candidate, state, visibleSnapshot)
+        }
+      } else {
+        await assertCandidateSnapshot(candidate, visibleSnapshot)
+      }
     }
     const indexes = prepareEqualityIndex(snapshot)
     return {
@@ -769,6 +892,118 @@ export async function prepareWrites(input: PrepareWritesInput): Promise<Prepared
   }
 }
 
+export type PrepareCompactionInput = {
+  readonly installed: InstalledRevision
+  readonly installedManifest: GitDbManifest
+  readonly manifest: GitDbManifest
+  readonly state: AlaSqlDatabase
+}
+
+/**
+ * Exact-base publication of SQL-journal compaction (#61): stages a single
+ * descendant candidate on the installed revision that writes the faithful
+ * checkpoint at `manifest.sequence`, updates the manifest to an empty
+ * `logSegments` list, and removes all obsolete segment files from the active
+ * tree, verifies the staged candidate before any push, and publishes it in one
+ * conditional leased attempt.
+ */
+export async function publishCompaction(input: PrepareCompactionInput): Promise<{
+  readonly published: GitDbPinnedRevision
+  readonly staged: StagedRevision
+}> {
+  const prepared = await prepareCompaction(input)
+  try {
+    const published = await prepared.candidate.publish()
+    return { published, staged: prepared.staged }
+  } finally {
+    await prepared.candidate.discard().catch(() => undefined)
+  }
+}
+
+export async function prepareCompaction(input: PrepareCompactionInput): Promise<PreparedWrites> {
+  const { installed, installedManifest, manifest, state } = input
+  const stage = installed.pinned.stage
+  if (stage === undefined) {
+    throw new ConfigError(
+      "compaction requires a store with conditional publication (capabilities.conditionalPublication)",
+    )
+  }
+  const snapshot = faithfulSnapshotFromDatabase(state, manifest.sequence)
+  const request: GitDbRevisionCandidate = {
+    compaction: { obsoleteSegments: installedManifest.logSegments },
+    manifest,
+    mutations: [],
+    visibleSnapshot: snapshot,
+  }
+  expectedStates.set(request, { base: installed.revision, state })
+  const candidate = await stage(request)
+  try {
+    assertCandidateCompaction(installed, installedManifest, candidate, manifest)
+    if (!provenCandidates.has(candidate)) {
+      await assertFaithfulCandidate(candidate, state, snapshot)
+    }
+    const indexes = prepareEqualityIndex(snapshot)
+    return {
+      candidate,
+      staged: {
+        db: state,
+        faithful: true,
+        indexes,
+        manifest,
+        materialization: {
+          checkpoint: { sequence: manifest.sequence, trust: "published" as const },
+          kind: "published",
+          replayedMutations: 0,
+        },
+      },
+    }
+  } catch (error: unknown) {
+    await candidate.discard().catch(() => undefined)
+    throw error
+  }
+}
+
+function assertCandidateCompaction(
+  installed: InstalledRevision,
+  installedManifest: GitDbManifest,
+  candidate: GitDbStagedRevision,
+  manifest: GitDbManifest,
+): void {
+  const refuse = (reason: string) =>
+    new GitDbStorageError(
+      `candidate ${candidate.revision} does not hold the staged compaction: ${reason}; nothing was published`,
+    )
+  if (candidate.base !== installed.revision) {
+    throw refuse(
+      `it is built on ${candidate.base ?? "(absent)"}, not on the installed revision ${installed.revision ?? "(absent)"}`,
+    )
+  }
+  const written = candidate.manifest
+  if (
+    written === null ||
+    written.version !== COMPACTED_SQL_MANIFEST_VERSION ||
+    written.sequence !== manifest.sequence ||
+    written.logSegments.length !== 0
+  ) {
+    throw refuse("its manifest differs from the staged compacted manifest")
+  }
+  assertDatabaseHistoryExtends(
+    {
+      manifest: installed.manifestPresent ? installedManifest : null,
+      revision: installed.revision,
+      segmentIdentity: (segment) => installed.segmentIdentities.get(segment),
+    },
+    candidate,
+    "installed",
+  )
+  const remaining = installedManifest.logSegments.find(
+    (segment) => candidate.segmentIdentity(segment) !== undefined,
+  )
+  if (remaining !== undefined) {
+    throw refuse(`obsolete journal segment ${remaining} is still present in the candidate tree`)
+  }
+}
+
 /**
  * The candidate's visible snapshot must read back as exactly the generated
  * snapshot: its checkpoint at the generated sequence, with the same tables,
@@ -791,10 +1026,167 @@ export async function assertCandidateSnapshot(
           ? `its checkpoint is at sequence ${written.sequence}`
           : canonicalRows(written) !== canonicalRows(expected)
             ? "its tables, columns or rows differ"
-            : null
+            : expected.checkpoint !== undefined &&
+                JSON.stringify(written.checkpoint) !== JSON.stringify(expected.checkpoint)
+              ? "its faithful SQL checkpoint metadata differs"
+              : null
   if (problem !== null) {
     throw new GitDbStorageError(
       `candidate ${candidate.revision} does not hold the staged write: ${problem}, so its visible snapshot does not read back as the snapshot generated at sequence ${expected.sequence ?? "(none)"}; nothing was published`,
+    )
+  }
+}
+
+/**
+ * Verifies a candidate carrying a faithful SQL checkpoint (#61) whose store
+ * did not (`provenCandidates`): checks the
+ * persisted snapshot metadata/rows AND materializes the candidate as a cold
+ * open would, proving the restored database reproduces `state` faithfully
+ * (values, types, keys, constraints, defaults, identities, indexes and row
+ * order) before anything is published.
+ */
+async function assertFaithfulCandidate(
+  candidate: GitDbStagedRevision,
+  state: AlaSqlDatabase,
+  expected: VisibleDatabaseSnapshot,
+): Promise<void> {
+  await assertCandidateSnapshot(candidate, expected)
+  const restored = await materializeFull(candidate)
+  try {
+    assertRestoredFromCheckpoint(candidate, restored)
+    assertFaithfulDatabaseEquivalence(state, restored.db)
+  } finally {
+    disposeDatabase(restored.db)
+  }
+}
+
+/**
+ * The state each engine-built checkpoint candidate must hold, with the revision
+ * it was staged on: the engine's own faithful state of exactly that revision,
+ * plus the candidate's writes. It only saves a store that proves checkpoints
+ * (`assertCheckpointEquivalence`) from rebuilding its base; the candidate
+ * itself is always restored and compared. Keyed by object identity inside this
+ * module, so a candidate built by any other caller has none.
+ */
+const expectedStates = new WeakMap<
+  GitDbRevisionCandidate,
+  { readonly base: string | null; readonly state: AlaSqlDatabase }
+>()
+
+/** Staged candidates whose checkpoint their store proved, so the engine does not restore them again. */
+const provenCandidates = new WeakSet<GitDbStagedRevision>()
+
+/** Records that the store of `staged` ran `assertCheckpointEquivalence` on it. */
+export function markCheckpointProven(staged: GitDbStagedRevision): void {
+  provenCandidates.add(staged)
+}
+
+/**
+ * Proves, before a store offers it, that a candidate carrying a SQL checkpoint
+ * (#61) holds exactly the state of its base followed by its own mutations,
+ * whoever built it: the stored candidate is materialized as a cold open does,
+ * from the checkpoint it wrote, and compared by
+ * `assertFaithfulDatabaseEquivalence` (catalog, rows, keys, indexes, counter
+ * and identity states). Once the journal before a checkpoint is gone nothing
+ * else could reveal a wrong one, so it is never taken on trust. The base state
+ * is the engine's when the engine built the request on exactly this base;
+ * otherwise it is rebuilt from `base`.
+ */
+export async function assertCheckpointEquivalence(
+  request: GitDbRevisionCandidate,
+  base: GitDbRevisionView,
+  candidate: GitDbRevisionView,
+): Promise<void> {
+  const refuse = (detail: string, cause: unknown) =>
+    new GitDbStorageError(
+      `candidate ${candidate.revision} on ${base.revision ?? "(absent)"} cannot be published: ${detail}: ${cause instanceof Error ? cause.message : String(cause)}; nothing was published`,
+      { cause },
+    )
+  const expected = expectedStates.get(request)
+  const known = expected !== undefined && expected.base === base.revision ? expected.state : null
+  let source: AlaSqlDatabase
+  try {
+    source = known ?? (await rebuildExpectedState(base, candidate))
+  } catch (error: unknown) {
+    throw refuse("the state its SQL checkpoint must hold could not be rebuilt from its base", error)
+  }
+  try {
+    let restored: StagedRevision
+    try {
+      restored = await materializeFull(candidate)
+    } catch (error: unknown) {
+      throw refuse("its SQL checkpoint cannot be restored", error)
+    }
+    try {
+      assertRestoredFromCheckpoint(candidate, restored)
+      assertFaithfulDatabaseEquivalence(source, restored.db)
+    } finally {
+      disposeDatabase(restored.db)
+    }
+  } finally {
+    if (known === null) disposeDatabase(source)
+  }
+}
+
+/** The faithful state of `base` with the journal segments `candidate` adds replayed on it. */
+async function rebuildExpectedState(
+  base: GitDbRevisionView,
+  candidate: GitDbRevisionView,
+): Promise<AlaSqlDatabase> {
+  const baseSequence = base.manifest?.sequence ?? 0
+  const added = (candidate.manifest?.sequence ?? 0) - baseSequence
+  const segments = candidate.manifest?.logSegments ?? []
+  const mutations =
+    added === 0 ? [] : await candidate.readMutations(segments.slice(segments.length - added))
+  if (
+    mutations.length !== added ||
+    mutations.some((mutation, index) => mutation.sequence !== baseSequence + index + 1)
+  ) {
+    throw new GitDbStorageError("its new journal segments do not continue the base sequence")
+  }
+  const qualified = qualifiedMutation(mutations)
+  if (qualified !== null) {
+    throw new SqlExecutionError(qualified.sql, `${qualified.reason}, so it is not replayed`)
+  }
+  const db = await materializeFaithful(base)
+  try {
+    for (const mutation of mutations) {
+      execOn(db, normalizeGitDbSql(mutation.sql), mutation.sql)
+    }
+    return db
+  } catch (error: unknown) {
+    disposeDatabase(db)
+    throw error
+  }
+}
+
+/** A faithful state of a revision: its whole journal, or the checkpoint a compacted one starts at. */
+async function materializeFaithful(view: GitDbRevisionView): Promise<AlaSqlDatabase> {
+  if (view.manifest === null || !isCompactedSqlManifest(view.manifest)) {
+    return await materializeJournal(view)
+  }
+  const staged = await materializeFull(view)
+  if (!staged.faithful) {
+    disposeDatabase(staged.db)
+    throw new GitDbStorageError(
+      `revision ${view.revision ?? "(absent)"} was compacted without a faithful SQL checkpoint`,
+    )
+  }
+  return staged.db
+}
+
+/** The candidate's state must come from the checkpoint it wrote at its own sequence, nothing else. */
+function assertRestoredFromCheckpoint(
+  candidate: GitDbRevisionView,
+  restored: StagedRevision,
+): void {
+  if (
+    !restored.faithful ||
+    restored.materialization.source !== "visibleSnapshot" ||
+    restored.materialization.replayedMutations !== 0
+  ) {
+    throw new GitDbStorageError(
+      `candidate ${candidate.revision} did not materialize from a faithful SQL checkpoint at its manifest sequence; nothing was published`,
     )
   }
 }

@@ -21,9 +21,30 @@ export type VisibleTableSchema = {
   readonly columns: readonly string[]
 }
 
+export type VisibleSnapshotIdentityState = {
+  readonly value: number
+  readonly step: number
+}
+
+/**
+ * Faithful SQL checkpoint metadata persisted in `snapshot.json` for compacted
+ * remote-authoritative SQL databases (#61) so cold opens, tail replay and
+ * writes preserve schema, types, keys, constraints, defaults, identities and
+ * indexes without the compacted journal prefix.
+ */
+export type VisibleSnapshotSqlCheckpoint = {
+  readonly version: 1
+  readonly schemaStatements: readonly string[]
+  readonly counter: number
+  readonly identities: Readonly<
+    Record<string, Readonly<Record<string, VisibleSnapshotIdentityState>>>
+  >
+}
+
 export type VisibleDatabaseSnapshot = {
   readonly sequence?: number
   readonly tables: readonly VisibleTableSnapshot[]
+  readonly checkpoint?: VisibleSnapshotSqlCheckpoint
 }
 
 export type SqlResult = {
@@ -40,7 +61,9 @@ export type PersistedMutation = {
   readonly at: string
 }
 
-export type GitDbManifestVersion = 1 | 2
+export const COMPACTED_SQL_MANIFEST_VERSION = 4 as const
+
+export type GitDbManifestVersion = 1 | 2 | typeof COMPACTED_SQL_MANIFEST_VERSION
 
 export type GitDbManifestMetadata = {
   readonly migratedFrom?: 1

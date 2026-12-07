@@ -295,6 +295,15 @@ export interface GitDbRevisionView {
   /** A content identity of a journal segment at this revision, `undefined` when absent. */
   segmentIdentity(segment: SegmentId): string | undefined
   /**
+   * An immutable content identity of the revision's visible snapshot
+   * (`snapshot.json` and every table snapshot file: `schema.json`,
+   * `pages.json`, `data.json`, and `pages/*`), `undefined` when absent or
+   * unavailable. Equal non-undefined identities at two revisions prove the
+   * visible snapshot bytes are identical, allowing an incremental refresh on
+   * a compacted SQL database (#61) to reuse its installed checkpoint safely.
+   */
+  visibleSnapshotIdentity?(): string | undefined
+  /**
    * Structured-journal stores only (#35). `manifest` above is then the
    * journal position of the version 3 manifest (sequence and listed
    * segments) and `readMutations` refuses; the stored documents are read here.
@@ -363,6 +372,15 @@ export type GitDbRevisionCandidate = {
    * numbered from 1. The store records the provenance in the candidate.
    */
   readonly migration?: GitDbMigrationProvenance
+  /**
+   * Exact-base compaction of a SQL-journal database (#61): the candidate keeps
+   * the base manifest sequence, empties `logSegments`, writes a faithful
+   * checkpoint (`visibleSnapshot`) at that sequence, and removes the listed
+   * obsolete journal segments from the tree in the same commit.
+   */
+  readonly compaction?: {
+    readonly obsoleteSegments: readonly SegmentId[]
+  }
 }
 
 /**

@@ -26,6 +26,10 @@ import {
 } from "../github/github-visible-snapshot.js"
 import type { GitDbDatabaseIdentity } from "../multi-ref/conflict.js"
 import { GitDbEngine } from "../sql/engine.js"
+import {
+  assertCheckpointEquivalence,
+  markCheckpointProven,
+} from "../sql/revision-materialization.js"
 import { decodeStoredText } from "../sql/structured/documents.js"
 import {
   CHECKPOINT_HEAD_PATH,
@@ -45,6 +49,8 @@ import {
 import {
   parsePlaintextManifest,
   parsePlaintextMutation,
+  parseRevisionManifest,
+  parseVisibleSnapshotMetadata,
   parseVisibleTablePageIndex,
   parseVisibleTableRows,
   parseVisibleTableSchema,
@@ -63,6 +69,7 @@ import {
   type GitDbPinRevisionInput,
   type GitDbReadFilesOptions,
   type GitDbRevisionCandidate,
+  type GitDbRevisionView,
   type GitDbStagedRevision,
   type GitDbStore,
   type GitDbStoreCapabilities,
@@ -73,11 +80,12 @@ import {
   storeCapabilities,
 } from "../storage/store.js"
 import { DEFAULT_VISIBLE_SNAPSHOT_PAGE_SIZE_BYTES } from "../storage/visible-pages.js"
-import type {
-  GitDbManifest,
-  PersistedMutation,
-  SegmentId,
-  VisibleDatabaseSnapshot,
+import {
+  COMPACTED_SQL_MANIFEST_VERSION,
+  type GitDbManifest,
+  type PersistedMutation,
+  type SegmentId,
+  type VisibleDatabaseSnapshot,
 } from "../types.js"
 import { GitBlobBatchLimitError, readGitBlobs } from "./git-blob-batch.js"
 import { runGit, runGitAllowFailure } from "./git-cli.js"
@@ -818,6 +826,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           ? storeCapabilities({
               ...structured,
               atomicVisibleSnapshots: true,
+              compaction: !this.#structuredJournal,
               conditionalPublication: true,
               migrationPublication: true,
               pinnedRevisions: true,
@@ -1682,6 +1691,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         release,
         revision: view.revision,
         segmentIdentity: view.segmentIdentity,
+        visibleSnapshotIdentity: () => visibleSnapshotIdentity(tree, this.#prefix),
         stage: async (candidate) => await this.#stage(view, base, candidate, replacesConfirmed),
         ...this.#structuredReads(view),
         ...(this.#structuredJournal
@@ -1738,6 +1748,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       release: async () => undefined,
       revision: view.revision,
       segmentIdentity: view.segmentIdentity,
+      visibleSnapshotIdentity: () => visibleSnapshotIdentity(tree, this.#prefix),
       stage: async (candidate) => {
         const current = await this.#unresolvedHere()
         if (current !== null) {
@@ -1881,9 +1892,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     const attemptId = randomBytes(16).toString("hex")
     const operation =
       candidate !== null
-        ? candidate.mutations.length === 0
-          ? "initialize"
-          : "write"
+        ? candidate.compaction !== undefined
+          ? "write"
+          : candidate.mutations.length === 0
+            ? "initialize"
+            : "write"
         : (structured as GitDbStructuredPublication).files.length === 0
           ? "initialize"
           : "write"
@@ -1900,17 +1913,38 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     let entries: readonly NativeGitTreeEntry[]
     let removals: readonly string[] | undefined
     let segments: readonly SegmentId[] = []
+    let checkpointed: GitDbRevisionCandidate | null = null
+    const snapshot = (candidate ?? structured)?.visibleSnapshot !== undefined
     if (candidate !== null) {
       segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
       summary =
-        candidate.mutations.length === 0
-          ? "gitdb remote plaintext initialize"
-          : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
+        candidate.compaction !== undefined
+          ? `gitdb remote plaintext compact ${candidate.manifest.sequence}`
+          : candidate.mutations.length === 0
+            ? "gitdb remote plaintext initialize"
+            : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
       entries = this.#batchEntries({ ...candidate }, segments)
-      removals =
-        candidate.visibleSnapshot === undefined
-          ? undefined
-          : await this.#staleSnapshotPaths(base.tree, entries)
+      // The proof follows the staged bytes, even if the caller reuses its
+      // request object while Git writes the commit.
+      if (snapshot) {
+        const metadata = entries.find((entry) => entry.path === `${this.#prefix}/snapshot.json`)
+        if (
+          candidate.manifest.version === COMPACTED_SQL_MANIFEST_VERSION ||
+          (metadata !== undefined &&
+            parseVisibleSnapshotMetadata(metadata.content).checkpoint !== undefined)
+        ) {
+          checkpointed = candidate
+        }
+      }
+      const obsoleteLogSegments =
+        candidate.compaction === undefined || base.tree === null
+          ? []
+          : candidate.compaction.obsoleteSegments
+              .map((segment) => `${this.#prefix}/log/${segment}.json`)
+              .filter((path) => base.tree?.blobs.has(path) === true)
+      const staleSnapshot = snapshot ? await this.#staleSnapshotPaths(base.tree, entries) : []
+      const combined = [...new Set([...staleSnapshot, ...obsoleteLogSegments])]
+      removals = combined.length === 0 ? undefined : combined
     } else {
       const publication = structured as GitDbStructuredPublication
       summary =
@@ -1948,7 +1982,6 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // journal (SQL segments, or the structured files the engine compares)
       // and the snapshot metadata and pages when they are checked. Files the
       // candidate wrote beyond a small byte budget are read as before.
-      const snapshot = (candidate ?? structured)?.visibleSnapshot !== undefined
       const compared = new Set(structured?.files.map((file) => file.path) ?? [])
       const written = budgetedPaths(
         this.#prefix,
@@ -1964,6 +1997,11 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       view = await this.#historyView(tree)
       // The candidate as written must extend its base like any later revision.
       assertDatabaseHistoryExtends(base, view, "base")
+      // Every way to publish goes through a staged candidate, so a checkpoint
+      // is proven here, whoever built it (#61). Ordinary candidates skip this.
+      if (checkpointed !== null) {
+        await assertCheckpointEquivalence(checkpointed, this.#sqlView(base), this.#sqlView(view))
+      }
     } catch (error: unknown) {
       await drop()
       throw error
@@ -1976,6 +2014,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#mutationsAt(view.tree, segments),
       readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
       segmentIdentity: view.segmentIdentity,
+      visibleSnapshotIdentity: () => visibleSnapshotIdentity(view.tree, this.#prefix),
       ...this.#structuredReads(view),
     }
     const offer = () => {
@@ -2031,6 +2070,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       },
       revision: commit,
     }
+    if (checkpointed !== null) {
+      markCheckpointProven(staged)
+    }
     if (transaction !== undefined) {
       // Only the group publisher (#31) reaches this, through
       // `nativeGitGroupAccess().candidate`, for exactly this store.
@@ -2046,6 +2088,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     return staged
   }
 
+  /** The SQL reads of a verified history view, for materializing it. */
+  #sqlView(view: PinnedHistoryView): GitDbRevisionView {
+    return {
+      manifest: view.manifest,
+      readMutations: async (segments) => await this.#mutationsAt(view.tree, segments),
+      readVisibleSnapshot: async () => await this.#visibleSnapshotAt(view.tree),
+      revision: view.revision,
+      segmentIdentity: view.segmentIdentity,
+    }
+  }
+
   /**
    * Refuses a candidate that is not exactly the next batch of `base`'s
    * database: an initialization (no mutations, sequence 0, empty journal) of
@@ -2059,6 +2112,65 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       )
     const manifest = candidate.manifest
     const snapshot = candidate.visibleSnapshot
+    if (candidate.compaction !== undefined) {
+      if (base.manifest === null) {
+        throw refuse("cannot compact an uninitialized database")
+      }
+      if (candidate.transaction !== undefined || candidate.migration !== undefined) {
+        throw refuse("compaction cannot be combined with a group transaction or migration")
+      }
+      if (candidate.mutations.length !== 0) {
+        throw refuse("a compaction candidate cannot add journal segments")
+      }
+      if (snapshot === undefined || snapshot.sequence !== base.manifest.sequence) {
+        throw refuse(
+          `a compaction candidate must carry a visible snapshot at base sequence ${base.manifest.sequence}`,
+        )
+      }
+      if (snapshot.checkpoint === undefined) {
+        throw refuse("a compaction candidate must carry a faithful SQL checkpoint")
+      }
+      if (manifest.version !== COMPACTED_SQL_MANIFEST_VERSION) {
+        throw refuse(
+          `a compaction candidate must write manifest version ${COMPACTED_SQL_MANIFEST_VERSION}, got ${manifest.version}`,
+        )
+      }
+      if (manifest.sequence !== base.manifest.sequence) {
+        throw refuse(
+          `a compaction candidate must keep base sequence ${base.manifest.sequence}, got ${manifest.sequence}`,
+        )
+      }
+      if (manifest.logSegments.length !== 0) {
+        throw refuse("a compaction candidate must empty manifest.logSegments")
+      }
+      const obsolete = candidate.compaction.obsoleteSegments
+      if (
+        base.manifest.logSegments.length === 0 ||
+        obsolete.length !== base.manifest.logSegments.length ||
+        obsolete.some((segment, index) => segment !== base.manifest?.logSegments[index])
+      ) {
+        throw refuse(
+          "a compaction candidate must retire exactly the base manifest's listed segments",
+        )
+      }
+      return
+    }
+    if (base.manifest?.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      if (manifest.version !== COMPACTED_SQL_MANIFEST_VERSION) {
+        throw refuse(
+          `writes on a compacted SQL database must keep manifest version ${COMPACTED_SQL_MANIFEST_VERSION}, got ${manifest.version}`,
+        )
+      }
+      if (snapshot !== undefined && snapshot.checkpoint === undefined) {
+        throw refuse(
+          "a visible snapshot written to a compacted SQL database must carry a faithful SQL checkpoint",
+        )
+      }
+    } else if (manifest.version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw refuse(
+        `manifest version ${COMPACTED_SQL_MANIFEST_VERSION} is reserved for compacted SQL databases`,
+      )
+    }
     if (snapshot !== undefined) {
       if (candidate.mutations.length === 0) {
         throw refuse("an initialization holds no visible snapshot")
@@ -2784,7 +2896,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     let manifest: GitDbManifest
     try {
-      manifest = parsePlaintextManifest(payload)
+      manifest = parseRevisionManifest(payload)
     } catch (error: unknown) {
       throw this.#layout(tree.commit, "manifestMalformed", `its ${path} is malformed`, error)
     }
@@ -4026,11 +4138,41 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           )
         }
       }
+      if (!this.#structuredJournal) {
+        await this.#refuseCompactedBootstrap(fetched)
+      }
       return await this.#installBootstrap(fetched)
     } finally {
       await runGitAllowFailure(["--git-dir", this.#cacheDir, "update-ref", "-d", staging], {
         gitBinary: this.#gitBinary,
       }).catch(() => undefined)
+    }
+  }
+
+  /**
+   * A compacted SQL database (manifest version 4, #61) cannot be opened in
+   * this mode, so it is refused while only the private staging ref holds it:
+   * no upstream or local committed ref is created that a later open would find
+   * unreadable. Any other manifest is installed and checked as before.
+   */
+  async #refuseCompactedBootstrap(fetched: string): Promise<void> {
+    const manifest = await runGitAllowFailure(
+      ["--git-dir", this.#cacheDir, "cat-file", "blob", `${fetched}:${this.#prefix}/manifest.json`],
+      { gitBinary: this.#gitBinary },
+    )
+    if (manifest.exitCode !== 0) return
+    let version: unknown
+    try {
+      const parsed: unknown = JSON.parse(manifest.stdout.toString("utf8"))
+      version = (parsed as { readonly version?: unknown } | null)?.version
+    } catch {
+      return
+    }
+    if (version === COMPACTED_SQL_MANIFEST_VERSION) {
+      throw this.#invalidRemote(
+        fetched,
+        `its manifest version ${COMPACTED_SQL_MANIFEST_VERSION} (a compacted SQL database) is readable only with publication "remoteAuthoritative"; no local state was created`,
+      )
     }
   }
 
@@ -4708,6 +4850,42 @@ function tableNames(tree: PinnedTree | null, prefix: string): readonly string[] 
     }
   }
   return [...names].sort()
+}
+
+function visibleSnapshotIdentity(tree: PinnedTree | null, prefix: string): string | undefined {
+  if (tree === null) {
+    return undefined
+  }
+  const snapshotPath = `${prefix}/snapshot.json`
+  if (!tree.blobs.has(snapshotPath)) {
+    return undefined
+  }
+  const prefixSlash = `${prefix}/`
+  const entries: string[] = []
+  for (const [path, blob] of tree.blobs) {
+    if (!path.startsWith(prefixSlash)) continue
+    const relative = path.slice(prefixSlash.length)
+    if (isVisibleSnapshotPath(relative)) {
+      entries.push(`${relative}\0${blob}`)
+    }
+  }
+  entries.sort()
+  return entries.join("\n")
+}
+
+function isVisibleSnapshotPath(relative: string): boolean {
+  if (relative === "snapshot.json") {
+    return true
+  }
+  const parts = relative.split("/")
+  const table = parts[0]
+  if (table === undefined || table === "log" || parts.length < 2) {
+    return false
+  }
+  if (parts.length === 2) {
+    return parts[1] === "schema.json" || parts[1] === "pages.json" || parts[1] === "data.json"
+  }
+  return parts[1] === "pages"
 }
 
 async function isMissingOrEmptyDirectory(path: string): Promise<boolean> {
