@@ -202,6 +202,71 @@ export type NativeGitResolvePendingInput = {
   readonly retry?: boolean
 }
 
+/**
+ * Versioned, JSON-serializable record of a single-ref remote-authoritative
+ * publication attempt persisted outside the local Git cache (#62). Bound to
+ * the verified credential-free repository identity (`resolveDatabaseIdentity`),
+ * full ref, prefix, and exact expected and candidate SHAs.
+ */
+export type NativeGitExternalPendingPublication = {
+  readonly kind: "gitdb.externalRemotePublicationAttempt"
+  readonly version: 1
+  readonly attemptId: string
+  readonly operation: "initialize" | "write"
+  /** Verified, credential-free repository key (`resolveDatabaseIdentity().repository`). */
+  readonly repository: string
+  readonly ref: string
+  readonly prefix: string
+  /** Exact revision the push is conditioned on (`null`: create-only). */
+  readonly expectedRevision: string | null
+  /** Exact candidate commit SHA offered to the remote. */
+  readonly candidateRevision: string
+  readonly recordedAt: string
+}
+
+/**
+ * Resolve an externally persisted publication attempt record against the remote
+ * (#62). Observation-only: `retry` is not supported for external records.
+ */
+export type NativeGitResolveExternalPendingInput = {
+  readonly record: NativeGitExternalPendingPublication
+  readonly attemptId?: undefined
+  readonly retry?: false
+}
+
+/**
+ * What `resolvePendingPublication({ record })` established by observing the
+ * remote against an externally persisted attempt record (#62).
+ */
+export type NativeGitExternalPublicationResolution =
+  /** Terminal outcome established from verified remote history (or existing same-cache settlement). */
+  | NativeGitPublicationOutcome
+  /** No terminal outcome could be established from the remote observation. */
+  | {
+      readonly status: "unknown"
+      readonly record: NativeGitExternalPendingPublication
+      readonly reason: Extract<
+        NativeGitUnknownOutcomeReason,
+        "remoteAtExpected" | "remoteUnavailable" | "historyIncomplete"
+      >
+      /** What the verified fetch saw, or why the remote could not be observed. */
+      readonly observed: GitDbObservedRevision
+      readonly retried: false
+      readonly detail: string
+    }
+  /**
+   * The remote ref was deleted, or its history no longer extends the expected
+   * base (or confirmed revision) and does not contain the candidate.
+   */
+  | {
+      readonly status: "historyViolation"
+      readonly record: NativeGitExternalPendingPublication
+      readonly kind: "deleted" | "rewritten"
+      /** What the remote holds now (`null`: absent). */
+      readonly observedRevision: string | null
+      readonly detail: string
+    }
+
 /** Why a resolution could not establish a terminal outcome. */
 export type NativeGitUnknownOutcomeReason =
   /**
@@ -257,6 +322,21 @@ export type NativeGitPublicationResolution =
 
 const OID = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const ATTEMPT_ID = z.string().regex(/^[0-9a-f]{32}$/)
+const REPOSITORY_KEY = z.string().regex(/^[0-9a-f]{32}$/)
+const ExternalAttemptRecord = z
+  .object({
+    attemptId: ATTEMPT_ID,
+    candidateRevision: OID,
+    expectedRevision: OID.nullable(),
+    kind: z.literal("gitdb.externalRemotePublicationAttempt"),
+    operation: z.enum(["initialize", "write"]),
+    prefix: z.string().min(1),
+    recordedAt: z.string().min(1),
+    ref: z.string().min(1),
+    repository: REPOSITORY_KEY,
+    version: z.literal(1),
+  })
+  .strict()
 const Target = {
   branch: z.string(),
   prefix: z.string(),
@@ -502,6 +582,39 @@ export class NativeGitRecoveryJournal {
   }
 
   /**
+   * Pre-checks whether a new attempt can be recorded locally without writing
+   * anything: fails with `GitDbPublicationPendingError` or `GitDbStorageError`
+   * if an attempt is already pending, a cross-database group blocks this ref,
+   * or `replacesConfirmed` no longer matches `confirmed`. Used before calling
+   * an opt-in external persistence hook so a locally blocked publication never
+   * writes an external record.
+   */
+  async assertCanRecord(input: {
+    readonly attemptId: string
+    readonly replacesConfirmed?: string
+  }): Promise<void> {
+    const existing = await this.readPending()
+    if (existing !== null) {
+      throw pendingError(existing, "no new publication was recorded or pushed")
+    }
+    for (const ref of this.#blockedBy) {
+      if ((await this.#resolve(ref)) !== null) {
+        throw new GitDbStorageError(
+          `native Git did not record publication attempt ${input.attemptId}: ${this.target.ref} is blocked by an unresolved cross-database group (${ref}); resolve it with resolveGroupPublication() first; nothing was pushed`,
+        )
+      }
+    }
+    if (input.replacesConfirmed !== undefined) {
+      const confirmed = await this.#resolve(this.refs.confirmed)
+      if (confirmed !== input.replacesConfirmed) {
+        throw new GitDbStorageError(
+          `native Git could not record publication attempt ${input.attemptId} in ${this.refs.pending}: confirmed revision ${confirmed ?? "(absent)"} does not match ${input.replacesConfirmed}; nothing was pushed`,
+        )
+      }
+    }
+  }
+
+  /**
    * Durably records the attempt before anything is pushed: the record commit
    * pins the candidate and expected base (or the prior confirmation for a
    * create-only recreation), and the pending ref is created only
@@ -513,9 +626,10 @@ export class NativeGitRecoveryJournal {
     readonly candidate: string
     readonly expected: string | null
     readonly operation: "initialize" | "write"
+    readonly recordedAt?: string
     readonly replacesConfirmed?: string
   }): Promise<NativeGitPendingPublication> {
-    const recordedAt = new Date().toISOString()
+    const recordedAt = input.recordedAt ?? new Date().toISOString()
     const previous = input.expected ?? input.replacesConfirmed
     const recordId = await this.#writeRecord(
       ATTEMPT_FILE,
@@ -970,6 +1084,47 @@ function corrupt(id: string, reason: string): NativeGitRecoveryRecordError {
   return new NativeGitRecoveryRecordError(
     `native Git recovery record ${id} is not valid for this database: ${reason}; it was left unchanged`,
   )
+}
+
+/**
+ * Validates an externally supplied publication attempt record (#62) and binds
+ * it to the store's verified repository identity, full ref, and prefix. Throws
+ * `NativeGitRecoveryRecordError` on any malformed or mismatched record.
+ */
+export function parseExternalPendingPublication(
+  value: unknown,
+  expected: {
+    readonly prefix: string
+    readonly ref: string
+    readonly repository: string
+  },
+): NativeGitExternalPendingPublication {
+  const parsed = ExternalAttemptRecord.safeParse(value)
+  if (!parsed.success) {
+    throw new NativeGitRecoveryRecordError(
+      "native Git external pending-publication record is malformed or has an unsupported version",
+    )
+  }
+  const record = parsed.data
+  if (
+    record.expectedRevision !== null &&
+    (record.expectedRevision === record.candidateRevision ||
+      record.expectedRevision.length !== record.candidateRevision.length)
+  ) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${record.attemptId} has inconsistent expectedRevision and candidateRevision`,
+    )
+  }
+  if (
+    record.repository !== expected.repository ||
+    record.ref !== expected.ref ||
+    record.prefix !== expected.prefix
+  ) {
+    throw new NativeGitRecoveryRecordError(
+      `native Git external pending-publication record ${record.attemptId} belongs to repository ${record.repository} ref ${record.ref} prefix ${record.prefix}, not repository ${expected.repository} ref ${expected.ref} prefix ${expected.prefix}`,
+    )
+  }
+  return Object.freeze({ ...record })
 }
 
 /**

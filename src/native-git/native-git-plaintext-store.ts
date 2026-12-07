@@ -132,16 +132,21 @@ import {
 import {
   type NativeGitCommittedEvidence,
   NativeGitExclusionRefusedError,
+  type NativeGitExternalPendingPublication,
+  type NativeGitExternalPublicationResolution,
   type NativeGitNotCommittedEvidence,
   type NativeGitOutcomeObservation,
   type NativeGitPendingPublication,
   type NativeGitPublicationResolution,
   NativeGitRecoveryJournal,
+  NativeGitRecoveryRecordError,
+  type NativeGitResolveExternalPendingInput,
   type NativeGitResolvePendingInput,
   type NativeGitRevisionRefs,
   type NativeGitUnknownOutcomeReason,
   nativeGitRecoveryRefs,
   nativeGitRevisionRefs,
+  parseExternalPendingPublication,
   pendingError,
 } from "./native-git-recovery.js"
 import { type NativeGitDatabaseRef, resolveDatabaseRef } from "./native-git-ref.js"
@@ -178,6 +183,8 @@ export {
 } from "./native-git-publication.js"
 export {
   type NativeGitCommittedEvidence,
+  type NativeGitExternalPendingPublication,
+  type NativeGitExternalPublicationResolution,
   type NativeGitNotCommittedEvidence,
   type NativeGitOutcomeObservation,
   type NativeGitPendingPublication,
@@ -186,6 +193,7 @@ export {
   type NativeGitPublicationTarget,
   type NativeGitRecordedHistoryViolation,
   NativeGitRecoveryRecordError,
+  type NativeGitResolveExternalPendingInput,
   type NativeGitResolvePendingInput,
   type NativeGitUnknownOutcomeReason,
 } from "./native-git-recovery.js"
@@ -378,6 +386,20 @@ export type NativeGitPlaintextStoreConfig = {
    * local transports ignore it. See docs/multi-ref/GITHUB-GROUPS.md.
    */
   readonly githubAtomicRefPrefix?: string
+  /**
+   * `remoteAuthoritative` only, opt-in (#62): called under the same-cache
+   * publication lock, after verifying no local pending attempt or group block
+   * exists and resolving the verified repository identity, and before recording
+   * locally or pushing a single-ref publication attempt. Persist the versioned,
+   * JSON-serializable record durably outside the cache so a fresh cache can
+   * resolve the attempt with `resolvePendingPublication({ record })` if this
+   * cache is lost mid-push. If this hook throws or rejects, the push is refused
+   * with `GitDbStorageError` (preserving the thrown error as `cause`), nothing
+   * is recorded locally as pending or settled, and nothing is pushed.
+   */
+  readonly persistPendingPublication?: (
+    record: NativeGitExternalPendingPublication,
+  ) => Promise<void> | void
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -658,6 +680,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #siblingConfig: NativeGitPlaintextStoreConfig
   /** Opted in to structured journals (`journal: "structured"`, #35). */
   readonly #structuredJournal: boolean
+  /** Opt-in external pending-publication persistence hook (`remoteAuthoritative`, #62). */
+  readonly #persistPendingPublication:
+    | ((record: NativeGitExternalPendingPublication) => Promise<void> | void)
+    | null
   /** Files `#prefetchFiles` read for a tree, each taken once by `#readNullable` (#41). */
   readonly #treeFiles = new WeakMap<PinnedTree, Map<string, Buffer>>()
   readonly #prefetchingTrees = new WeakSet<PinnedTree>()
@@ -778,6 +804,17 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         'native Git synchronization applies only to publication "localFirst"; sync publication pushes every commit',
       )
     }
+    if (config.persistPendingPublication !== undefined) {
+      if (this.#mode !== "remoteAuthoritative") {
+        throw new ConfigError(
+          'native Git persistPendingPublication applies only to publication "remoteAuthoritative"',
+        )
+      }
+      if (typeof config.persistPendingPublication !== "function") {
+        throw new ConfigError("native Git persistPendingPublication must be a function")
+      }
+    }
+    this.#persistPendingPublication = config.persistPendingPublication ?? null
     this.#synchronizer =
       this.#mode === "localFirst"
         ? new NativeGitSynchronizer(
@@ -1217,9 +1254,28 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
    * `publication: "remoteAuthoritative"`.
    */
   async resolvePendingPublication(
-    input: NativeGitResolvePendingInput = {},
-  ): Promise<NativeGitPublicationResolution> {
+    input: NativeGitResolveExternalPendingInput,
+  ): Promise<NativeGitExternalPublicationResolution>
+  async resolvePendingPublication(
+    input?: NativeGitResolvePendingInput,
+  ): Promise<NativeGitPublicationResolution>
+  async resolvePendingPublication(
+    input: NativeGitResolvePendingInput | NativeGitResolveExternalPendingInput = {},
+  ): Promise<NativeGitPublicationResolution | NativeGitExternalPublicationResolution> {
     this.#requireAuthoritative("resolvePendingPublication")
+    if ("record" in input && input.record !== undefined) {
+      if (input.attemptId !== undefined) {
+        throw new ConfigError(
+          "native Git resolvePendingPublication cannot combine record with attemptId",
+        )
+      }
+      if ((input as { readonly retry?: boolean }).retry === true) {
+        throw new ConfigError(
+          "native Git resolvePendingPublication with an external record is observation-only and does not support retry",
+        )
+      }
+      return await this.#resolveExternalPending(input.record)
+    }
     await this.#ensureCache()
     const pending = await this.#recovery.readPending()
     if (input.attemptId !== undefined && pending?.attemptId !== input.attemptId) {
@@ -1247,6 +1303,285 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       )
     }
     return await this.#resolution(pending, found, false)
+  }
+
+  /**
+   * Observation-only resolution of an externally persisted publication attempt
+   * record (#62). Validates the record and binds it to this store's verified
+   * repository identity, full ref, and prefix. When this cache already holds
+   * the same attempt as pending or settled, delegates to the same-cache
+   * journal (without retry) so same-cache locks and recorded history
+   * violations are respected; otherwise observes the remote privately without
+   * mutating local recovery or confirmation refs.
+   */
+  async #resolveExternalPending(
+    rawRecord: NativeGitExternalPendingPublication,
+  ): Promise<NativeGitExternalPublicationResolution> {
+    const identity = await this.resolveDatabaseIdentity()
+    const record = parseExternalPendingPublication(rawRecord, identity)
+    const pending = await this.#recovery.readPending()
+    if (pending !== null && pending.attemptId === record.attemptId) {
+      if (
+        pending.candidateRevision !== record.candidateRevision ||
+        pending.expectedRevision !== record.expectedRevision ||
+        pending.operation !== record.operation
+      ) {
+        throw new NativeGitRecoveryRecordError(
+          `native Git external pending-publication record ${record.attemptId} does not match the pending attempt recorded in this cache`,
+        )
+      }
+      const settled = await this.resolvePendingPublication({
+        attemptId: record.attemptId,
+        retry: false,
+      })
+      if (settled.status === "committed" || settled.status === "notCommitted") {
+        return settled
+      }
+      if (settled.status === "unknown") {
+        return {
+          detail: settled.detail,
+          observed: settled.observed,
+          reason: settled.reason as Extract<
+            NativeGitUnknownOutcomeReason,
+            "remoteAtExpected" | "remoteUnavailable" | "historyIncomplete"
+          >,
+          record,
+          retried: false,
+          status: "unknown",
+        }
+      }
+      if (settled.status === "historyViolation") {
+        return {
+          detail: settled.detail,
+          kind: settled.kind,
+          observedRevision: settled.observedRevision,
+          record,
+          status: "historyViolation",
+        }
+      }
+      // Attempt settled concurrently between readPending and resolvePendingPublication.
+      const outcome = await this.#recovery.readOutcome(record.attemptId)
+      if (outcome !== null) {
+        return outcome
+      }
+    }
+    const existingOutcome = await this.#recovery.readOutcome(record.attemptId)
+    if (existingOutcome !== null) {
+      if (
+        existingOutcome.candidateRevision !== record.candidateRevision ||
+        existingOutcome.expectedRevision !== record.expectedRevision
+      ) {
+        throw new NativeGitRecoveryRecordError(
+          `native Git external pending-publication record ${record.attemptId} does not match the settled outcome recorded in this cache`,
+        )
+      }
+      return existingOutcome
+    }
+    const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
+    try {
+      let remote: string | null
+      try {
+        remote = await this.#fetch(staging)
+      } catch (error: unknown) {
+        const reason = error instanceof Error ? error.message : String(error)
+        return {
+          detail: `the remote could not be fetched: ${reason}`,
+          observed: { reason, status: "unknown" },
+          reason: "remoteUnavailable",
+          record,
+          retried: false,
+          status: "unknown",
+        }
+      }
+      return await this.#classifyExternalAttempt(record, remote)
+    } finally {
+      await this.#dropRef(staging)
+    }
+  }
+
+  /**
+   * Classifies a verified remote revision against an externally supplied
+   * attempt record (#62). Uses the same evidence rules as `#classifyAttempt`,
+   * handling the case where `candidateRevision` or `expectedRevision` is
+   * absent from a fresh cache's object store after cache loss.
+   */
+  async #classifyExternalAttempt(
+    record: NativeGitExternalPendingPublication,
+    remote: string | null,
+  ): Promise<NativeGitExternalPublicationResolution> {
+    const candidate = record.candidateRevision
+    const expected = record.expectedRevision
+    const observed: GitDbObservedRevision = { revision: remote, status: "observed" }
+    const incomplete = (detail: string): NativeGitExternalPublicationResolution => ({
+      detail,
+      observed,
+      reason: "historyIncomplete",
+      record,
+      retried: false,
+      status: "unknown",
+    })
+    try {
+      const shallow = await this.#git(["rev-parse", "--is-shallow-repository"])
+      if (shallow.stdout.toString("utf8").trim() !== "false") {
+        return incomplete("the cache holds shallow (truncated) history")
+      }
+      if (remote !== null) {
+        const fullWalk = await this.#gitRunner()(["rev-list", "--count", remote, "--"])
+        if (fullWalk.exitCode !== 0) {
+          return incomplete(`the history of ${remote} cannot be walked: ${fullWalk.stderr.trim()}`)
+        }
+        const candidatePresent =
+          remote === candidate ||
+          ((await this.#hasCommit(candidate)) && (await this.#isAncestor(candidate, remote)))
+        if (candidatePresent) {
+          await this.#assertExternalCandidateCommit(record)
+          return {
+            attemptId: record.attemptId,
+            candidateRevision: candidate,
+            evidence: remote === candidate ? "remoteTip" : "remoteAncestry",
+            expectedRevision: expected,
+            historyViolation: null,
+            observation: { revision: remote, status: "observed" },
+            observedRevision: remote,
+            settledAt: new Date().toISOString(),
+            status: "committed",
+            target: this.#recovery.target,
+          }
+        }
+      }
+      const confirmed = await this.#readLocalStateRef(this.#revisionRefs.confirmed)
+      if (remote === null) {
+        if (expected === null && confirmed === null) {
+          return {
+            detail: "the ref is still absent",
+            observed,
+            reason: "remoteAtExpected",
+            record,
+            retried: false,
+            status: "unknown",
+          }
+        }
+        return {
+          detail: `the ref was deleted after ${expected ?? confirmed ?? "the attempt"} was verified`,
+          kind: "deleted",
+          observedRevision: null,
+          record,
+          status: "historyViolation",
+        }
+      }
+      for (const base of [expected, confirmed]) {
+        if (
+          base !== null &&
+          base !== remote &&
+          (!(await this.#hasCommit(base)) || !(await this.#isAncestor(base, remote)))
+        ) {
+          return {
+            detail: `the remote holds ${remote}, which does not descend from verified revision ${base} and does not contain the candidate`,
+            kind: "rewritten",
+            observedRevision: remote,
+            record,
+            status: "historyViolation",
+          }
+        }
+      }
+      if (remote === expected) {
+        return {
+          detail: `the ref still holds the expected base ${expected}`,
+          observed,
+          reason: "remoteAtExpected",
+          record,
+          retried: false,
+          status: "unknown",
+        }
+      }
+      const walk = await this.#gitRunner()([
+        "rev-list",
+        "--count",
+        remote,
+        ...(expected === null ? [] : [`^${expected}`]),
+        "--",
+      ])
+      if (walk.exitCode !== 0) {
+        return incomplete(`the history of ${remote} cannot be walked: ${walk.stderr.trim()}`)
+      }
+      return {
+        attemptId: record.attemptId,
+        candidateRevision: candidate,
+        evidence: "excluded",
+        expectedRevision: expected,
+        historyViolation: null,
+        observation: { revision: remote, status: "observed" },
+        observedRevision: remote,
+        settledAt: new Date().toISOString(),
+        status: "notCommitted",
+        target: this.#recovery.target,
+      }
+    } catch (error: unknown) {
+      if (error instanceof NativeGitRecoveryRecordError) {
+        throw error
+      }
+      return incomplete(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /**
+   * Verifies that a fetched commit matching `record.candidateRevision` has
+   * exactly `record.expectedRevision` as its parent (none when `null`) and
+   * carries the exact `GitDB-Attempt: <attemptId>` trailer. Prevents a
+   * tampered external record from claiming an unrelated commit as committed.
+   */
+  async #assertExternalCandidateCommit(record: NativeGitExternalPendingPublication): Promise<void> {
+    const raw = await this.#gitRunner()(["cat-file", "commit", record.candidateRevision])
+    if (raw.exitCode !== 0) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git external pending-publication record ${record.attemptId} names candidate ${record.candidateRevision}, which cannot be read as a commit`,
+      )
+    }
+    const text = raw.stdout.toString("utf8")
+    const separator = text.indexOf("\n\n")
+    if (separator < 0) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git external pending-publication record ${record.attemptId} names candidate ${record.candidateRevision}, whose commit object is malformed`,
+      )
+    }
+    const header = text.slice(0, separator)
+    const message = text.slice(separator + 2)
+    const parents: string[] = []
+    for (const line of header.split("\n")) {
+      const match = /^parent ([0-9a-f]{40}(?:[0-9a-f]{24})?)$/.exec(line)
+      if (match?.[1] !== undefined) {
+        parents.push(match[1])
+      }
+    }
+    const expectedParents = record.expectedRevision === null ? [] : [record.expectedRevision]
+    if (
+      parents.length !== expectedParents.length ||
+      parents.some((parent, index) => parent !== expectedParents[index])
+    ) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git external pending-publication record ${record.attemptId} claims expectedRevision ${record.expectedRevision ?? "(absent)"}, but candidate ${record.candidateRevision} has parents [${parents.join(", ")}]`,
+      )
+    }
+    const paragraphs = message
+      .trimEnd()
+      .split(/\n\n+/)
+      .filter((paragraph) => paragraph.length > 0)
+    const trailers = (paragraphs.at(-1) ?? "").split("\n")
+    const attemptTrailers = trailers.filter((line) => line.startsWith("GitDB-Attempt:"))
+    if (
+      attemptTrailers.length !== 1 ||
+      attemptTrailers[0] !== `GitDB-Attempt: ${record.attemptId}`
+    ) {
+      throw new NativeGitRecoveryRecordError(
+        `native Git external pending-publication record ${record.attemptId} does not match the GitDB-Attempt trailer of candidate ${record.candidateRevision}`,
+      )
+    }
+  }
+
+  /** Whether `oid` exists as a commit object in this cache. */
+  async #hasCommit(oid: string): Promise<boolean> {
+    const result = await this.#gitRunner()(["cat-file", "-t", oid])
+    return result.exitCode === 0 && result.stdout.toString("utf8").trim() === "commit"
   }
 
   readonly #ancestry = async (commit: string, descendant: string) =>
@@ -2137,11 +2472,43 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     let afterRejection: GitDbObservedRevision | undefined
     try {
       await this.#whileLocalRefPublished(expected, async () => {
+        const recordedAt = new Date().toISOString()
+        if (this.#persistPendingPublication !== null) {
+          await this.#recovery.assertCanRecord({
+            attemptId,
+            ...(replacesConfirmed === undefined ? {} : { replacesConfirmed }),
+          })
+          const repository = await requireRemoteRepository(
+            { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary, remote: this.#remote },
+            `native Git database ${this.#branch} (prefix ${this.#prefix})`,
+          )
+          const externalRecord: NativeGitExternalPendingPublication = Object.freeze({
+            attemptId,
+            candidateRevision: commit,
+            expectedRevision: expected,
+            kind: "gitdb.externalRemotePublicationAttempt",
+            operation,
+            prefix: this.#prefix,
+            recordedAt,
+            ref,
+            repository,
+            version: 1,
+          })
+          try {
+            await this.#persistPendingPublication(externalRecord)
+          } catch (error: unknown) {
+            throw new GitDbStorageError(
+              `native Git external pending-publication persistence failed for attempt ${attemptId} of ${commit} to ${ref} (prefix ${this.#prefix}); nothing was recorded locally or pushed: ${error instanceof Error ? error.message : String(error)}`,
+              { cause: error },
+            )
+          }
+        }
         const attempt = await this.#recovery.record({
           attemptId,
           candidate: commit,
           expected,
           operation,
+          recordedAt,
           ...(replacesConfirmed === undefined ? {} : { replacesConfirmed }),
         })
         try {
