@@ -50,6 +50,7 @@ import {
   parsePlaintextManifest,
   parsePlaintextMutation,
   parseRevisionManifest,
+  parseVisibleSnapshotMetadata,
   parseVisibleTablePageIndex,
   parseVisibleTableRows,
   parseVisibleTableSchema,
@@ -1912,6 +1913,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     let entries: readonly NativeGitTreeEntry[]
     let removals: readonly string[] | undefined
     let segments: readonly SegmentId[] = []
+    let checkpointed: GitDbRevisionCandidate | null = null
+    const snapshot = (candidate ?? structured)?.visibleSnapshot !== undefined
     if (candidate !== null) {
       segments = candidate.mutations.map((mutation) => segmentIdForSequence(mutation.sequence))
       summary =
@@ -1921,16 +1924,25 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
             ? "gitdb remote plaintext initialize"
             : `gitdb remote plaintext batch ${candidate.manifest.sequence}`
       entries = this.#batchEntries({ ...candidate }, segments)
-      const staleSnapshot =
-        candidate.visibleSnapshot === undefined
-          ? []
-          : await this.#staleSnapshotPaths(base.tree, entries)
+      // The proof follows the staged bytes, even if the caller reuses its
+      // request object while Git writes the commit.
+      if (snapshot) {
+        const metadata = entries.find((entry) => entry.path === `${this.#prefix}/snapshot.json`)
+        if (
+          candidate.manifest.version === COMPACTED_SQL_MANIFEST_VERSION ||
+          (metadata !== undefined &&
+            parseVisibleSnapshotMetadata(metadata.content).checkpoint !== undefined)
+        ) {
+          checkpointed = candidate
+        }
+      }
       const obsoleteLogSegments =
         candidate.compaction === undefined || base.tree === null
           ? []
           : candidate.compaction.obsoleteSegments
               .map((segment) => `${this.#prefix}/log/${segment}.json`)
               .filter((path) => base.tree?.blobs.has(path) === true)
+      const staleSnapshot = snapshot ? await this.#staleSnapshotPaths(base.tree, entries) : []
       const combined = [...new Set([...staleSnapshot, ...obsoleteLogSegments])]
       removals = combined.length === 0 ? undefined : combined
     } else {
@@ -1963,7 +1975,6 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         await this.#dropRef(ref)
       }
     }
-    const checkpointed = candidate?.visibleSnapshot?.checkpoint === undefined ? null : candidate
     let view: PinnedHistoryView
     try {
       const tree = await this.#listTree(commit)
@@ -1971,7 +1982,6 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // journal (SQL segments, or the structured files the engine compares)
       // and the snapshot metadata and pages when they are checked. Files the
       // candidate wrote beyond a small byte budget are read as before.
-      const snapshot = (candidate ?? structured)?.visibleSnapshot !== undefined
       const compared = new Set(structured?.files.map((file) => file.path) ?? [])
       const written = budgetedPaths(
         this.#prefix,
