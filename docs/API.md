@@ -1651,11 +1651,13 @@ result.revision // the revision actually installed
       URL. Other `push.*`, `fetch.*`, `transfer.*` settings and the
       allowed `remote.*` ones do not apply to these operations; the remote's
       own hooks and policies do. If a refused `remote.<name>.*` setting appears
-      later, it is handled like this: while the callback runs, the push fails
-      with `GitDbStorageError` and nothing is recorded locally or pushed;
-      resolving the cache's own attempt, with or without `retry: true`, returns
-      `unknown` with `reason: "remoteUnavailable"` and sends nothing; resolving
-      a `record` throws `ConfigError`. A remote that no longer resolves to the
+      during the callback, the push fails with `GitDbStorageError` before
+      anything is recorded locally or pushed. When resolving the cache's own
+      attempt, detecting the setting during endpoint pinning returns `unknown`
+      with `reason: "remoteUnavailable"`. Detecting it after retry pinning at
+      the final policy check returns `unknown` with `reason: "retryRejected"`.
+      Neither result sends a retry push. Resolving a `record` with a refused
+      setting throws `ConfigError`. A remote that no longer resolves to the
       recorded repository fails closed. Opens, refreshes and stores without the
       callback use Git's ordinary configuration.
     - **Client push policy:** a `pre-push` hook cannot run faithfully in that
