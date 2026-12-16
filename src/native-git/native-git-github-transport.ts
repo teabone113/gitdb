@@ -39,7 +39,7 @@ const SAFE_PASSTHROUGH_HTTP_KEYS = new Set([
 ])
 
 const NODE_TLS_FLAG_PATTERN =
-  /(?:^|\s)--(?:use-openssl-ca|use-system-ca|tls-cipher-list|tls-min-v1\.\d|tls-max-v1\.\d)(?:=|\s|$)/
+  /(?:^|\s)--(?:no-)?(?:use-(?:openssl|system|bundled)-ca|tls-|openssl-)/
 
 /**
  * Opt-in pooled Git smart HTTPS protocol v2 read transport for
@@ -561,9 +561,9 @@ function isSafeHttpConfigValue(leaf: string, hasValue: boolean, value: string): 
   return hasValue && trimmed.length === 0
 }
 
-// Node accepts underscores for hyphens, and NODE_OPTIONS permits quotes.
+// Node accepts underscores for hyphens in option names.
 function hasTlsFlag(options: string): boolean {
-  return NODE_TLS_FLAG_PATTERN.test(options.replaceAll('"', "").replaceAll("_", "-"))
+  return NODE_TLS_FLAG_PATTERN.test(options.replaceAll("_", "-"))
 }
 
 function hasUnsupportedTransportEnv(protocol: "http" | "https"): boolean {
@@ -604,6 +604,8 @@ function hasUnsupportedTransportEnv(protocol: "http" | "https"): boolean {
       return true
     }
     if (
+      process.env["NODE_USE_SYSTEM_CA"] ||
+      process.env["OPENSSL_CONF"] ||
       process.env["NODE_EXTRA_CA_CERTS"] ||
       process.env["SSL_CERT_FILE"] ||
       process.env["SSL_CERT_DIR"]
@@ -611,7 +613,12 @@ function hasUnsupportedTransportEnv(protocol: "http" | "https"): boolean {
       return true
     }
     const nodeOptions = process.env["NODE_OPTIONS"]
-    if (nodeOptions !== undefined && hasTlsFlag(nodeOptions)) {
+    // Node processes quoted strings and escapes in NODE_OPTIONS before
+    // parsing flags. Leave these ambiguous command lines to native Git.
+    if (
+      nodeOptions !== undefined &&
+      (nodeOptions.includes('"') || nodeOptions.includes("\\") || hasTlsFlag(nodeOptions))
+    ) {
       return true
     }
     for (const arg of process.execArgv) {

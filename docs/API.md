@@ -1891,7 +1891,9 @@ string or a promise of one, suitable for rotating installation tokens.
 GitDB checks the original and canonical URLs, Git protocol and HTTP settings,
 URL rewrites, remote-specific routing, proxy variables and TLS overrides
 before requesting the token. Ineligible configurations use native Git
-without calling the pooled token provider. The pooled reader sends no
+without calling the pooled token provider. This includes quoted or escaped
+`NODE_OPTIONS` values, which GitDB leaves to the native transport even if
+the option is unrelated to TLS. The pooled reader sends no
 credentials across redirects.
 
 On an eligible read, the client discovers Git protocol v2 capabilities

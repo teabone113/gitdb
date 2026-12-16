@@ -845,10 +845,12 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
   })
 
   it.each([
-    "encoded Git URL",
-    "Node TLS alias",
-    "quoted TLS flag",
-  ])("uses native Git before token resolution for %s", async (policy) => {
+    ["encoded Git URL", null],
+    ["Node TLS alias", "--use_openssl_ca"],
+    ["quoted TLS flag", '"--use-openssl-ca"'],
+    ["escaped TLS flag", String.raw`"--use\_openssl_ca"`],
+    ["OpenSSL configuration", "--openssl-config=custom.cnf"],
+  ])("uses native Git before token resolution for %s", async (_policy, options) => {
     const cacheDir = await makeTempDir("gitdb-policy-alias-")
     await runGit(["init", "--bare", "--quiet", cacheDir])
     const token = vi.fn(() => "synthetic")
@@ -861,7 +863,7 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
     })
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected HTTP"))
     try {
-      if (policy === "encoded Git URL") {
+      if (options === null) {
         await runGit([
           "--git-dir",
           cacheDir,
@@ -870,10 +872,7 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
           "false",
         ])
       } else {
-        vi.stubEnv(
-          "NODE_OPTIONS",
-          policy === "Node TLS alias" ? "--use_openssl_ca" : '"--use-openssl-ca"',
-        )
+        vi.stubEnv("NODE_OPTIONS", options)
       }
       expect((await transport.checkRef()).status).toBe("fallback")
       expect(token).not.toHaveBeenCalled()
