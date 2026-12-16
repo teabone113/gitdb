@@ -1,0 +1,189 @@
+{
+  "baselineRevision": "2d27313d41ec94ae42576815b7a29fd185757b11",
+  "environment": {
+    "arch": "arm64",
+    "gitVersion": "git version 2.54.0 (Apple Git-157)",
+    "nodeVersion": "v22.12.0",
+    "platform": "darwin"
+  },
+  "headRevision": "0e0c1906343135c62c725aa8b3cb472acdc42740",
+  "httpRequestScope": "nativeGitAndPooled",
+  "namespace": "refs/gitdb-bench-live/i65-mac-local-0e0c190/",
+  "repoAudit": null,
+  "results": [
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "baseline-2d27313",
+      "samples": 10,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 31,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 390.8,
+          "p95": 519.7,
+          "min": 369.8,
+          "max": 519.7
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 63.3,
+          "p95": 86.1,
+          "min": 61.2,
+          "max": 86.1
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 154.7,
+          "p95": 174.8,
+          "min": 151,
+          "max": 174.8
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 157.7,
+          "p95": 174.9,
+          "min": 150.8,
+          "max": 174.9
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native",
+      "samples": 10,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 30,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 372.7,
+          "p95": 484.5,
+          "min": 354.4,
+          "max": 484.5
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 64.3,
+          "p95": 68.1,
+          "min": 61.1,
+          "max": 68.1
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 153,
+          "p95": 212.1,
+          "min": 148.8,
+          "max": 212.1
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 154.8,
+          "p95": 234,
+          "min": 149.3,
+          "max": 234
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native-persistent-plumbing",
+      "samples": 10,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 28,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 361.5,
+          "p95": 548.6,
+          "min": 345.2,
+          "max": 548.6
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 6,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 58.6,
+          "p95": 64.2,
+          "min": 55.7,
+          "max": 64.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 12,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 132.5,
+          "p95": 134.1,
+          "min": 126.8,
+          "max": 134.1
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 12,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 135.9,
+          "p95": 141.8,
+          "min": 131.8,
+          "max": 141.8
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    }
+  ],
+  "runId": "i65-mac-local-0e0c190",
+  "samples": 10,
+  "target": "local"
+}

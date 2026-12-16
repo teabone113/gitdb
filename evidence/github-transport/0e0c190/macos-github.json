@@ -1,0 +1,267 @@
+{
+  "baselineRevision": "2d27313d41ec94ae42576815b7a29fd185757b11",
+  "environment": {
+    "arch": "arm64",
+    "gitVersion": "git version 2.54.0 (Apple Git-157)",
+    "nodeVersion": "v22.12.0",
+    "platform": "darwin"
+  },
+  "headRevision": "0e0c1906343135c62c725aa8b3cb472acdc42740",
+  "httpRequestScope": "nativeGitAndPooled",
+  "namespace": "refs/gitdb-bench-live/i65-mac-gh-0e0c190/",
+  "repoAudit": {
+    "after": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "before": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "unrelatedRefsUnchanged": true
+  },
+  "results": [
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "baseline-2d27313",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 31,
+        "httpRequestsP50": 3,
+        "ms": {
+          "count": 6,
+          "p50": 2719.9,
+          "p95": 2914,
+          "min": 2642.3,
+          "max": 2914
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 3,
+        "ms": {
+          "count": 6,
+          "p50": 847.2,
+          "p95": 896.8,
+          "min": 805.7,
+          "max": 896.8
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 4,
+        "ms": {
+          "count": 3,
+          "p50": 1174,
+          "p95": 1232.2,
+          "min": 1115.6,
+          "max": 1232.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 4,
+        "ms": {
+          "count": 3,
+          "p50": 1180.1,
+          "p95": 1587.5,
+          "min": 1167.1,
+          "max": 1587.5
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 30,
+        "httpRequestsP50": 3,
+        "ms": {
+          "count": 6,
+          "p50": 2693,
+          "p95": 2845.7,
+          "min": 2627.7,
+          "max": 2845.7
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 3,
+        "ms": {
+          "count": 6,
+          "p50": 851.3,
+          "p95": 1060,
+          "min": 805.2,
+          "max": 1060
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 4,
+        "ms": {
+          "count": 3,
+          "p50": 1185.7,
+          "p95": 1206.2,
+          "min": 1131,
+          "max": 1206.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 4,
+        "ms": {
+          "count": 3,
+          "p50": 1249.9,
+          "p95": 1271.6,
+          "min": 1237.4,
+          "max": 1271.6
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native-plumbing-proactive",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 33,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 6,
+          "p50": 2456.4,
+          "p95": 2920.7,
+          "min": 2423.3,
+          "max": 2920.7
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 11,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 6,
+          "p50": 623.1,
+          "p95": 710.4,
+          "min": 609.8,
+          "max": 710.4
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 17,
+        "httpRequestsP50": 3,
+        "ms": {
+          "count": 3,
+          "p50": 961.1,
+          "p95": 1431.2,
+          "min": 903.9,
+          "max": 1431.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 17,
+        "httpRequestsP50": 3,
+        "ms": {
+          "count": 3,
+          "p50": 983.5,
+          "p95": 1025.4,
+          "min": 923.4,
+          "max": 1025.4
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-smart-http-v2",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 33,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 6,
+          "p50": 2550.3,
+          "p95": 3293.3,
+          "min": 2426.2,
+          "max": 3293.3
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 4,
+        "httpRequestsP50": 1,
+        "ms": {
+          "count": 6,
+          "p50": 257.2,
+          "p95": 306.7,
+          "min": 242.6,
+          "max": 306.7
+        },
+        "networkGitP50": 0
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 3,
+          "p50": 774.9,
+          "p95": 801.9,
+          "min": 681.7,
+          "max": 801.9
+        },
+        "networkGitP50": 0
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 3,
+          "p50": 643.4,
+          "p95": 890.7,
+          "min": 602.9,
+          "max": 890.7
+        },
+        "networkGitP50": 0
+      },
+      "smartHttpDeltaB": {
+        "capabilityRequests": 0,
+        "httpRequests": 19,
+        "lsRefsFallbacks": 0,
+        "lsRefsHits": 13,
+        "lsRefsRequests": 13,
+        "packBytesImported": 8507,
+        "packFetchRequests": 6,
+        "packFetchesFallback": 0,
+        "packFetchesSucceeded": 6,
+        "restApiRateLimitCost": 0
+      }
+    }
+  ],
+  "runId": "i65-mac-gh-0e0c190",
+  "samples": 6,
+  "target": "github"
+}

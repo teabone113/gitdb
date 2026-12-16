@@ -1,9 +1,11 @@
 # GitHub refresh and publication latency (#65)
 
-The pooled reader cut median unchanged refresh by about two thirds on both
-platforms. Catching up after one insert took 0.57–0.72 s. Single writes still
-took 2.4–2.6 s. All three provisional live targets remain open (150 ms
-unchanged, 400 ms after one mutation and 800 ms for writes).
+The opt-in pooled reader cut median unchanged refresh by 70% on
+macOS and 69% on Linux. Catching up after one insert took
+775 ms and 520 ms respectively with plain `refresh()`.
+Publishing a single write still took over two seconds on both platforms.
+All three provisional live targets remain open (150 ms unchanged, 400 ms
+after one mutation and 800 ms for writes).
 
 [Issue #65](https://github.com/teabone113/gitdb/issues/65) concerns two
 replicas using independent caches. The optional reader talks to GitHub's
@@ -13,20 +15,21 @@ native Git with an exact lease and durable recovery. Applications can put
 related statements in [one transaction](../API.md) to pay for one push.
 Batching across callers is a separate topic in #42.
 
-## Initial measurements at `0b4c773`
+## Matched measurements
 
-The [harness](../../scripts/bench-github-transport.mjs) compared
-`2d27313d41ec94ae42576815b7a29fd185757b11` with
-`0b4c773269c3d62a991dad8fbb7aaae02035c627`. These measurements predate
-review fixes for transport policy, pack connectivity and response parsing.
-They establish the cost of the initial implementation only.
+The [harness](../../scripts/bench-github-transport.mjs) compares each variant
+with `2d27313d41ec94ae42576815b7a29fd185757b11` on the same platform.
+macOS measured `0e0c1906343135c62c725aa8b3cb472acdc42740`.
+Linux measured its parent `321216d375b050c0d46e44cce5ab8cb57712a1cf`.
+The follow-up extends native fallback to more forms of custom Node TLS options.
+The Linux benchmark container had none of these options set.
 
 Each trial checks an unchanged reader, inserts one SQL row on the writer,
 then immediately refreshes the reader. Plain and target-revision calls
 alternate. The reader warms up before timing. Each variant uses a separate
 ref. Variants run in table order, so changes in service load can affect the
-comparison. The difference between the two native push measurements is too
-noisy to attribute a write improvement to the read transport.
+comparison. All variants use native pushes. The spread across the two variants with
+proactive authentication shows why the write timings need a larger sample.
 
 - **Native** uses the candidate's defaults, including batched guard ref reads.
 - **Worker** enables a persistent `git cat-file --batch` process. **Worker + auth**
@@ -44,25 +47,52 @@ is the maximum. Environment links open the aggregate JSON for the whole run.
 
 | Environment | Variant | Write | Unchanged | Plain advance | Targeted advance | Git processes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| [macOS](../../evidence/github-transport/0b4c773/macos-github.json) | Baseline | 2701.7 / 2936.6 | 823.1 / 951.3 | 1142.3 / 1278.7 | 1170.9 / 1273.7 | 31 / 7 / 16 / 16 |
-| [macOS](../../evidence/github-transport/0b4c773/macos-github.json) | Native | 3093.2 / 3240.9 | 1070.6 / 1174.7 | 1508.0 / 1575.1 | 1436.7 / 1652.7 | 30 / 7 / 16 / 16 |
-| [macOS](../../evidence/github-transport/0b4c773/macos-github.json) | Worker + auth | 2726.7 / 3102.6 | 886.0 / 986.1 | 1245.5 / 1349.5 | 1194.5 / 1315.3 | 33 / 11 / 17 / 17 |
-| [macOS](../../evidence/github-transport/0b4c773/macos-github.json) | Pooled | 2571.5 / 2928.7 | 267.1 / 320.7 | 719.3 / 731.0 | 666.3 / 710.9 | 33 / 9 / 24 / 24 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-github.json) | Baseline | 2713.5 / 3218.0 | 756.2 / 927.3 | 1082.8 / 1087.7 | 1113.9 / 1404.8 | 31 / 7 / 16 / 16 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-github.json) | Native | 2499.5 / 3042.6 | 746.1 / 817.0 | 1201.6 / 1210.2 | 1049.2 / 1118.7 | 30 / 7 / 16 / 16 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-github.json) | Worker + auth | 2653.0 / 3736.8 | 564.9 / 742.2 | 793.6 / 801.6 | 866.8 / 872.9 | 33 / 11 / 17 / 17 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-github.json) | Pooled | 2406.7 / 2719.5 | 261.1 / 275.2 | 628.4 / 650.8 | 567.9 / 577.7 | 33 / 9 / 24 / 24 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-github.json) | Baseline | 2719.9 / 2914.0 | 847.2 / 896.8 | 1174.0 / 1232.2 | 1180.1 / 1587.5 | 31 / 7 / 16 / 16 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-github.json) | Native | 2693.0 / 2845.7 | 851.3 / 1060.0 | 1185.7 / 1206.2 | 1249.9 / 1271.6 | 30 / 7 / 16 / 16 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-github.json) | Worker + auth | 2456.4 / 2920.7 | 623.1 / 710.4 | 961.1 / 1431.2 | 983.5 / 1025.4 | 33 / 11 / 17 / 17 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-github.json) | Pooled | 2550.3 / 3293.3 | 257.2 / 306.7 | 774.9 / 801.9 | 643.4 / 890.7 | 33 / 4 / 16 / 16 |
+| [Linux](../../evidence/github-transport/321216d/linux-github.json) | Baseline | 2537.3 / 2696.2 | 745.5 / 1132.6 | 1189.3 / 1540.6 | 1072.5 / 1508.3 | 31 / 7 / 16 / 16 |
+| [Linux](../../evidence/github-transport/321216d/linux-github.json) | Native | 2481.3 / 2696.6 | 795.7 / 801.3 | 1037.9 / 1115.8 | 1061.9 / 1120.0 | 30 / 7 / 16 / 16 |
+| [Linux](../../evidence/github-transport/321216d/linux-github.json) | Worker + auth | 2208.0 / 2850.3 | 585.0 / 617.2 | 823.5 / 1008.9 | 933.0 / 1314.7 | 33 / 11 / 17 / 17 |
+| [Linux](../../evidence/github-transport/321216d/linux-github.json) | Pooled | 2231.1 / 2299.7 | 230.3 / 236.3 | 520.2 / 563.1 | 612.3 / 616.4 | 33 / 4 / 16 / 16 |
+
+### Live HTTPS requests per operation (median)
+
+| Environment | Variant | Write | Unchanged | Plain advance | Targeted advance |
+| --- | --- | ---: | ---: | ---: | ---: |
+| macOS | Baseline | 3 | 3 | 4 | 4 |
+| macOS | Native | 3 | 3 | 4 | 4 |
+| macOS | Worker + auth | 2 | 2 | 3 | 3 |
+| macOS | Pooled | 2 | 1 | 2 | 2 |
+| Linux | Baseline | 3 | 3 | 4 | 4 |
+| Linux | Native | 3 | 3 | 4 | 4 |
+| Linux | Worker + auth | 2 | 2 | 3 | 3 |
+| Linux | Pooled | 2 | 1 | 2 | 2 |
+
+The unchanged read dropped from three HTTPS requests to one. Catch-up
+dropped from four to two. Native pushes dropped from three to two with
+proactive authentication, including in the variant without the pooled
+reader. The extra URL checks brought the live write process count up to 33
+from 31, despite the reduction to 28 on the local worker variant.
+
+Each write used one native push. Each baseline refresh used one native
+fetch. The counter records Git HTTP GET and POST attempts through a private
+pipe, including authentication challenges, and adds the pooled reader's
+requests. It stores counts only. DNS, TCP and TLS handshakes are excluded.
+The measured operations consumed zero REST or GraphQL calls. Repository
+identity checks used REST outside the timed window. A proxy or transport
+with different authentication settings can change these counts.
 
 ### Local bare remote
 
 | Environment | Variant | Write | Unchanged | Plain advance | Targeted advance | Git processes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| [macOS](../../evidence/github-transport/0b4c773/macos-local.json) | Baseline | 345.4 / 356.3 | 55.9 / 57.9 | 134.3 / 140.3 | 133.7 / 145.5 | 31 / 7 / 16 / 16 |
-| [macOS](../../evidence/github-transport/0b4c773/macos-local.json) | Native | 342.0 / 413.7 | 55.5 / 58.3 | 134.9 / 141.9 | 135.6 / 140.3 | 30 / 7 / 16 / 16 |
-| [macOS](../../evidence/github-transport/0b4c773/macos-local.json) | Worker | 318.7 / 324.2 | 50.9 / 52.5 | 115.1 / 118.0 | 119.1 / 122.9 | 28 / 6 / 12 / 12 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-local.json) | Baseline | 84.4 / 99.8 | 13.0 / 15.0 | 40.2 / 43.7 | 36.7 / 41.0 | 31 / 7 / 16 / 16 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-local.json) | Native | 85.5 / 116.9 | 14.5 / 16.7 | 40.7 / 43.8 | 38.9 / 44.1 | 30 / 7 / 16 / 16 |
-| [Linux](../../evidence/github-transport/0b4c773/linux-local.json) | Worker | 85.6 / 97.1 | 12.4 / 13.8 | 32.4 / 38.2 | 29.9 / 32.2 | 28 / 6 / 12 / 12 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-local.json) | Baseline | 390.8 / 519.7 | 63.3 / 86.1 | 154.7 / 174.8 | 157.7 / 174.9 | 31 / 7 / 16 / 16 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-local.json) | Native | 372.7 / 484.5 | 64.3 / 68.1 | 153.0 / 212.1 | 154.8 / 234.0 | 30 / 7 / 16 / 16 |
+| [macOS](../../evidence/github-transport/0e0c190/macos-local.json) | Worker | 361.5 / 548.6 | 58.6 / 64.2 | 132.5 / 134.1 | 135.9 / 141.8 | 28 / 6 / 12 / 12 |
+| [Linux](../../evidence/github-transport/321216d/linux-local.json) | Baseline | 71.7 / 87.4 | 13.0 / 14.4 | 33.8 / 39.8 | 34.7 / 36.7 | 31 / 7 / 16 / 16 |
+| [Linux](../../evidence/github-transport/321216d/linux-local.json) | Native | 79.6 / 100.1 | 13.5 / 19.5 | 39.6 / 42.8 | 39.3 / 42.8 | 30 / 7 / 16 / 16 |
+| [Linux](../../evidence/github-transport/321216d/linux-local.json) | Worker | 76.4 / 87.2 | 11.9 / 14.5 | 30.7 / 35.2 | 31.4 / 34.7 | 28 / 6 / 12 / 12 |
 
 ## What the runs verified
 
@@ -73,35 +103,28 @@ the private repository identity before and after, and all refs outside the
 run namespace retained their tips. These checks cover the observed trials.
 They do not establish consistency under every response or configuration.
 
-Each write used one native push. The baseline used one native fetch per
-refresh. The warm pooled reader needed one HTTPS POST on an unchanged tip
-and two on an advance, with no fallback fetches in these trials. It still
-launched local Git processes to check routing and verify objects. Six packs
-totalled 8,499 bytes on macOS and 8,497 on Linux. The pooled reader's
-19 HTTP calls include one final verification read. Discovery and setup
-precede the measured window. No timed operation called REST or GraphQL.
-The repository identity checks used REST outside the window.
-
-The original JSON files count pooled requests only. A zero in those files
-gives no information about native Git's HTTPS exchanges. A separate counter
-on the Linux run counted 54 receive-pack GETs, 36 receive-pack POSTs, 94
-upload-pack GETs and 82 upload-pack POSTs across all four variants, including
-setup and audit. The newer harness marks reports with
-`httpRequestScope: "nativeGitAndPooled"` and counts GET and POST attempts per
-operation, including authentication challenges. The counter uses Git's
-redacted header trace through a private pipe and keeps only counts. These
-are HTTP request counts, excluding DNS, TCP/TLS handshakes and wire bytes.
+Both pooled runs served all six advances without a native fallback.
+The two readers imported 8,507 bytes on macOS and 8,504 bytes on Linux
+across six Git packs each. These counts exclude framing and other wire
+overhead. Per reader, 19 pooled calls include the final verification read.
+Initial discovery happened during setup. The local trials overlapped
+some test and build activity. Each live run had its own ref namespace,
+and the two live runs ran sequentially.
 
 ## Environment and provenance
 
-Both hosts used the same Australian network. Linux ran on the same physical
+Both environments used the same Australian network. Linux ran on the same physical
 machine inside a Debian 13 ARM64 VM with three virtual CPUs and 3 GiB memory,
 using a Node 22 trixie container. These results do not predict US GKE latency.
 
 | Environment | Node | Git | Local run | Live run |
 | --- | --- | --- | --- | --- |
-| macOS arm64 | 22.12.0 | 2.54.0 | `i65-mxq5sqvt` | `i65-smartv2-20261217a` |
-| Linux arm64 | 22.24.0 | 2.47.3 | `i65-linux-local-20261217a` | `i65-linux-gh-20261217b` |
+| macOS arm64 | 22.12.0 | 2.54.0 | `i65-mac-local-0e0c190` | `i65-mac-gh-0e0c190` |
+| Linux arm64 | 22.24.0 | 2.47.3 | `i65-linux-local-321216d` | `i65-linux-gh-321216d` |
+
+The first implementation at `0b4c773` predates fixes to policy checks,
+object connectivity and protocol parsing. Its [archived results](../../evidence/github-transport/0b4c773/)
+count only pooled requests. Native request counts were added later.
 
 GitHub rejected a baseline push during the first Linux run
 (`i65-linux-gh-20261217a`) with `fatal error in commit_refs_rules`.
