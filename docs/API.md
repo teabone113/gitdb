@@ -1851,50 +1851,49 @@ result.revision // the revision actually installed
     caches are not serialized with this cache's lock. A remote that keeps refusing the
     candidate leaves it pending until another writer advances the ref
     (which settles it `notCommitted`).
-  - **Opt-in pooled GitHub API transport (`githubTransport`, #65):**
+  - **Opt-in pooled Git smart HTTPS v2 read transport (`githubTransport`, #65):**
     `publication: "remoteAuthoritative"` stores targeting a verified direct
-    `https://github.com/<owner>/<repo>` remote (without `insteadOf` rewrites
-    or disabled TLS verification) may opt in to `githubTransport: { token, ... }`
+    `https://github.com/<owner>/<repo>[.git]` remote (without `insteadOf`
+    rewrites, disabled TLS verification, or custom Git HTTP proxy/CA/header
+    settings) may opt in to `githubTransport: { token, ... }`
     (`NativeGitGitHubTransportConfig`) to reduce cross-replica `refresh()`
     latency and eliminate network `git fetch` subprocesses on unchanged tips:
-    - **Conditional ETag `refresh()`:** sends a pooled authenticated
-      `GET /repos/{owner}/{repo}/git/ref/{ref}` with `If-None-Match`. Each
-      ETag validator is strictly bound to `(apiBaseUrl, canonicalRepo, fullRef,
-      authFingerprint, oid)`. A `304 Not Modified` can only confirm that saved
-      OID and never bypasses pending-publication, group-block, corrupt-cache,
-      or `target` checks. If `refresh({ target })` requests a revision not
-      satisfied by the confirmed OID, a stale `304` falls through to validated
-      `git fetch`. Note that GitHub's REST `/git/ref` ETag cache is eventually
-      consistent with `git push` (live probing observed transient stale `304`s
-      immediately after `git push`); callers requiring strict cross-transport
-      read-after-write linearizability immediately after another replica's
-      `git push` should pass `refresh({ target })` or use plain native `git fetch`.
-    - **Bounded SHA-verified REST delta import (`deltaImport`, default `true`):**
-      when conditional GET observes a small contiguous advance (default up to
-      `maxDeltaCommits: 4`, `maxDeltaBlobs: 16`, `maxDeltaBytes: 262144`),
-      fetches the commit and recursive tree in parallel, fetches only changed
-      blobs in parallel, writes them locally, and verifies every blob, tree,
-      and commit SHA equals the remote OID before running normal history and
-      database checks. Any mismatch, truncation, signature, or limit falls back
-      cleanly to validated `git fetch`.
-    - **Single-ref API publication (`publish`, default `"disabled"`):**
-      REST `PATCH /git/refs` with `force: false` checks fast-forward ancestry
-      rather than an exact lease (a rewind from `B` to `A` would still allow a
-      candidate built on `B`) and is never used. GraphQL `updateRefs` with
-      explicit `beforeOid` and `afterOid` (`publish: "graphqlUpdateRefs"`) is
-      disabled by default because live GitHub probing showed opaque internal
-      server errors (`"Something went wrong while executing your query..."`) on
-      every `beforeOid` mismatch, making lease conflicts indistinguishable from
-      uncertain failures. When explicitly enabled, it verifies identical tree
-      and commit OIDs against locally staged objects before touching the ref,
-      falls back to `git push` only before `updateRefs` may have been sent,
-      and never resubmits after uncertainty.
-    - **Diagnostics & lifecycle:** `store.githubTransportStats()` returns
-      `NativeGitGitHubTransportStats` (distinguishing real API hits from
-      fallbacks and recording the last `x-ratelimit-remaining`), or `null`
-      when `githubTransport` is not configured. `store.close()` releases the
-      store's long-lived idle-closing `git cat-file --batch` helper early
-      (the helper is `unref()`'d and also exits automatically after idle).
+    - **Authoritative Git smart HTTPS protocol v2 `ls-refs`:** discovers
+      protocol v2 capabilities via `GET /info/refs?service=git-upload-pack`
+      (`Git-Protocol: version=2`) and checks the exact full database ref via
+      pooled `POST /git-upload-pack` (`command=ls-refs`, `Cache-Control:
+      no-cache`, `redirect: "manual"`, HTTP Basic `x-access-token`). Because
+      this queries Git's own `git-upload-pack` service directly (not the REST
+      API), there is no REST ETag eventual-consistency gap and zero GitHub
+      REST/GraphQL API rate-limit consumption. Observed tips are never cached
+      across calls, and pending-publication, group-block, corrupt-cache,
+      history, and `target` checks all run unchanged.
+    - **Bounded pack fetch (`packFetch`, default `true`):** on advances within
+      `maxPackBytes` (default `1_048_576` bytes), fetches the pack via one
+      pooled `POST /git-upload-pack` (`command=fetch` with `want <tip>` and
+      `have <confirmed>`), enforces byte caps while streaming before buffering,
+      and verifies + indexes all objects strictly into the local bare cache via
+      `git index-pack --stdin --strict --fix-thin` without touching any
+      unrelated ref. Any ineligibility, changed binding, redirect, absent ref,
+      unverified `target`, budget limit, malformed frame, or index-pack error
+      falls back cleanly to validated native `git fetch`.
+    - **Native publication preserved:** single-ref writes always stay on native
+      `git push --force-with-lease`, preserving pre-push hooks, exact-lease
+      error classification, and `#62` external pending-publication receipts.
+    - **Opt-in URL-scoped `proactiveAuth` (`proactiveAuth: true`):** passes
+      `-c http.<url>.proactiveAuth=basic` scoped strictly to the verified
+      direct GitHub repository URL on native `git push` and `git fetch`, using
+      the existing Git credential helper (no secrets in flags or logs, no broad
+      auth changes, no redirect or TLS policy relaxation). Defaults to `false`.
+    - **Persistent plumbing worker (`persistentPlumbing`) & diagnostics:**
+      `persistentPlumbing: true` (defaulted on when `githubTransport` is
+      configured, `false` otherwise) reuses a lazy, idle-closing `git cat-file
+      --batch` worker per store whose idle stdio pipe handles and child process
+      are `unref()`'d so Node exits promptly, with an active request deadline.
+      `store.githubTransportStats()` returns `NativeGitGitHubTransportStats`
+      (separating pooled `ls-refs` and pack-fetch hits from fallbacks and
+      counting exact HTTPS requests), or `null` when `githubTransport` is not
+      configured. `store.close()` releases the plumbing worker immediately.
   - **Single-transaction batching guidance:**
     Every `remoteAuthoritative` write pays one remote lease publication
     round-trip. When an interactive operation performs several related SQL

@@ -7,6 +7,22 @@ const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const MAX_HEADER_BYTES = 256
 const MAX_BLOB_BYTES = bufferConstants.MAX_LENGTH
 const DEFAULT_IDLE_MS = 5_000
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+
+type RefableHandle = {
+  ref?: () => void
+  unref?: () => void
+}
+
+function setStreamReferenced(stream: unknown, referenced: boolean): void {
+  const handle = (stream as { _handle?: RefableHandle } | null | undefined)?._handle
+  if (handle === undefined) return
+  if (referenced) {
+    handle.ref?.()
+  } else {
+    handle.unref?.()
+  }
+}
 
 export type GitPlumbingObject = {
   readonly content: Buffer
@@ -26,17 +42,21 @@ type PendingRequest = {
  * process on every blob/commit read while preserving exact content-addressed
  * reads from disk and bounded memory (`maxTotalBytes`).
  *
- * The child process and idle timer are `unref()`'d so they never keep Node
- * alive on exit. On any protocol error, budget refusal, or unexpected exit,
- * the worker tears down cleanly and respawns lazily on the next request.
+ * When idle, the child process, its stdio pipe handles, and the idle timer are
+ * `unref()`'d so they never keep Node alive on exit. Active requests enforce a
+ * hard deadline (`requestTimeoutMs`) and re-`ref()` the handles while in flight.
+ * On any protocol error, stream error, timeout, budget refusal, or unexpected
+ * exit, the worker tears down cleanly and respawns lazily on the next request.
  */
 export class GitPlumbingWorker {
   readonly #gitBinary: string
   readonly #gitDir: string
   readonly #idleMs: number
+  readonly #requestTimeoutMs: number
 
   #child: ChildProcess | null = null
   #idleTimer: ReturnType<typeof setTimeout> | null = null
+  #activeTimer: ReturnType<typeof setTimeout> | null = null
   #queue: PendingRequest[] = []
   #active: PendingRequest | null = null
   #header: Buffer = Buffer.alloc(0)
@@ -49,10 +69,12 @@ export class GitPlumbingWorker {
     readonly gitBinary?: string
     readonly gitDir: string
     readonly idleMs?: number
+    readonly requestTimeoutMs?: number
   }) {
     this.#gitBinary = options.gitBinary ?? "git"
     this.#gitDir = options.gitDir
     this.#idleMs = options.idleMs ?? DEFAULT_IDLE_MS
+    this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
   }
 
   /** Reads a single object by full hex OID (`null` if Git reports `missing`). */
@@ -104,8 +126,17 @@ export class GitPlumbingWorker {
 
   /** Shuts down the live worker process if one is running. */
   close(): void {
-    this.#clearIdleTimer()
     this.#reset(new GitDbStorageError("git cat-file --batch worker closed"))
+  }
+
+  #setChildReferenced(child: ChildProcess, referenced: boolean): void {
+    if (referenced) {
+      child.ref()
+    } else {
+      child.unref()
+    }
+    setStreamReferenced(child.stdin, referenced)
+    setStreamReferenced(child.stdout, referenced)
   }
 
   #ensureSpawned(): ChildProcess {
@@ -114,7 +145,6 @@ export class GitPlumbingWorker {
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
       stdio: ["pipe", "pipe", "ignore"],
     })
-    child.unref()
     this.#child = child
     this.#header = Buffer.alloc(0)
     this.#body = null
@@ -125,9 +155,19 @@ export class GitPlumbingWorker {
       if (this.#child !== child) return
       this.#onStdout(chunk)
     })
-    child.stdin?.on("error", () => {
+    child.stdout?.on("error", (error: Error) => {
       if (this.#child !== child) return
-      this.#reset(new GitDbStorageError("git cat-file --batch stdin failed"))
+      this.#reset(new GitDbStorageError(`git cat-file --batch stdout failed: ${error.message}`))
+    })
+    child.stdout?.on("end", () => {
+      if (this.#child !== child) return
+      if (this.#active !== null || this.#queue.length > 0) {
+        this.#reset(new GitDbStorageError("git cat-file --batch stdout ended unexpectedly"))
+      }
+    })
+    child.stdin?.on("error", (error: Error) => {
+      if (this.#child !== child) return
+      this.#reset(new GitDbStorageError(`git cat-file --batch stdin failed: ${error.message}`))
     })
     child.on("error", (error: Error) => {
       if (this.#child !== child) return
@@ -137,6 +177,8 @@ export class GitPlumbingWorker {
       if (this.#child !== child) return
       this.#child = null
       this.#clearIdleTimer()
+      this.#clearActiveTimer()
+      this.#resetParser()
       if (this.#active !== null || this.#queue.length > 0) {
         this.#failPending(
           new GitDbStorageError(
@@ -152,14 +194,23 @@ export class GitPlumbingWorker {
     if (this.#active !== null) return
     const next = this.#queue.shift()
     if (next === undefined) {
+      if (this.#child !== null) {
+        this.#setChildReferenced(this.#child, false)
+      }
       this.#armIdleTimer()
       return
     }
     this.#clearIdleTimer()
     this.#active = next
+    this.#armActiveTimer(next.id)
     try {
       const child = this.#ensureSpawned()
-      child.stdin?.write(`${next.id}\n`)
+      this.#setChildReferenced(child, true)
+      if (child.stdin === null || child.stdin.destroyed || child.stdin.writableEnded) {
+        this.#reset(new GitDbStorageError("git cat-file --batch stdin is not writable"))
+        return
+      }
+      child.stdin.write(`${next.id}\n`)
     } catch (error: unknown) {
       this.#reset(error instanceof Error ? error : new GitDbStorageError(String(error)))
     }
@@ -183,6 +234,7 @@ export class GitPlumbingWorker {
         this.#filled = 0
         const req = this.#active
         this.#active = null
+        this.#clearActiveTimer()
         req.resolve({ content, type })
         this.#pump()
         continue
@@ -216,6 +268,7 @@ export class GitPlumbingWorker {
       const req = this.#active
       if (line === `${req.id} missing`) {
         this.#active = null
+        this.#clearActiveTimer()
         req.resolve(null)
         this.#pump()
         continue
@@ -247,7 +300,12 @@ export class GitPlumbingWorker {
         const err = new GitBlobBatchLimitError(
           `git cat-file --batch objects exceed the read budget of ${req.maxBytes} bytes at ${req.id}`,
         )
-        this.#reset(err)
+        // Kill the child so we do not drain the oversized body, reject only the
+        // budget-exceeding active request, and let queued requests respawn cleanly.
+        this.#teardownChild()
+        this.#active = null
+        req.reject(err)
+        this.#pump()
         return
       }
       try {
@@ -265,6 +323,26 @@ export class GitPlumbingWorker {
       if (size === 0) {
         this.#awaitingLf = true
       }
+    }
+  }
+
+  #armActiveTimer(id: string): void {
+    this.#clearActiveTimer()
+    if (this.#requestTimeoutMs <= 0) return
+    this.#activeTimer = setTimeout(() => {
+      this.#activeTimer = null
+      this.#reset(
+        new GitDbStorageError(
+          `git cat-file --batch timed out after ${this.#requestTimeoutMs}ms reading ${id}`,
+        ),
+      )
+    }, this.#requestTimeoutMs)
+  }
+
+  #clearActiveTimer(): void {
+    if (this.#activeTimer !== null) {
+      clearTimeout(this.#activeTimer)
+      this.#activeTimer = null
     }
   }
 
@@ -289,14 +367,20 @@ export class GitPlumbingWorker {
     }
   }
 
-  #reset(error: Error): void {
-    this.#clearIdleTimer()
-    const child = this.#child
-    this.#child = null
+  #resetParser(): void {
     this.#header = Buffer.alloc(0)
     this.#body = null
+    this.#bodyType = ""
     this.#filled = 0
     this.#awaitingLf = false
+  }
+
+  #teardownChild(): void {
+    this.#clearIdleTimer()
+    this.#clearActiveTimer()
+    const child = this.#child
+    this.#child = null
+    this.#resetParser()
     if (child !== null) {
       child.stdin?.destroy()
       child.stdout?.destroy()
@@ -308,6 +392,10 @@ export class GitPlumbingWorker {
         }
       }
     }
+  }
+
+  #reset(error: Error): void {
+    this.#teardownChild()
     this.#failPending(error)
   }
 

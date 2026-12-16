@@ -102,6 +102,8 @@ import {
   validateRemote,
 } from "./native-git-config.js"
 import {
+  canonicalGitHubEndpoint,
+  directGitHubEndpoint,
   gitHubRefProblem,
   reachesGitHubEndpoint,
   validateGitHubAtomicRefPrefix,
@@ -434,12 +436,12 @@ export type NativeGitPlaintextStoreConfig = {
     record: NativeGitExternalPendingPublication,
   ) => Promise<void> | void
   /**
-   * `remoteAuthoritative` only, opt-in (#65): pooled GitHub API transport for
-   * fast conditional ETag ref checks (`If-None-Match`), optional bounded
-   * SHA-verified REST delta import on small advances, and optional exact-lease
-   * GraphQL `updateRefs` publication (disabled by default due to GitHub's
-   * opaque conflict error reporting). Ordinary native and non-GitHub stores
-   * are unaffected.
+   * `remoteAuthoritative` only, opt-in (#65): pooled Git smart HTTPS protocol
+   * v2 read transport (`GET /info/refs` + `POST /git-upload-pack` `ls-refs`
+   * and bounded `command=fetch` verified via `git index-pack --stdin --strict`)
+   * for verified direct `https://github.com/<owner>/<repo>[.git]` remotes.
+   * Single-ref publication always stays on native `git push --force-with-lease`.
+   * Ordinary native and non-GitHub stores are unaffected.
    */
   readonly githubTransport?: NativeGitGitHubTransportConfig
   /**
@@ -450,6 +452,15 @@ export type NativeGitPlaintextStoreConfig = {
    * `cat-file` invocation behavior.
    */
   readonly persistentPlumbing?: boolean
+  /**
+   * Opt-in URL-scoped `http.<url>.proactiveAuth=basic` on native Git network
+   * commands (`push`, `fetch`) targeting a verified direct
+   * `https://github.com/<owner>/<repo>[.git]` remote (#65). Uses the existing
+   * Git credential helper without passing secrets in flags or logs, without
+   * broad auth changes, and without relaxing redirect or TLS policies.
+   * Defaults to `false`.
+   */
+  readonly proactiveAuth?: boolean
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -739,10 +750,12 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   readonly #prefetchingTrees = new WeakSet<PinnedTree>()
   /** When this store last pruned each staging namespace (#41). */
   readonly #stagingPrunedAt = new Map<string, number>()
-  /** Opt-in pooled GitHub API transport (`remoteAuthoritative`, #65). */
+  /** Opt-in pooled Git smart HTTPS v2 read transport (`remoteAuthoritative`, #65). */
   readonly #githubTransport: NativeGitGitHubTransport | null
   /** Long-lived lazy `git cat-file --batch` worker for this bare cache (#65), when opted in. */
   readonly #plumbing: GitPlumbingWorker | null
+  /** Opt-in URL-scoped `http.<url>.proactiveAuth=basic` for verified direct GitHub remotes (#65). */
+  readonly #proactiveAuth: boolean
 
   static {
     groupAccess = {
@@ -892,6 +905,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           gitDir: this.#cacheDir,
         })
       : null
+    this.#proactiveAuth = config.proactiveAuth ?? false
     this.#synchronizer =
       this.#mode === "localFirst"
         ? new NativeGitSynchronizer(
@@ -1965,22 +1979,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     expected: string | null,
     pinned: NativeGitPinnedRemoteEndpoint | undefined,
   ): Promise<void> {
-    if (this.#githubTransport?.publishEnabled === true) {
-      const apiResult = await this.#githubTransport.publishExact({
-        commit,
-        expected,
-        git: this.#gitRunner(),
-        label: this.#databaseRef.label,
-      })
-      if (apiResult.status === "published") {
-        return
-      }
-      // Pre-send fallback only: nothing was submitted to the remote ref yet.
-    }
     const push = { ...this.#pushTarget(), commit, expected, requireUpdate: true }
+    const proactiveConfig = await this.#proactiveAuthConfig(pinned)
     if (pinned === undefined) {
-      await pushWithLease(this.#gitRunner(), { ...push, remote: this.#remote })
-      this.#githubTransport?.invalidateValidators()
+      await pushWithLease(this.#gitRunner(proactiveConfig), { ...push, remote: this.#remote })
       return
     }
     try {
@@ -1989,7 +1991,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         async (git, server) =>
           await pushWithLease(
             async ([command = "push", ...args]) =>
-              await git([command, ...server("receive-pack"), ...args]),
+              await git([...proactiveConfig, command, ...server("receive-pack"), ...args]),
             { ...push, remote: pinned.endpoint },
           ),
       )
@@ -1997,7 +1999,6 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       if (drift !== null) {
         throw new GitDbStorageError(`the push was acknowledged, but ${drift}`)
       }
-      this.#githubTransport?.invalidateValidators()
     } catch (error: unknown) {
       if (
         error instanceof NativeGitPublicationRejectedError ||
@@ -2815,12 +2816,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       entries = this.#structuredEntries(publication)
       removals = await this.#structuredRemovals(base.tree, publication, entries)
     }
-    const commitEnv =
-      this.#githubTransport !== null ? withUtcCommitDate(this.#commitEnv) : this.#commitEnv
     const commit = await writeCandidateCommit(git, {
       base: base.revision,
       entries,
-      env: commitEnv,
+      env: this.#commitEnv,
       message: `${migration === undefined ? summary : `${summary} (migration)`}\n\nGitDB-Attempt: ${attemptId}${transaction === undefined ? "" : `\nGitDB-Transaction: ${transaction.id}`}${migration === undefined ? "" : `\n${migrationTrailers(migration)}`}`,
       ...(removals === undefined || removals.length === 0 ? {} : { removals }),
     })
@@ -3266,15 +3265,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * Opt-in pooled GitHub API refresh fast-path (#65):
-   * - Runs conditional GET (`If-None-Match`) bound to `(repo, ref, auth, oid)`.
+   * Opt-in pooled Git smart HTTPS protocol v2 refresh fast-path (#65):
+   * - Runs exact `ls-refs` directly against Git's `git-upload-pack` service
+   *   (no REST ETag eventual-consistency gap, never reuses observed tips).
    * - On unchanged tip (`observedOid === confirmed`), returns immediately with
    *   zero network Git processes ONLY when `input.target` (if any) is already
    *   satisfied by `confirmed`.
-   * - On a small contiguous advance, uses already-cached commits or bounded
-   *   SHA-verified REST delta import into a private staging ref.
-   * - Returns `null` on any mismatch, absent ref, target miss, or API error so
-   *   `pinRevision` falls back cleanly to validated `git fetch`.
+   * - On an advance, uses already-cached commits or bounded `command=fetch`
+   *   validated by `git index-pack --stdin --strict --fix-thin` into a private
+   *   staging ref.
+   * - Falls back to validated native `git fetch` on ineligibility, changed
+   *   bindings, custom Git HTTP transport settings, absent ref, target needing
+   *   validation, budget limits, malformed frames, or any error.
    */
   async #tryGitHubRefreshPin(
     confirmed: string | null,
@@ -3294,21 +3296,27 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       ) {
         return { revision: confirmed, staging: null }
       }
-      // `target` is not satisfied by the confirmed OID (e.g. stale 304 after a
-      // cross-transport push): fall through to validated `git fetch`.
+      // `target` needs authoritative native validation: fall back to `git fetch`.
       return null
     }
     let ready = await this.#hasLocalCommit(observedOid)
-    if (!ready && confirmed !== null && transport.deltaImportEnabled) {
-      const imported = await transport.importDeltaCommit({
-        confirmed,
-        git: this.#gitRunner(DURABLE_WRITE_CONFIG),
-        hasLocalCommit: async (oid) => await this.#hasLocalCommit(oid),
-        targetOid: observedOid,
+    if (!ready && confirmed !== null && transport.packFetchEnabled) {
+      const imported = await transport.fetchPack({
+        durableConfig: DURABLE_WRITE_CONFIG,
+        haveOid: confirmed,
+        wantOid: observedOid,
       })
-      ready = imported.status === "imported"
+      if (imported.status === "imported") {
+        ready = await this.#hasLocalCommit(observedOid)
+      }
     }
     if (!ready) return null
+    if (input.target !== undefined && input.target !== observedOid) {
+      const targetOk =
+        (await this.#hasLocalCommit(input.target)) &&
+        (await this.#isAncestor(input.target, observedOid))
+      if (!targetOk) return null
+    }
     const staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
     const held = await updateRefsAtomically(this.#gitRunner(), [`create ${staging} ${observedOid}`])
     if (held.exitCode !== 0) {
@@ -3316,6 +3324,26 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       return null
     }
     return { revision: observedOid, staging }
+  }
+
+  /**
+   * Returns URL-scoped `-c http.<url>.proactiveAuth=basic` only when
+   * `proactiveAuth` is opted in and the remote resolves to a verified direct
+   * GitHub HTTPS endpoint (matching `pinned`, when present).
+   */
+  async #proactiveAuthConfig(pinned?: NativeGitPinnedRemoteEndpoint): Promise<readonly string[]> {
+    if (!this.#proactiveAuth) return []
+    const direct = await directGitHubEndpoint({
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+      remote: this.#remote,
+    })
+    if ("problem" in direct) return []
+    if (pinned !== undefined && canonicalGitHubEndpoint(pinned.endpoint) !== direct.canonical) {
+      return []
+    }
+    const targetUrl = pinned !== undefined ? pinned.endpoint : this.#remote
+    return ["-c", `http.${targetUrl}.proactiveAuth=basic`]
   }
 
   async #hasLocalCommit(oid: string): Promise<boolean> {
@@ -5557,8 +5585,10 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   async #fetchRef(destination: string, env: NodeJS.ProcessEnv = {}): Promise<boolean> {
+    const proactiveConfig = await this.#proactiveAuthConfig()
     const result = await runGitAllowFailure(
       [
+        ...proactiveConfig,
         "--git-dir",
         this.#cacheDir,
         "fetch",
@@ -5778,18 +5808,6 @@ const STRUCTURED_FILE =
 const STRUCTURED_ARTIFACT = /^log\/(?:[^/]*\.structured\.json$|checkpoint)/
 
 const CHECKPOINT_PAGE = /^log\/checkpoint\/[0-9a-f]{64}\.json$/
-
-function withUtcCommitDate(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (env["GIT_AUTHOR_DATE"] !== undefined && env["GIT_COMMITTER_DATE"] !== undefined) {
-    return env
-  }
-  const nowUtc = new Date().toISOString().replace(/\.\d{3}Z$/, "Z")
-  return {
-    ...env,
-    GIT_AUTHOR_DATE: env["GIT_AUTHOR_DATE"] ?? nowUtc,
-    GIT_COMMITTER_DATE: env["GIT_COMMITTER_DATE"] ?? nowUtc,
-  }
-}
 
 function describePaths(paths: readonly string[]): string {
   const sorted = [...paths].sort()
