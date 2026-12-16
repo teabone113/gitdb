@@ -285,7 +285,10 @@ export async function pushWithLease(
   // (remote failed to report status)`, means no per-ref report arrived after
   // the remote took the commands and the pack: it may have applied them.
   if (status?.flag === "!" && /^\[(?:remote )?rejected\]/.test(status.summary)) {
-    if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
+    if (
+      /stale info|fetch first|non-fast-forward|already exists/i.test(status.summary) ||
+      isReceivePackLeaseConflict(status.summary, result.stderr, ref, input.expected)
+    ) {
       throw new NativeGitRefConflictError(
         `native Git publication to ${input.label} was rejected because the ref moved: ${detail}`,
       )
@@ -703,6 +706,52 @@ function refStatus(porcelain: string, ref: string): RefStatus | null {
     }
   }
   return null
+}
+
+/**
+ * Older Git servers (such as Git 2.47.x) report a server-side compare-and-swap
+ * lease loss in `git push --porcelain` only as the generic
+ * `[remote rejected] (failed to update ref)`, while `receive-pack` emits the
+ * exact per-ref lock diagnostic on stderr. Match only that generic per-ref
+ * terminal rejection paired with a `remote: error: cannot lock ref` diagnostic
+ * naming the exact same ref and matching expected lease.
+ */
+function isReceivePackLeaseConflict(
+  summary: string,
+  stderr: string,
+  ref: string,
+  expected: string | null,
+): boolean {
+  if (summary.trim() !== "[remote rejected] (failed to update ref)") {
+    return false
+  }
+  const prefix = `remote: error: cannot lock ref '${ref}': `
+  for (const rawLine of stderr.split(/[\r\n]+/)) {
+    const line = rawLine.trimEnd()
+    if (!line.startsWith(prefix)) {
+      continue
+    }
+    const reason = line.slice(prefix.length)
+    if (expected === null) {
+      if (reason === "reference already exists") {
+        return true
+      }
+      continue
+    }
+    const match =
+      /^is at ([0-9a-f]{40}|[0-9a-f]{64}) but expected ([0-9a-f]{40}|[0-9a-f]{64})$/.exec(reason)
+    if (
+      match !== null &&
+      match[1] !== undefined &&
+      match[2] !== undefined &&
+      match[1].length === match[2].length &&
+      match[2] === expected &&
+      match[1] !== expected
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Rejects a batch in which one entry path is a directory ancestor of another. */
