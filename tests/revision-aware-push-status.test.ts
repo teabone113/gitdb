@@ -12,8 +12,14 @@ import {
   type NativeGitPendingPublication,
   NativeGitPublicationRejectedError,
   NativeGitPublicationUncertainError,
+  NativeGitRefConflictError,
 } from "../src/index.js"
 import { runGit } from "../src/native-git/git-cli.js"
+import {
+  NativeGitProviderRefusedError,
+  type NativeGitRunner,
+  pushWithLease,
+} from "../src/native-git/native-git-publication.js"
 import { type BareGitHubRemote, hermeticGitEnvironment } from "./native-git-fixtures.js"
 import { PublicationModeLab } from "./support/publication-modes.js"
 
@@ -200,5 +206,200 @@ describe("push report-status classification", { timeout: 300_000 }, () => {
     expect(await remote.head()).not.toBe(base)
     expect(lost).toBeInstanceOf(NativeGitPublicationUncertainError)
     expect(lost).not.toBeInstanceOf(NativeGitPublicationRejectedError)
+  })
+})
+
+describe("pushWithLease receive-pack lease race classification", () => {
+  const CANDIDATE = "a".repeat(40)
+  const EXPECTED = "b".repeat(40)
+  const CURRENT = "c".repeat(40)
+  const OTHER = "d".repeat(40)
+
+  function fakeGit(output: {
+    readonly exitCode?: number
+    readonly stderr: string
+    readonly stdout: string
+  }): NativeGitRunner {
+    return async () => ({
+      exitCode: output.exitCode ?? 1,
+      stderr: output.stderr,
+      stdout: Buffer.from(output.stdout, "utf8"),
+    })
+  }
+
+  function porcelain(ref: string, summary: string, flag = "!"): string {
+    return `To /tmp/bare.git\n${flag}\t${CANDIDATE}:${ref}\t${summary}\nDone\n`
+  }
+
+  it("classifies Git 2.47 generic ref-update rejection with matching update lease diagnostic as a conflict without leaking raw stderr", async () => {
+    const ref = "refs/heads/exists"
+    const stderr = [
+      `remote: error: cannot lock ref '${ref}': is at ${CURRENT} but expected ${EXPECTED}        `,
+      "To /tmp/bare.git",
+      ` ! [remote rejected] ${CANDIDATE} -> exists (failed to update ref)`,
+      "error: failed to push some refs to '/tmp/bare.git'",
+      "",
+    ].join("\n")
+    const error = await pushWithLease(
+      fakeGit({ stderr, stdout: porcelain(ref, "[remote rejected] (failed to update ref)") }),
+      { commit: CANDIDATE, expected: EXPECTED, label: "exists", ref, remote: "/tmp/bare.git" },
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(NativeGitRefConflictError)
+    expect((error as Error).message).toContain("[remote rejected] (failed to update ref)")
+    expect((error as Error).message).not.toContain("cannot lock ref")
+    expect((error as Error).message).not.toContain(CURRENT)
+    expect((error as Error).message).not.toContain(EXPECTED)
+    expect((error as Error).message).not.toContain("/tmp/bare.git")
+  })
+
+  it("classifies Git 2.47 generic ref-update rejection with matching create lease diagnostic as a conflict without leaking raw stderr", async () => {
+    const ref = "refs/heads/fresh"
+    const stderr = [
+      `remote: error: cannot lock ref '${ref}': reference already exists        `,
+      "To /tmp/bare.git",
+      ` ! [remote rejected] ${CANDIDATE} -> fresh (failed to update ref)`,
+      "error: failed to push some refs to '/tmp/bare.git'",
+      "",
+    ].join("\n")
+    const error = await pushWithLease(
+      fakeGit({ stderr, stdout: porcelain(ref, "[remote rejected] (failed to update ref)") }),
+      { commit: CANDIDATE, expected: null, label: "fresh", ref, remote: "/tmp/bare.git" },
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(NativeGitRefConflictError)
+    expect((error as Error).message).toContain("[remote rejected] (failed to update ref)")
+    expect((error as Error).message).not.toContain("cannot lock ref")
+    expect((error as Error).message).not.toContain("reference already exists")
+    expect((error as Error).message).not.toContain("/tmp/bare.git")
+  })
+
+  it("keeps missing porcelain status uncertain even when stderr has a matching lease diagnostic", async () => {
+    const ref = "refs/heads/exists"
+    const stderr = `remote: error: cannot lock ref '${ref}': is at ${CURRENT} but expected ${EXPECTED}        \n`
+    const error = await pushWithLease(fakeGit({ stderr, stdout: "" }), {
+      commit: CANDIDATE,
+      expected: EXPECTED,
+      label: "exists",
+      ref,
+      remote: "/tmp/bare.git",
+    }).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(NativeGitPublicationUncertainError)
+    expect(error).not.toBeInstanceOf(NativeGitRefConflictError)
+    expect(error).not.toBeInstanceOf(NativeGitPublicationRejectedError)
+  })
+
+  it("keeps [remote failure] uncertain even when stderr has a matching lease diagnostic", async () => {
+    const ref = "refs/heads/exists"
+    const stderr = `remote: error: cannot lock ref '${ref}': is at ${CURRENT} but expected ${EXPECTED}        \n`
+    const error = await pushWithLease(
+      fakeGit({
+        stderr,
+        stdout: porcelain(ref, "[remote failure] (remote failed to report status)"),
+      }),
+      { commit: CANDIDATE, expected: EXPECTED, label: "exists", ref, remote: "/tmp/bare.git" },
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(NativeGitPublicationUncertainError)
+    expect(error).not.toBeInstanceOf(NativeGitRefConflictError)
+  })
+
+  it.each([
+    {
+      expected: EXPECTED,
+      name: "no matching diagnostic in stderr",
+      ref: "refs/heads/exists",
+      stderr: "remote: error: failed to update reference on server\n",
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: EXPECTED,
+      name: "diagnostic for a different ref",
+      ref: "refs/heads/exists",
+      stderr: `remote: error: cannot lock ref 'refs/heads/other': is at ${CURRENT} but expected ${EXPECTED}        \n`,
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: EXPECTED,
+      name: "diagnostic with wrong expected OID",
+      ref: "refs/heads/exists",
+      stderr: `remote: error: cannot lock ref 'refs/heads/exists': is at ${CURRENT} but expected ${OTHER}        \n`,
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: null,
+      name: "create lease with update diagnostic",
+      ref: "refs/heads/fresh",
+      stderr: `remote: error: cannot lock ref 'refs/heads/fresh': is at ${CURRENT} but expected ${EXPECTED}        \n`,
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: EXPECTED,
+      name: "update lease with create diagnostic",
+      ref: "refs/heads/exists",
+      stderr:
+        "remote: error: cannot lock ref 'refs/heads/exists': reference already exists        \n",
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: null,
+      name: "unrelated hook prefix before diagnostic",
+      ref: "refs/heads/fresh",
+      stderr:
+        "remote: hook: remote: error: cannot lock ref 'refs/heads/fresh': reference already exists        \n",
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: null,
+      name: "trailing hook text after diagnostic",
+      ref: "refs/heads/fresh",
+      stderr:
+        "remote: error: cannot lock ref 'refs/heads/fresh': reference already exists (from hook)\n",
+      summary: "[remote rejected] (failed to update ref)",
+    },
+    {
+      expected: EXPECTED,
+      name: "ambiguous generic '(failed)' rejection",
+      ref: "refs/heads/exists",
+      stderr: `remote: error: cannot lock ref 'refs/heads/exists': is at ${CURRENT} but expected ${EXPECTED}        \n`,
+      summary: "[remote rejected] (failed)",
+    },
+  ])("retains NativeGitPublicationRejectedError for $name", async (scenario) => {
+    const error = await pushWithLease(
+      fakeGit({
+        stderr: scenario.stderr,
+        stdout: porcelain(scenario.ref, scenario.summary),
+      }),
+      {
+        commit: CANDIDATE,
+        expected: scenario.expected,
+        label: scenario.ref,
+        ref: scenario.ref,
+        remote: "/tmp/bare.git",
+      },
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(NativeGitPublicationRejectedError)
+    expect(error).not.toBeInstanceOf(NativeGitRefConflictError)
+    expect(error).not.toBeInstanceOf(NativeGitProviderRefusedError)
+    expect((error as Error).message).not.toContain("cannot lock ref")
+  })
+
+  it("retains NativeGitProviderRefusedError for ordinary policy/hook rejection even if stderr mimics a lease diagnostic", async () => {
+    const ref = "refs/heads/exists"
+    const stderr = `remote: error: cannot lock ref '${ref}': is at ${CURRENT} but expected ${EXPECTED}        \n`
+    const error = await pushWithLease(
+      fakeGit({
+        stderr,
+        stdout: porcelain(ref, "[remote rejected] (pre-receive hook declined)"),
+      }),
+      { commit: CANDIDATE, expected: EXPECTED, label: "exists", ref, remote: "/tmp/bare.git" },
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(NativeGitProviderRefusedError)
+    expect(error).not.toBeInstanceOf(NativeGitRefConflictError)
+    expect((error as NativeGitProviderRefusedError).reason).toBe("hook")
+    expect((error as Error).message).not.toContain("cannot lock ref")
   })
 })

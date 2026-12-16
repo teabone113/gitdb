@@ -285,7 +285,10 @@ export async function pushWithLease(
   // (remote failed to report status)`, means no per-ref report arrived after
   // the remote took the commands and the pack: it may have applied them.
   if (status?.flag === "!" && /^\[(?:remote )?rejected\]/.test(status.summary)) {
-    if (/stale info|fetch first|non-fast-forward|already exists/i.test(status.summary)) {
+    if (
+      /stale info|fetch first|non-fast-forward|already exists/i.test(status.summary) ||
+      isReceivePackLeaseConflict(status.summary, result.stderr, ref, input.expected)
+    ) {
       throw new NativeGitRefConflictError(
         `native Git publication to ${input.label} was rejected because the ref moved: ${detail}`,
       )
@@ -480,6 +483,59 @@ export async function readCommitRef(git: NativeGitRunner, ref: string): Promise<
   return value
 }
 
+/**
+ * Reads several exact commit refs in one `for-each-ref` call (#65), falling
+ * back to strict `readCommitRef` per ref if `for-each-ref` fails, reports
+ * stderr, or sees a non-commit. Preserves exact absent/corrupt classification.
+ */
+export async function readCommitRefs(
+  git: NativeGitRunner,
+  refs: readonly string[],
+): Promise<Map<string, string | null>> {
+  const result = new Map<string, string | null>()
+  if (refs.length === 0) return result
+  const unique = [...new Set(refs)]
+  const listed = await git([
+    "for-each-ref",
+    "--format=%(objectname) %(objecttype) %(refname)",
+    "--",
+    ...unique,
+  ])
+  if (listed.exitCode === 0 && listed.stderr === "") {
+    const found = new Map<string, { readonly oid: string; readonly type: string }>()
+    for (const line of listed.stdout.toString("utf8").split("\n")) {
+      if (line.length === 0) continue
+      const fields = line.split(" ")
+      if (
+        fields.length === 3 &&
+        fields[0] !== undefined &&
+        fields[1] !== undefined &&
+        fields[2] !== undefined
+      ) {
+        found.set(fields[2], { oid: fields[0], type: fields[1] })
+      }
+    }
+    let allClean = true
+    for (const ref of unique) {
+      const entry = found.get(ref)
+      if (entry === undefined) {
+        result.set(ref, null)
+      } else if (entry.type === "commit" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(entry.oid)) {
+        result.set(ref, entry.oid)
+      } else {
+        allClean = false
+        break
+      }
+    }
+    if (allClean) return result
+    result.clear()
+  }
+  for (const ref of unique) {
+    result.set(ref, await readCommitRef(git, ref))
+  }
+  return result
+}
+
 /** Git reported that another process holds the `.lock` file of a ref it had to update. */
 export function isRefLockContention(stderr: string): boolean {
   return /Unable to create '[^']*\.lock': File exists/.test(stderr)
@@ -650,6 +706,52 @@ function refStatus(porcelain: string, ref: string): RefStatus | null {
     }
   }
   return null
+}
+
+/**
+ * Older Git servers (such as Git 2.47.x) report a server-side compare-and-swap
+ * lease loss in `git push --porcelain` only as the generic
+ * `[remote rejected] (failed to update ref)`, while `receive-pack` emits the
+ * exact per-ref lock diagnostic on stderr. Match only that generic per-ref
+ * terminal rejection paired with a `remote: error: cannot lock ref` diagnostic
+ * naming the exact same ref and matching expected lease.
+ */
+function isReceivePackLeaseConflict(
+  summary: string,
+  stderr: string,
+  ref: string,
+  expected: string | null,
+): boolean {
+  if (summary.trim() !== "[remote rejected] (failed to update ref)") {
+    return false
+  }
+  const prefix = `remote: error: cannot lock ref '${ref}': `
+  for (const rawLine of stderr.split(/[\r\n]+/)) {
+    const line = rawLine.trimEnd()
+    if (!line.startsWith(prefix)) {
+      continue
+    }
+    const reason = line.slice(prefix.length)
+    if (expected === null) {
+      if (reason === "reference already exists") {
+        return true
+      }
+      continue
+    }
+    const match =
+      /^is at ([0-9a-f]{40}|[0-9a-f]{64}) but expected ([0-9a-f]{40}|[0-9a-f]{64})$/.exec(reason)
+    if (
+      match !== null &&
+      match[1] !== undefined &&
+      match[2] !== undefined &&
+      match[1].length === match[2].length &&
+      match[2] === expected &&
+      match[1] !== expected
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Rejects a batch in which one entry path is a directory ancestor of another. */

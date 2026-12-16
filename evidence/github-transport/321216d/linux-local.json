@@ -1,0 +1,189 @@
+{
+  "baselineRevision": "2d27313d41ec94ae42576815b7a29fd185757b11",
+  "environment": {
+    "arch": "arm64",
+    "gitVersion": "git version 2.47.3",
+    "nodeVersion": "v22.24.0",
+    "platform": "linux"
+  },
+  "headRevision": "321216d375b050c0d46e44cce5ab8cb57712a1cf",
+  "httpRequestScope": "nativeGitAndPooled",
+  "namespace": "refs/gitdb-bench-live/i65-linux-local-321216d/",
+  "repoAudit": null,
+  "results": [
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "baseline-2d27313",
+      "samples": 10,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 31,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 71.7,
+          "p95": 87.4,
+          "min": 69.4,
+          "max": 87.4
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 13,
+          "p95": 14.4,
+          "min": 10.1,
+          "max": 14.4
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 33.8,
+          "p95": 39.8,
+          "min": 32.9,
+          "max": 39.8
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 34.7,
+          "p95": 36.7,
+          "min": 34,
+          "max": 36.7
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native",
+      "samples": 10,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 30,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 79.6,
+          "p95": 100.1,
+          "min": 74.7,
+          "max": 100.1
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 13.5,
+          "p95": 19.5,
+          "min": 12.2,
+          "max": 19.5
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 39.6,
+          "p95": 42.8,
+          "min": 36.6,
+          "max": 42.8
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 39.3,
+          "p95": 42.8,
+          "min": 34.5,
+          "max": 42.8
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native-persistent-plumbing",
+      "samples": 10,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 28,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 76.4,
+          "p95": 87.2,
+          "min": 67.5,
+          "max": 87.2
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 6,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 10,
+          "p50": 11.9,
+          "p95": 14.5,
+          "min": 10,
+          "max": 14.5
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 12,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 30.7,
+          "p95": 35.2,
+          "min": 30.3,
+          "max": 35.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 12,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 5,
+          "p50": 31.4,
+          "p95": 34.7,
+          "min": 30.5,
+          "max": 34.7
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    }
+  ],
+  "runId": "i65-linux-local-321216d",
+  "samples": 10,
+  "target": "local"
+}

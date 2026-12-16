@@ -123,6 +123,8 @@ export {
   type NativeGitExternalPublicationResolution,
   type NativeGitFetchEvidence,
   type NativeGitFlushResult,
+  type NativeGitGitHubTransportConfig,
+  type NativeGitGitHubTransportStats,
   type NativeGitIdentity,
   type NativeGitLocalBootstrap,
   NativeGitLocalRefConflictError,

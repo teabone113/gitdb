@@ -3,11 +3,13 @@
 // recorder swaps that export (and re-syncs the ESM named binding with
 // `syncBuiltinESMExports`) for a wrapper that times each Git process.
 //
-// Only the Git subcommand, exit code, duration, stdout byte count and the
-// store method in progress are recorded. Arguments, environment and remote
-// URLs are never recorded, so credentials cannot reach evidence.
+// Record operation metadata and counts only. When enabled, HTTP counting
+// includes GET and POST attempts such as authentication challenges. Arguments,
+// environment, URLs, headers and payloads stay out of the event data.
+
 import { basename } from "node:path"
 import { performance } from "node:perf_hooks"
+import { createInterface } from "node:readline"
 
 export const NETWORK_COMMANDS = new Set(["fetch", "push", "ls-remote", "clone"])
 
@@ -87,21 +89,24 @@ export class GitSpawnRecorder {
   #currentMethod = null
   #paused = false
   #origin
+  #countHttp
 
   // `childProcess` is the CommonJS `node:child_process` module object and
   // `syncBuiltinESMExports` comes from `node:module`; both are injectable for tests.
   // `origin` (opt-in, #20) is called at spawn time and its result is stored on
   // the event, with the spawn time, so callers can attribute background work.
-  constructor({ childProcess, syncBuiltinESMExports, origin = null }) {
+  constructor({ childProcess, syncBuiltinESMExports, origin = null, countHttp = false }) {
     this.#childProcess = childProcess
     this.#syncBuiltinESMExports = syncBuiltinESMExports
     this.#origin = origin
+    this.#countHttp = countHttp
   }
 
-  static async create({ origin = null } = {}) {
+  static async create({ origin = null, countHttp = false } = {}) {
     const { createRequire, syncBuiltinESMExports } = await import("node:module")
     const require = createRequire(import.meta.url)
     return new GitSpawnRecorder({
+      countHttp,
       childProcess: require("node:child_process"),
       origin,
       syncBuiltinESMExports,
@@ -114,11 +119,37 @@ export class GitSpawnRecorder {
     this.#original = original
     const recorder = this
     this.#childProcess.spawn = function recordedSpawn(command, args, options) {
-      const child = original.call(this, command, args, options)
       if (recorder.#paused || basename(String(command)) !== "git" || !Array.isArray(args)) {
-        return child
+        return original.call(this, command, args, options)
       }
-      recorder.#track(child, gitSubcommand(args) ?? "(none)")
+      const subcommand = gitSubcommand(args) ?? "(none)"
+      const trace = recorder.#countHttp && NETWORK_COMMANDS.has(subcommand)
+      let spawnOptions = options
+      if (trace) {
+        // Only the live comparison opts in. Use a dedicated anonymous pipe.
+        // Git redacts credentials and omits bodies. Never store or echo lines.
+        if (!Array.isArray(options?.stdio) || options.stdio.length !== 3) {
+          throw new Error("Git request counting requires an unused fd 3")
+        }
+        spawnOptions = {
+          ...options,
+          stdio: [...options.stdio, "pipe"],
+          env: {
+            ...(options.env ?? process.env),
+            GIT_TRACE_CURL: "3",
+            GIT_TRACE_CURL_NO_DATA: "1",
+            GIT_TRACE_REDACT: "1",
+          },
+        }
+      }
+      const child = original.call(this, command, args, spawnOptions)
+      const event = recorder.#track(child, subcommand)
+      if (trace && child.stdio?.[3]) {
+        event.httpRequests = 0
+        createInterface({ input: child.stdio[3] }).on("line", (line) => {
+          if (/=> Send header: (GET|POST) \S+ HTTP\//.test(line)) event.httpRequests++
+        })
+      }
       return child
     }
     this.#syncBuiltinESMExports()
@@ -188,5 +219,6 @@ export class GitSpawnRecorder {
       event.exitCode = -1
       event.ms = performance.now() - startedAt
     })
+    return event
   }
 }

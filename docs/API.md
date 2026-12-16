@@ -1852,10 +1852,105 @@ result.revision // the revision actually installed
     candidate leaves it pending until another writer advances the ref
     (which settles it `notCommitted`).
 
- Finish
-writing with one store, then open the next one. See
+Finish writing with one store before switching to another. See
 [`examples/backend-switching`](../examples/backend-switching/README.md) for a
 REST, native Git, REST round trip.
+
+#### Faster GitHub refreshes with pooled HTTPS (#65)
+
+For a Node service that refreshes frequently, enable `githubTransport` on a
+`remoteAuthoritative` store with a direct GitHub HTTPS remote. Reuse the
+store across requests. Keep normal Git credentials configured for native
+fetches and pushes. The token below only authenticates pooled reads and
+can have read-only access.
+
+```ts
+import { GitDb, NativeGitPlaintextStore } from "@teabone113/gitdb"
+
+const token = process.env.GITDB_GITHUB_TOKEN
+if (!token) throw new Error("Missing GitHub read token")
+const store = new NativeGitPlaintextStore({
+  cacheDir: "./cache/orders.git",
+  remote: "https://github.com/your-org/your-db.git",
+  ref: "refs/gitdb-data/orders",
+  publication: "remoteAuthoritative",
+  githubTransport: { token },
+})
+try {
+  const db = await GitDb.openExisting({ store })
+  // After another replica writes, refresh before reading the new rows.
+  await db.refresh()
+  console.log(store.githubTransportStats())
+} finally {
+  store.close()
+}
+```
+
+`githubTransport.token` accepts a string or a function that returns a
+string or a promise of one, suitable for rotating installation tokens.
+GitDB checks the original and canonical URLs, Git protocol and HTTP settings,
+URL rewrites, remote-specific routing, proxy variables and TLS overrides
+before requesting the token. Ineligible configurations use native Git
+without calling the pooled token provider. This includes quoted or escaped
+`NODE_OPTIONS` values, which GitDB leaves to the native transport even if
+the option is unrelated to TLS. The pooled reader sends no
+credentials across redirects.
+
+On an eligible read, the client discovers Git protocol v2 capabilities
+and issues `ls-refs` for the database ref. It reuses connections and
+capabilities. Each validation requests a fresh tip. Explicit
+`freshness: "cached"` reads retain their offline semantics. A warm unchanged
+refresh normally needs one HTTPS request. A small advance normally needs
+a second request for a pack. Both use Git's upload service and consume
+no REST or GraphQL requests.
+
+| `githubTransport` option | Default | Purpose |
+| --- | ---: | --- |
+| `packFetch` | `true` | Allow pooled pack downloads when an existing cache needs new objects. Set to `false` to leave object transfer to native Git. |
+| `maxPackBytes` | 1,048,576 | Maximum pack size in bytes. |
+| `maxControlBytes` | 262,144 | Limit in bytes for discovery and ref listings, and allowance for pack framing. |
+| `timeoutMs` | 15,000 | Deadline for each pooled HTTP request. Native Git uses its own settings. |
+
+GitDB checks packet framing and response structure, imports packs with
+`git index-pack --strict --fix-thin`, and checks raw object connectivity
+from an advance back to trusted history, including locally present tips.
+Redirects, missing refs, malformed responses, over-budget packs, failed
+connectivity checks and unverifiable targets trigger normal Git fetch
+validation. On this opt-in path, GitDB checks connectivity again if a
+native fallback reports a new tip. If objects are still missing, refresh
+fails and preserves the previous confirmed view. The usual checks for
+pending publications, revision history and target revisions still apply. `store.githubTransportStats()` reports pooled request, hit, fallback
+and imported byte counts. It returns `null` when disabled and excludes
+native Git's own HTTP traffic.
+
+Two related options belong on the store itself.
+
+- `persistentPlumbing` reuses a per-store `git cat-file --batch` worker.
+  It defaults to enabled with `githubTransport` and disabled otherwise.
+  The worker shuts down when idle. Call `store.close()` to release it sooner.
+- `proactiveAuth` defaults to `false`. Enabling it asks native Git to use
+  URL-scoped `http.<url>.proactiveAuth=basic` with its own credential helper
+  on eligible GitHub pushes and fetches. The pooled token is never passed
+  to Git by this option.
+
+#### Batch related writes
+
+Single-ref publication still uses native `git push --force-with-lease` and
+the usual policy checks, conflict reporting and recovery receipts. A
+single push can involve multiple HTTP requests. Use one transaction to
+publish related changes to the same database in one push.
+
+```ts
+await db.transaction(async (tx) => {
+  await tx.execute("INSERT INTO orders (id, status) VALUES ('o1', 'open')")
+  await tx.execute("INSERT INTO audit_log (order_id, event) VALUES ('o1', 'created')")
+})
+```
+
+The two statements share one candidate commit. An error in the callback
+rolls back both changes. GitDB never automatically reruns the callback.
+See the [macOS and Linux measurements](github-transport/RESULTS.md) for
+the costs of writes, unchanged refreshes and cross-replica catch-up.
 
 #### Multi-ref conflicts and refresh primitives (Phase 4, #29)
 
