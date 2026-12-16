@@ -1000,7 +1000,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   }
 
   /**
-   * Diagnostics for the opt-in pooled GitHub API transport (#65), or `null`
+   * Diagnostics for the opt-in pooled GitHub smart HTTPS reader (#65), or `null`
    * when `githubTransport` was not configured.
    */
   githubTransportStats(): NativeGitGitHubTransportStats | null {
@@ -2500,14 +2500,32 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       }
       revision = confirmed
     } else {
-      const apiPinned = await this.#tryGitHubRefreshPin(confirmed, input)
-      if (apiPinned !== null) {
-        revision = apiPinned.revision
-        staging = apiPinned.staging
+      const pooledPin = await this.#tryGitHubRefreshPin(confirmed, input)
+      if (pooledPin !== null) {
+        revision = pooledPin.revision
+        staging = pooledPin.staging
       } else {
         staging = await this.#stagingRef("fetch", this.#revisionRefs.root)
         try {
           revision = await this.#fetch(staging)
+          // Git can skip transfer when another local ref already names the
+          // incomplete tip. Verify the objects before confirming a fallback.
+          if (
+            this.#githubTransport !== null &&
+            revision !== null &&
+            revision !== confirmed &&
+            !(await verifyRawCommitConnectivity({
+              afterNativeFetch: true,
+              cacheDir: this.#cacheDir,
+              gitBinary: this.#gitBinary,
+              tipOid: revision,
+              trustedStopOid: confirmed,
+            }))
+          ) {
+            throw new GitDbStorageError(
+              `could not verify object connectivity for fetched revision ${revision}`,
+            )
+          }
         } catch (error: unknown) {
           await this.#dropRef(staging)
           throw error

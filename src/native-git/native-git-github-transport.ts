@@ -179,7 +179,9 @@ export function parsePktLines(buffer: Buffer): readonly PktLine[] | null {
   let offset = 0
   while (offset < buffer.length) {
     if (offset + 4 > buffer.length) return null
-    const header = buffer.subarray(offset, offset + 4).toString("ascii")
+    // Node's ASCII decoder discards the high bit. Preserve every byte
+    // until HEX4 has checked the header.
+    const header = buffer.toString("latin1", offset, offset + 4)
     if (!HEX4.test(header)) return null
     offset += 4
     if (header === "0000") {
@@ -490,6 +492,9 @@ function defaultPortForProtocol(protocol: string): string {
  * or wildcard hosts are treated as matching so custom policy is never missed.
  */
 function httpPatternMayMatch(pattern: string, targets: readonly URL[]): boolean {
+  // Git normalizes escaped unreserved characters while URL.pathname
+  // keeps them encoded. Leave ambiguous URL matching to Git.
+  if (pattern.includes("%")) return true
   let parsed: URL
   try {
     parsed = new URL(pattern)
@@ -556,6 +561,11 @@ function isSafeHttpConfigValue(leaf: string, hasValue: boolean, value: string): 
   return hasValue && trimmed.length === 0
 }
 
+// Node accepts underscores for hyphens, and NODE_OPTIONS permits quotes.
+function hasTlsFlag(options: string): boolean {
+  return NODE_TLS_FLAG_PATTERN.test(options.replaceAll('"', "").replaceAll("_", "-"))
+}
+
 function hasUnsupportedTransportEnv(protocol: "http" | "https"): boolean {
   const allowProtocol = process.env["GIT_ALLOW_PROTOCOL"]
   if (allowProtocol !== undefined) {
@@ -601,11 +611,11 @@ function hasUnsupportedTransportEnv(protocol: "http" | "https"): boolean {
       return true
     }
     const nodeOptions = process.env["NODE_OPTIONS"]
-    if (nodeOptions !== undefined && NODE_TLS_FLAG_PATTERN.test(nodeOptions)) {
+    if (nodeOptions !== undefined && hasTlsFlag(nodeOptions)) {
       return true
     }
     for (const arg of process.execArgv) {
-      if (NODE_TLS_FLAG_PATTERN.test(arg)) return true
+      if (hasTlsFlag(arg)) return true
     }
   }
   return false
@@ -683,9 +693,7 @@ async function hasEquivalentNativeGitTransportPolicy(input: {
       if (dot <= "remote.".length) continue
       const subsection = key.slice("remote.".length, dot)
       if (subsection === input.originalUrl || subsection === input.canonicalUrl) {
-        if (!hasValue || value.trim().length > 0) {
-          return false
-        }
+        return false
       }
       continue
     }
@@ -761,22 +769,26 @@ async function hasEquivalentNativeGitTransportPolicy(input: {
  * Verifies that `tipOid` is a real commit in `cacheDir` and that every object
  * (commit, tree, subtree, blob) reachable from `tipOid` outside `trustedStopOid`
  * exists in the local object store, using raw history (no replace refs, no
- * grafts, no commit-graph, no lazy fetch, non-shallow).
+ * grafts, no commit-graph, no lazy fetch). Only native Git can negotiate
+ * shallow boundaries. A pooled import always requires full history.
  */
 export async function verifyRawCommitConnectivity(input: {
   readonly cacheDir: string
   readonly gitBinary: string
   readonly tipOid: string
   readonly trustedStopOid: string | null
+  readonly afterNativeFetch?: boolean
 }): Promise<boolean> {
   if (!OBJECT_ID.test(input.tipOid)) return false
   if (input.trustedStopOid !== null && !OBJECT_ID.test(input.trustedStopOid)) return false
-  if (process.env["GIT_SHALLOW_FILE"]) return false
-  const isShallow = await access(join(input.cacheDir, "shallow")).then(
-    () => true,
-    () => false,
-  )
-  if (isShallow) return false
+  if (!input.afterNativeFetch) {
+    if (process.env["GIT_SHALLOW_FILE"]) return false
+    const isShallow = await access(join(input.cacheDir, "shallow")).then(
+      () => true,
+      () => false,
+    )
+    if (isShallow) return false
+  }
 
   const rawEnv: NodeJS.ProcessEnv = {
     GIT_GRAFT_FILE: join(input.cacheDir, "gitdb-no-grafts"),

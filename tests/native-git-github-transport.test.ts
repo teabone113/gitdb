@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { ConfigError } from "../src/errors.js"
 import {
   GitDb,
@@ -844,6 +844,46 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
     expect(await dbVerify.query("SELECT id FROM t ORDER BY id")).toEqual([{ id: 2 }])
   })
 
+  it.each([
+    "encoded Git URL",
+    "Node TLS alias",
+    "quoted TLS flag",
+  ])("uses native Git before token resolution for %s", async (policy) => {
+    const cacheDir = await makeTempDir("gitdb-policy-alias-")
+    await runGit(["init", "--bare", "--quiet", cacheDir])
+    const token = vi.fn(() => "synthetic")
+    const transport = new NativeGitGitHubTransport({
+      cacheDir,
+      config: { token },
+      gitBinary: "git",
+      ref: "refs/gitdb-test/policy",
+      remote: "https://github.com/Owner/Repo",
+    })
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected HTTP"))
+    try {
+      if (policy === "encoded Git URL") {
+        await runGit([
+          "--git-dir",
+          cacheDir,
+          "config",
+          "http.https://github.com/%4Fwner/Repo.sslVerify",
+          "false",
+        ])
+      } else {
+        vi.stubEnv(
+          "NODE_OPTIONS",
+          policy === "Node TLS alias" ? "--use_openssl_ca" : '"--use-openssl-ca"',
+        )
+      }
+      expect((await transport.checkRef()).status).toBe("fallback")
+      expect(token).not.toHaveBeenCalled()
+      expect(fetch).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it("enforces native Git transport policy and Node TLS env before any token lookup or HTTP call", async () => {
     const dir = await makeTempDir("gitdb-policy-")
     const cacheDir = join(dir, "cache.git")
@@ -1122,6 +1162,16 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
         trustedStopOid: c2.newCommit,
       }),
     ).toBe(false)
+    // A local ref can convince native fetch that it already has this tip.
+    // Even a successful fallback must leave the confirmed view intact when
+    // it fails to repair the blob.
+    const other = "refs/heads/other"
+    await runGit(["--git-dir", cacheB, "update-ref", other, c3.newCommit])
+    await expect(dbB.refresh()).rejects.toThrow(/connectivity/)
+    expect(dbB.getRevision()?.revision).toBe(c2.newCommit)
+    const confirmed = await runGit(["--git-dir", cacheB, "rev-parse", storeB.confirmedRevisionRef])
+    expect(confirmed.stdout.toString().trim()).toBe(c2.newCommit)
+    await runGit(["--git-dir", cacheB, "update-ref", "-d", other, c3.newCommit])
     const statsBeforeC3 = requireStats(storeB)
     const resC3 = await dbB.refresh()
     const statsAfterC3 = requireStats(storeB)
@@ -1228,6 +1278,11 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
     expect(statsAfterC5.packFetchesSucceeded - statsBeforeC5.packFetchesSucceeded).toBe(0)
     expect(dbB.getRevision()?.revision).toBe(c4.newCommit)
     srv.setRedirectTo(null)
+  })
+
+  it("rejects high-bit bytes that would decode to an ASCII flush", () => {
+    const ref = encodePktLine(`${"a".repeat(40)} refs/gitdb-test/grammar\n`)
+    expect(parsePktLines(Buffer.concat([ref, Buffer.alloc(4, 0xb0)]))).toBeNull()
   })
 
   it("enforces strict pkt-line and response grammar in capabilities, ls-refs, and fetch", async () => {
