@@ -1851,6 +1851,66 @@ result.revision // the revision actually installed
     caches are not serialized with this cache's lock. A remote that keeps refusing the
     candidate leaves it pending until another writer advances the ref
     (which settles it `notCommitted`).
+  - **Opt-in pooled GitHub API transport (`githubTransport`, #65):**
+    `publication: "remoteAuthoritative"` stores targeting a verified direct
+    `https://github.com/<owner>/<repo>` remote (without `insteadOf` rewrites
+    or disabled TLS verification) may opt in to `githubTransport: { token, ... }`
+    (`NativeGitGitHubTransportConfig`) to reduce cross-replica `refresh()`
+    latency and eliminate network `git fetch` subprocesses on unchanged tips:
+    - **Conditional ETag `refresh()`:** sends a pooled authenticated
+      `GET /repos/{owner}/{repo}/git/ref/{ref}` with `If-None-Match`. Each
+      ETag validator is strictly bound to `(apiBaseUrl, canonicalRepo, fullRef,
+      authFingerprint, oid)`. A `304 Not Modified` can only confirm that saved
+      OID and never bypasses pending-publication, group-block, corrupt-cache,
+      or `target` checks. If `refresh({ target })` requests a revision not
+      satisfied by the confirmed OID, a stale `304` falls through to validated
+      `git fetch`. Note that GitHub's REST `/git/ref` ETag cache is eventually
+      consistent with `git push` (live probing observed transient stale `304`s
+      immediately after `git push`); callers requiring strict cross-transport
+      read-after-write linearizability immediately after another replica's
+      `git push` should pass `refresh({ target })` or use plain native `git fetch`.
+    - **Bounded SHA-verified REST delta import (`deltaImport`, default `true`):**
+      when conditional GET observes a small contiguous advance (default up to
+      `maxDeltaCommits: 4`, `maxDeltaBlobs: 16`, `maxDeltaBytes: 262144`),
+      fetches the commit and recursive tree in parallel, fetches only changed
+      blobs in parallel, writes them locally, and verifies every blob, tree,
+      and commit SHA equals the remote OID before running normal history and
+      database checks. Any mismatch, truncation, signature, or limit falls back
+      cleanly to validated `git fetch`.
+    - **Single-ref API publication (`publish`, default `"disabled"`):**
+      REST `PATCH /git/refs` with `force: false` checks fast-forward ancestry
+      rather than an exact lease (a rewind from `B` to `A` would still allow a
+      candidate built on `B`) and is never used. GraphQL `updateRefs` with
+      explicit `beforeOid` and `afterOid` (`publish: "graphqlUpdateRefs"`) is
+      disabled by default because live GitHub probing showed opaque internal
+      server errors (`"Something went wrong while executing your query..."`) on
+      every `beforeOid` mismatch, making lease conflicts indistinguishable from
+      uncertain failures. When explicitly enabled, it verifies identical tree
+      and commit OIDs against locally staged objects before touching the ref,
+      falls back to `git push` only before `updateRefs` may have been sent,
+      and never resubmits after uncertainty.
+    - **Diagnostics & lifecycle:** `store.githubTransportStats()` returns
+      `NativeGitGitHubTransportStats` (distinguishing real API hits from
+      fallbacks and recording the last `x-ratelimit-remaining`), or `null`
+      when `githubTransport` is not configured. `store.close()` releases the
+      store's long-lived idle-closing `git cat-file --batch` helper early
+      (the helper is `unref()`'d and also exits automatically after idle).
+  - **Single-transaction batching guidance:**
+    Every `remoteAuthoritative` write pays one remote lease publication
+    round-trip. When an interactive operation performs several related SQL
+    statements or table mutations against the same database, batch them inside
+    a single `await db.transaction(async (tx) => { ... })` call instead of
+    issuing separate `db.execute(...)` / table write calls:
+    ```ts
+    await db.transaction(async (tx) => {
+      await tx.execute("INSERT INTO orders (id, status) VALUES ('o1', 'open')")
+      await tx.execute("INSERT INTO audit_log (order_id, event) VALUES ('o1', 'created')")
+    })
+    ```
+    All statements in one `db.transaction(...)` are staged into a single
+    candidate commit and published with one exact-lease push, preserving
+    atomic rollback on error and exact conflict semantics without automatic
+    callback retries. Cross-caller group commit remains separate under #42.
 
  Finish
 writing with one store, then open the next one. See

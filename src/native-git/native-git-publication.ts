@@ -480,6 +480,59 @@ export async function readCommitRef(git: NativeGitRunner, ref: string): Promise<
   return value
 }
 
+/**
+ * Reads several exact commit refs in one `for-each-ref` call (#65), falling
+ * back to strict `readCommitRef` per ref if `for-each-ref` fails, reports
+ * stderr, or sees a non-commit. Preserves exact absent/corrupt classification.
+ */
+export async function readCommitRefs(
+  git: NativeGitRunner,
+  refs: readonly string[],
+): Promise<Map<string, string | null>> {
+  const result = new Map<string, string | null>()
+  if (refs.length === 0) return result
+  const unique = [...new Set(refs)]
+  const listed = await git([
+    "for-each-ref",
+    "--format=%(objectname) %(objecttype) %(refname)",
+    "--",
+    ...unique,
+  ])
+  if (listed.exitCode === 0 && listed.stderr === "") {
+    const found = new Map<string, { readonly oid: string; readonly type: string }>()
+    for (const line of listed.stdout.toString("utf8").split("\n")) {
+      if (line.length === 0) continue
+      const fields = line.split(" ")
+      if (
+        fields.length === 3 &&
+        fields[0] !== undefined &&
+        fields[1] !== undefined &&
+        fields[2] !== undefined
+      ) {
+        found.set(fields[2], { oid: fields[0], type: fields[1] })
+      }
+    }
+    let allClean = true
+    for (const ref of unique) {
+      const entry = found.get(ref)
+      if (entry === undefined) {
+        result.set(ref, null)
+      } else if (entry.type === "commit" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(entry.oid)) {
+        result.set(ref, entry.oid)
+      } else {
+        allClean = false
+        break
+      }
+    }
+    if (allClean) return result
+    result.clear()
+  }
+  for (const ref of unique) {
+    result.set(ref, await readCommitRef(git, ref))
+  }
+  return result
+}
+
 /** Git reported that another process holds the `.lock` file of a ref it had to update. */
 export function isRefLockContention(stderr: string): boolean {
   return /Unable to create '[^']*\.lock': File exists/.test(stderr)
