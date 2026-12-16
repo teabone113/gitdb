@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -39,7 +40,7 @@ type Recorder = {
 type RecorderModule = {
   readonly aggregateGit: (events: readonly GitEvent[]) => GitAggregate
   readonly gitSubcommand: (args: readonly string[]) => string | null
-  readonly GitSpawnRecorder: { create(): Promise<Recorder> }
+  readonly GitSpawnRecorder: { create(options?: { countHttp: boolean }): Promise<Recorder> }
 }
 
 type Speed = {
@@ -258,6 +259,38 @@ describe("git spawn recorder on the native store", () => {
   afterAll(async () => {
     await remote.dispose()
     await rm(scratch, { force: true, recursive: true })
+  })
+
+  it("counts native HTTP requests without retaining Git trace headers or URLs", async () => {
+    let hits = 0
+    const server = createServer((_request, response) => {
+      hits++
+      response.writeHead(404, { "X-Fixture": "private-response-value" })
+      response.end()
+    })
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject)
+      server.listen(0, "127.0.0.1", resolve)
+    })
+    const recorder = await recorderModule.GitSpawnRecorder.create({ countHttp: true })
+    recorder.install()
+    try {
+      const address = server.address()
+      if (!address || typeof address === "string") throw new Error("missing server port")
+      const url = `http://127.0.0.1:${address.port}/private-fixture.git`
+      const result = await runGitAllowFailure(
+        ["-c", "http.extraHeader=X-Fixture: private-request-value", "ls-remote", "--", url],
+        { env: { NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" } },
+      )
+      expect(result.exitCode).not.toBe(0)
+      expect(hits).toBe(1)
+      const events = recorder.since(0)
+      expect(events).toMatchObject([{ command: "ls-remote", httpRequests: hits }])
+      expect(JSON.stringify(events)).not.toMatch(/private-|127\.0\.0\.1|X-Fixture/i)
+    } finally {
+      recorder.uninstall()
+      server.close()
+    }
   })
 
   it("counts fetches, pushes and local plumbing without recording arguments", async () => {

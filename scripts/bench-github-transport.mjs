@@ -127,6 +127,7 @@ async function runWorkloads({
   const writeLatencies = []
   const writeProcs = []
   const writeNetProcs = []
+  const writeHttpReqs = []
   const noopLatencies = []
   const noopProcs = []
   const noopNetworkGit = []
@@ -143,6 +144,18 @@ async function runWorkloads({
   let staleTarget = 0
 
   const startStatsB = readStats(storeB)
+  // Count native HTTP exchanges separately from process launches. A push
+  // can include an authentication challenge, advertisement and upload.
+  function nativeRequests(calls) {
+    if (!remote.startsWith("https://")) return 0
+    let requests = 0
+    for (const call of calls) {
+      if (!["push", "fetch", "ls-remote"].includes(call.command)) continue
+      if (!call.httpRequests) throw new Error("Missing native Git HTTPS request counts")
+      requests += call.httpRequests
+    }
+    return requests
+  }
 
   for (let i = 1; i <= samples; i++) {
     // 1. No-op refresh on Pod B (remote unchanged)
@@ -156,7 +169,9 @@ async function runWorkloads({
     noopNetworkGit.push(
       noopCalls.filter((c) => c.command === "fetch" || c.command === "ls-remote").length,
     )
-    noopHttpReqs.push((readStats(storeB)?.httpRequests ?? 0) - noopHttp0)
+    noopHttpReqs.push(
+      nativeRequests(noopCalls) + (readStats(storeB)?.httpRequests ?? 0) - noopHttp0,
+    )
     if (noopRes.materialization.kind !== "unchanged") {
       throw new Error(`${label}: expected unchanged refresh, got ${noopRes.materialization.kind}`)
     }
@@ -168,6 +183,7 @@ async function runWorkloads({
     writeLatencies.push(performance.now() - tWrite0)
     const writeCalls = recorder.since(writeMark)
     writeProcs.push(writeCalls.length)
+    writeHttpReqs.push(nativeRequests(writeCalls))
     writeNetProcs.push(writeCalls.filter((c) => c.command === "push").length)
     const expectedRev = dbA.getRevision()?.revision
 
@@ -180,7 +196,7 @@ async function runWorkloads({
     const xMs = performance.now() - tX0
     const xCalls = recorder.since(xMark)
     const xNet = xCalls.filter((c) => c.command === "fetch" || c.command === "ls-remote").length
-    const xHttp = (readStats(storeB)?.httpRequests ?? 0) - xHttp0
+    const xHttp = nativeRequests(xCalls) + (readStats(storeB)?.httpRequests ?? 0) - xHttp0
     if (useTarget) {
       xrepTargetLatencies.push(xMs)
       xrepTargetProcs.push(xCalls.length)
@@ -241,6 +257,7 @@ async function runWorkloads({
     staleTarget,
     write: {
       gitProcessesP50: percentile(writeProcs, 50),
+      httpRequestsP50: percentile(writeHttpReqs, 50),
       ms: summarize(writeLatencies),
       networkGitP50: percentile(writeNetProcs, 50),
     },
@@ -289,7 +306,7 @@ async function main() {
   const headRev = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim()
 
   const scratch = mkdtempSync(join(tmpdir(), "gitdb-bench-i65-"))
-  const recorder = await GitSpawnRecorder.create()
+  const recorder = await GitSpawnRecorder.create({ countHttp: target === "github" })
   recorder.install()
   let auditFailed = false
   try {
@@ -433,6 +450,7 @@ async function main() {
         platform: process.platform,
       },
       headRevision: headRev,
+      httpRequestScope: "nativeGitAndPooled",
       namespace,
       repoAudit:
         target === "github"
