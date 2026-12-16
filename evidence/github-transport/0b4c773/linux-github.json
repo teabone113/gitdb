@@ -1,0 +1,262 @@
+{
+  "baselineRevision": "2d27313d41ec94ae42576815b7a29fd185757b11",
+  "environment": {
+    "arch": "arm64",
+    "gitVersion": "git version 2.47.3",
+    "nodeVersion": "v22.24.0",
+    "platform": "linux"
+  },
+  "headRevision": "0b4c773269c3d62a991dad8fbb7aaae02035c627",
+  "namespace": "refs/gitdb-bench-live/i65-linux-gh-20261217b/",
+  "repoAudit": {
+    "after": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "before": {
+      "fullName": "teabone113/gitdb_store",
+      "private": true
+    },
+    "unrelatedRefsUnchanged": true
+  },
+  "results": [
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "baseline-2d27313",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 31,
+        "ms": {
+          "count": 6,
+          "p50": 2713.5,
+          "p95": 3218,
+          "min": 2585.1,
+          "max": 3218
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 6,
+          "p50": 756.2,
+          "p95": 927.3,
+          "min": 722.6,
+          "max": 927.3
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 3,
+          "p50": 1082.8,
+          "p95": 1087.7,
+          "min": 1031,
+          "max": 1087.7
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 3,
+          "p50": 1113.9,
+          "p95": 1404.8,
+          "min": 999,
+          "max": 1404.8
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 30,
+        "ms": {
+          "count": 6,
+          "p50": 2499.5,
+          "p95": 3042.6,
+          "min": 2416,
+          "max": 3042.6
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 7,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 6,
+          "p50": 746.1,
+          "p95": 817,
+          "min": 734.9,
+          "max": 817
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 3,
+          "p50": 1201.6,
+          "p95": 1210.2,
+          "min": 979.8,
+          "max": 1210.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 16,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 3,
+          "p50": 1049.2,
+          "p95": 1118.7,
+          "min": 1009.7,
+          "max": 1118.7
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-native-plumbing-proactive",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 33,
+        "ms": {
+          "count": 6,
+          "p50": 2653,
+          "p95": 3736.8,
+          "min": 2268.7,
+          "max": 3736.8
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 11,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 6,
+          "p50": 564.9,
+          "p95": 742.2,
+          "min": 527.7,
+          "max": 742.2
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 17,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 3,
+          "p50": 793.6,
+          "p95": 801.6,
+          "min": 782.6,
+          "max": 801.6
+        },
+        "networkGitP50": 1
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 17,
+        "httpRequestsP50": 0,
+        "ms": {
+          "count": 3,
+          "p50": 866.8,
+          "p95": 872.9,
+          "min": 863.2,
+          "max": 872.9
+        },
+        "networkGitP50": 1
+      },
+      "smartHttpDeltaB": null
+    },
+    {
+      "coldReaderOk": true,
+      "integrityOk": true,
+      "label": "head-smart-http-v2",
+      "samples": 6,
+      "stalePlain": 0,
+      "staleTarget": 0,
+      "write": {
+        "gitProcessesP50": 33,
+        "ms": {
+          "count": 6,
+          "p50": 2406.7,
+          "p95": 2719.5,
+          "min": 2339.7,
+          "max": 2719.5
+        },
+        "networkGitP50": 1
+      },
+      "noopRefresh": {
+        "gitProcessesP50": 9,
+        "httpRequestsP50": 1,
+        "ms": {
+          "count": 6,
+          "p50": 261.1,
+          "p95": 275.2,
+          "min": 241.2,
+          "max": 275.2
+        },
+        "networkGitP50": 0
+      },
+      "crossReplicaPlain": {
+        "gitProcessesP50": 24,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 3,
+          "p50": 628.4,
+          "p95": 650.8,
+          "min": 583.2,
+          "max": 650.8
+        },
+        "networkGitP50": 0
+      },
+      "crossReplicaTarget": {
+        "gitProcessesP50": 24,
+        "httpRequestsP50": 2,
+        "ms": {
+          "count": 3,
+          "p50": 567.9,
+          "p95": 577.7,
+          "min": 521.1,
+          "max": 577.7
+        },
+        "networkGitP50": 0
+      },
+      "smartHttpDeltaB": {
+        "capabilityRequests": 0,
+        "httpRequests": 19,
+        "lsRefsFallbacks": 0,
+        "lsRefsHits": 13,
+        "lsRefsRequests": 13,
+        "packBytesImported": 8497,
+        "packFetchRequests": 6,
+        "packFetchesFallback": 0,
+        "packFetchesSucceeded": 6,
+        "restApiRateLimitCost": 0
+      }
+    }
+  ],
+  "runId": "i65-linux-gh-20261217b",
+  "samples": 6,
+  "target": "github"
+}
