@@ -1853,30 +1853,50 @@ result.revision // the revision actually installed
     (which settles it `notCommitted`).
   - **Opt-in pooled Git smart HTTPS v2 read transport (`githubTransport`, #65):**
     `publication: "remoteAuthoritative"` stores targeting a verified direct
-    `https://github.com/<owner>/<repo>[.git]` remote (without `insteadOf`
-    rewrites, disabled TLS verification, or custom Git HTTP proxy/CA/header
-    settings) may opt in to `githubTransport: { token, ... }`
-    (`NativeGitGitHubTransportConfig`) to reduce cross-replica `refresh()`
-    latency and eliminate network `git fetch` subprocesses on unchanged tips:
+    `https://github.com/<owner>/<repo>[.git]` remote may opt in to
+    `githubTransport: { token, ... }` (`NativeGitGitHubTransportConfig`) to
+    reduce cross-replica `refresh()` latency and eliminate network `git fetch`
+    subprocesses on unchanged tips:
+    - **Native Git transport policy & Node TLS eligibility gate:** before any
+      token callback invocation or HTTP request, GitDB verifies in one local
+      `git config` inspection that native Git's transport policy is proven
+      equivalent to the pooled client across both the original remote URL and
+      its canonical form: `protocol.allow`, `protocol.<scheme>.allow`,
+      `protocol.version`, `GIT_ALLOW_PROTOCOL`, `insteadOf`/`pushInsteadOf`,
+      `remote.<url>.*` overrides (such as `remote.<url>.proxy`), strict
+      allowlisted `http.*`/`http.<url>.*` keys (falling back on custom proxy,
+      CA/client-cert, `http.curloptResolve`, extra headers, cookies, or
+      disabled `sslVerify`), and Node/OpenSSL TLS environment overrides
+      (`NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`,
+      `SSL_CERT_DIR`, TLS `NODE_OPTIONS`). Any custom policy or uncertainty
+      falls back immediately to native `git fetch` with zero token lookups and
+      zero HTTP requests.
     - **Authoritative Git smart HTTPS protocol v2 `ls-refs`:** discovers
       protocol v2 capabilities via `GET /info/refs?service=git-upload-pack`
       (`Git-Protocol: version=2`) and checks the exact full database ref via
       pooled `POST /git-upload-pack` (`command=ls-refs`, `Cache-Control:
-      no-cache`, `redirect: "manual"`, HTTP Basic `x-access-token`). Because
-      this queries Git's own `git-upload-pack` service directly (not the REST
-      API), there is no REST ETag eventual-consistency gap and zero GitHub
-      REST/GraphQL API rate-limit consumption. Observed tips are never cached
-      across calls, and pending-publication, group-block, corrupt-cache,
-      history, and `target` checks all run unchanged.
-    - **Bounded pack fetch (`packFetch`, default `true`):** on advances within
-      `maxPackBytes` (default `1_048_576` bytes), fetches the pack via one
-      pooled `POST /git-upload-pack` (`command=fetch` with `want <tip>` and
-      `have <confirmed>`), enforces byte caps while streaming before buffering,
-      and verifies + indexes all objects strictly into the local bare cache via
-      `git index-pack --stdin --strict --fix-thin` without touching any
-      unrelated ref. Any ineligibility, changed binding, redirect, absent ref,
-      unverified `target`, budget limit, malformed frame, or index-pack error
-      falls back cleanly to validated native `git fetch`.
+      no-cache`, `redirect: "manual"`, HTTP Basic `x-access-token`). Strict
+      pkt-line and protocol v2 response grammar is enforced across capability
+      discovery, `ls-refs`, and `fetch` (refusing embedded line breaks,
+      malformed ref-attributes, `ERR` packets, unexpected sections, and
+      malformed or trailing packets). Observed tips are never cached across
+      calls, and pending-publication, group-block, corrupt-cache, history, and
+      `target` checks all run unchanged.
+    - **Bounded pack fetch (`packFetch`, default `true`) & raw connectivity
+      verification:** on advances within `maxPackBytes` (default `1_048_576`
+      bytes), fetches the pack via one pooled `POST /git-upload-pack`
+      (`command=fetch` with `want <tip>` and `have <confirmed>`), enforces byte
+      caps while streaming before buffering, and verifies + indexes all objects
+      strictly into the local bare cache via `git index-pack --stdin --strict
+      --fix-thin` without touching any unrelated ref. Before accepting either a
+      locally present advance or a pooled pack fetch (and before incrementing
+      `packFetchesSucceeded`), GitDB verifies full raw-history object
+      connectivity from the exact observed tip against trusted history
+      (`--no-replace-objects`, no grafts, no commit-graph, no lazy fetch,
+      non-shallow). Any ineligibility, changed binding, redirect, absent ref,
+      unverified `target`, budget limit, malformed frame, incomplete object
+      graph, or index-pack error falls back cleanly to validated native
+      `git fetch` without ever promoting an incomplete tip.
     - **Native publication preserved:** single-ref writes always stay on native
       `git push --force-with-lease`, preserving pre-push hooks, exact-lease
       error classification, and `#62` external pending-publication receipts.
