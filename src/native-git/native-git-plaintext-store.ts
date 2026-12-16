@@ -112,6 +112,7 @@ import {
   NativeGitGitHubTransport,
   type NativeGitGitHubTransportConfig,
   type NativeGitGitHubTransportStats,
+  verifyRawCommitConnectivity,
 } from "./native-git-github-transport.js"
 import {
   acquireGroupFence,
@@ -3299,16 +3300,26 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       // `target` needs authoritative native validation: fall back to `git fetch`.
       return null
     }
-    let ready = await this.#hasLocalCommit(observedOid)
-    if (!ready && confirmed !== null && transport.packFetchEnabled) {
+    let ready = false
+    if (await this.#hasLocalCommit(observedOid)) {
+      ready = await verifyRawCommitConnectivity({
+        cacheDir: this.#cacheDir,
+        gitBinary: this.#gitBinary,
+        tipOid: observedOid,
+        trustedStopOid: confirmed,
+      })
+      if (!ready) {
+        // Incomplete or unverifiable locally present commit: fall back safely
+        // to native `git fetch` rather than promoting an incomplete tip.
+        return null
+      }
+    } else if (confirmed !== null && transport.packFetchEnabled) {
       const imported = await transport.fetchPack({
         durableConfig: DURABLE_WRITE_CONFIG,
         haveOid: confirmed,
         wantOid: observedOid,
       })
-      if (imported.status === "imported") {
-        ready = await this.#hasLocalCommit(observedOid)
-      }
+      ready = imported.status === "imported"
     }
     if (!ready) return null
     if (input.target !== undefined && input.target !== observedOid) {

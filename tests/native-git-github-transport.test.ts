@@ -19,9 +19,15 @@ import { GitPlumbingWorker } from "../src/native-git/git-plumbing-worker.js"
 import {
   attachTestSmartHttpFixture,
   encodePktLine,
+  NativeGitGitHubTransport,
   type NativeGitGitHubTransportConfig,
+  PKT_DELIM,
   PKT_FLUSH,
+  parseCapabilities,
+  parseFetchPack,
+  parseLsRefsExact,
   parsePktLines,
+  verifyRawCommitConnectivity,
 } from "../src/native-git/native-git-github-transport.js"
 import { supportProcess } from "./support/git-control.js"
 
@@ -70,6 +76,8 @@ async function startRealGitSmartHttpServer(options: SmartHttpServerOptions) {
   const requests: RecordedRequest[] = []
   let redirectTo: string | null = null
   let corruptNextPack = false
+  let customNextFetchPack: Buffer | null = null
+  let customNextLsRefsBody: Buffer | null = null
   let loseNextReceivePackAck = false
   let redirectedAuthSeen = false
 
@@ -168,7 +176,28 @@ async function startRealGitSmartHttpServer(options: SmartHttpServerOptions) {
 
     if (method === "POST" && url === `${repoPath}/git-upload-pack`) {
       const body = await readBody(req)
-      const isFetchCmd = body.toString("utf8").includes("command=fetch")
+      const bodyText = body.toString("utf8")
+      const isLsRefsCmd = bodyText.includes("command=ls-refs")
+      const isFetchCmd = bodyText.includes("command=fetch")
+      if (isLsRefsCmd && customNextLsRefsBody !== null) {
+        const injected = customNextLsRefsBody
+        customNextLsRefsBody = null
+        res.writeHead(200, { "content-type": "application/x-git-upload-pack-result" })
+        res.end(injected)
+        return
+      }
+      if (isFetchCmd && customNextFetchPack !== null) {
+        const injectedPack = customNextFetchPack
+        customNextFetchPack = null
+        const responseBody = Buffer.concat([
+          encodePktLine("packfile\n"),
+          encodePktLine(Buffer.concat([Buffer.from([1]), injectedPack])),
+          PKT_FLUSH,
+        ])
+        res.writeHead(200, { "content-type": "application/x-git-upload-pack-result" })
+        res.end(responseBody)
+        return
+      }
       if (isFetchCmd && corruptNextPack) {
         corruptNextPack = false
         const fakePack = Buffer.concat([
@@ -251,6 +280,12 @@ async function startRealGitSmartHttpServer(options: SmartHttpServerOptions) {
     },
     setCorruptNextPack(v: boolean) {
       corruptNextPack = v
+    },
+    setCustomNextFetchPack(pack: Buffer | null) {
+      customNextFetchPack = pack
+    },
+    setCustomNextLsRefsBody(body: Buffer | null) {
+      customNextLsRefsBody = body
     },
     setLoseNextReceivePackAck(v: boolean) {
       loseNextReceivePackAck = v
@@ -807,5 +842,580 @@ describe("Pooled Git smart HTTPS v2 transport (#65)", () => {
     closeables.push(() => storeVerify.close())
     const dbVerify = await GitDb.open({ store: storeVerify })
     expect(await dbVerify.query("SELECT id FROM t ORDER BY id")).toEqual([{ id: 2 }])
+  })
+
+  it("enforces native Git transport policy and Node TLS env before any token lookup or HTTP call", async () => {
+    const dir = await makeTempDir("gitdb-policy-")
+    const cacheDir = join(dir, "cache.git")
+    await runGit(["init", "--bare", "--quiet", cacheDir])
+    const mixedCaseRemote = "https://github.com/Owner/Repo"
+    const canonicalRemote = "https://github.com/owner/repo.git"
+    const ref = "refs/gitdb-test/policy"
+
+    const checkRejectedBeforeToken = async (
+      setup: () => Promise<void> | void,
+      teardown: () => Promise<void> | void,
+    ) => {
+      let tokenCalls = 0
+      const transport = new NativeGitGitHubTransport({
+        cacheDir,
+        config: {
+          token: () => {
+            tokenCalls += 1
+            return "should-never-be-read"
+          },
+        },
+        gitBinary: "git",
+        ref,
+        remote: mixedCaseRemote,
+      })
+      await setup()
+      try {
+        const res = await transport.checkRef()
+        expect(res.status).toBe("fallback")
+        expect(tokenCalls).toBe(0)
+        expect(transport.stats().httpRequests).toBe(0)
+        expect(transport.stats().lsRefsFallbacks).toBe(1)
+      } finally {
+        await teardown()
+      }
+    }
+
+    const withEnv = (key: string, value: string) => {
+      const prev = process.env[key]
+      return {
+        setup: () => {
+          process.env[key] = value
+        },
+        teardown: () => {
+          if (prev === undefined) delete process.env[key]
+          else process.env[key] = prev
+        },
+      }
+    }
+
+    const withGitConfig = (key: string, value: string) => ({
+      setup: async () => {
+        await runGit(["--git-dir", cacheDir, "config", key, value])
+      },
+      teardown: async () => {
+        await runGit(["--git-dir", cacheDir, "config", "--unset-all", key])
+      },
+    })
+
+    const cases = [
+      withGitConfig("protocol.https.allow", "never"),
+      withGitConfig("protocol.allow", "never"),
+      withGitConfig("protocol.version", "1"),
+      withGitConfig(`http.${mixedCaseRemote}.sslVerify`, "false"),
+      withGitConfig(`http.${canonicalRemote}.sslVerify`, "false"),
+      withGitConfig(`remote.${mixedCaseRemote}.proxy`, "http://127.0.0.1:9"),
+      withGitConfig(`remote.${canonicalRemote}.proxy`, "http://127.0.0.1:9"),
+      withGitConfig("http.curloptResolve", "github.com:443:127.0.0.1"),
+      withGitConfig("url.https://mirror.example/.insteadOf", "https://github.com/Owner/"),
+      withGitConfig("url.https://mirror.example/.insteadOf", "https://github.com/owner/"),
+      withEnv("GIT_ALLOW_PROTOCOL", "file"),
+      withEnv("GIT_ALLOW_PROTOCOL", ""),
+      withEnv("GIT_SMART_HTTP", "0"),
+      withEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0"),
+      withEnv("NODE_EXTRA_CA_CERTS", "/nonexistent/extra-ca.pem"),
+      withEnv("SSL_CERT_FILE", "/nonexistent/cert.pem"),
+      withEnv("SSL_CERT_DIR", "/nonexistent/certs"),
+      withEnv("NODE_OPTIONS", "--use-openssl-ca"),
+    ]
+
+    for (const c of cases) {
+      await checkRejectedBeforeToken(c.setup, c.teardown)
+    }
+
+    // End-to-end verification on real loopback smart-HTTP server:
+    // 1. protocol.http.allow=never and remote.<url>.proxy fall back with 0 token calls & 0 HTTP requests.
+    // 2. Unrelated http.https://other.example/.proxy does NOT block eligible pooled refreshes.
+    const remoteDir = join(dir, "remote.git")
+    await runGit(["init", "--bare", "--quiet", remoteDir])
+    const srv = await startRealGitSmartHttpServer({ remoteDir })
+    let tokenCalls = 0
+    const cfg: NativeGitGitHubTransportConfig = {
+      token: () => {
+        tokenCalls += 1
+        return "synthetic-test-token"
+      },
+    }
+    attachTestSmartHttpFixture(cfg, { allowedLoopbackEndpoint: srv.remoteUrl })
+    const storeA = new NativeGitPlaintextStore({
+      cacheDir: join(dir, "cache-a"),
+      identity: IDENTITY,
+      publication: "remoteAuthoritative",
+      ref,
+      remote: srv.remoteUrl,
+    })
+    const cacheB = join(dir, "cache-b")
+    const storeB = new NativeGitPlaintextStore({
+      cacheDir: cacheB,
+      githubTransport: cfg,
+      identity: IDENTITY,
+      publication: "remoteAuthoritative",
+      ref,
+      remote: srv.remoteUrl,
+    })
+    closeables.push(() => {
+      storeA.close()
+      storeB.close()
+    })
+    const dbA = await GitDb.open({ initialize: "ifMissing", store: storeA })
+    await dbA.execute("CREATE TABLE t (id INT)")
+    const dbB = await GitDb.open({ store: storeB })
+
+    // Unrelated URL-scoped http proxy must not disable pooled transport.
+    await runGit([
+      "--git-dir",
+      cacheB,
+      "config",
+      "http.https://other.example/.proxy",
+      "http://127.0.0.1:9",
+    ])
+    const beforeUnrelated = requireStats(storeB)
+    await dbB.refresh()
+    const afterUnrelated = requireStats(storeB)
+    expect(afterUnrelated.lsRefsHits - beforeUnrelated.lsRefsHits).toBe(1)
+    await runGit(["--git-dir", cacheB, "config", "--unset", "http.https://other.example/.proxy"])
+
+    // protocol.http.allow=never must prevent pooled token lookup & HTTP request and let native git reject.
+    await runGit(["--git-dir", cacheB, "config", "protocol.http.allow", "never"])
+    const tokenCallsBefore = tokenCalls
+    const httpBefore = requireStats(storeB).httpRequests
+    await expect(dbB.refresh()).rejects.toThrow()
+    expect(tokenCalls).toBe(tokenCallsBefore)
+    expect(requireStats(storeB).httpRequests).toBe(httpBefore)
+    await runGit(["--git-dir", cacheB, "config", "--unset", "protocol.http.allow"])
+
+    // http.curloptResolve must prevent pooled token lookup & HTTP request.
+    await runGit(["--git-dir", cacheB, "config", "http.curloptResolve", "127.0.0.1:80:127.0.0.1"])
+    const tokenCallsBeforeResolve = tokenCalls
+    const httpBeforeResolve = requireStats(storeB).httpRequests
+    await dbB.refresh()
+    expect(tokenCalls).toBe(tokenCallsBeforeResolve)
+    expect(requireStats(storeB).httpRequests).toBe(httpBeforeResolve)
+    await runGit(["--git-dir", cacheB, "config", "--unset", "http.curloptResolve"])
+  })
+
+  it("verifies raw object connectivity before accepting commit-only packs, preseeded commits, or replace-ref tricks", async () => {
+    const dir = await makeTempDir("gitdb-connectivity-")
+    const remoteDir = join(dir, "remote.git")
+    await runGit(["init", "--bare", "--quiet", remoteDir])
+    const srv = await startRealGitSmartHttpServer({ remoteDir })
+    const ref = "refs/gitdb-test/connectivity"
+
+    const storeA = new NativeGitPlaintextStore({
+      cacheDir: join(dir, "cache-a"),
+      identity: IDENTITY,
+      publication: "remoteAuthoritative",
+      ref,
+      remote: srv.remoteUrl,
+    })
+    const cacheB = join(dir, "cache-b")
+    const storeB = new NativeGitPlaintextStore({
+      cacheDir: cacheB,
+      githubTransport: makeBoundTransportConfig(srv.remoteUrl),
+      identity: IDENTITY,
+      publication: "remoteAuthoritative",
+      ref,
+      remote: srv.remoteUrl,
+    })
+    closeables.push(() => {
+      storeA.close()
+      storeB.close()
+    })
+
+    const dbA = await GitDb.open({ initialize: "ifMissing", store: storeA })
+    await dbA.execute("CREATE TABLE items (id INT)")
+    await dbA.execute("INSERT INTO items VALUES (1)")
+    const dbB = await GitDb.open({ store: storeB })
+    const rev1 = dbB.getRevision()?.revision as string
+
+    // Helper: create a valid descendant commit on remoteDir that preserves the
+    // exact database tree while adding one unrelated blob at `extra-<tag>.txt`.
+    const makeDescendantWithExtraBlob = async (parentOid: string, tag: string) => {
+      const parentTreeText = (
+        await runGit(["--git-dir", remoteDir, "ls-tree", parentOid])
+      ).stdout.toString("utf8")
+      const extraBlob = (
+        await runGit(["--git-dir", remoteDir, "hash-object", "-w", "--stdin"], {
+          input: `unrelated-blob-payload-${tag}`,
+        })
+      ).stdout
+        .toString("utf8")
+        .trim()
+      const newTree = (
+        await runGit(["--git-dir", remoteDir, "mktree"], {
+          input: `${parentTreeText}100644 blob ${extraBlob}\textra-${tag}.txt\n`,
+        })
+      ).stdout
+        .toString("utf8")
+        .trim()
+      const newCommit = (
+        await runGit(["--git-dir", remoteDir, "commit-tree", newTree, "-p", parentOid, "-m", tag], {
+          env: {
+            GIT_AUTHOR_EMAIL: "test@gitdb.local",
+            GIT_AUTHOR_NAME: "GitDB Test",
+            GIT_COMMITTER_EMAIL: "test@gitdb.local",
+            GIT_COMMITTER_NAME: "GitDB Test",
+          },
+        })
+      ).stdout
+        .toString("utf8")
+        .trim()
+      await runGit(["--git-dir", remoteDir, "update-ref", ref, newCommit])
+      return { extraBlob, newCommit, newTree }
+    }
+
+    // 1. Cached tree missing one unrelated blob + commit-only pack from smart-HTTP fetch:
+    //    `index-pack --strict` succeeds on the commit-only pack, but connectivity
+    //    verification MUST reject it, NOT increment packFetchesSucceeded, and fall
+    //    back cleanly to native `git fetch` which restores the missing blob.
+    const c2 = await makeDescendantWithExtraBlob(rev1, "commit-only-pack")
+    const c2TreeRaw = (await runGit(["--git-dir", remoteDir, "cat-file", "tree", c2.newTree]))
+      .stdout
+    await runGit(["--git-dir", cacheB, "hash-object", "-t", "tree", "-w", "--stdin"], {
+      input: c2TreeRaw,
+    })
+    const commitOnlyPack = (
+      await runGit(["--git-dir", remoteDir, "pack-objects", "--stdout"], {
+        input: `${c2.newCommit}\n`,
+      })
+    ).stdout
+    srv.setCustomNextFetchPack(commitOnlyPack)
+
+    const statsBeforeC2 = requireStats(storeB)
+    const resC2 = await dbB.refresh()
+    const statsAfterC2 = requireStats(storeB)
+    expect(resC2.revision).toBe(c2.newCommit)
+    expect(statsAfterC2.packFetchesSucceeded - statsBeforeC2.packFetchesSucceeded).toBe(0)
+    expect(statsAfterC2.packFetchesFallback - statsBeforeC2.packFetchesFallback).toBe(1)
+    expect(
+      await verifyRawCommitConnectivity({
+        cacheDir: cacheB,
+        gitBinary: "git",
+        tipOid: c2.newCommit,
+        trustedStopOid: rev1,
+      }),
+    ).toBe(true)
+
+    // 2. Preseeded incomplete commit (commit + tree locally present, unrelated blob missing):
+    //    Must NOT be promoted via local fast-path; must fall back to native `git fetch`.
+    const c3 = await makeDescendantWithExtraBlob(c2.newCommit, "preseeded-incomplete")
+    const c3TreeRaw = (await runGit(["--git-dir", remoteDir, "cat-file", "tree", c3.newTree]))
+      .stdout
+    const c3CommitRaw = (await runGit(["--git-dir", remoteDir, "cat-file", "commit", c3.newCommit]))
+      .stdout
+    await runGit(["--git-dir", cacheB, "hash-object", "-t", "tree", "-w", "--stdin"], {
+      input: c3TreeRaw,
+    })
+    await runGit(["--git-dir", cacheB, "hash-object", "-t", "commit", "-w", "--stdin"], {
+      input: c3CommitRaw,
+    })
+    expect(
+      await verifyRawCommitConnectivity({
+        cacheDir: cacheB,
+        gitBinary: "git",
+        tipOid: c3.newCommit,
+        trustedStopOid: c2.newCommit,
+      }),
+    ).toBe(false)
+    const statsBeforeC3 = requireStats(storeB)
+    const resC3 = await dbB.refresh()
+    const statsAfterC3 = requireStats(storeB)
+    expect(resC3.revision).toBe(c3.newCommit)
+    expect(statsAfterC3.packFetchesSucceeded - statsBeforeC3.packFetchesSucceeded).toBe(0)
+    expect(
+      await verifyRawCommitConnectivity({
+        cacheDir: cacheB,
+        gitBinary: "git",
+        tipOid: c3.newCommit,
+        trustedStopOid: c2.newCommit,
+      }),
+    ).toBe(true)
+
+    // 3. Replace ref hiding a missing blob on a preseeded commit:
+    //    Point `refs/replace/<c4>` to a complete sibling commit `c4Fake` (parent c3,
+    //    c3's complete tree) so non-raw `git rev-list` is fooled, while raw-history
+    //    connectivity MUST still reject c4 and fall back safely to native `git fetch`.
+    const c4 = await makeDescendantWithExtraBlob(c3.newCommit, "replace-ref-hide")
+    const c4TreeRaw = (await runGit(["--git-dir", remoteDir, "cat-file", "tree", c4.newTree]))
+      .stdout
+    const c4CommitRaw = (await runGit(["--git-dir", remoteDir, "cat-file", "commit", c4.newCommit]))
+      .stdout
+    await runGit(["--git-dir", cacheB, "hash-object", "-t", "tree", "-w", "--stdin"], {
+      input: c4TreeRaw,
+    })
+    await runGit(["--git-dir", cacheB, "hash-object", "-t", "commit", "-w", "--stdin"], {
+      input: c4CommitRaw,
+    })
+    const c3TreeOid = (
+      await runGit(["--git-dir", cacheB, "rev-parse", `${c3.newCommit}^{tree}`])
+    ).stdout
+      .toString("utf8")
+      .trim()
+    const c4Fake = (
+      await runGit(
+        ["--git-dir", cacheB, "commit-tree", c3TreeOid, "-p", c3.newCommit, "-m", "fake"],
+        {
+          env: {
+            GIT_AUTHOR_EMAIL: "test@gitdb.local",
+            GIT_AUTHOR_NAME: "GitDB Test",
+            GIT_COMMITTER_EMAIL: "test@gitdb.local",
+            GIT_COMMITTER_NAME: "GitDB Test",
+          },
+        },
+      )
+    ).stdout
+      .toString("utf8")
+      .trim()
+    await runGit(["--git-dir", cacheB, "update-ref", `refs/replace/${c4.newCommit}`, c4Fake])
+    // Non-raw `git rev-list` is fooled by refs/replace and exits 0, while
+    // `verifyRawCommitConnectivity` inspects raw history and returns false.
+    await runGit([
+      "--git-dir",
+      cacheB,
+      "rev-list",
+      "--objects",
+      "--quiet",
+      c4.newCommit,
+      `^${c3.newCommit}`,
+      "--",
+    ])
+    expect(
+      await verifyRawCommitConnectivity({
+        cacheDir: cacheB,
+        gitBinary: "git",
+        tipOid: c4.newCommit,
+        trustedStopOid: c3.newCommit,
+      }),
+    ).toBe(false)
+    // Remove replace ref and verify native fallback still rejects an incomplete
+    // commit-only pack if the fallback fetch fails (never promotes incomplete tip).
+    await runGit(["--git-dir", cacheB, "update-ref", "-d", `refs/replace/${c4.newCommit}`])
+    const resC4 = await dbB.refresh()
+    expect(resC4.revision).toBe(c4.newCommit)
+    expect(
+      await verifyRawCommitConnectivity({
+        cacheDir: cacheB,
+        gitBinary: "git",
+        tipOid: c4.newCommit,
+        trustedStopOid: c3.newCommit,
+      }),
+    ).toBe(true)
+
+    // 4. Fail-closed: if a commit-only pack fails connectivity AND native fallback
+    //    cannot complete (e.g. protocol.http.allow=never after pooled fetch or
+    //    redirect), the incomplete tip is NEVER promoted to confirmed.
+    const c5 = await makeDescendantWithExtraBlob(c4.newCommit, "never-promote-incomplete")
+    const c5TreeRaw = (await runGit(["--git-dir", remoteDir, "cat-file", "tree", c5.newTree]))
+      .stdout
+    await runGit(["--git-dir", cacheB, "hash-object", "-t", "tree", "-w", "--stdin"], {
+      input: c5TreeRaw,
+    })
+    const c5CommitOnlyPack = (
+      await runGit(["--git-dir", remoteDir, "pack-objects", "--stdout"], {
+        input: `${c5.newCommit}\n`,
+      })
+    ).stdout
+    srv.setCustomNextFetchPack(c5CommitOnlyPack)
+    srv.setRedirectTo(`${srv.baseUrl}/redirect-target`)
+    const statsBeforeC5 = requireStats(storeB)
+    await expect(dbB.refresh()).rejects.toThrow()
+    const statsAfterC5 = requireStats(storeB)
+    expect(statsAfterC5.packFetchesSucceeded - statsBeforeC5.packFetchesSucceeded).toBe(0)
+    expect(dbB.getRevision()?.revision).toBe(c4.newCommit)
+    srv.setRedirectTo(null)
+  })
+
+  it("enforces strict pkt-line and response grammar in capabilities, ls-refs, and fetch", async () => {
+    const oidA = "a".repeat(40)
+    const oidB = "b".repeat(40)
+    const ref = "refs/gitdb-test/grammar"
+    const mustParsePkts = (buf: Buffer) => {
+      const parsed = parsePktLines(buf)
+      if (parsed === null) throw new Error("expected valid pkt-line framing in test input")
+      return parsed
+    }
+
+    // 1. Capabilities grammar: valid GitHub/stock Git response vs malformed/ERR/trailing.
+    const validCaps = mustParsePkts(
+      Buffer.concat([
+        encodePktLine("# service=git-upload-pack\n"),
+        PKT_FLUSH,
+        encodePktLine("version 2\n"),
+        encodePktLine("agent=git/github-g12345678\n"),
+        encodePktLine("ls-refs=unborn\n"),
+        encodePktLine("fetch=shallow wait-for-done filter\n"),
+        encodePktLine("server-option\n"),
+        encodePktLine("object-format=sha1\n"),
+        PKT_FLUSH,
+      ]),
+    )
+    expect(parseCapabilities(validCaps)).toEqual({ objectFormat: "sha1", supportsFetch: true })
+
+    // Missing smart-HTTP header or embedded newline or ERR or trailing pkt must be rejected.
+    expect(
+      parseCapabilities(
+        mustParsePkts(
+          Buffer.concat([encodePktLine("version 2\n"), encodePktLine("ls-refs\n"), PKT_FLUSH]),
+        ),
+      ),
+    ).toBeNull()
+    expect(
+      parseCapabilities(
+        mustParsePkts(
+          Buffer.concat([
+            encodePktLine("# service=git-upload-pack\n"),
+            PKT_FLUSH,
+            encodePktLine("version 2\n"),
+            encodePktLine("ls-refs\nfetch\n"),
+            PKT_FLUSH,
+          ]),
+        ),
+      ),
+    ).toBeNull()
+    expect(
+      parseCapabilities(
+        mustParsePkts(
+          Buffer.concat([
+            encodePktLine("# service=git-upload-pack\n"),
+            PKT_FLUSH,
+            encodePktLine("version 2\n"),
+            encodePktLine("ERR forbidden\n"),
+            PKT_FLUSH,
+          ]),
+        ),
+      ),
+    ).toBeNull()
+
+    // 2. ls-refs grammar: Astra's exact embedded-newline multi-ref packet + malformed attrs + ERR + trailing.
+    const embeddedTwoRefs = mustParsePkts(
+      Buffer.concat([encodePktLine(`${oidA} ${ref} bad\n${oidB} ${ref}\n`), PKT_FLUSH]),
+    )
+    expect(parseLsRefsExact(embeddedTwoRefs, ref, 40)).toBeNull()
+
+    const malformedAttr = mustParsePkts(
+      Buffer.concat([encodePktLine(`${oidA} ${ref} bad\n`), PKT_FLUSH]),
+    )
+    expect(parseLsRefsExact(malformedAttr, ref, 40)).toBeNull()
+
+    const errPacket = mustParsePkts(
+      Buffer.concat([encodePktLine("ERR repository unavailable\n"), PKT_FLUSH]),
+    )
+    expect(parseLsRefsExact(errPacket, ref, 40)).toBeNull()
+
+    const trailingAfterFlush = mustParsePkts(
+      Buffer.concat([
+        encodePktLine(`${oidA} ${ref}\n`),
+        PKT_FLUSH,
+        encodePktLine(`${oidB} ${ref}\n`),
+      ]),
+    )
+    expect(parseLsRefsExact(trailingAfterFlush, ref, 40)).toBeNull()
+
+    const symrefOnExactRef = mustParsePkts(
+      Buffer.concat([encodePktLine(`${oidA} ${ref} symref-target:refs/heads/main\n`), PKT_FLUSH]),
+    )
+    expect(parseLsRefsExact(symrefOnExactRef, ref, 40)).toBeNull()
+
+    const validLsRefs = mustParsePkts(
+      Buffer.concat([
+        encodePktLine(`${oidB} refs/heads/other peeled:${oidA}\n`),
+        encodePktLine(`${oidA} ${ref}\n`),
+        PKT_FLUSH,
+      ]),
+    )
+    expect(parseLsRefsExact(validLsRefs, ref, 40)).toEqual({ found: true, oid: oidA })
+
+    // 3. fetch grammar: valid acknowledgments + packfile vs unexpected sections, ERR, malformed ACK, trailing.
+    const fakeValidPack = Buffer.concat([Buffer.from("PACK"), Buffer.alloc(32)])
+    const validFetchWithAcks = mustParsePkts(
+      Buffer.concat([
+        encodePktLine("acknowledgments\n"),
+        encodePktLine(`ACK ${oidA} common\n`),
+        encodePktLine("ready\n"),
+        PKT_DELIM,
+        encodePktLine("packfile\n"),
+        encodePktLine(Buffer.concat([Buffer.from([1]), fakeValidPack])),
+        PKT_FLUSH,
+      ]),
+    )
+    expect(parseFetchPack(validFetchWithAcks, 1024, 40)).toEqual(fakeValidPack)
+
+    const unexpectedSection = mustParsePkts(
+      Buffer.concat([
+        encodePktLine("wanted-refs\n"),
+        encodePktLine(`${oidA} ${ref}\n`),
+        PKT_DELIM,
+        encodePktLine("packfile\n"),
+        encodePktLine(Buffer.concat([Buffer.from([1]), fakeValidPack])),
+        PKT_FLUSH,
+      ]),
+    )
+    expect(parseFetchPack(unexpectedSection, 1024, 40)).toBeNull()
+
+    const errBeforePackfile = mustParsePkts(
+      Buffer.concat([
+        encodePktLine("ERR pack generation failed\n"),
+        encodePktLine("packfile\n"),
+        encodePktLine(Buffer.concat([Buffer.from([1]), fakeValidPack])),
+        PKT_FLUSH,
+      ]),
+    )
+    expect(parseFetchPack(errBeforePackfile, 1024, 40)).toBeNull()
+
+    const malformedAck = mustParsePkts(
+      Buffer.concat([
+        encodePktLine("acknowledgments\n"),
+        encodePktLine("ACK not-an-oid\n"),
+        PKT_DELIM,
+        encodePktLine("packfile\n"),
+        encodePktLine(Buffer.concat([Buffer.from([1]), fakeValidPack])),
+        PKT_FLUSH,
+      ]),
+    )
+    expect(parseFetchPack(malformedAck, 1024, 40)).toBeNull()
+
+    // 4. End-to-end HTTP fallback when server injects Astra's exact malformed ls-refs packet.
+    const dir = await makeTempDir("gitdb-grammar-e2e-")
+    const remoteDir = join(dir, "remote.git")
+    await runGit(["init", "--bare", "--quiet", remoteDir])
+    const srv = await startRealGitSmartHttpServer({ remoteDir })
+    const storeA = new NativeGitPlaintextStore({
+      cacheDir: join(dir, "cache-a"),
+      identity: IDENTITY,
+      publication: "remoteAuthoritative",
+      ref,
+      remote: srv.remoteUrl,
+    })
+    const storeB = new NativeGitPlaintextStore({
+      cacheDir: join(dir, "cache-b"),
+      githubTransport: makeBoundTransportConfig(srv.remoteUrl),
+      identity: IDENTITY,
+      publication: "remoteAuthoritative",
+      ref,
+      remote: srv.remoteUrl,
+    })
+    closeables.push(() => {
+      storeA.close()
+      storeB.close()
+    })
+    const dbA = await GitDb.open({ initialize: "ifMissing", store: storeA })
+    await dbA.execute("CREATE TABLE t (id INT)")
+    await dbA.execute("INSERT INTO t VALUES (1)")
+    const dbB = await GitDb.open({ store: storeB })
+
+    srv.setCustomNextLsRefsBody(
+      Buffer.concat([encodePktLine(`${oidA} ${ref} bad\n${oidB} ${ref}\n`), PKT_FLUSH]),
+    )
+    const beforeMalformed = requireStats(storeB)
+    await dbB.refresh()
+    const afterMalformed = requireStats(storeB)
+    expect(afterMalformed.lsRefsHits - beforeMalformed.lsRefsHits).toBe(0)
+    expect(afterMalformed.lsRefsFallbacks - beforeMalformed.lsRefsFallbacks).toBe(1)
+    expect(await dbB.query("SELECT id FROM t")).toEqual([{ id: 1 }])
   })
 })

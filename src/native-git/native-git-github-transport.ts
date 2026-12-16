@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto"
+import { access } from "node:fs/promises"
+import { join } from "node:path"
 import { ConfigError } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
-import { directGitHubEndpoint, gitHubRoutingProblem } from "./native-git-github-atomic.js"
-import { resolveRemoteRepository } from "./native-git-remote-identity.js"
+import { canonicalGitHubEndpoint } from "./native-git-github-atomic.js"
 
 const DEFAULT_MAX_PACK_BYTES = 1_048_576
 const DEFAULT_MAX_CONTROL_BYTES = 262_144
@@ -10,29 +11,35 @@ const DEFAULT_TIMEOUT_MS = 15_000
 const CAPABILITY_TTL_MS = 5 * 60_000
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const HEX4 = /^[0-9a-f]{4}$/
+const CAPABILITY_KEY = /^[a-z0-9][a-z0-9._-]*$/
 const MAX_PKT_LENGTH = 65_520
 const SMART_HTTP_USER_AGENT = "gitdb-smart-http/1"
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true })
+
+function hasControlChar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
 
 /**
- * Git HTTP config keys whose presence alters how native Git connects to the
- * remote (proxies, custom CAs, client certs, extra headers, cookies). When any
- * of these are configured for the repository, the pooled Node fetch transport
- * falls back to native `git fetch` so custom transport settings are respected
- * and never bypassed or leaked.
+ * Git `http.*` variable names that do not alter routing, trust, proxies, DNS
+ * resolution, headers, cookies, or TLS validation when set to safe values.
+ * Every other `http.*` variable applying to the target URL causes the pooled
+ * Node fetch transport to fall back to native `git fetch` so custom native
+ * Git transport policy is never bypassed.
  */
-const UNSUPPORTED_HTTP_CONFIG_KEYS = new Set([
-  "http.proxy",
-  "http.proxyauthmethod",
-  "http.sslcainfo",
-  "http.sslcapath",
-  "http.sslcert",
-  "http.sslkey",
-  "http.sslbackend",
-  "http.extraheader",
-  "http.cookiefile",
-  "http.schannelusesslcainfo",
-  "http.pinnedpubkey",
+const SAFE_PASSTHROUGH_HTTP_KEYS = new Set([
+  "postbuffer",
+  "lowspeedlimit",
+  "lowspeedtime",
+  "maxrequests",
 ])
+
+const NODE_TLS_FLAG_PATTERN =
+  /(?:^|\s)--(?:use-openssl-ca|use-system-ca|tls-cipher-list|tls-min-v1\.\d|tls-max-v1\.\d)(?:=|\s|$)/
 
 /**
  * Opt-in pooled Git smart HTTPS protocol v2 read transport for
@@ -232,28 +239,40 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
   }
 }
 
-function parseCapabilities(
+function parsePktTextLine(payload: Buffer): string | null {
+  let text: string
+  try {
+    text = UTF8_DECODER.decode(payload)
+  } catch {
+    return null
+  }
+  const line = text.endsWith("\n") ? text.slice(0, -1) : text
+  if (line.length === 0) return null
+  if (line.includes("\n") || line.includes("\r") || line.includes("\0")) return null
+  if (line === "ERR" || line.startsWith("ERR ")) return null
+  return line
+}
+
+export function parseCapabilities(
   packets: readonly PktLine[],
 ): { readonly supportsFetch: boolean; readonly objectFormat: "sha1" | "sha256" } | null {
-  let index = 0
-  // Smart HTTP responses begin with `# service=git-upload-pack\n` followed by a flush pkt.
+  // Smart HTTP GET /info/refs?service=git-upload-pack must begin with
+  // `# service=git-upload-pack\n` followed by a flush-pkt (`0000`).
   const first = packets[0]
-  if (first !== undefined && first.kind === "data") {
-    const text = first.payload.toString("utf8")
-    if (text === "# service=git-upload-pack\n") {
-      if (packets[1]?.kind !== "flush") return null
-      index = 2
-    }
-  }
+  if (first === undefined || first.kind !== "data") return null
+  if (first.payload.toString("utf8") !== "# service=git-upload-pack\n") return null
+  if (packets[1]?.kind !== "flush") return null
+
+  let index = 2
   const versionPkt = packets[index]
   if (versionPkt === undefined || versionPkt.kind !== "data") return null
-  if (versionPkt.payload.toString("utf8").replace(/\r?\n$/, "") !== "version 2") {
+  if (parsePktTextLine(versionPkt.payload) !== "version 2") {
     return null
   }
   index += 1
   let supportsLsRefs = false
   let supportsFetch = false
-  let objectFormat: "sha1" | "sha256" = "sha1"
+  let objectFormat: "sha1" | "sha256" | null = null
   let sawFlush = false
   for (; index < packets.length; index++) {
     const pkt = packets[index]
@@ -264,30 +283,38 @@ function parseCapabilities(
       break
     }
     if (pkt.kind !== "data") return null
-    const line = pkt.payload.toString("utf8").replace(/\r?\n$/, "")
-    if (line === "ls-refs" || line.startsWith("ls-refs=")) {
+    const line = parsePktTextLine(pkt.payload)
+    if (line === null) return null
+    const eq = line.indexOf("=")
+    const key = eq < 0 ? line : line.slice(0, eq)
+    if (!CAPABILITY_KEY.test(key)) return null
+    if (eq >= 0) {
+      const value = line.slice(eq + 1)
+      if (value.length === 0 || hasControlChar(value)) return null
+    }
+    if (key === "ls-refs") {
       supportsLsRefs = true
-    } else if (line === "fetch" || line.startsWith("fetch=")) {
+    } else if (key === "fetch") {
       supportsFetch = true
-    } else if (line.startsWith("object-format=")) {
-      const fmt = line.slice("object-format=".length)
-      if (fmt === "sha1" || fmt === "sha256") {
-        objectFormat = fmt
-      } else {
-        return null
-      }
+    } else if (key === "object-format") {
+      if (eq < 0) return null
+      const fmt = line.slice(eq + 1)
+      if (fmt !== "sha1" && fmt !== "sha256") return null
+      if (objectFormat !== null && objectFormat !== fmt) return null
+      objectFormat = fmt
     }
   }
   if (!sawFlush || !supportsLsRefs) return null
-  return { objectFormat, supportsFetch }
+  return { objectFormat: objectFormat ?? "sha1", supportsFetch }
 }
 
-function parseLsRefsExact(
+export function parseLsRefsExact(
   packets: readonly PktLine[],
   fullRef: string,
   expectedOidLen: number,
 ): { readonly found: boolean; readonly oid: string | null } | null {
   let matchedOid: string | null = null
+  const seenRefs = new Set<string>()
   let sawFlush = false
   for (let i = 0; i < packets.length; i++) {
     const pkt = packets[i]
@@ -298,45 +325,99 @@ function parseLsRefsExact(
       break
     }
     if (pkt.kind !== "data") return null
-    const line = pkt.payload.toString("utf8").replace(/\r?\n$/, "")
-    const firstSpace = line.indexOf(" ")
-    if (firstSpace < 0) return null
-    const oid = line.slice(0, firstSpace)
+    const line = parsePktTextLine(pkt.payload)
+    if (line === null) return null
+    const parts = line.split(" ")
+    if (parts.length < 2) return null
+    const oid = parts[0] as string
+    const refName = parts[1] as string
     if (oid.length !== expectedOidLen || !OBJECT_ID.test(oid)) return null
-    const rest = line.slice(firstSpace + 1)
-    const nextSpace = rest.indexOf(" ")
-    const refName = nextSpace < 0 ? rest : rest.slice(0, nextSpace)
-    if (refName !== fullRef) continue
-    if (matchedOid !== null) {
-      // Duplicate exact ref advertisement is malformed.
+    if (refName.length === 0 || hasControlChar(refName)) return null
+    if (seenRefs.has(refName)) {
+      // Duplicate ref advertisement is malformed.
       return null
     }
-    matchedOid = oid
+    seenRefs.add(refName)
+
+    for (let a = 2; a < parts.length; a++) {
+      const attr = parts[a] as string
+      if (attr.length === 0 || hasControlChar(attr)) return null
+      if (attr.startsWith("symref-target:")) {
+        const target = attr.slice("symref-target:".length)
+        if (target.length === 0 || hasControlChar(target)) return null
+        // A symbolic database ref must be handled by native Git.
+        if (refName === fullRef) return null
+      } else if (attr.startsWith("peeled:")) {
+        const peeledOid = attr.slice("peeled:".length)
+        if (peeledOid.length !== expectedOidLen || !OBJECT_ID.test(peeledOid)) return null
+      } else {
+        // Unknown or malformed ref-attribute.
+        return null
+      }
+    }
+
+    if (refName === fullRef) {
+      matchedOid = oid
+    }
   }
   if (!sawFlush) return null
   return matchedOid === null ? { found: false, oid: null } : { found: true, oid: matchedOid }
 }
 
-function parseFetchPack(packets: readonly PktLine[], maxPackBytes: number): Buffer | null {
+function isValidAckLine(line: string, expectedOidLen: number): boolean {
+  if (line === "NAK" || line === "ready") return true
+  if (!line.startsWith("ACK ")) return false
+  const parts = line.split(" ")
+  if (parts.length !== 2 && parts.length !== 3) return false
+  const oid = parts[1] as string
+  if (oid.length !== expectedOidLen || !OBJECT_ID.test(oid)) return false
+  if (parts.length === 3 && parts[2] !== "common" && parts[2] !== "ready") return false
+  return true
+}
+
+export function parseFetchPack(
+  packets: readonly PktLine[],
+  maxPackBytes: number,
+  expectedOidLen = 40,
+): Buffer | null {
   let index = 0
-  // Advance to the `packfile\n` section. Refuse shallow-info responses.
+  let sawAcknowledgments = false
   let inPackfile = false
+
   while (index < packets.length) {
     const pkt = packets[index]
     index += 1
-    if (pkt === undefined) return null
-    if (pkt.kind === "data") {
-      const text = pkt.payload.toString("utf8").replace(/\r?\n$/, "")
-      if (text === "packfile") {
-        inPackfile = true
-        break
+    if (pkt === undefined || pkt.kind !== "data") return null
+    const header = parsePktTextLine(pkt.payload)
+    if (header === null) return null
+
+    if (header === "acknowledgments" && !sawAcknowledgments) {
+      sawAcknowledgments = true
+      let sawDelim = false
+      while (index < packets.length) {
+        const ackPkt = packets[index]
+        index += 1
+        if (ackPkt === undefined) return null
+        if (ackPkt.kind === "delim") {
+          sawDelim = true
+          break
+        }
+        if (ackPkt.kind !== "data") return null
+        const ackLine = parsePktTextLine(ackPkt.payload)
+        if (ackLine === null || !isValidAckLine(ackLine, expectedOidLen)) return null
       }
-      if (text === "shallow-info") {
-        return null
-      }
-    } else if (pkt.kind === "flush") {
-      return null
+      if (!sawDelim) return null
+      continue
     }
+
+    if (header === "packfile") {
+      inPackfile = true
+      break
+    }
+
+    // Refuse shallow-info, wanted-refs, packfile-uris, ERR, duplicate
+    // acknowledgments, or any unexpected section.
+    return null
   }
   if (!inPackfile) return null
 
@@ -365,7 +446,8 @@ function parseFetchPack(packets: readonly PktLine[], maxPackBytes: number): Buff
       return null
     }
   }
-  if (!sawFlush || packBytes < 32) return null
+  const minPackBytes = 12 + expectedOidLen / 2
+  if (!sawFlush || packBytes < minPackBytes) return null
   const pack = Buffer.concat(packChunks, packBytes)
   // Valid Git packfile starts with 4-byte ASCII "PACK".
   if (pack[0] !== 0x50 || pack[1] !== 0x41 || pack[2] !== 0x43 || pack[3] !== 0x4b) {
@@ -374,10 +456,114 @@ function parseFetchPack(packets: readonly PktLine[], maxPackBytes: number): Buff
   return pack
 }
 
-async function hasCustomHttpTransportSettings(input: {
-  readonly cacheDir: string
-  readonly gitBinary: string
-}): Promise<boolean> {
+type UrlRewriteRule = { readonly base: string; readonly prefix: string }
+
+function rewriteUrlLongestPrefix(
+  url: string,
+  rules: readonly UrlRewriteRule[],
+): string | null | undefined {
+  let best: UrlRewriteRule | undefined
+  let tie = false
+  for (const rule of rules) {
+    if (!url.startsWith(rule.prefix)) continue
+    if (best === undefined || rule.prefix.length > best.prefix.length) {
+      best = rule
+      tie = false
+    } else if (rule.prefix.length === best.prefix.length && rule.base !== best.base) {
+      tie = true
+    }
+  }
+  if (best === undefined) return null
+  if (tie) return undefined
+  return best.base + url.slice(best.prefix.length)
+}
+
+function defaultPortForProtocol(protocol: string): string {
+  if (protocol === "https:") return "443"
+  if (protocol === "http:") return "80"
+  return ""
+}
+
+/**
+ * Conservatively checks whether a Git `http.<pattern>.<key>` subsection may
+ * match any of `targets` under Git's `urlmatch` rules. Unparseable patterns
+ * or wildcard hosts are treated as matching so custom policy is never missed.
+ */
+function httpPatternMayMatch(pattern: string, targets: readonly URL[]): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(pattern)
+  } catch {
+    return true
+  }
+  const patProtocol = parsed.protocol.toLowerCase()
+  const patHost = parsed.hostname.toLowerCase()
+  const patPort = parsed.port || defaultPortForProtocol(patProtocol)
+  const patPath = parsed.pathname.replace(/\/+$/, "").toLowerCase()
+
+  for (const target of targets) {
+    const tgtProtocol = target.protocol.toLowerCase()
+    if (patProtocol !== tgtProtocol) continue
+    const tgtHost = target.hostname.toLowerCase()
+    if (!patHost.includes("*") && patHost !== tgtHost) continue
+    const tgtPort = target.port || defaultPortForProtocol(tgtProtocol)
+    if (patPort !== tgtPort) continue
+    if (patPath.length === 0) return true
+    const tgtPath = target.pathname.replace(/\/+$/, "").toLowerCase()
+    if (tgtPath === patPath || tgtPath.startsWith(`${patPath}/`) || tgtPath.startsWith(patPath)) {
+      return true
+    }
+  }
+  return false
+}
+
+function isSafeHttpConfigValue(leaf: string, hasValue: boolean, value: string): boolean {
+  const trimmed = value.trim().toLowerCase()
+  if (leaf === "sslverify") {
+    return (
+      !hasValue || trimmed === "true" || trimmed === "yes" || trimmed === "on" || trimmed === "1"
+    )
+  }
+  if (leaf === "followredirects") {
+    return (
+      hasValue &&
+      (trimmed === "false" ||
+        trimmed === "0" ||
+        trimmed === "no" ||
+        trimmed === "off" ||
+        trimmed === "initial")
+    )
+  }
+  if (leaf === "proactiveauth") {
+    return (
+      hasValue &&
+      (trimmed === "basic" ||
+        trimmed === "auto" ||
+        trimmed === "none" ||
+        trimmed === "false" ||
+        trimmed === "0" ||
+        trimmed === "no" ||
+        trimmed === "off" ||
+        trimmed === "")
+    )
+  }
+  if (SAFE_PASSTHROUGH_HTTP_KEYS.has(leaf)) {
+    return true
+  }
+  // Empty explicit value (e.g. `http.proxy = `) is a reset/no-op; any
+  // non-empty value or implicit boolean true on an unallowlisted key falls
+  // back to native Git.
+  return hasValue && trimmed.length === 0
+}
+
+function hasUnsupportedTransportEnv(protocol: "http" | "https"): boolean {
+  const allowProtocol = process.env["GIT_ALLOW_PROTOCOL"]
+  if (allowProtocol !== undefined) {
+    const allowed = allowProtocol.split(":")
+    if (!allowed.includes(protocol)) return true
+  }
+  if (process.env["GIT_SMART_HTTP"] === "0") return true
+  if (process.env["GIT_NAMESPACE"]) return true
   if (
     process.env["GIT_HTTP_PROXY"] ||
     process.env["HTTPS_PROXY"] ||
@@ -386,35 +572,256 @@ async function hasCustomHttpTransportSettings(input: {
     process.env["http_proxy"] ||
     process.env["ALL_PROXY"] ||
     process.env["all_proxy"] ||
+    process.env["GIT_SSL_NO_VERIFY"] ||
     process.env["GIT_SSL_CAINFO"] ||
     process.env["GIT_SSL_CAPATH"] ||
     process.env["GIT_SSL_CERT"] ||
-    process.env["GIT_SSL_KEY"]
+    process.env["GIT_SSL_KEY"] ||
+    process.env["GIT_SSL_CIPHER_LIST"] ||
+    process.env["GIT_SSL_VERSION"] ||
+    process.env["GIT_SSL_BACKEND"] ||
+    process.env["GIT_HTTP_USER_AGENT"]
   ) {
     return true
   }
-  const listed = await runGitAllowFailure(
-    ["--git-dir", input.cacheDir, "config", "--null", "--get-regexp", "^http\\."],
-    { env: { GIT_CONFIG: undefined }, gitBinary: input.gitBinary },
-  )
-  if (listed.signal !== null || (listed.exitCode !== 0 && listed.exitCode !== 1)) {
-    return true
-  }
-  if (listed.exitCode === 1) return false
-  for (const entry of listed.stdout.toString("utf8").split("\0")) {
-    if (entry.length === 0) continue
-    const nl = entry.indexOf("\n")
-    const fullKey = (nl < 0 ? entry : entry.slice(0, nl)).toLowerCase()
-    const value = nl < 0 ? "" : entry.slice(nl + 1).trim()
-    if (value.length === 0) continue
-    // Normalize `http.<url>.<key>` -> `http.<key>`
-    const lastDot = fullKey.lastIndexOf(".")
-    const leaf = lastDot >= 0 ? `http.${fullKey.slice(lastDot + 1)}` : fullKey
-    if (UNSUPPORTED_HTTP_CONFIG_KEYS.has(leaf)) {
+  if (protocol === "https") {
+    const rejectUnauthorized = process.env["NODE_TLS_REJECT_UNAUTHORIZED"]
+    if (
+      rejectUnauthorized !== undefined &&
+      rejectUnauthorized !== "" &&
+      rejectUnauthorized !== "1"
+    ) {
       return true
+    }
+    if (
+      process.env["NODE_EXTRA_CA_CERTS"] ||
+      process.env["SSL_CERT_FILE"] ||
+      process.env["SSL_CERT_DIR"]
+    ) {
+      return true
+    }
+    const nodeOptions = process.env["NODE_OPTIONS"]
+    if (nodeOptions !== undefined && NODE_TLS_FLAG_PATTERN.test(nodeOptions)) {
+      return true
+    }
+    for (const arg of process.execArgv) {
+      if (NODE_TLS_FLAG_PATTERN.test(arg)) return true
     }
   }
   return false
+}
+
+/**
+ * Verifies in one `git config` subprocess that native Git's transport policy
+ * (protocol allow/version, `insteadOf`/`pushInsteadOf` on both original and
+ * canonical URLs, `remote.<url>.*` overrides, and `http.*` / `http.<url>.*`
+ * trust, proxy, DNS, and header settings) is proven equivalent to the pooled
+ * smart-HTTP client. Returns `false` on any custom policy or uncertainty.
+ */
+async function hasEquivalentNativeGitTransportPolicy(input: {
+  readonly cacheDir: string
+  readonly gitBinary: string
+  readonly originalUrl: string
+  readonly canonicalUrl: string
+  readonly protocol: "http" | "https"
+}): Promise<boolean> {
+  if (hasUnsupportedTransportEnv(input.protocol)) return false
+
+  let targetUrls: readonly URL[]
+  try {
+    targetUrls =
+      input.originalUrl === input.canonicalUrl
+        ? [new URL(input.originalUrl)]
+        : [new URL(input.originalUrl), new URL(input.canonicalUrl)]
+  } catch {
+    return false
+  }
+
+  const listed = await runGitAllowFailure(
+    [
+      "--git-dir",
+      input.cacheDir,
+      "config",
+      "--null",
+      "--get-regexp",
+      "^(url\\.|http\\.|protocol\\.|remote\\.)",
+    ],
+    { env: { GIT_CONFIG: undefined }, gitBinary: input.gitBinary },
+  )
+  if (listed.signal !== null || (listed.exitCode !== 0 && listed.exitCode !== 1)) {
+    return false
+  }
+  if (listed.exitCode === 1) {
+    return true
+  }
+
+  const insteadOf: UrlRewriteRule[] = []
+  const pushInsteadOf: UrlRewriteRule[] = []
+  let protocolAllow: string | undefined
+  let schemeAllow: string | undefined
+  let protocolVersion: string | undefined
+
+  for (const entry of listed.stdout.toString("utf8").split("\0")) {
+    if (entry.length === 0) continue
+    const nl = entry.indexOf("\n")
+    const hasValue = nl >= 0
+    const key = hasValue ? entry.slice(0, nl) : entry
+    const value = hasValue ? entry.slice(nl + 1) : ""
+
+    if (key.startsWith("url.")) {
+      const dot = key.lastIndexOf(".")
+      if (dot <= "url.".length || !hasValue || value.length === 0) continue
+      const base = key.slice("url.".length, dot)
+      const variable = key.slice(dot + 1).toLowerCase()
+      if (variable === "insteadof") insteadOf.push({ base, prefix: value })
+      else if (variable === "pushinsteadof") pushInsteadOf.push({ base, prefix: value })
+      continue
+    }
+
+    if (key.startsWith("remote.")) {
+      const dot = key.lastIndexOf(".")
+      if (dot <= "remote.".length) continue
+      const subsection = key.slice("remote.".length, dot)
+      if (subsection === input.originalUrl || subsection === input.canonicalUrl) {
+        if (!hasValue || value.trim().length > 0) {
+          return false
+        }
+      }
+      continue
+    }
+
+    if (key.startsWith("protocol.")) {
+      const rest = key.slice("protocol.".length)
+      const dot = rest.lastIndexOf(".")
+      if (dot < 0) {
+        const variable = rest.toLowerCase()
+        if (variable === "allow") protocolAllow = hasValue ? value : "true"
+        else if (variable === "version") protocolVersion = hasValue ? value : ""
+      } else {
+        const scheme = rest.slice(0, dot).toLowerCase()
+        const variable = rest.slice(dot + 1).toLowerCase()
+        if (scheme === input.protocol && variable === "allow") {
+          schemeAllow = hasValue ? value : "true"
+        }
+      }
+      continue
+    }
+
+    if (key.startsWith("http.")) {
+      const rest = key.slice("http.".length)
+      const dot = rest.lastIndexOf(".")
+      const pattern = dot < 0 ? null : rest.slice(0, dot)
+      const leaf = (dot < 0 ? rest : rest.slice(dot + 1)).toLowerCase()
+      if (pattern === null || httpPatternMayMatch(pattern, targetUrls)) {
+        if (!isSafeHttpConfigValue(leaf, hasValue, value)) {
+          return false
+        }
+      }
+    }
+  }
+
+  // Enforce protocol allow & version policy.
+  const effectiveAllow = schemeAllow ?? protocolAllow
+  if (effectiveAllow !== undefined) {
+    const normalized = effectiveAllow.trim().toLowerCase()
+    if (normalized === "always") {
+      // Explicitly allowed.
+    } else if (normalized === "user") {
+      if (process.env["GIT_PROTOCOL_FROM_USER"] === "0") return false
+    } else {
+      return false
+    }
+  }
+  if (protocolVersion !== undefined) {
+    const trimmedVersion = protocolVersion.trim()
+    if (trimmedVersion.length > 0 && trimmedVersion !== "2") return false
+  }
+
+  // Ensure neither the original remote URL nor the canonical URL is rewritten
+  // by `insteadOf` or `pushInsteadOf`.
+  const urlsToCheck =
+    input.originalUrl === input.canonicalUrl
+      ? [input.originalUrl]
+      : [input.originalUrl, input.canonicalUrl]
+  for (const url of urlsToCheck) {
+    const fetchRewritten = rewriteUrlLongestPrefix(url, insteadOf)
+    if (fetchRewritten === undefined || (fetchRewritten !== null && fetchRewritten !== url)) {
+      return false
+    }
+    const pushRewritten = rewriteUrlLongestPrefix(url, pushInsteadOf)
+    if (pushRewritten === undefined || (pushRewritten !== null && pushRewritten !== url)) {
+      return false
+    }
+  }
+
+  return true
+}
+
+/**
+ * Verifies that `tipOid` is a real commit in `cacheDir` and that every object
+ * (commit, tree, subtree, blob) reachable from `tipOid` outside `trustedStopOid`
+ * exists in the local object store, using raw history (no replace refs, no
+ * grafts, no commit-graph, no lazy fetch, non-shallow).
+ */
+export async function verifyRawCommitConnectivity(input: {
+  readonly cacheDir: string
+  readonly gitBinary: string
+  readonly tipOid: string
+  readonly trustedStopOid: string | null
+}): Promise<boolean> {
+  if (!OBJECT_ID.test(input.tipOid)) return false
+  if (input.trustedStopOid !== null && !OBJECT_ID.test(input.trustedStopOid)) return false
+  if (process.env["GIT_SHALLOW_FILE"]) return false
+  const isShallow = await access(join(input.cacheDir, "shallow")).then(
+    () => true,
+    () => false,
+  )
+  if (isShallow) return false
+
+  const rawEnv: NodeJS.ProcessEnv = {
+    GIT_GRAFT_FILE: join(input.cacheDir, "gitdb-no-grafts"),
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_REPLACE_REF_BASE: undefined,
+  }
+  const baseArgs = [
+    "--no-replace-objects",
+    "-c",
+    "core.commitGraph=false",
+    "--git-dir",
+    input.cacheDir,
+  ]
+
+  const kind = await runGitAllowFailure([...baseArgs, "cat-file", "-t", input.tipOid], {
+    env: rawEnv,
+    gitBinary: input.gitBinary,
+  })
+  if (
+    kind.signal !== null ||
+    kind.exitCode !== 0 ||
+    kind.stdout.toString("utf8").trim() !== "commit"
+  ) {
+    return false
+  }
+
+  const revListArgs = [
+    ...baseArgs,
+    "rev-list",
+    "--objects",
+    "--quiet",
+    "--missing=error",
+    input.tipOid,
+  ]
+  if (input.trustedStopOid !== null) {
+    revListArgs.push(`^${input.trustedStopOid}`)
+  }
+  revListArgs.push("--")
+
+  const walked = await runGitAllowFailure(revListArgs, {
+    env: rawEnv,
+    gitBinary: input.gitBinary,
+  })
+  return walked.signal === null && walked.exitCode === 0
 }
 
 function validatePositiveInt(name: string, value: number | undefined, fallback: number): number {
@@ -496,56 +903,36 @@ export class NativeGitGitHubTransport {
 
   /**
    * Resolves the eligible direct Git smart-HTTP endpoint from the cache's live
-   * Git configuration on every call. Returns `null` on any ineligibility,
-   * changed binding, `insteadOf` rewrite, disabled TLS verification, or custom
-   * Git HTTP transport setting.
+   * Git configuration on every call before any token lookup or HTTP request.
+   * Returns `null` on any ineligibility, changed binding, `insteadOf` rewrite,
+   * protocol restriction, disabled TLS verification, Node TLS override, or
+   * custom Git HTTP/remote transport setting.
    */
   async #resolveEligibleEndpoint(): Promise<string | null> {
     if (this.#testFixture !== null) {
-      const resolved = await resolveRemoteRepository({
-        cacheDir: this.#cacheDir,
-        gitBinary: this.#gitBinary,
-        remote: this.#remote,
-      })
-      if (
-        resolved.status !== "verified" ||
-        resolved.endpoint !== this.#remote ||
-        resolved.endpoint !== this.#testFixture.allowedLoopbackEndpoint
-      ) {
+      if (this.#remote !== this.#testFixture.allowedLoopbackEndpoint) {
         return null
       }
-      const routing = await gitHubRoutingProblem({
+      const ok = await hasEquivalentNativeGitTransportPolicy({
         cacheDir: this.#cacheDir,
-        canonical: resolved.endpoint,
+        canonicalUrl: this.#remote,
         gitBinary: this.#gitBinary,
+        originalUrl: this.#remote,
+        protocol: "http",
       })
-      if (routing !== null) return null
-      if (
-        await hasCustomHttpTransportSettings({
-          cacheDir: this.#cacheDir,
-          gitBinary: this.#gitBinary,
-        })
-      ) {
-        return null
-      }
-      return resolved.endpoint
+      return ok ? this.#remote : null
     }
 
-    const direct = await directGitHubEndpoint({
+    const canonical = canonicalGitHubEndpoint(this.#remote)
+    if (canonical === null) return null
+    const ok = await hasEquivalentNativeGitTransportPolicy({
       cacheDir: this.#cacheDir,
+      canonicalUrl: canonical,
       gitBinary: this.#gitBinary,
-      remote: this.#remote,
+      originalUrl: this.#remote,
+      protocol: "https",
     })
-    if ("problem" in direct) return null
-    if (
-      await hasCustomHttpTransportSettings({
-        cacheDir: this.#cacheDir,
-        gitBinary: this.#gitBinary,
-      })
-    ) {
-      return null
-    }
-    return direct.canonical
+    return ok ? canonical : null
   }
 
   async #resolveAuth(): Promise<{ readonly header: string; readonly fingerprint: string } | null> {
@@ -799,7 +1186,8 @@ export class NativeGitGitHubTransport {
       this.#stats.packFetchesFallback += 1
       return { status: "fallback" }
     }
-    const pack = parseFetchPack(packets, this.#maxPackBytes)
+    const expectedOidLen = caps.objectFormat === "sha256" ? 64 : 40
+    const pack = parseFetchPack(packets, this.#maxPackBytes, expectedOidLen)
     if (pack === null) {
       this.#stats.packFetchesFallback += 1
       return { status: "fallback" }
@@ -817,6 +1205,16 @@ export class NativeGitGitHubTransport {
       { gitBinary: this.#gitBinary, input: pack },
     )
     if (indexed.exitCode !== 0 || indexed.signal !== null) {
+      this.#stats.packFetchesFallback += 1
+      return { status: "fallback" }
+    }
+    const connected = await verifyRawCommitConnectivity({
+      cacheDir: this.#cacheDir,
+      gitBinary: this.#gitBinary,
+      tipOid: input.wantOid,
+      trustedStopOid: input.haveOid,
+    })
+    if (!connected) {
       this.#stats.packFetchesFallback += 1
       return { status: "fallback" }
     }
