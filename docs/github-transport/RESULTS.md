@@ -111,6 +111,29 @@ Initial discovery happened during setup. The local trials overlapped
 some test and build activity. Each live run had its own ref namespace,
 and the two live runs ran sequentially.
 
+## Conflict handling and regression tests
+
+The Linux suite exposed a race that also occurred on the baseline.
+Git 2.47.3 can report a lost lease as `[remote rejected] (failed to update ref)`.
+GitDB now classifies that rejection as a conflict only when Git also reports
+the matching ref and exact lease mismatch on stderr. An absent report stays
+uncertain. An ordinary policy refusal remains a refusal. The
+[push status tests](../../tests/revision-aware-push-status.test.ts) cover
+both positive and negative cases.
+
+In a separate local probe, a pre-receive hook advanced the ref between
+advertisement and update. All four Linux cases (create and update on a
+branch and a custom ref) reported a conflict and preserved the winner.
+This diagnostic change followed the benchmarks and affects rejected pushes
+only. The live timings above measure successful operations.
+
+On `c64fbcc65c80040c5f9f0a018b263eb38ee9539c`, `corepack pnpm check`
+and `corepack pnpm build` passed on both platforms. The Linux run of
+`corepack pnpm test --maxWorkers=3` passed all 1,563 tests across 89 files.
+The macOS full run overlapped integration and failed the two new lease
+tests. A fresh run on the integrated revision passed all 168 tests in
+the seven affected suites, including those two cases.
+
 ## Environment and provenance
 
 Both environments used the same Australian network. Linux ran on the same physical
