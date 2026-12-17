@@ -7,6 +7,56 @@ export type NativeGitIdentity = {
   readonly name: string
 }
 
+/** Default wait (ms) for each configurable publication guard and fence lock. */
+export const DEFAULT_LOCK_TIMEOUT_MS = 60_000
+
+/**
+ * Maximum millisecond wait accepted by Git's `core.filesRefLockTimeout`
+ * (signed 32-bit integer) and Node timers.
+ */
+export const MAX_LOCK_TIMEOUT_MS = 2_147_483_647
+
+/**
+ * Per-lock wait overrides (milliseconds) for native Git publication guards and
+ * fences. Each individual field overrides `lockTimeoutMs`, which in turn
+ * overrides the 60,000 ms default. `0` performs one immediate attempt without
+ * waiting. Each timeout bounds one lock acquisition, not an end-to-end call.
+ */
+export type NativeGitLockTimeouts = {
+  /**
+   * Wait for the same-cache publication guard on the local committed ref in
+   * `remoteAuthoritative` mode (single-ref writes, initializations, compactions,
+   * recoveries and cross-database group participants). Does not change the
+   * `sync` mode 500 ms guard or non-waiting `localFirst` commits.
+   */
+  readonly authoritativeRefLockMs?: number
+  /**
+   * Wait for a ref's same-cache publication fence (`groupFenceRef`) across all
+   * publication modes (including `localFirst` flush) and standalone group
+   * recovery.
+   */
+  readonly groupFenceMs?: number
+  /**
+   * Wait for each participant's same-cache publication guard during standalone
+   * `resolveGroupPublication()`.
+   */
+  readonly recoveryGuardMs?: number
+  /**
+   * Wait for each lifecycle ref's same-cache lifecycle fence
+   * (`lifecycleFenceRef`) during lifecycle group publication and standalone
+   * lifecycle group recovery.
+   */
+  readonly lifecycleFenceMs?: number
+}
+
+/** Validated, immutable snapshot of every configurable lock wait (milliseconds). */
+export type ResolvedNativeGitLockTimeouts = {
+  readonly authoritativeRefLockMs: number
+  readonly groupFenceMs: number
+  readonly recoveryGuardMs: number
+  readonly lifecycleFenceMs: number
+}
+
 // ASCII control characters and DEL. Built from code points so the source stays printable.
 const CONTROL_CHARACTERS = new RegExp(
   `[${String.fromCharCode(0)}-${String.fromCharCode(31)}\u007f]`,
@@ -125,6 +175,64 @@ export function validatePageSize(bytes: number): number {
     throw new ConfigError("native Git visibleSnapshotPageSizeBytes must be a positive integer")
   }
   return bytes
+}
+
+function validateLockTimeout(name: string, value: number): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > MAX_LOCK_TIMEOUT_MS
+  ) {
+    throw new ConfigError(
+      `native Git ${name} must be an integer number of milliseconds from 0 to ${MAX_LOCK_TIMEOUT_MS}, got ${String(value)}`,
+    )
+  }
+  return value === 0 ? 0 : value
+}
+
+/**
+ * Validates and snapshots `lockTimeoutMs` and `lockTimeouts` at entry:
+ * individual overrides beat `lockTimeoutMs`, which beats the 60,000 ms
+ * default. Rejects negative, non-finite, fractional, non-numeric and
+ * out-of-range Git timeout values with `ConfigError`.
+ */
+export function resolveLockTimeouts(input: {
+  readonly lockTimeoutMs?: number | undefined
+  readonly lockTimeouts?: NativeGitLockTimeouts | undefined
+}): ResolvedNativeGitLockTimeouts {
+  const fallback =
+    input.lockTimeoutMs === undefined
+      ? DEFAULT_LOCK_TIMEOUT_MS
+      : validateLockTimeout("lockTimeoutMs", input.lockTimeoutMs)
+  const overrides = input.lockTimeouts
+  if (overrides !== undefined) {
+    if (typeof overrides !== "object" || overrides === null || Array.isArray(overrides)) {
+      throw new ConfigError("native Git lockTimeouts must be an object")
+    }
+  }
+  const authoritativeRefLockMs =
+    overrides?.authoritativeRefLockMs === undefined
+      ? fallback
+      : validateLockTimeout("lockTimeouts.authoritativeRefLockMs", overrides.authoritativeRefLockMs)
+  const groupFenceMs =
+    overrides?.groupFenceMs === undefined
+      ? fallback
+      : validateLockTimeout("lockTimeouts.groupFenceMs", overrides.groupFenceMs)
+  const recoveryGuardMs =
+    overrides?.recoveryGuardMs === undefined
+      ? fallback
+      : validateLockTimeout("lockTimeouts.recoveryGuardMs", overrides.recoveryGuardMs)
+  const lifecycleFenceMs =
+    overrides?.lifecycleFenceMs === undefined
+      ? fallback
+      : validateLockTimeout("lockTimeouts.lifecycleFenceMs", overrides.lifecycleFenceMs)
+  return Object.freeze({
+    authoritativeRefLockMs,
+    groupFenceMs,
+    lifecycleFenceMs,
+    recoveryGuardMs,
+  })
 }
 
 /** Removes `user:password@` credentials from URLs echoed in Git error output. */

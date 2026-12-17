@@ -842,17 +842,23 @@ export class NativeGitGroupPublisher implements GitDbGroupPublisher {
       // taken first and held through the push and settlement, so no
       // local-first commit of the ref can land after this check (such a
       // commit is refused at once, it never waits).
-      const lifecycleRefs = participants
-        .filter((participant) => participant.attempt.operation !== undefined)
-        .map((participant) => participant.attempt.ref)
-      for (const ref of lifecycleRefs) {
-        locks.push(await acquireLifecycleFence(target, ref))
+      const lifecycleParticipants = participants.filter(
+        (participant) => participant.attempt.operation !== undefined,
+      )
+      for (const participant of lifecycleParticipants) {
+        locks.push(
+          await acquireLifecycleFence(
+            target,
+            participant.attempt.ref,
+            access.target(participant.store).lockTimeouts.lifecycleFenceMs,
+          ),
+        )
       }
-      for (const ref of lifecycleRefs) {
+      for (const participant of lifecycleParticipants) {
         await assertLifecycleRefReady(
           target,
-          ref,
-          `cross-database transaction ${group.transactionId} cannot delete, move or create ${ref} while it does; nothing was recorded or pushed`,
+          participant.attempt.ref,
+          `cross-database transaction ${group.transactionId} cannot delete, move or create ${participant.attempt.ref} while it does; nothing was recorded or pushed`,
         )
       }
       const transport = await certifyGroupTransport({

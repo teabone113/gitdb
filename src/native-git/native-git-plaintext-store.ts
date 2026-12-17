@@ -92,9 +92,12 @@ import { runGit, runGitAllowFailure } from "./git-cli.js"
 import { GitPlumbingWorker } from "./git-plumbing-worker.js"
 import {
   type NativeGitIdentity,
+  type NativeGitLockTimeouts,
+  type ResolvedNativeGitLockTimeouts,
   redactCredentials,
   remoteIdentityKey,
   resolveCacheDir,
+  resolveLockTimeouts,
   validateGitBinary,
   validateIdentity,
   validatePageSize,
@@ -198,7 +201,7 @@ import {
   validateSynchronizationPolicy,
 } from "./native-git-synchronizer.js"
 
-export type { NativeGitIdentity } from "./native-git-config.js"
+export type { NativeGitIdentity, NativeGitLockTimeouts } from "./native-git-config.js"
 export type {
   NativeGitGitHubTransportConfig,
   NativeGitGitHubTransportStats,
@@ -278,13 +281,6 @@ const DURABLE_WRITE_CONFIG = ["-c", "core.fsync=committed", "-c", "core.fsyncMet
  * updates, so a brief wait lets a sync write proceed once they finish.
  */
 const REF_LOCK_TIMEOUT_MS = 500
-/**
- * How long a remote-authoritative publication waits for the same lock. Other
- * remote-authoritative publishers sharing the cache hold it for the length of
- * their push, so they publish one after another and the later one gets the
- * remote's typed conflict instead of a local lock failure.
- */
-const AUTHORITATIVE_REF_LOCK_TIMEOUT_MS = 60_000
 /**
  * A local-first ref update never waits for a lock held by another writer on
  * this cache (another handle's compare-and-swap, or a synchronous publication
@@ -462,6 +458,22 @@ export type NativeGitPlaintextStoreConfig = {
    * Defaults to `false`.
    */
   readonly proactiveAuth?: boolean
+  /**
+   * Shorthand per-lock wait (milliseconds) for every configurable publication
+   * guard and fence lock (`authoritativeRefLockMs`, `groupFenceMs`,
+   * `recoveryGuardMs`, `lifecycleFenceMs`). Defaults to `60_000`. `0` performs
+   * one immediate attempt without waiting. Overridden by individual fields in
+   * `lockTimeouts`. Does not change the `sync` mode 500 ms guard or
+   * non-waiting `localFirst` commits.
+   */
+  readonly lockTimeoutMs?: number
+  /**
+   * Per-lock wait overrides (milliseconds) for publication guards and fences;
+   * each set field overrides `lockTimeoutMs`, then the 60,000 ms default.
+   * Snapshotted at store construction (and inherited by a lifecycle move's
+   * destination store).
+   */
+  readonly lockTimeouts?: NativeGitLockTimeouts
 }
 
 /** Git object transfer observed for one `git fetch` into the persistent bare cache. */
@@ -619,6 +631,8 @@ export type NativeGitGroupAccess = {
     readonly remoteKey: string
     /** The store's GitHub group namespace (`githubAtomicRefPrefix`); `null` when it did not opt in. */
     readonly githubAtomicRefPrefix: string | null
+    /** Validated, snapshotted per-lock wait settings of this store. */
+    readonly lockTimeouts: ResolvedNativeGitLockTimeouts
   }
   /** The staged group candidate `staged` of `store`; throws for anything else. */
   candidate(store: NativeGitPlaintextStore, staged: GitDbStagedRevision): NativeGitGroupCandidate
@@ -740,6 +754,8 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
   #lifecycleRetired: GitDbDatabaseNotFoundError | undefined
   /** What a lifecycle move's destination store is built from (#39). */
   readonly #siblingConfig: NativeGitPlaintextStoreConfig
+  /** Validated, snapshotted per-lock wait settings (#67). */
+  readonly #lockTimeouts: ResolvedNativeGitLockTimeouts
   /** Opted in to structured journals (`journal: "structured"`, #35). */
   readonly #structuredJournal: boolean
   /** Opt-in external pending-publication persistence hook (`remoteAuthoritative`, #62). */
@@ -788,6 +804,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
         cacheDir: store.#cacheDir,
         gitBinary: store.#gitBinary,
         githubAtomicRefPrefix: store.#githubAtomicRefPrefix,
+        lockTimeouts: store.#lockTimeouts,
         prefix: store.#prefix,
         ref: store.#databaseRef.ref,
         remote: store.#remote,
@@ -819,13 +836,18 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
 
   constructor(config: NativeGitPlaintextStoreConfig) {
     this.#databaseRef = resolveDatabaseRef({ branch: config.branch, ref: config.ref })
+    this.#lockTimeouts = resolveLockTimeouts({
+      lockTimeoutMs: config.lockTimeoutMs,
+      lockTimeouts: config.lockTimeouts,
+    })
     this.#siblingConfig = Object.freeze({
       cacheDir: config.cacheDir,
       ...(config.gitBinary === undefined ? {} : { gitBinary: config.gitBinary }),
       ...(config.githubAtomicRefPrefix === undefined
         ? {}
         : { githubAtomicRefPrefix: config.githubAtomicRefPrefix }),
-      ...(config.identity === undefined ? {} : { identity: config.identity }),
+      ...(config.identity === undefined ? {} : { identity: { ...config.identity } }),
+      lockTimeouts: this.#lockTimeouts,
       ...(config.prefix === undefined ? {} : { prefix: config.prefix }),
       ...(config.visibleSnapshotPageSizeBytes === undefined
         ? {}
@@ -4687,6 +4709,9 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
     }
     const authoritative = this.#mode === "remoteAuthoritative"
     const kind = authoritative ? "remoteAuthoritative" : "sync"
+    const guardTimeoutMs = authoritative
+      ? this.#lockTimeouts.authoritativeRefLockMs
+      : REF_LOCK_TIMEOUT_MS
     let lock: RefLock
     try {
       // One bounded wait covers both another holder of the lock and the
@@ -4694,13 +4719,13 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       lock = await lockRefAt(this.#gitRunnerProcess([]), {
         expected: local,
         ref,
-        timeoutMs: authoritative ? AUTHORITATIVE_REF_LOCK_TIMEOUT_MS : REF_LOCK_TIMEOUT_MS,
+        timeoutMs: guardTimeoutMs,
       })
     } catch (error: unknown) {
       if (error instanceof NativeGitLocalRefConflictError) {
         throw new NativeGitModeConflictError(
           authoritative
-            ? `native Git remoteAuthoritative publication was rejected because ${ref} on cache ${this.#cacheDir} changed or stayed locked by another writer (a local-first commit, or another publication for ${AUTHORITATIVE_REF_LOCK_TIMEOUT_MS} ms); nothing was published`
+            ? `native Git remoteAuthoritative publication was rejected because ${ref} on cache ${this.#cacheDir} changed or stayed locked by another writer (a local-first commit, or another publication for ${guardTimeoutMs} ms); nothing was published`
             : `native Git sync publication was rejected because a local-first handle is committing to ${ref} on cache ${this.#cacheDir}; nothing was published`,
           { cause: error },
         )
@@ -4723,6 +4748,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       fence = await acquireGroupFence(
         { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary },
         this.#databaseRef.ref,
+        this.#lockTimeouts.groupFenceMs,
       )
     } catch (error: unknown) {
       await lock.release().catch(() => undefined)
@@ -4893,6 +4919,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
           fence = await acquireGroupFence(
             { cacheDir: this.#cacheDir, gitBinary: this.#gitBinary },
             this.#databaseRef.ref,
+            this.#lockTimeouts.groupFenceMs,
           )
         } catch (error: unknown) {
           const failure = error instanceof Error ? error : new Error(String(error))

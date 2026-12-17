@@ -122,7 +122,10 @@ recording, recovery) as grouped lifecycle operations.
   nothing committed). Local-first commits never take the lifecycle fence or
   wait for any push; ordinary pushes never take it, so they never delay a
   local-first commit. An explicit `retry: true` of a lifecycle group takes
-  the same fences and runs the same check before it pushes again. Other
+  the same fences and runs the same check before it pushes again. Each lifecycle
+  fence wait defaults to 60 s and is configurable per lock via `lockTimeoutMs` /
+  `lockTimeouts.lifecycleFenceMs` (a move's destination inherits the source
+  store's resolved settings). Other
   caches are not covered (see Limits).
 
 ## Why a push fence: Git skips refs before checking their leases

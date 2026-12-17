@@ -487,6 +487,8 @@ import { readPendingGroupPublications, resolveGroupPublication } from "@teabone1
 
 const pending = await readPendingGroupPublications({ cacheDir }) // local, no network
 const result = await resolveGroupPublication({ cacheDir, remote, transactionId, retry: false })
+// Optional per-lock wait overrides (default 60_000 ms each):
+// resolveGroupPublication({ cacheDir, remote, transactionId, lockTimeoutMs: 5_000 })
 // A group recorded for GitHub also needs its exact githubAtomicRefPrefix:
 // resolveGroupPublication({ cacheDir, remote, transactionId, githubAtomicRefPrefix: "refs/gitdb-app/" })
 // result.status: "committed" | "notCommitted" | "unknown" | "historyViolation" | "notFound"
@@ -1498,10 +1500,11 @@ result.revision // the revision actually installed
     through its own temporary index file and private staging refs, the
     confirmed revision only moves forward by compare-and-swap, and
     publications through the cache take turns on the same-cache publication
-    lock (waiting up to 60 s in total, including any re-acquisition after
-    Git's transient absent-ref directory race on that lock), so a losing
-    writer gets the remote's typed conflict, or `NativeGitModeConflictError`
-    with nothing published once the wait is spent;
+    lock (waiting up to 60 s in total by default, configurable via
+    `lockTimeoutMs` / `lockTimeouts.authoritativeRefLockMs`, including any
+    re-acquisition after Git's transient absent-ref directory race on that
+    lock), so a losing writer gets the remote's typed conflict, or
+    `NativeGitModeConflictError` with nothing published once the wait is spent;
   - the same cache also used by Phase 1 `sync` stores or Phase 2 `localFirst`
     stores of the same remote and branch, within the boundary above.
 
@@ -1515,6 +1518,64 @@ result.revision // the revision actually installed
   `cleanNativeGitCache` on the cache while handles publish. Recovery records
   are local to one cache: see **Recovery of unknown outcomes** for its
   limits.
+- **Lock timeouts (`lockTimeoutMs`, `lockTimeouts`, #67).** Both
+  `NativeGitPlaintextStoreConfig` and `NativeGitResolveGroupInput` accept an
+  optional shorthand `lockTimeoutMs` and an optional `lockTimeouts` object
+  (`NativeGitLockTimeouts`) to bound same-cache publication guard and fence
+  waits:
+
+  | Field | Default | Scope (per lock acquisition) | On timeout |
+  | --- | --- | --- | --- |
+  | `authoritativeRefLockMs` | `60_000` ms | `remoteAuthoritative` same-cache publication guard on the local committed ref (single-ref writes, initializations, compactions, recoveries, and each group participant) | `NativeGitModeConflictError` (nothing published) |
+  | `groupFenceMs` | `60_000` ms | Ref publication fence (`groupFenceRef`) in every publication mode (`sync`, `localFirst` flush, `remoteAuthoritative`, group publication) and standalone `resolveGroupPublication` | `GitDbStorageError` (`NativeGitPublicationRejectedError` on `localFirst` flush; nothing published or settled) |
+  | `recoveryGuardMs` | `60_000` ms | Each participant's same-cache publication guard in standalone `resolveGroupPublication` (including retries within the remaining wait) | `GitDbStorageError` (nothing decided or settled) |
+  | `lifecycleFenceMs` | `60_000` ms | Each lifecycle ref's lifecycle fence (`lifecycleFenceRef`) in lifecycle group publication and standalone lifecycle group recovery | `GitDbStorageError` (nothing recorded, pushed, or settled) |
+
+  - **Per-lock scope, not end-to-end.** Each timeout bounds **one** lock
+    acquisition (including any retry within that acquisition's remaining wait),
+    not the total wall-clock duration of a multi-lock operation or network push.
+    A cross-database group acquires each participant's guard, publication fence,
+    and any lifecycle fence separately in order, releasing every earlier lock if
+    any later acquisition fails.
+  - **Precedence, validation and snapshotting.** Individual `lockTimeouts.*`
+    fields override `lockTimeoutMs`, which overrides the `60_000` ms default.
+    Valid values are integer milliseconds from `0` (one immediate attempt
+    without waiting) through `2_147_483_647` (Git's `core.filesRefLockTimeout`
+    range). Negative, non-finite, fractional, non-numeric, or out-of-range
+    values fail immediately at entry with `ConfigError`. Settings are
+    snapshotted at entry so mutating the passed config object later has no
+    effect.
+  - **Group participants, moves and standalone recovery.** In `transactAcross`,
+    each participant store uses its own lock timeouts (including its lifecycle
+    fence); a lifecycle move's destination inherits the source store's resolved
+    settings. Standalone `resolveGroupPublication` uses its own
+    `lockTimeoutMs` / `lockTimeouts` across guards, both fences, explicit
+    retries, and internal re-entry.
+  - **Unchanged semantics.** The `sync` mode 500 ms publication guard,
+    non-waiting `localFirst` commits (`core.filesRefLockTimeout=0`), and
+    independent database/handle locks are unchanged.
+
+  ```ts
+  const store = new NativeGitPlaintextStore({
+    cacheDir: ".gitdb/cache.git",
+    remote: "https://github.com/your-org/project-db.git",
+    publication: "remoteAuthoritative",
+    lockTimeoutMs: 5_000, // shorthand for all four locks
+    lockTimeouts: {
+      groupFenceMs: 1_000, // individual override wins over lockTimeoutMs
+    },
+  })
+
+  const resolution = await resolveGroupPublication({
+    cacheDir: ".gitdb/cache.git",
+    remote: "https://github.com/your-org/project-db.git",
+    transactionId,
+    lockTimeoutMs: 2_000,
+    lockTimeouts: {
+      recoveryGuardMs: 0, // immediate single attempt for each guard
+    },
+  })
+  ```
 - **Recovery of unknown outcomes (restart-safe, #12).** Every
   initialization and write (including `syncSchema` table creation) takes one
   recovery path. Under the same-cache publication lock and before its push,
