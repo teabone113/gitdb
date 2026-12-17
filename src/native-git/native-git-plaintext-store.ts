@@ -846,7 +846,7 @@ export class NativeGitPlaintextStore implements GitDbStoreV2 {
       ...(config.githubAtomicRefPrefix === undefined
         ? {}
         : { githubAtomicRefPrefix: config.githubAtomicRefPrefix }),
-      ...(config.identity === undefined ? {} : { identity: { ...config.identity } }),
+      ...(config.identity === undefined ? {} : { identity: config.identity }),
       lockTimeouts: this.#lockTimeouts,
       ...(config.prefix === undefined ? {} : { prefix: config.prefix }),
       ...(config.visibleSnapshotPageSizeBytes === undefined

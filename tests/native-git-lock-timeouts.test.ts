@@ -629,7 +629,17 @@ describe("configurable lock timeouts (#67)", { timeout: 60_000 }, () => {
 
       // 2. Move destination inherits source's snapshotted lockTimeouts (both groupFenceMs and lifecycleFenceMs).
       const mutableSrcTimeouts = { groupFenceMs: 0, lifecycleFenceMs: 0 }
+      // A move must also preserve identities supplied through prototype getters.
+      class Identity {
+        get name() {
+          return "Move fixture"
+        }
+        get email() {
+          return "move@example.invalid"
+        }
+      }
       const { db: srcDb, store: srcStore } = await seedDatabase(cacheDir, url, srcRef, "m0", {
+        identity: new Identity(),
         lockTimeoutMs: 60_000,
         lockTimeouts: mutableSrcTimeouts,
       })
@@ -673,6 +683,11 @@ describe("configurable lock timeouts (#67)", { timeout: 60_000 }, () => {
       await assertLockFree(cacheDir, groupFenceRef(dstRef))
       await assertLockFree(cacheDir, lifecycleFenceRef(srcRef))
       await releaseLock(heldDstLifecycle)
+
+      // Once both fences are free, the same handle and identity can complete the move.
+      await moveDatabase(srcDb, { expectedRevision: srcTip as string, to: dstRef })
+      expect(await remoteTip(remote, srcRef)).toBeNull()
+      expect(await remoteTip(remote, dstRef)).toBe(srcTip)
     })
   })
 

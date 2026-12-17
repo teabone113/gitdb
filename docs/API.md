@@ -1531,9 +1531,9 @@ result.revision // the revision actually installed
   | `recoveryGuardMs` | `60_000` ms | Each participant's same-cache publication guard in standalone `resolveGroupPublication` (including retries within the remaining wait) | `GitDbStorageError` (nothing decided or settled) |
   | `lifecycleFenceMs` | `60_000` ms | Each lifecycle ref's lifecycle fence (`lifecycleFenceRef`) in lifecycle group publication and standalone lifecycle group recovery | `GitDbStorageError` (nothing recorded, pushed, or settled) |
 
-  - **Per-lock scope, not end-to-end.** Each timeout bounds **one** lock
-    acquisition (including any retry within that acquisition's remaining wait),
-    not the total wall-clock duration of a multi-lock operation or network push.
+  - **Per-lock scope.** Each timeout sets the wait for **one** lock acquisition.
+    Retries share the remaining wait. Git startup and scheduling can add time.
+    Multiple waits can add up, and the network push has its own timing.
     A cross-database group acquires each participant's guard, publication fence,
     and any lifecycle fence separately in order, releasing every earlier lock if
     any later acquisition fails.
@@ -1547,8 +1547,8 @@ result.revision // the revision actually installed
     effect.
   - **Group participants, moves and standalone recovery.** In `transactAcross`,
     each participant store uses its own lock timeouts (including its lifecycle
-    fence); a lifecycle move's destination inherits the source store's resolved
-    settings. Standalone `resolveGroupPublication` uses its own
+    fence). A move's destination inherits the source store's resolved
+    settings. Pass timeouts separately to `resolveGroupPublication`. It uses its own
     `lockTimeoutMs` / `lockTimeouts` across guards, both fences, explicit
     retries, and internal re-entry.
   - **Unchanged semantics.** The `sync` mode 500 ms publication guard,
@@ -1556,19 +1556,22 @@ result.revision // the revision actually installed
     independent database/handle locks are unchanged.
 
   ```ts
+  // Use a local bare reftable remote for this group example.
+  const cacheDir = ".gitdb/cache.git"
+  const remote = "file:///srv/git/project-db.git"
   const store = new NativeGitPlaintextStore({
-    cacheDir: ".gitdb/cache.git",
-    remote: "https://github.com/your-org/project-db.git",
+    cacheDir,
+    remote,
     publication: "remoteAuthoritative",
-    lockTimeoutMs: 5_000, // shorthand for all four locks
+    lockTimeoutMs: 5_000, // default wait for this store's guards and fences
     lockTimeouts: {
       groupFenceMs: 1_000, // individual override wins over lockTimeoutMs
     },
   })
 
   const resolution = await resolveGroupPublication({
-    cacheDir: ".gitdb/cache.git",
-    remote: "https://github.com/your-org/project-db.git",
+    cacheDir,
+    remote,
     transactionId,
     lockTimeoutMs: 2_000,
     lockTimeouts: {
