@@ -7,7 +7,13 @@ import {
   GitDbStorageError,
 } from "../errors.js"
 import { runGitAllowFailure } from "./git-cli.js"
-import { validateGitBinary, validateRemote } from "./native-git-config.js"
+import {
+  type NativeGitLockTimeouts,
+  type ResolvedNativeGitLockTimeouts,
+  resolveLockTimeouts,
+  validateGitBinary,
+  validateRemote,
+} from "./native-git-config.js"
 import { githubNetworkConfig, reachesGitHubEndpoint } from "./native-git-github-atomic.js"
 import {
   acquireGroupFence,
@@ -52,9 +58,6 @@ import { observeRefsPinned } from "./native-git-ref-observation.js"
  * participant refs through the certified endpoint of the recorded physical
  * repository.
  */
-
-/** How long a resolution waits for the participants' same-cache publication guards. */
-const GUARD_TIMEOUT_MS = 60_000
 
 /**
  * The environment of ancestry checks: no graft file (a path that never
@@ -108,6 +111,20 @@ export type NativeGitResolveGroupInput = {
    * unknown. Ignored for groups recorded through Git's local transport.
    */
   readonly githubAtomicRefPrefix?: string
+  /**
+   * Shorthand per-lock wait (milliseconds) for every configurable lock taken
+   * during standalone group recovery (`recoveryGuardMs`, `groupFenceMs`,
+   * `lifecycleFenceMs`, plus validated `authoritativeRefLockMs`). Defaults to
+   * `60_000`. `0` performs one immediate attempt without waiting. Overridden
+   * by individual fields in `lockTimeouts`.
+   */
+  readonly lockTimeoutMs?: number
+  /**
+   * Per-lock wait overrides (milliseconds) for standalone group recovery;
+   * each set field overrides `lockTimeoutMs`, then the 60,000 ms default.
+   * Snapshotted at entry and preserved across retries and re-entry.
+   */
+  readonly lockTimeouts?: NativeGitLockTimeouts
 }
 
 /** What one participant ref showed in a verified observation. */
@@ -227,12 +244,17 @@ export async function resolveGroupPublication(
 ): Promise<NativeGitGroupResolution> {
   const gitBinary = validateGitBinary(input.gitBinary ?? "git")
   const remote = validateRemote(input.remote)
+  const lockTimeouts = resolveLockTimeouts({
+    lockTimeoutMs: input.lockTimeoutMs,
+    lockTimeouts: input.lockTimeouts,
+  })
   const journal = journalOf({ cacheDir: input.cacheDir, gitBinary })
   const context: Context = {
     cacheDir: input.cacheDir,
     gitBinary,
     githubAtomicRefPrefix: input.githubAtomicRefPrefix ?? null,
     journal,
+    lockTimeouts,
     remote,
   }
   const group = await journal.read(input.transactionId)
@@ -288,6 +310,7 @@ type Context = {
   /** The caller's GitHub opt-in (see `NativeGitResolveGroupInput.githubAtomicRefPrefix`). */
   readonly githubAtomicRefPrefix: string | null
   readonly journal: NativeGitGroupJournal
+  readonly lockTimeouts: ResolvedNativeGitLockTimeouts
   readonly remote: string
 }
 
@@ -1096,14 +1119,22 @@ async function underGuards(
       // And the ref's spelling-independent fence (after its guard, as every
       // publisher takes them), so no writer through another remote spelling
       // of this cache pushes the ref while the group is decided or retried.
-      locks.push(await acquireGroupFence(context, participant.ref, GUARD_TIMEOUT_MS))
+      locks.push(
+        await acquireGroupFence(context, participant.ref, context.lockTimeouts.groupFenceMs),
+      )
     }
     // A lifecycle group (#39) may be retried here: its deleted and created
     // refs' lifecycle fences keep local-first commits of them (through any
     // remote spelling of this cache) from landing meanwhile.
     for (const participant of group.participants) {
       if (participant.operation === undefined) continue
-      locks.push(await acquireLifecycleFence(context, participant.ref, GUARD_TIMEOUT_MS))
+      locks.push(
+        await acquireLifecycleFence(
+          context,
+          participant.ref,
+          context.lockTimeouts.lifecycleFenceMs,
+        ),
+      )
     }
     const current = await context.journal.read(group.transactionId)
     if (current?.recordId === group.recordId && current.outcome === null) {
@@ -1116,6 +1147,7 @@ async function underGuards(
   return await resolveGroupPublication({
     cacheDir: context.cacheDir,
     gitBinary: context.gitBinary,
+    lockTimeouts: context.lockTimeouts,
     remote: context.remote,
     transactionId: group.transactionId,
     ...(context.githubAtomicRefPrefix === null
@@ -1128,7 +1160,7 @@ async function underGuards(
 async function lockGuard(context: Context, ref: string): Promise<RefLock> {
   const git = (args: readonly string[]) =>
     runGitAllowFailure(["--git-dir", context.cacheDir, ...args], { gitBinary: context.gitBinary })
-  const deadline = Date.now() + GUARD_TIMEOUT_MS
+  const deadline = Date.now() + context.lockTimeouts.recoveryGuardMs
   for (;;) {
     const expected = await readCommitRef(git, ref)
     try {
@@ -1137,14 +1169,16 @@ async function lockGuard(context: Context, ref: string): Promise<RefLock> {
         { expected, ref, timeoutMs: Math.max(0, deadline - Date.now()) },
       )
     } catch (error: unknown) {
-      if (!(error instanceof NativeGitLocalRefConflictError) || Date.now() >= deadline) {
+      const remaining = deadline - Date.now()
+      if (!(error instanceof NativeGitLocalRefConflictError) || remaining <= 0) {
         throw new GitDbStorageError(
           `native Git could not acquire the publication guard ${ref} to resolve a cross-database group; nothing was decided: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error },
         )
       }
-      // The guard moved (a local-first commit) or is held: read and lock again.
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      // The guard moved (a local-first commit) or is held: read and lock again
+      // within what remains of the configured wait.
+      await new Promise((resolve) => setTimeout(resolve, Math.min(20, remaining)))
     }
   }
 }

@@ -48,7 +48,7 @@ try {
 | Single ref (#12) | Group (#32) |
 | --- | --- |
 | `store.readPendingPublication()` | `readPendingGroupPublications({ cacheDir, gitBinary? })` (every unfinished group of the cache), `store.readPendingGroupPublication()` (the group blocking this store's ref) |
-| `store.resolvePendingPublication({ attemptId?, retry? })` | `resolveGroupPublication({ cacheDir, remote, transactionId, retry?, gitBinary? })` |
+| `store.resolvePendingPublication({ attemptId?, retry? })` | `resolveGroupPublication({ cacheDir, remote, transactionId, retry?, gitBinary?, lockTimeoutMs?, lockTimeouts? })` |
 | `GitDbPublicationPendingError` | `GitDbGroupPublicationPendingError` (a subclass: `transactionId`, `participants`; `attemptId` is the transaction id) |
 | outcome `committed` / `notCommitted` / `unknown` / `historyViolation` / `notFound` | the same, for the whole group |
 
@@ -201,7 +201,8 @@ and its push while an overlapping group with a lost report starts; the
 group waits, an unrelated ref publishes meanwhile, and the group arms only
 after the writer's push). The fence is per ref name on one cache: it never
 blocks other refs, it is never held across a local commit or a zero-network
-read, and a fence wait is bounded (60 s) and fails closed with nothing
+read, and a fence wait is bounded (60 s by default, configurable per lock via
+`lockTimeoutMs` / `lockTimeouts.groupFenceMs`) and fails closed with nothing
 pushed. A process that dies releases it (its `update-ref` child aborts on
 end of input); a lock file left by a killed Git child itself is refused like
 any stale ref lock. Writers through **other caches** are not fenced (see

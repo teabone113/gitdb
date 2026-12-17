@@ -625,7 +625,9 @@ export async function lockRefAt(
       // A short randomized pause lets the racing transaction finish creating
       // or removing the directories; it is spent from the same wait.
       const pause = Math.min(5 * 2 ** (attempt - 1) * (0.5 + Math.random()), 200)
-      await new Promise((resolve) => setTimeout(resolve, Math.min(pause, deadline - Date.now())))
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(pause, Math.max(0, deadline - Date.now()))),
+      )
       continue
     }
     throw new GitDbStorageError(

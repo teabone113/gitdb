@@ -131,6 +131,7 @@ export {
   NativeGitLocalStateCorruptError,
   NativeGitLocalStateMissingError,
   type NativeGitLocalStateMissingReason,
+  type NativeGitLockTimeouts,
   NativeGitModeConflictError,
   type NativeGitNotCommittedEvidence,
   type NativeGitOutcomeObservation,
